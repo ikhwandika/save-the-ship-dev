@@ -15,15 +15,15 @@
 | SYS-01 L1 | **Q01–Q22 APPROVED; OWNER SIGN-OFF; BASELINE LOCKED** |
 | SYS-01 L2 | **Q01–Q22 APPROVED**; Q10 memerlukan technical feasibility spike |
 | NEXT EXACT QUESTION | **SYS-01-L2-Q23 — Early Exit and AFK** |
-| Q23 status | **NOT ASKED / INTERVIEW PAUSED**; jangan tandai APPROVED |
+| Q23 status | **NEXT / PENDING OWNER DECISION**; jangan tandai APPROVED |
 | SYS-01 L3 | Belum dimulai; bank pertanyaan PROPOSED |
 | SYS-02–SYS-18 | Belum disetujui sebagai hasil interview; katalog selain penanda historis tertentu berstatus **PROPOSED** |
 | Vertical Slice (VS) | Harbor Delivery, Normal only, 1–4 pemain, target 6–8 menit; scope implementasi rinci masih memerlukan persetujuan |
 | Prinsip navigasi | Kapal **benar-benar bergerak** menurut steering/throttle; **Hybrid Physical Sailing** + Dynamic Visual Ocean (ADR-001 OWNER APPROVED); stabilitas crew wajib diuji dan controller belum divalidasi |
 | Aturan giliran | **HANYA 1 pertanyaan desain dan 1 keputusan per giliran;** jelaskan 2–3 opsi + trade-off + rekomendasi Director; tunggu Owner |
-| Bukti perubahan repo | Dokumen disimpan di branch dokumentasi melalui **Draft PR #1**; bukan bukti implementasi atau QA Roblox Studio |
+| Bukti perubahan repo | Baseline dokumentasi dilacak melalui **PR #1** dan **PR #2**; bukti QA dicatat terpisah |
 
-**Saat resume (hanya setelah Owner mengizinkan):** baca seluruh keputusan dan bagian Cross-System Ownership. Mulai tepat dari **SYS-01-L2-Q23 — Early Exit and AFK**. Jangan mengulang Q01–Q22, jangan membahas SYS-02 terlebih dahulu, dan jangan mengusulkan implementasi sebelum interview serta audit readiness selesai.
+**Checkpoint:** lanjut tepat dari **SYS-01-L2-Q23 — Early Exit and AFK**. Ajukan satu keputusan per giliran. Eksekusi gameplay memerlukan persetujuan fase terpisah.
 
 ## 1. Provenance, konflik, dan batas kepastian
 
@@ -31,11 +31,11 @@
 
 **Sumber B — file unggahan `Master Interview - Disaster Crew.md` (versi rekonstruksi sementara, 22 Nov 2026).** File ini hanya memiliki placeholder untuk L1 Q01–Q22 dan L2 Q01–Q11, namun mendukung pilihan eksplisit L2 Q12, Q13, Q14. Bank SYS-02–SYS-18 pada file ini dinyatakan provisional. File itu keliru memasangkan Q15 dengan topik keberhasilan kedatangan dan SYS-02 dengan siklus ronde; keduanya **dikoreksi** berdasarkan konteks interview. Dokumen v2.1 ini mencatat Q15–Q22 yang sudah disetujui, tanpa menyatakan perubahan GitHub/Studio.
 
-**Sumber C — `SAVE_THE_SHIP_Master_Development_v1_1.md` (20 Nov 2026, pre-production), tersedia di paket proyek.** Dokumen lama menempatkan *main physical deck anchored*, ilusi berlayar, dan *full physical moving ship* sebagai out of scope. Ini **bertentangan** dengan hasil interview terbaru Q10 tentang kapal benar-benar bergerak. Karena keputusan interview lebih baru dan disetujui Owner, dokumen ini **mencatat kebutuhan revisi/Change Request terhadap dokumen development lama**, tetapi tidak menyatakan file lama atau kode telah diubah. Beberapa detail lama (mis. antarmuka, aset, hazard) dapat menjadi referensi awal saja, bukan otomatis APPROVED ulang.
+**Sumber C — Master Development v1.1 (20 Nov 2026, pre-production).** Asumsi dek statis, pelayaran virtual dan navigasi tiga lajur digantikan oleh Q10 dan ADR-001. Lihat [catatan dampak dan preservasi sumber](archive/README.md).
 
 **Kepastian:** Label **APPROVED** = keputusan yang didukung riwayat interview; **BASELINE LOCKED** = sign-off L1; **OPEN** = belum diputuskan; **PROPOSED** = daftar calon pertanyaan/struktur; **TECH VALIDATION PENDING** = pilihan desain disetujui tetapi belum terbukti aman/layak di Roblox Studio. Nama dan pembagian SYS-03–SYS-10, SYS-12–SYS-13, SYS-15–SYS-18 di bawah adalah **katalog kerja**, bukan katalog historis yang telah diotorisasi.
 
-**Owner architecture decision (2026-11-23):** Owner secara eksplisit menyatakan "Setuju opsi c" atas [ADR-001 — Hybrid Physical Sailing + Dynamic Ocean](https://github.com/ikhwandika/save-the-ship-dev/pull/2). **Option C OWNER APPROVED** pada level desain: gerak kapal world-space + Dynamic Visual Ocean berbasis client + gelombang/buoyancy terkontrol; supersession terbatas untuk asumsi kapal/dek statis dan navigasi 3-lane pada development v1.1. **Belum izin mengimplementasikan controller, belum uji fisika/network/mobile, belum merge PR #2.**
+**Owner architecture decision (2026-11-23):** “Setuju opsi c” menyetujui [ADR-001](https://github.com/ikhwandika/save-the-ship-dev/pull/2) pada level desain. Targetnya adalah kapal bergerak di world space, Dynamic Visual Ocean di client, serta sampling gelombang dan buoyancy terbatas. Fisika, jaringan dan perangkat mobile menunggu validasi.
 
 **Prioritas saat ada konflik:** (1) persetujuan eksplisit Owner terbaru; (2) keputusan interview yang tercatat dan ber-ID; (3) dokumen development lama; (4) usulan PM/Director. Untuk perubahan baseline terkunci, wajib Change Request Owner. Selalu minta klarifikasi bila dua persetujuan historis saling bertentangan; jangan menyelesaikannya diam-diam.
 
@@ -139,7 +139,7 @@ Belum ada persetujuan atas angka kemiringan kapal, panjang rute stud, speed cap,
 ## 5. ROADMAP INTERVIEW (bukan roadmap coding)
 
 1. **SYS-01 L1: DONE / LOCKED** — jangan ulangi.
-2. **SYS-01 L2: PAUSED — Q23 NEXT**; selesaikan daftar Level 2 sesuai dependensi yang diputuskan. Setiap opsi harus punya implikasi untuk 1p, 4p, damage, latency, recoverability.
+2. **SYS-01 L2: Q23 NEXT — OWNER AUTHORIZED RESUME**; selesaikan daftar Level 2 sesuai dependensi yang diputuskan. Setiap opsi harus punya implikasi untuk 1p, 4p, damage, latency, recoverability.
 3. **SYS-01 L2 Audit Gate:** cek seluruh fase, win/evac/aborted mutual exclusive, no-trap, PONR priority, anti-stall, playtime target.
 4. **SYS-01 L3:** state contract + technical parameters + acceptance; angka teknis tetap hipotesis sampai diuji.
 5. **SYS-01 design signoff:** Owner mengesahkan Level 2/3 setelah audit; barulah lintas sistem.
@@ -163,7 +163,7 @@ Belum ada persetujuan atas angka kemiringan kapal, panjang rute stud, speed cap,
 | **SYS-01-L2-Q20** · Evacuation Branch Timing | Bagaimana transisi ke evakuasi ditampilkan dan tindakan apa yang masih dapat dilakukan kru? | Jangan memberi harapan palsu setelah PONR. **Ref:** SYS-08 | **APPROVED — see §3** |
 | **SYS-01-L2-Q21** · Star Rating vs Rescue Edge Cases | Bagaimana hasil diselesaikan saat hanya sebagian kru evakuasi, ada disconnect, late join, spectate, atau reset karakter? | Fairness star logic. **Ref:** SYS-08; SYS-09 | **APPROVED — see §3** |
 | **SYS-01-L2-Q22** · Late Join Timing in VS | Kapan late join diperbolehkan/ditolak dalam setiap phase dan bagaimana UI menjelaskannya? | Jangan ubah crew count secara tak adil. **Ref:** SYS-10 | **APPROVED — see §3** |
-| **SYS-01-L2-Q23** · Early Exit and AFK | Bagaimana karakter keluar, AFK, atau crash dihitung untuk anti-stall, rating, dan crew recovery? | Anti-exploit dan keadilan. **Ref:** SYS-07; SYS-10 | **NEXT — PAUSED / NOT ASKED** |
+| **SYS-01-L2-Q23** · Early Exit and AFK | Bagaimana karakter keluar, AFK, atau crash dihitung untuk anti-stall, rating, dan crew recovery? | Anti-exploit dan keadilan. **Ref:** SYS-07; SYS-10 | **NEXT — PENDING OWNER DECISION** |
 | **SYS-01-L2-Q24** · Boarding to Preparation Guard | Apa syarat transisi boarding→preparation jika semua belum loaded atau sebagian keluar saat countdown? | Hindari campur boarding dengan preparation. **Ref:** SYS-10 | PROPOSED — NOT ASKED |
 | **SYS-01-L2-Q25** · Departure Authority Edge Cases | Bagaimana permintaan depart serentak, pencetus keluar, dan request saat gagal teknis diperlakukan? | Single server action. **Ref:** SYS-10; SYS-15 | PROPOSED — NOT ASKED |
 | **SYS-01-L2-Q26** · Voyage Objective Completion | Apa keadaan minimum yang membuat objective inti dianggap selesai selain keberhasilan navigasi fisik? | Outcome clarity. **Ref:** SYS-09 | PROPOSED — NOT ASKED |
@@ -896,7 +896,7 @@ Format ID: `SYS-XX-L1-Qnn`, `SYS-XX-L2-Qnn`, `SYS-XX-L3-Qnn`, `SYS-XX-AUD-Qnn`. 
 
 **Tidak otomatis masuk VS:** open ocean tanpa batas, simulasi fluida nyata, gelombang 100% fisik, manual precision docking, lebih dari satu varian misi, difficulty lain, full role/class tree, kompleksitas career/monetization, Sea Monster AI, multiple ships, inventory panjang, economy lengkap sebelum fun gate, semua 18 sistem sekaligus.
 
-**Change impact:** perubahan dari `main physical ship anchored` pada Master Development v1.1 ke **moving hybrid ship** adalah *architecture delta* terbesar: checkpoint, collision, walkable interior, streaming, camera dan spatial layout harus disesuaikan. Catat ADR/CR ketika menyelaraskan dokumen lama. Jangan menyebut sudah sinkron hingga bukti diff/review tersedia.
+**Change impact:** Terapkan [pemetaan dampak ADR-001](archive/README.md) pada checkpoint, collision, walkable interior, streaming, kamera dan spatial layout saat fase terkait disetujui.
 
 ## 11. OPEN RISK REGISTER / DEPENDENCY LOG
 
@@ -904,7 +904,7 @@ Format ID: `SYS-XX-L1-Qnn`, `SYS-XX-L2-Qnn`, `SYS-XX-L3-Qnn`, `SYS-XX-AUD-Qnn`. 
 |---|---|---|---|---|
 | R-01 | OPEN | Ship world movement menyebabkan pemain slip, jitter, clip, atau kehilangan kendali atas station | Spike 1–4 player; walking/jumping/repair/turn; fallback only via CR | SYS-02/11/15/16 |
 | R-02 | OPEN | Physics/network replication dan ownership menghasilkan lag/desync atau exploit | Server validation, multiplayer profiling, lag test | SYS-15/16 |
-| R-03 | **DESIGN RESOLVED — DOC SYNC OPEN** | ADR-001 Option C disetujui Owner 2026-11-23, tetapi development v1.1 masih memuat kapal statis/ilusi voyage dan belum dipindahkan/ditandai historis dalam repository | Sinkronkan seluruh referensi lama melalui PR Owner-reviewed, preservasi sumber historis, dan verifikasi link; jangan diam-diam mengubah roadmap aktif | PM + SYS-16 |
+| R-03 | **DESIGN RESOLVED — ACTIVE DOCS RECONCILED / SOURCE ARCHIVE OPEN** | ADR-001 Option C menggantikan asumsi statis pada baseline aktif | Arsipkan Master Development v1.1 secara utuh saat sumber asli tersedia dan verifikasi tautannya. Lihat [pemetaan dampak](archive/README.md). | PM + SYS-16 |
 | R-04 | OPEN | Anti-stall salah menganggap broken engine sebagai idle atau menghapus valid loss melalui ABORTED | Dual signal + context; deterministic test | SYS-01/06/09 |
 | R-05 | OPEN | Solo auto pump / crew scaling membuat game terlalu mudah/sulit | Blind solo/4p playtest + quantitative tuning | SYS-07/09 |
 | R-06 | OPEN | Star rating crew status tidak adil saat disconnect, quit, spectate, late join | Eligible roster and resolution rules; Q21/Q23 and SYS-08/09 follow-up | SYS-08/09/10 |
@@ -918,7 +918,7 @@ Format ID: `SYS-XX-L1-Qnn`, `SYS-XX-L2-Qnn`, `SYS-XX-L3-Qnn`, `SYS-XX-AUD-Qnn`. 
 | R-14 | OPEN | Angka 15–20/25/5 departure atau 30/60/90 anti-stall disalahartikan final | Mark initial hypothesis; tuning evidence & sign-off | SYS-01/18 |
 | R-15 | OPEN | Asset mesh ocean/performance mobile tidak memadai tanpa Roblox Terrain Water | Tiered VFX, profiler, device test | SYS-11/16/17 |
 
-**Gate tak boleh dilewati:** R-01/R-02 memerlukan bukti pengujian nyata; R-03 sudah memiliki keputusan arah arsitektur Owner pada ADR-001 tetapi **rekonsiliasi dokumen belum selesai** sebelum sistem moving ship dibangun secara penuh. R-07/R-09 wajib terjawab sebelum sign-off SYS-01 Level 3.
+**Gate tak boleh dilewati:** R-01/R-02 memerlukan bukti pengujian nyata; R-03 sudah memiliki keputusan arah arsitektur Owner pada ADR-001 dan pemetaan baseline aktif telah dicatat. Preservasi naskah historis menunggu sumber asli. R-07/R-09 wajib terjawab sebelum sign-off SYS-01 Level 3.
 
 ## 12. Interview Governance — format pertanyaan dan pencatatan
 
@@ -971,7 +971,7 @@ Anda adalah Project Manager, Game Director, Game Designer, dan Agent Prompter un
 
 Baselines: SYS-01 Level 1 Q01–Q22 LOCKED; SYS-01 Level 2 Q01–Q22 APPROVED. Pilihan Q10 = kapal BENAR-BENAR bergerak (Hybrid Physical Sailing, Mesh Ocean, simulated controlled buoyancy); prototype 1–4 player masih REQUIRED. Q11 Balanced Route + Dynamic Pacing; Q12 Guided Open-Water Corridor; Q13 Destination Approach Zone + Route Validation; Q14 Assisted Arrival + Simplified Docking; Q15 Crisis-Aware Arrival; Q16 Atomic Outcome/PONR Tie Priority; Q17 Validated Automatic Handoff; Q18 Adaptive Docking Recovery; Q19 Server Finalization; Q20 Automatic Evacuation + Active Escape; Q21 Protected Eligible Crew; Q22 No Mid-Round Join untuk VS.
 
-Interview sekarang PAUSED untuk governance/repo bootstrap. NEXT = SYS-01-L2-Q23 Early Exit and AFK. Setelah repo baseline tersimpan dan Owner memerintahkan lanjut, ajukan hanya Q23 dalam 2–3 opsi dengan pro/kontra dan rekomendasi Director. Jangan ulangi yang sudah disetujui. Jangan menganggap bank pertanyaan/susunan SYS-03–18 sudah approved. Catat keputusan per giliran ke register percakapan, hanya ubah status saat Owner menyetujui. Lindungi scope Harbor Delivery Normal 1–4 player, 6–8 min target, micro-phases dan audit gate. Ingat bahwa dokumen development v1.1 masih memakai kapal anchored dan memerlukan reconciled CR sebelum dipakai implementasi.
+Lanjut tepat di SYS-01-L2-Q23 Early Exit and AFK. Ajukan satu pertanyaan dalam opsi A/B/C dengan pro/kontra dan rekomendasi Director. Pertahankan scope Harbor Delivery Normal 1–4 pemain dengan target 6–8 menit.
 ```
 
 ## 14. Changelog & verifikasi internal
@@ -982,17 +982,17 @@ Interview sekarang PAUSED untuk governance/repo bootstrap. NEXT = SYS-01-L2-Q23 
 | v2.0 (sebelumnya) | Pulihkan 22 L1 locked + 14 L2 approved; perbaiki Q15; confirmed vs proposed; kontradiksi legacy moving ship; bank SYS-01–18 |
 | **v2.1 (dokumen ini)** | Tambahkan Q15–Q22 yang di-approve Owner; tetapkan Q23 sebagai NEXT dan interview PAUSED sampai governance/repo baseline; kemudian sinkronkan status Draft PR #1 tanpa mengklaim perubahan Roblox Studio |
 
-**Self-check content:** L1 decisions 22/22; L2 decisions 22/22; NEXT Q23 Early Exit and AFK; 17 subsystem bank (SYS-02…18); setiap subsystem memuat L1/L2/L3/Audit; Q10 technical gate eksplisit. Dokumen **tidak** merepresentasikan persetujuan untuk pertanyaan baru, implementasi kode game, atau perubahan Roblox Studio. Dokumen ini memang merupakan perubahan **dokumentasi GitHub** dalam Draft PR #1.
+**Self-check content:** L1 decisions 22/22; L2 decisions 22/22; NEXT Q23 Early Exit and AFK; 17 subsystem bank (SYS-02…18); setiap subsystem memuat L1/L2/L3/Audit; Q10 technical gate eksplisit. Dokumen **tidak** merepresentasikan persetujuan untuk pertanyaan baru, implementasi kode game, atau perubahan Roblox Studio.
 
 
 ### 14.1 Owner architecture addendum (2026-11-23)
 
-**ADR-001 — Option C OWNER APPROVED.** See [GitHub Draft PR #2](https://github.com/ikhwandika/save-the-ship-dev/pull/2). This is separate from the SYS-01-L2-Q01–Q22 count: **Level 2 remains 22/22 APPROVED**, Q23 remains PAUSED. Legacy stationary / 3-lane architecture direction is superseded for *design target* only; preservation, migration and PR merges are still pending. **R-01/R-02 technical feasibility remains OPEN; R-03 document reconciliation remains OPEN.**
+**ADR-001 — Option C OWNER APPROVED.** [Decision record](https://github.com/ikhwandika/save-the-ship-dev/pull/2). Level 2 tetap 22/22 APPROVED dan Q23 menunggu keputusan. R-01/R-02/R-15 menunggu validasi. R-03 telah diselaraskan pada baseline aktif dan preservasi naskah asli masih terbuka.
 
 
 ## 15. Repository Sync Protocol (added v2.1)
 
-- **Current state:** Master Interview ini telah di-commit ke branch `docs/setup-repo-01-preproduction-bootstrap` dan diajukan dalam **Draft PR #1**. Belum di-merge ke `main`; tidak ada implementasi atau QA Studio.
-- **Path canonical saat ini:** `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` di branch `docs/setup-repo-01-preproduction-bootstrap` (Draft PR #1). Perubahan keputusan berikutnya wajib mengikuti PR review dan verifikasi remote; `main` tetap terpisah sampai Owner menyetujui merge.
+- **Current state:** Pre-production. Repository setup dan ADR-001 dicatat melalui PR #1 dan #2.
+- **Path canonical:** `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` di `main` sebagai hasil SETUP-REPO-01.
 - Setiap keputusan berikutnya: (a) catat persetujuan dalam register, (b) ubah hanya bagian terdampak, (c) tandai file v2.x, (d) bukti commit/PR GitHub setelah benar-benar terverifikasi, (e) baru lanjut ke pertanyaan berikutnya ketika Owner mengizinkan.
-- Pertanyaan **SYS-01-L2-Q23 — Early Exit and AFK** ditahan; tidak ada usulan otomatis yang dianggap APPROVED.
+- **SYS-01-L2-Q23 — Early Exit and AFK** adalah giliran berikutnya. Status keputusan menunggu pilihan Owner.

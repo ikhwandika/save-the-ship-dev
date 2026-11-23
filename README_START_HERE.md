@@ -1,7 +1,7 @@
 # SAVE THE SHIP! — START HERE
 
 **Project:** SAVE THE SHIP! / Disaster Crew · Roblox cooperative disaster survival  
-**Stage:** PRE-PRODUCTION — GAME DESIGN INTERVIEW PAUSED  
+**Stage:** PRE-PRODUCTION — GAME DESIGN INTERVIEW  
 **As of:** 2026-11-23  
 **NO implementation authorization.** A design approval is not code, nor QA proof.
 
@@ -10,11 +10,11 @@
 - SYS-01 Level 1: **Q01–Q22 APPROVED / BASELINE LOCKED**.
 - SYS-01 Level 2: **Q01–Q22 APPROVED** (Q10 Hybrid Physical Sailing is **TECHNICAL VALIDATION PENDING**).
 - Last approved: **SYS-01-L2-Q22 A — No Mid-Round Join for Vertical Slice**.
-- **NEXT QUESTION — PAUSED:** `SYS-01-L2-Q23 — Early Exit and AFK`.
+- **NEXT QUESTION — OWNER AUTHORIZED RESUME:** `SYS-01-L2-Q23 — Early Exit and AFK`.
 - Scope anchor: **Harbor Delivery**, difficulty Normal only, crew **1–4**, voyage target **6–8 minutes**, actual moving ship on Mesh Ocean subject to spike.
 - Reference repo `ikhwandika/dont-wake-the-baby-dev` is **READ ONLY**.
-- Legacy Save The Ship Master Development v1.1 says anchored/virtual ship and **conflicts** with approved moving ship. Treat as historical draft; reconcile through Owner-approved ADR/CR before implementation.
-- Repository bootstrap is submitted as a **documentation-only Draft Pull Request**, not gameplay development authorization.
+- [ADR-001](https://github.com/ikhwandika/save-the-ship-dev/pull/2) records Owner-approved Hybrid Physical Sailing and Dynamic Visual Ocean. The [legacy impact record](docs/archive/README.md) identifies the superseded static-deck assumptions.
+- Documentation baseline is tracked in PRs #1 and #2. Gameplay execution requires a separate Owner-approved micro-phase.
 
 ## Required reading, in order
 
@@ -23,4 +23,4 @@
 3. [`docs/03_AI_GOVERNANCE_DRAFT.md`](docs/03_AI_GOVERNANCE_DRAFT.md) — proposed governance; owner directive enforced; do not implement.
 4. [`AGENTS.md`](AGENTS.md) — every agent's read/stop contract.
 
-**When resumed:** ask exactly **SYS-01-L2-Q23**. One decision per turn. Record accepted changes in canonical interview document and sync through an approved documentation PR with verified GitHub readback. Do not silently turn future bank questions into approvals.
+**Interview checkpoint:** ask exactly **SYS-01-L2-Q23**. One decision per turn. Record accepted changes in canonical interview document and sync through an approved documentation PR with verified GitHub readback. Do not silently turn future bank questions into approvals.

@@ -4,10 +4,10 @@
 **Status:** DRAFT FOR OWNER/PM REVIEW; documentation-only research; **not authorization to implement**  
 **Reference:** `https://github.com/ikhwandika/dont-wake-the-baby-dev.git` **STRICTLY READ-ONLY**  
 **Reference observed:** private GitHub repo, default `main`, actual REST HEAD `b1a0c10ebc9d89c311a02c5de2f6d475e02c1cb1` (`Merge PR #35: roadmap architecture, retention and monetization planning`, 2026-11-23T05:18:30Z). The snapshot is distinct from older commit references printed in some file headers.  
-**SAVE THE SHIP! status:** Pre-production / Game Design Interview PAUSED; SYS-01 L1 Q01–Q22 LOCKED, SYS-01 L2 Q01–Q22 APPROVED, next Q23 Early Exit and AFK; repository `ikhwandika/save-the-ship-dev` created as PRIVATE; a documentation-only bootstrap is under review, with no game code authorized.  
+**SAVE THE SHIP! status:** Pre-production / Game Design Interview; SYS-01 L1 Q01–Q22 LOCKED, SYS-01 L2 Q01–Q22 APPROVED, next Q23 Early Exit and AFK; repository `ikhwandika/save-the-ship-dev` created as PRIVATE; a documentation-only bootstrap is tracked in PRs #1 and #2, with no game code authorized.  
 **Integrity notice:** Repo inspection was read-only; no files/branches/commits/PRs in the reference repo were changed, nor was Roblox Studio touched.
 
-**Owner architecture addendum (2026-11-23):** Owner has now explicitly approved **Option C — Hybrid Physical Sailing + Dynamic Visual Ocean** ("Setuju opsi c"), recorded in [ADR-001 Draft PR #2](https://github.com/ikhwandika/save-the-ship-dev/pull/2). This resolves the *choice of architecture direction* but **does not** close R-01/R-02/R-15 technical feasibility risks or complete R-03 legacy-document reconciliation. Both PRs are still unmerged, no game implementation is authorized, and the current interview remains paused at Q23.
+**Owner architecture decision (2026-11-23):** [ADR-001 Option C](https://github.com/ikhwandika/save-the-ship-dev/pull/2) is the approved design target. [Legacy impact and provenance](archive/README.md) records the supersession scope. R-01/R-02/R-15 await technical validation.
 
 ## A. Reference Repository Findings — verified evidence
 
@@ -116,7 +116,7 @@ Each micro-phase **exactly ONE primary deliverable**, preferably 1–2 owned ser
 
 ### Dependencies and correct starting order
 
-1. Finish and ratify SYS-01 L2, L3 and minimum relevant cross-system decisions (interview currently deliberately PAUSED at Q23 for repo/governance). No giant full build authorization.
+1. Finish and ratify SYS-01 L2, L3 and minimum relevant cross-system decisions (resume at Q23). No giant full build authorization.
 2. **Priority technical risk**: hybrid moving ship feasibility spike **after Owner approves that micro-phase**; prototype must test actual world translation, heading/roll, 1/2/4 crew walking/jumping, station operation, steering, latency, mobile FPS; measured PASS/FAIL, no fallback change without Owner CR.
 3. Contract interactions: navigation ↔ damage ↔ repair ↔ Disaster Director ↔ evacuation ↔ results; each state/event server authority and no double terminal outcome.
 4. Greybox Harbor Delivery first, then representative co-op crisis loop. **Human fun gate** before expanding disasters, fancy assets or progression.
@@ -145,7 +145,7 @@ Source of known approvals: `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` (start
 | P0 | Q23 AFK, early exit, legitimate disconnect vs roster fairness | Impacts stars, solo scaling, ABORTED abuse | SYS-01-L2-Q23; SYS-08/10 |
 | P0 | Evacuation eligibility/reconnect timing and simultaneous end outcomes | 5 stars must be determined exactly once | SYS-01 L2 Q24+; SYS-08/09/15 |
 | P0 | Technical feasibility and movement controller implementation | Moving deck invalidates legacy anchored architecture and impacts all stations | SYS-02/11/15/16 + prototype gate |
-| P0 | Formal change/architecture reconciliation with `SAVE_THE_SHIP_Master_Development_v1_1.md` | Legacy ADR-01 uses anchored stationary deck + virtual navigation; violates L2-Q10 | PM ADR/CR before technical plan |
+| P0 | Preserve the original Master Development v1.1 when available | Active requirements follow Q10 and ADR-001 | PM / historical archive |
 | P1 | Exact voyage/docking/route guard tolerances and recovery | Prevent softlocks, exploits and unjustified wins | SYS-01 L3 + SYS-02 |
 | P1 | Flooding, engine, pump, repair, hazard minimal representative mechanics | Determines if co-op loop is fun, solo feasible | SYS-03/04/05/06/07 |
 | P1 | Real device profile and perf thresholds | Mesh ocean, motion and multiplayer physics may not scale | SYS-15/16/18 |
@@ -163,7 +163,7 @@ Source of known approvals: `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` (start
 | Risk | Severity | Owner / needed evidence | Director recommendation |
 |---|---|---|---|
 | Moving deck/avatar sync on Roblox | **CRITICAL** | SYS-02/15/16, measured 1–4p spike + real mobile | No large map/repair build until credible moving-ship spike passes. |
-| Legacy anchored architecture conflicts with Q10 | **CRITICAL** | PM ADR/CR diff and signoff | Supersede implementation assumptions explicitly; preserve old file in archive. |
+| Legacy anchored architecture | DESIGN RESOLVED | [ADR-001 impact record](archive/README.md) | Preserve the original source when available. |
 | 6–8 minute route too static or too hectic | HIGH | SYS-01/02/04/18, playtest telemetry | Balance distance/route speed, hazards and recovery windows, not hidden speed boosts. |
 | Results/Roster/rating exploit | HIGH | SYS-01/08/09/10/15 QA edge matrix | Eligible roster, finalization atomic, PONR tie priority, multi-client replay tests. |
 | Overengineering before proof of fun | HIGH | PM scoped roadmap, blind novice test | Limit VS to single Harbor Delivery Normal 1–4p. |
@@ -174,12 +174,12 @@ Source of known approvals: `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` (start
 
 ## G. Next Recommended Action — exactly one bounded task
 
-**NEXT: SETUP-REPO-01 — Owner review and acceptance of documentation-only Draft PR #1.**
+**SETUP-REPO-01 — documentation baseline and Owner authorization.**
 
 - **Verified repo:** `ikhwandika/save-the-ship-dev` was created PRIVATE after the initial inspection; default branch `main` initialized with `README_START_HERE.md` (commit `dad7d560b9bee1a0ae959e5db131ac7de178b9d3`).
-- **In scope:** review [Draft PR #1](https://github.com/ikhwandika/save-the-ship-dev/pull/1) for the canonical nine-file documentation bootstrap, including `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md`, this blueprint, agent contract and governance draft. Verify main/branch identities and actual remote file readback; request changes or approve for merge.
+- **In scope:** documentation review and merge via [PR #1](https://github.com/ikhwandika/save-the-ship-dev/pull/1) and [PR #2](https://github.com/ikhwandika/save-the-ship-dev/pull/2), followed by main readback.
 - **Explicit exclusions:** no Roblox Studio changes, no scripts, no place publication, no cloned DWTB implementation, no PR merge into reference repo, no game-feature spec signoff beyond Q22.
-- **Acceptance:** private repository accessible, Draft PR files and links audited, Q22 appears as APPROVED and Q23 PAUSED, no gameplay/code/Studio/Creator Hub/DataStore mutation, reference repository untouched, Owner explicitly decides whether to merge. Governance blueprint remains DRAFT until separately ratified.
-- **Status:** `REPOSITORY CREATED / DOCS PR #1 OPEN — DRAFT / PENDING OWNER REVIEW`. Initial repository creation and branch upload have already occurred. **No merge and no gameplay implementation authorized.**
+- **Acceptance:** private repository accessible, Draft PR files and links audited, Q22 appears as APPROVED and Q23 pending Owner decision, no gameplay/code/Studio/Creator Hub/DataStore mutation, reference repository untouched, Owner authorizes both documentation merges. Governance blueprint remains DRAFT until separately ratified.
+- **Status:** Private repository initialized. Documentation bootstrap and ADR-001 are the setup deliverables.
 
-**After SETUP-REPO-01:** Owner may approve governance separately, then explicitly resume SYS-01-L2-Q23. The legacy anchored-ship architecture must be reconciled by Owner-approved ADR/CR before moving-ship-dependent implementation; the feasibility spike itself requires its own authorization. This is not permission for any automatic game implementation.
+**After SETUP-REPO-01:** Resume SYS-01-L2-Q23 as directed by the Owner. Governance remains pending separate ratification. The feasibility spike requires its own execution authorization.

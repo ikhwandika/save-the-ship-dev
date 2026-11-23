@@ -7,6 +7,8 @@
 **SAVE THE SHIP! status:** Pre-production / Game Design Interview PAUSED; SYS-01 L1 Q01–Q22 LOCKED, SYS-01 L2 Q01–Q22 APPROVED, next Q23 Early Exit and AFK; repository `ikhwandika/save-the-ship-dev` created as PRIVATE; a documentation-only bootstrap is under review, with no game code authorized.  
 **Integrity notice:** Repo inspection was read-only; no files/branches/commits/PRs in the reference repo were changed, nor was Roblox Studio touched.
 
+**Owner architecture addendum (2026-11-23):** Owner has now explicitly approved **Option C — Hybrid Physical Sailing + Dynamic Visual Ocean** ("Setuju opsi c"), recorded in [ADR-001 Draft PR #2](https://github.com/ikhwandika/save-the-ship-dev/pull/2). This resolves the *choice of architecture direction* but **does not** close R-01/R-02/R-15 technical feasibility risks or complete R-03 legacy-document reconciliation. Both PRs are still unmerged, no game implementation is authorized, and the current interview remains paused at Q23.
+
 ## A. Reference Repository Findings — verified evidence
 
 Inspected the actual GitHub default-branch tree through the connected GitHub integration (`GET` repository metadata, root, recursive tree, HEAD), and read selected canonical paths. **Paths and observations below concern Don't Wake the Baby!, not the proposed implementation of SAVE THE SHIP!.**

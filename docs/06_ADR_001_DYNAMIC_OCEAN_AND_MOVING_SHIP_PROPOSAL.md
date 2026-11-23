@@ -1,10 +1,11 @@
 # ADR-001 — Hybrid Physical Sailing & Dynamic Ocean Architecture
 
 **Project:** SAVE THE SHIP!  
-**Status:** **PROPOSED — OWNER APPROVAL PENDING**  
+**Status:** **OWNER APPROVED — ARCHITECTURE DESIGN BASELINE; MERGE PENDING / TECH VALIDATION PENDING**  
 **Date:** 2026-11-23  
 **Owner:** Project Owner (final decision); Game Director / Technical PM (proposal)  
 **Type:** Architecture Decision Record + risk mitigation plan; **DOCUMENTATION ONLY**  
+**Owner decision:** 2026-11-23, explicit approval: "Setuju opsi c" in SAVE THE SHIP! architecture decision conversation. Scope: Option C, dynamic visual ocean, scoped supersession of legacy static-ship/3-lane assumptions. No implementation or merge authorization.  
 **Source decision:** SYS-01-L2-Q10 **APPROVED DESIGN — TECH VALIDATION PENDING**, SYS-01-L2-Q11–Q18 and SYS-01-L1-Q04/Q09/Q21.  
 **Dependency:** [Master Interview v2.1](https://github.com/ikhwandika/save-the-ship-dev/blob/docs/setup-repo-01-preproduction-bootstrap/docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md) in **Draft PR #1**. This ADR must not be treated as approved just because it is committed or merged.
 
@@ -18,7 +19,7 @@ The previously drafted `SAVE_THE_SHIP_Master_Development_v1_1.md` (20 Nov 2026; 
 
 Owner later approved SYS-01-L2-Q10: **ship world position AND heading actually move** based on steering/throttle. Mesh ocean, simulated/controlled buoyancy and no mandatory Terrain Water. It is a DESIGN decision, not proof of Studio feasibility.
 
-**Proposed supersession — scoped, not blanket deletion:** replace legacy ADR-01/D-019/DEC-02 and only moving/route/reef assumptions that depend on a static deck. Preserve historical source unchanged as evidence, and **retain relevant separate contracts**: server-authoritative validation, numeric flood-by-compartment model (ADR-02 until its own design review), whitelist Remote input (ADR-03), bounded feature flags (ADR-04), and modular service responsibilities (ADR-05, subject to service ownership review). No old numerical flood limit automatically becomes a newly approved gameplay value.
+**OWNER-APPROVED architecture supersession scope (documentation synchronization still pending) — not blanket deletion:** replace legacy ADR-01/D-019/DEC-02 and only moving/route/reef assumptions that depend on a static deck. Preserve historical source unchanged as evidence, and **retain relevant separate contracts**: server-authoritative validation, numeric flood-by-compartment model (ADR-02 until its own design review), whitelist Remote input (ADR-03), bounded feature flags (ADR-04), and modular service responsibilities (ADR-05, subject to service ownership review). No old numerical flood limit automatically becomes a newly approved gameplay value.
 
 ## 2. Choice and Director recommendation
 
@@ -26,9 +27,9 @@ Owner later approved SYS-01-L2-Q10: **ship world position AND heading actually m
 |---|---|---|---|
 | A — Stationary illusion | Anchored deck, virtual lanes, visual scenery motion. | Easier walking, network and mobile | **Conflicts with approved L2-Q10; cannot adopt without Owner CR.** |
 | B — Fully physical fluid vessel | Real-time water-fluid interaction, unbounded ship physics. | High simulation ambition | Excessive multiplayer/mobile cost, instability, unnecessary for co-op repair. |
-| **C — Hybrid Physical Sailing + Dynamic Visual Ocean (RECOMMENDED)** | Actual moving ship; authoritative simplified navigation/physics; dynamic ocean rendered on clients; deterministic wave sampling and capped buoyancy/roll. | Genuine steering + stable co-op gameplay + controllable visual cost | Moving deck/avatar sync still requires a measured spike. |
+| **C — Hybrid Physical Sailing + Dynamic Visual Ocean (OWNER APPROVED)** | Actual moving ship; authoritative simplified navigation/physics; dynamic ocean rendered on clients; deterministic wave sampling and capped buoyancy/roll. | Genuine steering + stable co-op gameplay + controllable visual cost | Moving deck/avatar sync still requires a measured spike. |
 
-**Proposed ADR decision:** Option C, subject to Owner acceptance and independent technical PASS. This document does **not** lock the final physics implementation method.
+**OWNER APPROVED ADR decision:** Option C for the **target architecture**, including actual world-space sailing, authoritative simplified ship movement, Dynamic Visual Ocean, deterministic/bounded wave sampling and controlled buoyancy. **Physics implementation is NOT validated or selected.** This approval supersedes conflicting legacy static-deck/3-lane *architecture direction* only; specific files/roadmaps have not yet been rewritten, and this Draft PR is not merged.
 
 ## 3. Layered architecture — clear simulation boundaries
 
@@ -89,7 +90,7 @@ The test team must record device, Studio/place build, branch/commit, players, ex
 |---|---|---|---|
 | R-01 moving deck/player slip/fall | OPEN | **OPEN — MITIGATION PROPOSED** | Accepted movement spike with 1/2/4 players, stable interactions and real-device checks |
 | R-02 physics/network ownership/lag/exploit | OPEN | **OPEN — MITIGATION PROPOSED** | Server authority, ownership and latency/security validation passes |
-| R-03 anchored legacy doc conflict | OPEN | **DESIGN RECONCILIATION PROPOSED; OWNER ACCEPTANCE PENDING** | Owner accepts scoped supersession; canonical docs updated and archived sources traceable |
+| R-03 anchored legacy doc conflict | OPEN | **OWNER APPROVED DESIGN RECONCILIATION; DOC SYNC PENDING** | Complete canonical-doc/legacy ADR impact mapping and Owner-reviewed merge, archive previous source for traceability |
 | R-15 mobile ocean performance | OPEN | **OPEN — LOD/QA PLAN PROPOSED** | Actual device performance evidence, documented graphics tiers |
 
 **DO NOT mark technical risk CLOSED just because ADR-001 is accepted.** Acceptance resolves design ambiguity, not feasibility.
@@ -106,12 +107,19 @@ The test team must record device, Studio/place build, branch/commit, players, ex
 
 ## 8. Owner sign-off / separate GO
 
-**Owner architecture question:** Approve **Option C** as the new design architecture replacing only legacy static-deck / 3-lane navigation assumptions, with Dynamic Ocean primarily visual and physics methods still to be tested?
+**Owner decision recorded:** Option C explicitly approved for target architecture and scoped supersession of the legacy static-deck / 3-lane navigation assumptions. Dynamic Ocean remains primarily visual; physics techniques must still be tested. Approval authorizes documentation alignment only, not game code/Studio work.
 
-- [ ] APPROVE Option C architecture and scoped supersession.
-- [ ] REVISE (describe requirement).
-- [ ] REJECT / HOLD.
+- [x] **APPROVED by Owner, 2026-11-23 — "Setuju opsi c".**
+- [ ] Technical feasibility verified (NOT YET).
+- [ ] Reconcile all legacy architecture references and merge documentation (NOT YET).
+- [ ] Authorize SPIKE-SAIL-01 through a **separate** execution gate (NOT YET).
 
 **Separate, later authorization required** to execute `SPIKE-SAIL-01`. Approval of this ADR never grants the implementation agent permission to start coding or to alter Roblox Studio.
 
-**Production status remains:** PRE-PRODUCTION, GAME DESIGN INTERVIEW PAUSED at `SYS-01-L2-Q23`; Draft PR #1 is unmerged and is a prerequisite for adopting this ADR in the canonical documentation hierarchy.
+**Production status remains:** PRE-PRODUCTION, GAME DESIGN INTERVIEW PAUSED at `SYS-01-L2-Q23`; Draft PR #1 is still unmerged, and this ADR is staged in Draft PR #2. Merge PR #1 first after separate Owner merge authorization, then reconcile/merge PR #2 following review. Architecture approval does not close R-01/R-02/R-15 or authorize code.
+
+## 9. Approval amendment log
+
+- **2026-11-23 — OWNER APPROVED Option C** (exact statement: "Setuju opsi c"). The chosen architecture and scoped legacy supersession are accepted at **DESIGN** level.
+- The dynamic ocean renderer, ship controller, final wave math, mobile performance and physics replication remain **technical hypotheses** until independent spikes and acceptance evidence.
+- **No Roblox Studio, source game code, Creator Hub, DataStore, PR merge or reference repository changes** were authorized or executed by this approval. Project proceeds only on separate explicit phase GO.

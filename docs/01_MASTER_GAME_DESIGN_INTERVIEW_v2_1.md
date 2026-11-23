@@ -21,7 +21,7 @@
 | Vertical Slice (VS) | Harbor Delivery, Normal only, 1–4 pemain, target 6–8 menit; scope implementasi rinci masih memerlukan persetujuan |
 | Prinsip navigasi | Kapal **benar-benar bergerak** menurut steering/throttle; **Hybrid Physical Sailing** + Mesh Ocean tanpa wajib Terrain Water; stabilitas crew wajib diuji |
 | Aturan giliran | **HANYA 1 pertanyaan desain dan 1 keputusan per giliran;** jelaskan 2–3 opsi + trade-off + rekomendasi Director; tunggu Owner |
-| Bukti perubahan repo | **TIDAK ADA.** Register ini hanya dokumen percakapan; tidak mengubah Studio/repo secara otomatis |
+| Bukti perubahan repo | Dokumen disimpan di branch dokumentasi melalui **Draft PR #1**; bukan bukti implementasi atau QA Roblox Studio |
 
 **Saat resume (hanya setelah Owner mengizinkan):** baca seluruh keputusan dan bagian Cross-System Ownership. Mulai tepat dari **SYS-01-L2-Q23 — Early Exit and AFK**. Jangan mengulang Q01–Q22, jangan membahas SYS-02 terlebih dahulu, dan jangan mengusulkan implementasi sebelum interview serta audit readiness selesai.
 
@@ -985,7 +985,7 @@ Interview sekarang PAUSED untuk governance/repo bootstrap. NEXT = SYS-01-L2-Q23 
 
 ## 15. Repository Sync Protocol (added v2.1)
 
-- **Current state:** Dokumen lokal ini bukan bukti telah di-commit ke GitHub.
+- **Current state:** Master Interview ini telah di-commit ke branch `docs/setup-repo-01-preproduction-bootstrap` dan diajukan dalam **Draft PR #1**. Belum di-merge ke `main`; tidak ada implementasi atau QA Studio.
 - Setelah repository SAVE THE SHIP! baru dibuat, simpan dokumen ini sebagai `docs/MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` dan ajukan dokumentasi melalui PR review atau initial bootstrap yang diotorisasi Owner.
 - Setiap keputusan berikutnya: (a) catat persetujuan dalam register, (b) ubah hanya bagian terdampak, (c) tandai file v2.x, (d) bukti commit/PR GitHub setelah benar-benar terverifikasi, (e) baru lanjut ke pertanyaan berikutnya ketika Owner mengizinkan.
 - Pertanyaan **SYS-01-L2-Q23 — Early Exit and AFK** ditahan; tidak ada usulan otomatis yang dianggap APPROVED.

@@ -8,9 +8,9 @@
 ## Current checkpoint
 
 - SYS-01 Level 1: **Q01–Q22 APPROVED / BASELINE LOCKED**.
-- SYS-01 Level 2: **Q01–Q22 APPROVED** (Q10 Hybrid Physical Sailing is **TECHNICAL VALIDATION PENDING**).
-- Last approved: **SYS-01-L2-Q22 A — No Mid-Round Join for Vertical Slice**.
-- **NEXT QUESTION — OWNER AUTHORIZED RESUME:** `SYS-01-L2-Q23 — Early Exit and AFK`.
+- SYS-01 Level 2: **Q01–Q23 APPROVED** (Q10 Hybrid Physical Sailing is **TECHNICAL VALIDATION PENDING**).
+- Last approved: **SYS-01-L2-Q23 C — Kesempatan kembali tanpa menjeda kru aktif**.
+- **NEXT QUESTION:** `SYS-01-L2-Q24 — Boarding to Preparation Guard`.
 - Scope anchor: **Harbor Delivery**, difficulty Normal only, crew **1–4**, voyage target **6–8 minutes**, actual moving ship on Mesh Ocean subject to spike.
 - Reference repo `ikhwandika/dont-wake-the-baby-dev` is **READ ONLY**.
 - [ADR-001](https://github.com/ikhwandika/save-the-ship-dev/pull/2) records Owner-approved Hybrid Physical Sailing and Dynamic Visual Ocean. The [legacy impact record](docs/archive/README.md) identifies the superseded static-deck assumptions.
@@ -23,4 +23,4 @@
 3. [`docs/03_AI_GOVERNANCE_DRAFT.md`](docs/03_AI_GOVERNANCE_DRAFT.md) — proposed governance; owner directive enforced; do not implement.
 4. [`AGENTS.md`](AGENTS.md) — every agent's read/stop contract.
 
-**Interview checkpoint:** ask exactly **SYS-01-L2-Q23**. One decision per turn. Record accepted changes in canonical interview document and sync through an approved documentation PR with verified GitHub readback. Do not silently turn future bank questions into approvals.
+**Interview checkpoint:** ask exactly **SYS-01-L2-Q24**. One decision per turn. Record accepted changes in canonical interview document and sync through an approved documentation PR with verified GitHub readback. Do not silently turn future bank questions into approvals.

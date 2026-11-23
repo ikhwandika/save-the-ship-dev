@@ -15,6 +15,6 @@
 9. Server authority, bounded validation, anti-dupe and mobile performance apply when relevant and must be tested, not asserted.
 10. No Creator Hub, DataStore, production/publishing, plugin installation, secrets or monetary changes without explicit authorization.
 11. After each approved design decision, update the master interview with ID, option, rules, dependencies, status, date; prepare document-only PR and verify remote readback before claiming recorded in GitHub.
-12. The **next** design interview is `SYS-01-L2-Q23`, and the Owner has authorized resuming there. Record Q23 as approved only after the Owner selects an option.
+12. The next design interview is `SYS-01-L2-Q24 — Boarding to Preparation Guard`. Q23 is Owner-approved (Option C).
 
 The reference adoption blueprint is a **DRAFT**, not a production ticket.

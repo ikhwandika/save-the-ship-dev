@@ -4,7 +4,7 @@
 **Status:** DRAFT FOR OWNER/PM REVIEW; documentation-only research; **not authorization to implement**  
 **Reference:** `https://github.com/ikhwandika/dont-wake-the-baby-dev.git` **STRICTLY READ-ONLY**  
 **Reference observed:** private GitHub repo, default `main`, actual REST HEAD `b1a0c10ebc9d89c311a02c5de2f6d475e02c1cb1` (`Merge PR #35: roadmap architecture, retention and monetization planning`, 2026-11-23T05:18:30Z). The snapshot is distinct from older commit references printed in some file headers.  
-**SAVE THE SHIP! status:** Pre-production / Game Design Interview; SYS-01 L1 Q01–Q22 LOCKED, SYS-01 L2 Q01–Q22 APPROVED, next Q23 Early Exit and AFK; repository `ikhwandika/save-the-ship-dev` created as PRIVATE; a documentation-only bootstrap is tracked in PRs #1 and #2, with no game code authorized.  
+**SAVE THE SHIP! status:** Pre-production / Game Design Interview; SYS-01 L1 Q01–Q22 LOCKED, SYS-01 L2 Q01–Q23 APPROVED, next Q24 Boarding to Preparation Guard; repository `ikhwandika/save-the-ship-dev` created as PRIVATE; a documentation-only bootstrap is tracked in PRs #1 and #2, with no game code authorized.  
 **Integrity notice:** Repo inspection was read-only; no files/branches/commits/PRs in the reference repo were changed, nor was Roblox Studio touched.
 
 **Owner architecture decision (2026-11-23):** [ADR-001 Option C](https://github.com/ikhwandika/save-the-ship-dev/pull/2) is the approved design target. [Legacy impact and provenance](archive/README.md) records the supersession scope. R-01/R-02/R-15 await technical validation.
@@ -20,7 +20,7 @@ Inspected the actual GitHub default-branch tree through the connected GitHub int
 | REF-03 | [`docs/37_REVISED_VERTICAL_SLICE_AND_MICRO_PHASE_ROADMAP.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/docs/37_REVISED_VERTICAL_SLICE_AND_MICRO_PHASE_ROADMAP.md) | `DR2-00..36`, **41-node dependency DAG**, independently gated phases, vertical slice before expansion | Adopt dependency graph & phase gates; **do not inherit** 41-node count, nodes or schedule. |
 | REF-04 | [`docs/41_PRODUCTION_TO_PUBLISH_MICRO_PHASE_ROADMAP.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/docs/41_PRODUCTION_TO_PUBLISH_MICRO_PHASE_ROADMAP.md) | Post-VS release readiness; one deliverable per child, `EL-Tnn-A/B/C/D`, per-phase DoR/DoD | Adopt asset/model child gates and separate release ops; **avoid creating an excessive 68-task backlog** before fun gate. |
 | REF-05 | [`docs/12_RISKS_AND_DECISIONS.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/docs/12_RISKS_AND_DECISIONS.md) | Versioned decision IDs, open risk IDs, mitigation/owner/phase, formal CR trail | Adopt one canonical decision register and one risk register with exact approval lineage. |
-| REF-06 | [`docs/40_LAUNCH_PRODUCT_CONTRACT_AND_OWNER_DECISIONS.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/docs/40_LAUNCH_PRODUCT_CONTRACT_AND_OWNER_DECISIONS.md) | Owner choices are recorded with affected gates; design approval explicitly not implementation | Adapt; SAVE THE SHIP! has 22 L1 + 22 L2 decisions and unresolved next Q23. |
+| REF-06 | [`docs/40_LAUNCH_PRODUCT_CONTRACT_AND_OWNER_DECISIONS.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/docs/40_LAUNCH_PRODUCT_CONTRACT_AND_OWNER_DECISIONS.md) | Owner choices are recorded with affected gates; design approval explicitly not implementation | Adapt; SAVE THE SHIP! has 22 L1 and 23 L2 decisions, with Q24 next. |
 | REF-07 | [`docs/46_DOCUMENT_AUTHORITY_AND_ARCHIVE_AUDIT.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/docs/46_DOCUMENT_AUTHORITY_AND_ARCHIVE_AUDIT.md) | Archive before deleting; move historically obsolete PRD/charter to `archive/preproduction`, verify links; prevent old prompts from being executed | Adopt single active pointer + **archive firewall**, minimize stale active documents. |
 | REF-08 | [`prompts/PROMPT_INDEX.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/prompts/PROMPT_INDEX.md) | Old prompts archived; new prompts must identify exact phase, read contract and stop gate | Adopt an agent entry point, but avoid copy/paste of DWTB game code or outdated prompts. |
 | REF-09 | [`docs/09_QA_AND_PLAYTEST.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/docs/09_QA_AND_PLAYTEST.md) and [`docs/17_VERTICAL_SLICE_TEST_PLAN.md`](https://github.com/ikhwandika/dont-wake-the-baby-dev/blob/main/Dont_Wake_The_Baby_DevKit_v1/docs/17_VERTICAL_SLICE_TEST_PLAN.md) | Test IDs, environment/matrix, server/mobile/security/perf, blind human GO; device emulator ≠ real-phone FPS | Adopt evidence and blind player gates. Numeric DWTB thresholds are **reference**, not accepted SAVE THE SHIP! KPIs. |
@@ -72,7 +72,7 @@ Inspected the actual GitHub default-branch tree through the connected GitHub int
 |---|---|---|---|
 | `README_START_HERE.md` | Short checkpoint and authority pointer; PM | **IN STARTER PACKAGE** — index, not approval | Current interview register |
 | `AGENTS.md` | Minimum agent read-only, STOP and source-of-truth rules; PM | **IN STARTER PACKAGE** — operating guardrail | Owner directive |
-| `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` | **Canonical** interview decisions Q01–Q22, unresolved Q23, design banks; Designer | **IN STARTER PACKAGE** — approved entries active, question banks proposed | Owner choices |
+| `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` | **Canonical** interview decisions Q01–Q23, next Q24, design banks; Designer | **IN STARTER PACKAGE** — approved entries active, question banks proposed | Owner choices |
 | `docs/02_REFERENCE_ADOPTION_BLUEPRINT_v1_0.md` | This source-verified comparison and recommended adoption; PM | **IN STARTER PACKAGE — DRAFT** | DWTB repo inspection |
 | `docs/03_AI_GOVERNANCE_DRAFT.md` | Agent roles, git/PR, DoR/DoD, micro-phase stop policy; PM | **IN STARTER PACKAGE — DRAFT** | Owner governance approval |
 | `docs/04_MICRO_PHASE_PACKET_TEMPLATE.md` | Standard one-deliverable plan + acceptance + rollback; PM | **IN STARTER PACKAGE — TEMPLATE** | Governance |
@@ -116,7 +116,7 @@ Each micro-phase **exactly ONE primary deliverable**, preferably 1–2 owned ser
 
 ### Dependencies and correct starting order
 
-1. Finish and ratify SYS-01 L2, L3 and minimum relevant cross-system decisions (resume at Q23). No giant full build authorization.
+1. Finish and ratify SYS-01 L2, L3 and minimum relevant cross-system decisions (resume at Q24). No giant full build authorization.
 2. **Priority technical risk**: hybrid moving ship feasibility spike **after Owner approves that micro-phase**; prototype must test actual world translation, heading/roll, 1/2/4 crew walking/jumping, station operation, steering, latency, mobile FPS; measured PASS/FAIL, no fallback change without Owner CR.
 3. Contract interactions: navigation ↔ damage ↔ repair ↔ Disaster Director ↔ evacuation ↔ results; each state/event server authority and no double terminal outcome.
 4. Greybox Harbor Delivery first, then representative co-op crisis loop. **Human fun gate** before expanding disasters, fancy assets or progression.
@@ -138,11 +138,11 @@ Each micro-phase **exactly ONE primary deliverable**, preferably 1–2 owned ser
 
 ## E. Game Design Interview Gap Analysis
 
-Source of known approvals: `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` (starter package), which reconstructs SYS-01 L1 Q01–Q22 LOCKED and L2 Q01–Q22 APPROVED. Other system question banks are **PROPOSED**, not owner decisions.
+Source of known approvals: `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` (starter package), which reconstructs SYS-01 L1 Q01–Q22 LOCKED and L2 Q01–Q23 APPROVED. Other system question banks are **PROPOSED**, not owner decisions.
 
 | Priority | Open interview/design gap | Why it blocks/affects production | Owning place |
 |---|---|---|---|
-| P0 | Q23 AFK, early exit, legitimate disconnect vs roster fairness | Impacts stars, solo scaling, ABORTED abuse | SYS-01-L2-Q23; SYS-08/10 |
+| P0 | Follow-up on Q23: AFK threshold and reconnect duration | Impacts stars, solo scaling, ABORTED abuse | SYS-01-L2-Q23; SYS-08/10 |
 | P0 | Evacuation eligibility/reconnect timing and simultaneous end outcomes | 5 stars must be determined exactly once | SYS-01 L2 Q24+; SYS-08/09/15 |
 | P0 | Technical feasibility and movement controller implementation | Moving deck invalidates legacy anchored architecture and impacts all stations | SYS-02/11/15/16 + prototype gate |
 | P0 | Preserve the original Master Development v1.1 when available | Active requirements follow Q10 and ADR-001 | PM / historical archive |

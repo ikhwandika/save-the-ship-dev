@@ -965,7 +965,7 @@ Minta pilihan Owner; jangan anggap setuju sebelum jawaban eksplisit.
 ## 13. Agent Resume Prompt — salin untuk percakapan baru
 
 ```text
-Anda adalah Project Manager, Game Director, Game Designer, dan Agent Prompter untuk Roblox SAVE THE SHIP! / Disaster Crew. Baca seluruh dokumen `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` ini dan gunakan sebagai sumber status interview. Jangan menulis atau mengubah kode/game/repo. Implementasi hanya untuk Antigravity + Roblox Studio MCP setelah izin Owner.
+Anda adalah Project Manager, Game Director, Game Designer, dan Agent Prompter untuk Roblox SAVE THE SHIP! / Disaster Crew. Baca seluruh dokumen `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` ini dan gunakan sebagai sumber status interview. Jangan menulis atau mengubah kode/game Roblox. Perubahan dokumentasi GitHub hanya melalui PR review yang diotorisasi Owner. Implementasi game hanya untuk Antigravity + Roblox Studio MCP setelah izin Owner.
 
 Baselines: SYS-01 Level 1 Q01–Q22 LOCKED; SYS-01 Level 2 Q01–Q22 APPROVED. Pilihan Q10 = kapal BENAR-BENAR bergerak (Hybrid Physical Sailing, Mesh Ocean, simulated controlled buoyancy); prototype 1–4 player masih REQUIRED. Q11 Balanced Route + Dynamic Pacing; Q12 Guided Open-Water Corridor; Q13 Destination Approach Zone + Route Validation; Q14 Assisted Arrival + Simplified Docking; Q15 Crisis-Aware Arrival; Q16 Atomic Outcome/PONR Tie Priority; Q17 Validated Automatic Handoff; Q18 Adaptive Docking Recovery; Q19 Server Finalization; Q20 Automatic Evacuation + Active Escape; Q21 Protected Eligible Crew; Q22 No Mid-Round Join untuk VS.
 
@@ -980,7 +980,7 @@ Interview sekarang PAUSED untuk governance/repo bootstrap. NEXT = SYS-01-L2-Q23 
 | v2.0 (sebelumnya) | Pulihkan 22 L1 locked + 14 L2 approved; perbaiki Q15; confirmed vs proposed; kontradiksi legacy moving ship; bank SYS-01–18 |
 | **v2.1 (dokumen ini)** | Tambahkan Q15–Q22 yang di-approve Owner; tetapkan Q23 sebagai NEXT dan interview PAUSED sampai governance/repo baseline; kemudian sinkronkan status Draft PR #1 tanpa mengklaim perubahan Roblox Studio |
 
-**Self-check content:** L1 decisions 22/22; L2 decisions 22/22; NEXT Q23 Early Exit and AFK; 17 subsystem bank (SYS-02…18); setiap subsystem memuat L1/L2/L3/Audit; Q10 technical gate eksplisit. Dokumen **tidak** merepresentasikan persetujuan untuk pertanyaan baru dan **tidak** merepresentasikan perubahan kode atau repo.
+**Self-check content:** L1 decisions 22/22; L2 decisions 22/22; NEXT Q23 Early Exit and AFK; 17 subsystem bank (SYS-02…18); setiap subsystem memuat L1/L2/L3/Audit; Q10 technical gate eksplisit. Dokumen **tidak** merepresentasikan persetujuan untuk pertanyaan baru, implementasi kode game, atau perubahan Roblox Studio. Dokumen ini memang merupakan perubahan **dokumentasi GitHub** dalam Draft PR #1.
 
 
 ## 15. Repository Sync Protocol (added v2.1)

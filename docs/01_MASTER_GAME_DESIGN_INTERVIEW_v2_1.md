@@ -107,7 +107,7 @@ Catatan khusus Q10: pilihan awal mengenai perjalanan simulasi telah diklarifikas
 
 ### 3.2 Batas keputusan yang BELUM ada
 
-Belum ada persetujuan atas angka kemiringan kapal, panjang rute stud, speed cap, radius zona, tepatnya 3–5 detik cinematic, cooldown bencana, ambang final anti-stall, formulasi rating, kondisi menang-kalah saat bersamaan, algoritme teknis gerak kapal, atau daftar fitur VS lengkap. Jangan menganggapnya sudah final hanya karena muncul sebagai contoh.
+Belum ada persetujuan atas angka kemiringan kapal, panjang rute stud, speed cap, radius zona, tepatnya 3–5 detik cinematic, cooldown bencana, ambang final anti-stall, formulasi rating yang rinci, algoritme teknis arbitrasi peristiwa simultan, implementasi gerak kapal, atau daftar fitur VS lengkap. **Prioritas desain pada PONR vs docking simultan sudah APPROVED di L2-Q16**; yang belum selesai hanya detail implementasi dan pengujiannya. Jangan menganggapnya sudah final hanya karena muncul sebagai contoh.
 
 ## 4. CROSS-SYSTEM OWNERSHIP — cegah pertanyaan melebar
 
@@ -965,7 +965,7 @@ Minta pilihan Owner; jangan anggap setuju sebelum jawaban eksplisit.
 ## 13. Agent Resume Prompt — salin untuk percakapan baru
 
 ```text
-Anda adalah Project Manager, Game Director, Game Designer, dan Agent Prompter untuk Roblox SAVE THE SHIP! / Disaster Crew. Baca seluruh dokumen SAVE_THE_SHIP_Master_Interview_v2_0.md ini dan gunakan sebagai sumber status interview. Jangan menulis atau mengubah kode/game/repo. Implementasi hanya untuk Antigravity + Roblox Studio MCP setelah izin Owner.
+Anda adalah Project Manager, Game Director, Game Designer, dan Agent Prompter untuk Roblox SAVE THE SHIP! / Disaster Crew. Baca seluruh dokumen `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` ini dan gunakan sebagai sumber status interview. Jangan menulis atau mengubah kode/game/repo. Implementasi hanya untuk Antigravity + Roblox Studio MCP setelah izin Owner.
 
 Baselines: SYS-01 Level 1 Q01–Q22 LOCKED; SYS-01 Level 2 Q01–Q22 APPROVED. Pilihan Q10 = kapal BENAR-BENAR bergerak (Hybrid Physical Sailing, Mesh Ocean, simulated controlled buoyancy); prototype 1–4 player masih REQUIRED. Q11 Balanced Route + Dynamic Pacing; Q12 Guided Open-Water Corridor; Q13 Destination Approach Zone + Route Validation; Q14 Assisted Arrival + Simplified Docking; Q15 Crisis-Aware Arrival; Q16 Atomic Outcome/PONR Tie Priority; Q17 Validated Automatic Handoff; Q18 Adaptive Docking Recovery; Q19 Server Finalization; Q20 Automatic Evacuation + Active Escape; Q21 Protected Eligible Crew; Q22 No Mid-Round Join untuk VS.
 
@@ -978,7 +978,7 @@ Interview sekarang PAUSED untuk governance/repo bootstrap. NEXT = SYS-01-L2-Q23 
 |---|---|
 | v1 rekonstruksi sementara (unggahan) | L1/L2 Q01–Q11 placeholder; SYS-02–SYS-18 salah mapping; Q15 salah arah |
 | v2.0 (sebelumnya) | Pulihkan 22 L1 locked + 14 L2 approved; perbaiki Q15; confirmed vs proposed; kontradiksi legacy moving ship; bank SYS-01–18 |
-| **v2.1 (dokumen ini)** | Tambahkan Q15–Q22 yang di-approve Owner; tetapkan Q23 sebagai NEXT dan interview PAUSED sampai governance/repo baseline; tidak mengklaim GitHub/Studio telah diubah |
+| **v2.1 (dokumen ini)** | Tambahkan Q15–Q22 yang di-approve Owner; tetapkan Q23 sebagai NEXT dan interview PAUSED sampai governance/repo baseline; kemudian sinkronkan status Draft PR #1 tanpa mengklaim perubahan Roblox Studio |
 
 **Self-check content:** L1 decisions 22/22; L2 decisions 22/22; NEXT Q23 Early Exit and AFK; 17 subsystem bank (SYS-02…18); setiap subsystem memuat L1/L2/L3/Audit; Q10 technical gate eksplisit. Dokumen **tidak** merepresentasikan persetujuan untuk pertanyaan baru dan **tidak** merepresentasikan perubahan kode atau repo.
 
@@ -986,6 +986,6 @@ Interview sekarang PAUSED untuk governance/repo bootstrap. NEXT = SYS-01-L2-Q23 
 ## 15. Repository Sync Protocol (added v2.1)
 
 - **Current state:** Master Interview ini telah di-commit ke branch `docs/setup-repo-01-preproduction-bootstrap` dan diajukan dalam **Draft PR #1**. Belum di-merge ke `main`; tidak ada implementasi atau QA Studio.
-- Setelah repository SAVE THE SHIP! baru dibuat, simpan dokumen ini sebagai `docs/MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` dan ajukan dokumentasi melalui PR review atau initial bootstrap yang diotorisasi Owner.
+- **Path canonical saat ini:** `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` di branch `docs/setup-repo-01-preproduction-bootstrap` (Draft PR #1). Perubahan keputusan berikutnya wajib mengikuti PR review dan verifikasi remote; `main` tetap terpisah sampai Owner menyetujui merge.
 - Setiap keputusan berikutnya: (a) catat persetujuan dalam register, (b) ubah hanya bagian terdampak, (c) tandai file v2.x, (d) bukti commit/PR GitHub setelah benar-benar terverifikasi, (e) baru lanjut ke pertanyaan berikutnya ketika Owner mengizinkan.
 - Pertanyaan **SYS-01-L2-Q23 — Early Exit and AFK** ditahan; tidak ada usulan otomatis yang dianggap APPROVED.

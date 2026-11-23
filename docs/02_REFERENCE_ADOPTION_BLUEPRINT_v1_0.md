@@ -172,12 +172,12 @@ Source of known approvals: `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md` (start
 
 ## G. Next Recommended Action — exactly one bounded task
 
-**NEXT: SETUP-REPO-01 — Create and validate the private SAVE THE SHIP! GitHub repository, documentation-only bootstrap.**
+**NEXT: SETUP-REPO-01 — Owner review and acceptance of documentation-only Draft PR #1.**
 
-- **Proposed name:** `ikhwandika/save-the-ship-dev` (repo did not exist at time of inspection; GitHub `get_repo` returned 404). Private visibility is **recommended** for pre-production.
-- **In scope:** owner creates GitHub repo, uploads the starter documentation (`README_START_HERE.md`, `AGENTS.md`, `docs/MASTER_GAME_DESIGN_INTERVIEW_v2_1.md`, this blueprint, and doc-only governance/templates), then confirms exact remote URL, `main` HEAD, file list/readback, no code touched.
+- **Verified repo:** `ikhwandika/save-the-ship-dev` was created PRIVATE after the initial inspection; default branch `main` initialized with `README_START_HERE.md` (commit `dad7d560b9bee1a0ae959e5db131ac7de178b9d3`).
+- **In scope:** review [Draft PR #1](https://github.com/ikhwandika/save-the-ship-dev/pull/1) for the canonical nine-file documentation bootstrap, including `docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md`, this blueprint, agent contract and governance draft. Verify main/branch identities and actual remote file readback; request changes or approve for merge.
 - **Explicit exclusions:** no Roblox Studio changes, no scripts, no place publication, no cloned DWTB implementation, no PR merge into reference repo, no game-feature spec signoff beyond Q22.
-- **Acceptance:** remote repo reachable under Owner account; source/branch verified; Q22 appears in GitHub file; Q23 remains PAUSED; blueprint remains DRAFT; no reference writes; Git/Studio unchanged otherwise.
-- **Status:** `BLOCKED — CREATE REPOSITORY ACTION NOT AVAILABLE IN CONNECTED GITHUB TOOL`. The assistant's GitHub connector can read reference and create/update files **inside an existing repository**, but cannot create a new repository. A GitHub owner action (e.g. `https://github.com/new`) or authorized Antigravity GitHub CLI is needed first. Do **not** misreport local ZIP as a created remote repo.
+- **Acceptance:** private repository accessible, Draft PR files and links audited, Q22 appears as APPROVED and Q23 PAUSED, no gameplay/code/Studio/Creator Hub/DataStore mutation, reference repository untouched, Owner explicitly decides whether to merge. Governance blueprint remains DRAFT until separately ratified.
+- **Status:** `REPOSITORY CREATED / DOCS PR #1 OPEN — DRAFT / PENDING OWNER REVIEW`. Initial repository creation and branch upload have already occurred. **No merge and no gameplay implementation authorized.**
 
-**After SETUP-REPO-01:** Owner reviews this blueprint; decide whether to adopt governance as active; resolve legacy moving ship architecture through ADR; then explicitly resume SYS-01-L2-Q23. This is not permission for any automatic game implementation.
+**After SETUP-REPO-01:** Owner may approve governance separately, then explicitly resume SYS-01-L2-Q23. The legacy anchored-ship architecture must be reconciled by Owner-approved ADR/CR before moving-ship-dependent implementation; the feasibility spike itself requires its own authorization. This is not permission for any automatic game implementation.

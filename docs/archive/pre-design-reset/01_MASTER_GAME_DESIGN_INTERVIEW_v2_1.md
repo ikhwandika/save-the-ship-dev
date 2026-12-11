@@ -1,3 +1,10 @@
+> **STATUS: SUPERSEDED — HISTORICAL DECISION — NOT ACTIVE DESIGN AUTHORITY**  
+> Archived on **2026-12-11** as part of the Owner-approved SAVE THE SHIP! Design Reset.  
+> All decisions herein (`SYS-01-L1-Q01..Q22`, `SYS-01-L2-Q01..Q22`, and `SYS-01-L2-Q23` from closed PR #3), scope assumptions (`Harbor Delivery`, `6–8 min`, `1–4p`, `5-star rating`), and the `SYS-01..SYS-18` catalog are **NOT ACTIVE**.  
+> Active design starts from [`docs/design/INITIAL_GAME_CONCEPT_v0.1.md`](../../design/INITIAL_GAME_CONCEPT_v0.1.md) and [`docs/design/GAME_DESIGN_INTERVIEW.md`](../../design/GAME_DESIGN_INTERVIEW.md).
+
+---
+
 # SAVE THE SHIP! / DISASTER CREW — MASTER GAME DESIGN INTERVIEW
 
 **Versi:** 2.1 · **Tanggal:** 23 November 2026 · **Status:** WORKING INTERVIEW SOURCE OF TRUTH (bukan implementasi)

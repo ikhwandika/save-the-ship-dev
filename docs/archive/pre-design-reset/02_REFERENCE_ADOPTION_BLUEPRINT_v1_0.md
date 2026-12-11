@@ -1,3 +1,9 @@
+> **STATUS: SUPERSEDED — HISTORICAL DECISION — NOT ACTIVE DESIGN AUTHORITY**  
+> Archived on **2026-12-11** as part of the Owner-approved SAVE THE SHIP! Design Reset.  
+> Superseded by [`docs/governance/REFERENCE_ADOPTION_MATRIX.md`](../../governance/REFERENCE_ADOPTION_MATRIX.md) (audited against DWTB `main @ 7ee510b`, 2026-12-09).
+
+---
+
 # SAVE THE SHIP! — Reference Adoption Blueprint
 
 **Version:** 1.0 (23 November 2026)  

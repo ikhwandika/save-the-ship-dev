@@ -1,17 +1,27 @@
-# Historical Documentation
+# Historical Documentation Archive
 
-Historical records provide provenance. Active sailing and ocean design follows SYS-01-L2-Q10 and [ADR-001 Option C](https://github.com/ikhwandika/save-the-ship-dev/pull/2), approved by the Owner on 2026-11-23.
+**Status:** `HISTORICAL ONLY — NOT ACTIVE DESIGN AUTHORITY`
 
-## Master Development v1.1 impact record
+This directory preserves superseded design documents and historical provenance without deleting Git history. **AI agents must not treat any file or decision in `docs/archive/` as active requirements.**
 
-| Legacy reference | Disposition under ADR-001 |
-|---|---|
-| ADR-01 | Supersede the stationary authoritative interior, fixed collision deck, virtual course and moving sea/reef illusion. The ship's position and heading change in world space. Deck stability, interactions and replication require validation. |
-| D-019 | Supersede three-lane virtual navigation as the architecture baseline. Plan steering, routing, reef encounters and docking around the actual ship transform. |
-| DEC-02 | Supersede the static collision workaround. Evaluate movement adapters and character stability in a separately authorized spike. |
-| P-1 | Retain as historical anchored-ship proof criteria. Use ADR-001's moving-deck validation plan for the active target. |
-| ADR-02 through ADR-05 | Preserve the existing design intent for numeric compartment flooding, allowlisted Remote inputs, bounded feature flags and modular responsibilities. Gameplay tuning and final ownership remain subject to their own reviews. |
+---
 
-Ship motion and gameplay authority stay on the server, with bounded wave sampling and controlled buoyancy. The client owns ocean rendering and quality tiers. R-01, R-02 and R-15 remain open pending technical evidence.
+## 1. Pre-Design-Reset Archive (`docs/archive/pre-design-reset/`)
 
-**Source preservation:** The original `SAVE_THE_SHIP_Master_Development_v1_1.md` dated 20 Nov 2026 is identified in the existing interview and ADR but was unavailable in the repository and workspace during reconciliation. This index records documented impacts. Add the original verbatim and verify its provenance when available. R-03 active documentation alignment is complete. Historical source preservation remains open.
+Archived on **2026-12-11** following the Owner-approved Design Reset:
+
+| Archived File | Superseded Contents | Disposition |
+|---|---|---|
+| [`01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md`](pre-design-reset/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md) | `SYS-01-L1-Q01..Q22`, `SYS-01-L2-Q01..Q22`, `SYS-01..SYS-18` catalog, legacy VS scope (`Harbor Delivery`, `6–8 min`, `1–4p`, `5-star`) | `SUPERSEDED — HISTORICAL DECISION — NOT ACTIVE DESIGN AUTHORITY` |
+| [`02_REFERENCE_ADOPTION_BLUEPRINT_v1_0.md`](pre-design-reset/02_REFERENCE_ADOPTION_BLUEPRINT_v1_0.md) | Pre-reset DWTB blueprint (`b1a0c10`) & legacy Q23 gap analysis | `SUPERSEDED` — replaced by [`REFERENCE_ADOPTION_MATRIX.md`](../governance/REFERENCE_ADOPTION_MATRIX.md) |
+| [`05_GITHUB_REPOSITORY_SETUP.md`](pre-design-reset/05_GITHUB_REPOSITORY_SETUP.md) | Bootstrap runbook for PR #1 and PR #2 | `SUPERSEDED` — historical setup record |
+| **GitHub PR #3** (`docs/sys-01-l2-q23-owner-decision`, commit `4cca955`) | `SYS-01-L2-Q23` Option C approval draft | Closed without merge (2026-12-11); preserved in Git history as `SUPERSEDED` |
+
+### Note on `ADR-001`
+[`docs/architecture/ADR_001_DYNAMIC_OCEAN_AND_MOVING_SHIP.md`](../architecture/ADR_001_DYNAMIC_OCEAN_AND_MOVING_SHIP.md) is retained outside `archive/` for architectural traceability with status **`REQUIRES REVALIDATION`**. It is **not** active final architecture and **no technical spike is authorized**.
+
+---
+
+## 2. Legacy Master Development v1.1 Impact Record (20 Nov 2026)
+
+`SAVE_THE_SHIP_Master_Development_v1_1.md` (20 Nov 2026) was referenced in pre-reset documents (`ADR-001` / `01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md`) but was never present in this repository. Its static-deck / 3-lane assumptions (`ADR-01`, `D-019`, `DEC-02`, `P-1`) were already superseded prior to the 2026-12-11 Design Reset, and the entire pre-reset design is now superseded by the new Game Design Interview starting from [`INITIAL_GAME_CONCEPT_v0.1.md`](../design/INITIAL_GAME_CONCEPT_v0.1.md).

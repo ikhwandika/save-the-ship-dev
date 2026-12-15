@@ -206,8 +206,26 @@ RunService.PreSimulation:Connect(function()
 			local lv = swimVelocity
 			if lv then
 				local moveVec = humanoid.MoveDirection * 11
-				local targetY = waterSurfaceY - 0.8
-				local vertVel = if humanoid.Jump then 10 else math.clamp((targetY - lp.Y) * 2.5, -6, 6)
+				local vertVel = 0
+				if humanoid.Jump then
+					vertVel = 10
+				elseif humanoid.MoveDirection.Magnitude > 0.05 then
+					local cam = Workspace.CurrentCamera
+					if cam then
+						local look = cam.CFrame.LookVector
+						local flatLook = Vector3.new(look.X, 0, look.Z)
+						local forwardDot = if flatLook.Magnitude > 0.01 then humanoid.MoveDirection:Dot(flatLook.Unit) else 0
+						vertVel = look.Y * forwardDot * 11
+					end
+				else
+					vertVel = math.clamp((waterSurfaceY - 0.8 - lp.Y) * 0.6, -1.2, 1.2)
+				end
+				if not humanoid.Jump and lp.Y >= waterSurfaceY - 0.5 then
+					vertVel = math.min(vertVel, 0)
+				end
+				if lp.Y <= -0.5 then
+					vertVel = math.max(vertVel, 0)
+				end
 				local shipVel = hullRoot.AssemblyLinearVelocity
 				lv.VectorVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
 			end

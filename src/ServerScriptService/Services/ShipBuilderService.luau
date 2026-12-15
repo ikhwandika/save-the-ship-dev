@@ -101,9 +101,9 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		Parent = folder,
 	})
 
-	for i = 1, 16 do
-		local zPos = -i * 90
-		for _, sideX in ipairs({ -84, 84 }) do
+	for i = 0, math.ceil((ShipConfig.RouteLength + 240) / 90) do
+		local zPos = 90 - i * 90
+		for _, sideX in ipairs({ -ShipConfig.CorridorHalfWidth, ShipConfig.CorridorHalfWidth }) do
 			local buoyColor = if sideX < 0 then Color3.fromRGB(242, 82, 68) else Color3.fromRGB(255, 206, 56)
 			local buoy = Instance.new("Part")
 			buoy.Name = string.format("ChannelBuoy_%d_%s", i, if sideX < 0 then "L" else "R")

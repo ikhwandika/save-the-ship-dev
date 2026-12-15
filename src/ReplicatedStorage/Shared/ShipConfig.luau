@@ -42,6 +42,18 @@ local ShipConfig = {
 
 	-- Remote rate limit
 	RemoteCooldownSec = 1.0,
+
+	-- VS-02 navigation: Guided Course + Manual Speed/Evasion (GDI-L2-Q02). [ASSUMPTION] starting numbers
+	RouteLength = 3000,
+	CorridorHalfWidth = 120,
+	ThrottleSpeeds = { 0, 6, 12, 18 }, -- STOP, SLOW, CRUISE, FULL (index = level + 1)
+	DefaultThrottle = 2,
+	NavAccel = 3,
+	MaxTurnRateDeg = 9,
+	GuideTurnRateDeg = 6,
+	MaxHeadingDeg = 40,
+	HelmMaxDistance = 18,
+	HelmInputMinInterval = 0.04,
 }
 
 return table.freeze(ShipConfig)

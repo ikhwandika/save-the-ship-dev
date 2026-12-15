@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -219,8 +220,10 @@ function ShipPhysicsRagdollService.IsRagdolled(player: Player): boolean
 	return _ragdollActive[player] == true
 end
 
-function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: (ShipStateSnapshot) -> ())
+function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: (any) -> ())
 	local tickInterval = 1 / ShipConfig.SimTickHz
+	local oceanFolder = workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local oceanPlane = if oceanFolder then oceanFolder:FindFirstChild("OceanPlane") else nil
 
 	roundTrove:AddThread(function()
 		while true do
@@ -233,11 +236,16 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			_currentRollDeg = math.deg(rollRad)
 			_currentPitchDeg = math.deg(pitchRad)
+			local nav = NavigationService.Step(dt)
+			_distanceZ = nav.Progress
+			if oceanPlane and oceanPlane:IsA("BasePart") then
+				oceanPlane.CFrame = CFrame.new(nav.X, ShipConfig.OceanY - 0.5, nav.Z)
+			end
 
 			if not FeatureFlags.MovingShipFallbackToAnchored then
-				_distanceZ += ShipConfig.BaseSpeed * dt
+				-- position, heading and speed come from NavigationService (VS-02)
 				local targetCF = ShipConfig.StartCFrame
-					* CFrame.new(0, heaveY, -_distanceZ)
+					* CFrame.new(nav.X, heaveY, nav.Z) * CFrame.Angles(0, nav.Yaw, 0)
 					* CFrame.Angles(pitchRad, 0, rollRad)
 
 				if _alignPos and _alignOri then
@@ -247,8 +255,13 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			end
 
 			onSnapshot({
+				HeadingDeg = math.deg(nav.Yaw),
+				Throttle = nav.Throttle,
+				Lateral = nav.Lateral,
+				Helmsman = nav.Helmsman,
+				CorridorHalf = ShipConfig.CorridorHalfWidth,
 				DistanceZ = _distanceZ,
-				Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else ShipConfig.BaseSpeed,
+				Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else NavigationService.GetSpeed(),
 				RollDeg = _currentRollDeg,
 				PitchDeg = _currentPitchDeg,
 				OOBRecoveries = _oobRecoveries,
@@ -292,7 +305,7 @@ end
 function ShipPhysicsRagdollService.GetSnapshot(): ShipStateSnapshot
 	return {
 		DistanceZ = _distanceZ,
-		Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else ShipConfig.BaseSpeed,
+		Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else NavigationService.GetSpeed(),
 		RollDeg = _currentRollDeg,
 		PitchDeg = _currentPitchDeg,
 		OOBRecoveries = _oobRecoveries,

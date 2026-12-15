@@ -32,11 +32,62 @@ local lastResetTick: number = -1
 local carryActive = false
 local currentWaterLevel = 0
 local floodMoveMode = "DRY" -- "DRY" | "WADE" | "SWIM"
+local swimVelocity: LinearVelocity? = nil
 local carryParams = RaycastParams.new()
 carryParams.FilterType = Enum.RaycastFilterType.Include
 carryParams.IgnoreWater = true
 
+local SWIM_DISABLED_STATES = {
+	Enum.HumanoidStateType.Freefall,
+	Enum.HumanoidStateType.Jumping,
+	Enum.HumanoidStateType.Running,
+	Enum.HumanoidStateType.Landed,
+	Enum.HumanoidStateType.GettingUp,
+}
+
+local function exitSwim(humanoid: Humanoid?)
+	if swimVelocity then
+		swimVelocity:Destroy()
+		swimVelocity = nil
+	end
+	if humanoid and humanoid.Parent then
+		for _, st in ipairs(SWIM_DISABLED_STATES) do
+			humanoid:SetStateEnabled(st, true)
+		end
+		if floodMoveMode == "SWIM" then
+			humanoid:ChangeState(Enum.HumanoidStateType.Running)
+		end
+	end
+end
+
+local function enterSwim(humanoid: Humanoid, hrp: BasePart)
+	if not swimVelocity then
+		local rootAtt = hrp:FindFirstChild("RootAttachment")
+		if not (rootAtt and rootAtt:IsA("Attachment")) then
+			rootAtt = Instance.new("Attachment")
+			rootAtt.Name = "VS03_SwimAtt"
+			rootAtt.Parent = hrp
+		end
+		local lv = Instance.new("LinearVelocity")
+		lv.Name = "VS03_SwimVel"
+		lv.Attachment0 = rootAtt :: Attachment
+		lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+		lv.RelativeTo = Enum.ActuatorRelativeTo.World
+		lv.MaxForce = 6e4
+		lv.Parent = hrp
+		swimVelocity = lv
+	end
+	for _, st in ipairs(SWIM_DISABLED_STATES) do
+		humanoid:SetStateEnabled(st, false)
+	end
+	if humanoid:GetState() ~= Enum.HumanoidStateType.Swimming then
+		humanoid:ChangeState(Enum.HumanoidStateType.Swimming)
+	end
+end
+
 local function clearCharacter()
+	exitSwim(currentHumanoid)
+	floodMoveMode = "DRY"
 	generation += 1
 	for _, conn in ipairs(charConnections) do
 		conn:Disconnect()
@@ -90,6 +141,8 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		return
 	end
 	if payload.Active then
+		exitSwim(humanoid)
+		floodMoveMode = "DRY"
 		lastShipCF = nil
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
 		humanoid.AutoRotate = false
@@ -135,37 +188,38 @@ RunService.PreSimulation:Connect(function()
 		return
 	end
 
-	-- Flood Wading & Swimming on Lower Deck
+	-- Flood Wading & Swimming on Lower Deck (smooth LinearVelocity + hysteresis, zero Terrain jitter)
 	if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
 		local lp = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
 		local inLowerHull = math.abs(lp.X) < 25 and lp.Z > -52 and lp.Z < 68 and lp.Y < 13.0
 		local waterSurfaceY = -2.5 + (currentWaterLevel / 100) * 13.1
 		local submergeDepth = waterSurfaceY - (lp.Y - 3.0)
 
-		if inLowerHull and currentWaterLevel >= 30 and submergeDepth >= 3.6 then
+		local shouldSwim = if floodMoveMode == "SWIM"
+			then (inLowerHull and currentWaterLevel >= 24 and submergeDepth >= 2.6)
+			else (inLowerHull and currentWaterLevel >= 30 and submergeDepth >= 3.6)
+
+		if shouldSwim then
 			floodMoveMode = "SWIM"
 			humanoid.WalkSpeed = 11
-			if humanoid:GetState() ~= Enum.HumanoidStateType.Swimming then
-				humanoid:ChangeState(Enum.HumanoidStateType.Swimming)
+			enterSwim(humanoid, hrp)
+			local lv = swimVelocity
+			if lv then
+				local moveVec = humanoid.MoveDirection * 11
+				local targetY = waterSurfaceY - 0.8
+				local vertVel = if humanoid.Jump then 10 else math.clamp((targetY - lp.Y) * 2.5, -6, 6)
+				local shipVel = hullRoot.AssemblyLinearVelocity
+				lv.VectorVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
 			end
-			local moveVec = humanoid.MoveDirection * 11
-			local targetY = waterSurfaceY - 0.8
-			local vertVel = if humanoid.Jump then 9 else math.clamp((targetY - lp.Y) * 4.5, -5, 8)
-			local shipVel = hullRoot.AssemblyLinearVelocity
-			hrp.AssemblyLinearVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
 			lastShipCF = hullRoot.CFrame
 			carryActive = false
 			return
 		elseif inLowerHull and currentWaterLevel >= 12 and submergeDepth >= 1.2 then
-			if floodMoveMode == "SWIM" then
-				humanoid:ChangeState(Enum.HumanoidStateType.Running)
-			end
+			exitSwim(humanoid)
 			floodMoveMode = "WADE"
 			humanoid.WalkSpeed = 12
 		elseif floodMoveMode ~= "DRY" then
-			if floodMoveMode == "SWIM" then
-				humanoid:ChangeState(Enum.HumanoidStateType.Running)
-			end
+			exitSwim(humanoid)
 			floodMoveMode = "DRY"
 			humanoid.WalkSpeed = 16
 		end

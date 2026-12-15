@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
 local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
+local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 
 local CrisisSystemsService = {}
 
@@ -178,15 +179,19 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.ActionText = "Repair Engine"
 		prompt.ObjectText = "Engine Boiler"
-		prompt.HoldDuration = 2.0
+		prompt.HoldDuration = 0.2
 		prompt.MaxActivationDistance = 14
 		prompt.RequiresLineOfSight = false
 		prompt.Enabled = false
 		prompt.Parent = enginePart
+		MiniGameService.RegisterStation("Engine_Boiler", "Engine", enginePart, function()
+			_engineFailed = false
+			syncVisuals()
+		end)
 		prompt.Triggered:Connect(function(player: Player)
-			if isPlayerAble(player) then
-				_engineFailed = false
-				syncVisuals()
+			local fireEng = _fireStations.Engine and _fireStations.Engine.Burning == true
+			if _engineFailed and not fireEng then
+				MiniGameService.OpenForPlayer(player, "Engine_Boiler")
 			end
 		end)
 		_enginePrompt = prompt
@@ -210,15 +215,19 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.ActionText = "Restore Power"
 		prompt.ObjectText = "Electrical Panel"
-		prompt.HoldDuration = 1.8
+		prompt.HoldDuration = 0.2
 		prompt.MaxActivationDistance = 12
 		prompt.RequiresLineOfSight = false
 		prompt.Enabled = false
 		prompt.Parent = elecPart
+		MiniGameService.RegisterStation("Electrical_Panel", "Electrical", elecPart, function()
+			_electricalFailed = false
+			syncVisuals()
+		end)
 		prompt.Triggered:Connect(function(player: Player)
-			if isPlayerAble(player) then
-				_electricalFailed = false
-				syncVisuals()
+			local fireElec = _fireStations.Electrical and _fireStations.Electrical.Burning == true
+			if _electricalFailed and not fireElec then
+				MiniGameService.OpenForPlayer(player, "Electrical_Panel")
 			end
 		end)
 		_elecPrompt = prompt
@@ -250,7 +259,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			prompt.KeyboardKeyCode = Enum.KeyCode.E
 			prompt.ActionText = "Extinguish Fire"
 			prompt.ObjectText = target.Label
-			prompt.HoldDuration = 1.6
+			prompt.HoldDuration = 0.2
 			prompt.MaxActivationDistance = 14
 			prompt.RequiresLineOfSight = false
 			prompt.Enabled = false
@@ -286,10 +295,14 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 				Sign = sign,
 				Burning = false,
 			}
+			local fireSid = "Fire_" .. target.Key
+			MiniGameService.RegisterStation(fireSid, "Fire", part, function()
+				station.Burning = false
+				syncVisuals()
+			end)
 			prompt.Triggered:Connect(function(player: Player)
-				if isPlayerAble(player) then
-					station.Burning = false
-					syncVisuals()
+				if station.Burning then
+					MiniGameService.OpenForPlayer(player, fireSid)
 				end
 			end)
 			_fireStations[target.Key] = station
@@ -348,6 +361,7 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 		for _, st in pairs(_fireStations) do
 			if st.Burning then
 				st.Burning = false
+				MiniGameService.ClearStation("Fire_" .. st.Key)
 				extinguished = true
 			end
 		end

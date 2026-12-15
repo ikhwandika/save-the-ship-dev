@@ -8,6 +8,8 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
+local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 
 local HullFloodingService = {}
 
@@ -100,8 +102,11 @@ function HullFloodingService.SetPumpBlocked(blocked: boolean, reason: string?)
 	end
 	_pumpBlocked = blocked
 	_pumpBlockReason = nextReason
-	if blocked and _pumpTimeLeft > 0 then
-		_pumpTimeLeft = 0
+	if blocked then
+		if _pumpTimeLeft > 0 then
+			_pumpTimeLeft = 0
+		end
+		MiniGameService.ClearStation("Pump_Bilge")
 	end
 	updatePumpVisuals()
 end
@@ -157,7 +162,10 @@ function HullFloodingService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastBailAt[player] = now
-		_waterLevel = math.max(0, _waterLevel - ShipConfig.BucketBailAmount)
+		local bailAmt = if ToolRoleService.GetPlayerTool(player) == "Bucket"
+			then ShipConfig.BucketBailAmount * 2
+			else ShipConfig.BucketBailAmount
+		_waterLevel = math.max(0, _waterLevel - bailAmt)
 		updateWaterVisual()
 	end)
 
@@ -187,12 +195,17 @@ function HullFloodingService.AttachVessel(vessel: Model)
 	if breachFolder then
 		for _, child in ipairs(breachFolder:GetChildren()) do
 			if child:IsA("BasePart") then
+				for _, old in ipairs(child:GetChildren()) do
+					if old:IsA("ProximityPrompt") and old.Name == "PatchPrompt" then
+						old:Destroy()
+					end
+				end
 				local prompt = Instance.new("ProximityPrompt")
 				prompt.Name = "PatchPrompt"
 				prompt.KeyboardKeyCode = Enum.KeyCode.E
 				prompt.ActionText = "Patch Breach"
 				prompt.ObjectText = "Hull Leak"
-				prompt.HoldDuration = 1.6
+				prompt.HoldDuration = 0.2
 				prompt.MaxActivationDistance = 12
 				prompt.RequiresLineOfSight = false
 				prompt.Enabled = false
@@ -205,13 +218,14 @@ function HullFloodingService.AttachVessel(vessel: Model)
 					Sign = child:FindFirstChild("LeakSign") :: BillboardGui?,
 					Active = false,
 				}
-				prompt.Triggered:Connect(function(player: Player)
-					local char = player.Character
-					local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-					if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
-						return
-					end
+				local sid = "Patch_" .. child.Name
+				MiniGameService.RegisterStation(sid, "Patch", child, function()
 					setBreachVisual(entry, false)
+				end)
+				prompt.Triggered:Connect(function(player: Player)
+					if entry.Active then
+						MiniGameService.OpenForPlayer(player, sid)
+					end
 				end)
 				table.insert(_breaches, entry)
 			end
@@ -237,24 +251,29 @@ function HullFloodingService.AttachVessel(vessel: Model)
 	local colliders = vessel:FindFirstChild("Colliders")
 	local pump = if colliders then colliders:FindFirstChild("Col_BilgePump") else nil
 	if pump and pump:IsA("BasePart") then
+		for _, old in ipairs(pump:GetChildren()) do
+			if old.Name == "PumpPrompt" or old.Name == "PumpStatusLight" then
+				old:Destroy()
+			end
+		end
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "PumpPrompt"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.ActionText = "Start Bilge Pump"
 		prompt.ObjectText = "Bilge Pump"
-		prompt.HoldDuration = 0.5
+		prompt.HoldDuration = 0.2
 		prompt.MaxActivationDistance = 12
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = pump
-		prompt.Triggered:Connect(function(player: Player)
-			local char = player.Character
-			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-			if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
-				return
-			end
+		MiniGameService.RegisterStation("Pump_Bilge", "Pump", pump, function()
 			if not _pumpBlocked and _pumpTimeLeft <= 0 then
 				_pumpTimeLeft = ShipConfig.PumpRunDurationSec
 				updatePumpVisuals()
+			end
+		end)
+		prompt.Triggered:Connect(function(player: Player)
+			if not _pumpBlocked and _pumpTimeLeft <= 0 then
+				MiniGameService.OpenForPlayer(player, "Pump_Bilge")
 			end
 		end)
 		_pumpPrompt = prompt

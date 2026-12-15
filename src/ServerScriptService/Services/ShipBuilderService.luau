@@ -642,6 +642,81 @@ function ShipBuilderService.BuildVessel(): Model
 	alignOri.CFrame = hullRoot.CFrame
 	alignOri.Parent = hullRoot
 
+	-- === VS-03 BREACH POINTS & FLOOD WATER ===
+	local breachFolder = Instance.new("Folder")
+	breachFolder.Name = "BreachPoints"
+	breachFolder.Parent = model
+
+	local breachDefs = {
+		{ Name = "Breach_Port_Fwd", Offset = CFrame.new(-19.5, 1.8, -12) },
+		{ Name = "Breach_Stbd_Fwd", Offset = CFrame.new(19.5, 1.8, -6) },
+		{ Name = "Breach_Port_Aft", Offset = CFrame.new(-19.5, 1.8, 22) },
+		{ Name = "Breach_Stbd_Aft", Offset = CFrame.new(19.5, 1.8, 40) },
+	}
+	for _, def in ipairs(breachDefs) do
+		local bp = createPart({
+			Name = def.Name,
+			Size = Vector3.new(2.2, 5.2, 5.2),
+			CFrame = baseCF * def.Offset,
+			Color = Color3.fromRGB(22, 28, 36),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			Massless = true,
+			Parent = breachFolder,
+		})
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Name = "LeakSpray"
+		emitter.Color = ColorSequence.new(Color3.fromRGB(165, 226, 255))
+		emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.1), NumberSequenceKeypoint.new(1, 2.2) })
+		emitter.Lifetime = NumberRange.new(0.45, 0.8)
+		emitter.Rate = 28
+		emitter.Speed = NumberRange.new(8, 14)
+		emitter.SpreadAngle = Vector2.new(24, 24)
+		emitter.Enabled = false
+		emitter.Parent = bp
+
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "LeakSign"
+		bb.Size = UDim2.fromOffset(96, 30)
+		bb.StudsOffset = Vector3.new(0, 4.5, 0)
+		bb.AlwaysOnTop = false
+		bb.MaxDistance = 120
+		bb.Enabled = false
+		bb.Parent = bp
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.TextColor3 = Color3.fromRGB(255, 102, 82)
+		lbl.TextStrokeTransparency = 0.15
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextScaled = true
+		lbl.Text = "! LEAK"
+		lbl.Parent = bb
+
+		table.insert(partsToWeld, bp)
+	end
+
+	local floodWater = createPart({
+		Name = "FloodWater",
+		Size = Vector3.new(36, 0.8, 92),
+		CFrame = baseCF * CFrame.new(0, -2.6, 6),
+		Color = Color3.fromRGB(32, 146, 204),
+		Material = Enum.Material.Glass,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		Massless = true,
+		Parent = model,
+	})
+	local floodWeld = Instance.new("Weld")
+	floodWeld.Name = "FloodWaterWeld"
+	floodWeld.Part0 = hullRoot
+	floodWeld.Part1 = floodWater
+	floodWeld.C0 = CFrame.new(0, -2.6, 6)
+	floodWeld.Parent = floodWater
+
 	for _, part in ipairs(partsToWeld) do
 		weldToRoot(hullRoot, part)
 	end

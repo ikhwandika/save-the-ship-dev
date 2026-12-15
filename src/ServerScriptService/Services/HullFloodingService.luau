@@ -1,0 +1,319 @@
+--!strict
+-- HullFloodingService (VS-03): Server-authoritative 2-stage progressive flooding (0-100%),
+-- hull breach patching, Bilge Pump drainage, Bucket bailing, and wet-floor slip trigger (GDI-L2-Q04, L2-Q05).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+
+local HullFloodingService = {}
+
+export type FloodState = {
+	WaterLevel: number,
+	ActiveBreaches: number,
+	PumpActive: boolean,
+	PumpTimeLeft: number,
+	FloodCritical: boolean,
+}
+
+type BreachEntry = {
+	Part: BasePart,
+	Prompt: ProximityPrompt,
+	Emitter: ParticleEmitter?,
+	Sign: BillboardGui?,
+	Active: boolean,
+}
+
+local _breaches: { BreachEntry } = {}
+local _floodWater: BasePart? = nil
+local _floodWeld: Weld? = nil
+local _pumpPrompt: ProximityPrompt? = nil
+local _pumpLight: BasePart? = nil
+
+local _waterLevel = 0
+local _pumpTimeLeft = 0
+local _lastBailAt: { [Player]: number } = {}
+local _lastLeakTestAt: { [Player]: number } = {}
+local _lastSlipAt: { [Player]: number } = {}
+
+local function countActiveBreaches(): number
+	local n = 0
+	for _, b in ipairs(_breaches) do
+		if b.Active then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function setBreachVisual(entry: BreachEntry, active: boolean)
+	entry.Active = active
+	entry.Part.Transparency = if active then 0.1 else 1
+	entry.Prompt.Enabled = active
+	if entry.Emitter then
+		entry.Emitter.Enabled = active
+	end
+	if entry.Sign then
+		entry.Sign.Enabled = active
+	end
+end
+
+local function updatePumpVisuals()
+	local active = _pumpTimeLeft > 0
+	if _pumpPrompt then
+		_pumpPrompt.ActionText = if active then "Bilge Pump Running" else "Start Bilge Pump"
+		_pumpPrompt.Enabled = not active
+	end
+	if _pumpLight then
+		_pumpLight.Color = if active then Color3.fromRGB(64, 224, 128) else Color3.fromRGB(235, 72, 62)
+	end
+end
+
+local function updateWaterVisual()
+	local water = _floodWater
+	local weld = _floodWeld
+	if not (water and water.Parent and weld and weld.Parent) then
+		return
+	end
+	if _waterLevel <= 0.5 then
+		water.Transparency = 1
+	else
+		water.Transparency = 0.42
+		local offsetY = -2.6 + (_waterLevel / 100) * 13.1
+		weld.C0 = CFrame.new(0, offsetY, 6)
+	end
+end
+
+function HullFloodingService.Init(remotesFolder: Folder)
+	local function ensureRemote(name: string): RemoteEvent
+		local existing = remotesFolder:FindFirstChild(name)
+		if existing and existing:IsA("RemoteEvent") then
+			return existing
+		end
+		local re = Instance.new("RemoteEvent")
+		re.Name = name
+		re.Parent = remotesFolder
+		return re
+	end
+
+	local bailRemote = ensureRemote("VS03_RequestBucketBail")
+	local leakTestRemote = ensureRemote("VS03_RequestTestLeak")
+
+	bailRemote.OnServerEvent:Connect(function(player: Player)
+		if _waterLevel < ShipConfig.BucketBailMinWater then
+			return
+		end
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
+			return
+		end
+		local now = os.clock()
+		if now - (_lastBailAt[player] or 0) < ShipConfig.BucketBailCooldownSec then
+			return
+		end
+		_lastBailAt[player] = now
+		_waterLevel = math.max(0, _waterLevel - ShipConfig.BucketBailAmount)
+		updateWaterVisual()
+	end)
+
+	leakTestRemote.OnServerEvent:Connect(function(player: Player)
+		local now = os.clock()
+		if now - (_lastLeakTestAt[player] or 0) < ShipConfig.RemoteCooldownSec then
+			return
+		end
+		_lastLeakTestAt[player] = now
+		HullFloodingService.SpawnBreach()
+	end)
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		_lastBailAt[player] = nil
+		_lastLeakTestAt[player] = nil
+		_lastSlipAt[player] = nil
+	end)
+end
+
+function HullFloodingService.AttachVessel(vessel: Model)
+	table.clear(_breaches)
+	_floodWater = nil
+	_floodWeld = nil
+	_pumpPrompt = nil
+	_pumpLight = nil
+
+	local breachFolder = vessel:FindFirstChild("BreachPoints")
+	if breachFolder then
+		for _, child in ipairs(breachFolder:GetChildren()) do
+			if child:IsA("BasePart") then
+				local prompt = Instance.new("ProximityPrompt")
+				prompt.Name = "PatchPrompt"
+				prompt.KeyboardKeyCode = Enum.KeyCode.E
+				prompt.ActionText = "Patch Breach"
+				prompt.ObjectText = "Hull Leak"
+				prompt.HoldDuration = 1.6
+				prompt.MaxActivationDistance = 12
+				prompt.RequiresLineOfSight = false
+				prompt.Enabled = false
+				prompt.Parent = child
+
+				local entry: BreachEntry = {
+					Part = child,
+					Prompt = prompt,
+					Emitter = child:FindFirstChild("LeakSpray") :: ParticleEmitter?,
+					Sign = child:FindFirstChild("LeakSign") :: BillboardGui?,
+					Active = false,
+				}
+				prompt.Triggered:Connect(function(player: Player)
+					local char = player.Character
+					local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+					if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
+						return
+					end
+					setBreachVisual(entry, false)
+				end)
+				table.insert(_breaches, entry)
+			end
+		end
+	end
+
+	local fw = vessel:FindFirstChild("FloodWater")
+	if fw and fw:IsA("BasePart") then
+		_floodWater = fw
+		local weld = fw:FindFirstChild("FloodWaterWeld")
+		if weld and weld:IsA("Weld") then
+			_floodWeld = weld
+		end
+	end
+
+	local colliders = vessel:FindFirstChild("Colliders")
+	local pump = if colliders then colliders:FindFirstChild("Col_BilgePump") else nil
+	if pump and pump:IsA("BasePart") then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "PumpPrompt"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.ActionText = "Start Bilge Pump"
+		prompt.ObjectText = "Bilge Pump"
+		prompt.HoldDuration = 0.5
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = pump
+		prompt.Triggered:Connect(function(player: Player)
+			local char = player.Character
+			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+			if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
+				return
+			end
+			if _pumpTimeLeft <= 0 then
+				_pumpTimeLeft = ShipConfig.PumpRunDurationSec
+				updatePumpVisuals()
+			end
+		end)
+		_pumpPrompt = prompt
+
+		local light = Instance.new("Part")
+		light.Name = "PumpStatusLight"
+		light.Size = Vector3.new(1.4, 1.4, 1.4)
+		light.Shape = Enum.PartType.Ball
+		light.Material = Enum.Material.Neon
+		light.Color = Color3.fromRGB(235, 72, 62)
+		light.CanCollide = false
+		light.CanQuery = false
+		light.Massless = true
+		light.CFrame = pump.CFrame * CFrame.new(0, 4.2, 0)
+		light.Parent = pump
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = pump
+		w.Part1 = light
+		w.Parent = light
+		_pumpLight = light
+	end
+
+	updateWaterVisual()
+	updatePumpVisuals()
+end
+
+function HullFloodingService.Reset()
+	_waterLevel = 0
+	_pumpTimeLeft = 0
+	table.clear(_lastSlipAt)
+	for _, entry in ipairs(_breaches) do
+		setBreachVisual(entry, false)
+	end
+	updateWaterVisual()
+	updatePumpVisuals()
+end
+
+function HullFloodingService.SpawnBreach(): boolean
+	local intact: { BreachEntry } = {}
+	for _, entry in ipairs(_breaches) do
+		if not entry.Active then
+			table.insert(intact, entry)
+		end
+	end
+	if #intact == 0 then
+		return false
+	end
+	local picked = intact[math.random(1, #intact)]
+	setBreachVisual(picked, true)
+	return true
+end
+
+function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Player) -> ()): FloodState
+	local activeBreaches = countActiveBreaches()
+
+	-- Stage 1: Inflow from open breaches
+	if activeBreaches > 0 then
+		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * dt
+	end
+
+	-- Stage 2: Active Bilge Pump drainage
+	if _pumpTimeLeft > 0 then
+		_pumpTimeLeft = math.max(0, _pumpTimeLeft - dt)
+		_waterLevel -= ShipConfig.PumpDrainPerSec * dt
+		if _waterLevel <= 0 then
+			_waterLevel = 0
+			_pumpTimeLeft = 0
+		end
+		updatePumpVisuals()
+	end
+
+	_waterLevel = math.clamp(_waterLevel, 0, 100)
+	updateWaterVisual()
+
+	-- Wet-floor slip trigger on flooded lower deck
+	if _waterLevel >= ShipConfig.WetSlipMinWater and hullRoot then
+		local now = os.clock()
+		local forceSlip = RunService:IsStudio() and Workspace:GetAttribute("VS03_ForceSlip") == true
+		if forceSlip then
+			Workspace:SetAttribute("VS03_ForceSlip", nil)
+		end
+		for _, player in ipairs(Players:GetPlayers()) do
+			local char = player.Character
+			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+			local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+			if char and hum and hrp and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true then
+				local localPos = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
+				local onLowerDeck = localPos.Y < 8
+				local moving = hum.MoveDirection.Magnitude > 0.5
+				if onLowerDeck and (forceSlip or (moving and (now - (_lastSlipAt[player] or 0) >= ShipConfig.WetSlipCooldownSec))) then
+					if forceSlip or math.random() < (ShipConfig.WetSlipChancePerSec * dt) then
+						_lastSlipAt[player] = now
+						onSlip(player)
+					end
+				end
+			end
+		end
+	end
+
+	return {
+		WaterLevel = math.floor(_waterLevel + 0.5),
+		ActiveBreaches = activeBreaches,
+		PumpActive = _pumpTimeLeft > 0,
+		PumpTimeLeft = _pumpTimeLeft,
+		FloodCritical = _waterLevel >= 75,
+	}
+end
+
+return HullFloodingService

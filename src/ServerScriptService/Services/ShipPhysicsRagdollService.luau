@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
+local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -263,12 +264,17 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			end
 
 			if nav.JustHitReef then
+				HullFloodingService.SpawnBreach()
 				for _, player in ipairs(Players:GetPlayers()) do
 					if not ShipPhysicsRagdollService.IsRagdolled(player) then
 						ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(6, 11, 7))
 					end
 				end
 			end
+
+			local flood = HullFloodingService.Step(dt, getHullRoot(), function(player: Player)
+				ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(4, 9, 4))
+			end)
 
 			if not FeatureFlags.MovingShipFallbackToAnchored then
 				-- position, heading and speed come from NavigationService (VS-02)
@@ -296,6 +302,11 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				SalvageScore = nav.SalvageScore,
 				ReefHits = nav.ReefHits,
 				Arrived = nav.Arrived,
+				WaterLevel = flood.WaterLevel,
+				ActiveBreaches = flood.ActiveBreaches,
+				PumpActive = flood.PumpActive,
+				PumpTimeLeft = flood.PumpTimeLeft,
+				FloodCritical = flood.FloodCritical,
 				DistanceZ = _distanceZ,
 				Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else NavigationService.GetSpeed(),
 				RollDeg = _currentRollDeg,

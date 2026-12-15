@@ -17,6 +17,7 @@ local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 local ragdollRemote = remotes:WaitForChild("VS01_RequestTestRagdoll") :: RemoteEvent
 local ragdollStateRemote = remotes:WaitForChild("VS01_RagdollStateChanged") :: RemoteEvent
 local resetRemote = remotes:WaitForChild("VS01_RequestResetRound") :: RemoteEvent
+local leakRemote = remotes:WaitForChild("VS03_RequestTestLeak") :: RemoteEvent
 
 -- Replaceable Character Scope (roblox-characters pattern)
 local generation = 0
@@ -169,7 +170,7 @@ screenGui.Parent = playerGui
 
 local panel = Instance.new("Frame")
 panel.Name = "Panel"
-panel.Size = UDim2.fromOffset(244, 162)
+panel.Size = UDim2.fromOffset(244, 206)
 panel.Position = UDim2.new(1, -16, 0, 16)
 panel.AnchorPoint = Vector2.new(1, 0)
 panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
@@ -218,6 +219,9 @@ end
 
 local ragdollBtn = makeButton("RagdollBtn", "Test Ragdoll", 8, Color3.fromRGB(224, 112, 48))
 local resetBtn = makeButton("ResetBtn", "Reset Round", 128, Color3.fromRGB(52, 128, 208))
+local leakBtn = makeButton("LeakBtn", "Spawn Leak", 8, Color3.fromRGB(186, 68, 68))
+leakBtn.Size = UDim2.fromOffset(228, 36)
+leakBtn.Position = UDim2.fromOffset(8, 160)
 
 ragdollBtn.Activated:Connect(function()
 	ragdollRemote:FireServer()
@@ -225,6 +229,10 @@ end)
 
 resetBtn.Activated:Connect(function()
 	resetRemote:FireServer()
+end)
+
+leakBtn.Activated:Connect(function()
+	leakRemote:FireServer()
 end)
 
 stateRemote.OnClientEvent:Connect(function(snap)

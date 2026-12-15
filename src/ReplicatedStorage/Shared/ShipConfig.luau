@@ -61,6 +61,18 @@ local ShipConfig = {
 	ReefHitCooldownSec = 4.0,
 	ReefBounceSpeed = -4,
 	SalvagePickupRadius = 42,
+
+	-- VS-03 Hull Damage, 2-Stage Progressive Flooding & Bilge Pump/Bucket (GDI-L2-Q04, L2-Q05). [ASSUMPTION]
+	MaxBreaches = 4,
+	BreachInflowPerSec = 2.2,
+	PumpDrainPerSec = 5.5,
+	PumpRunDurationSec = 12.0,
+	BucketBailAmount = 4.0,
+	BucketBailCooldownSec = 1.5,
+	BucketBailMinWater = 10.0,
+	WetSlipMinWater = 25.0,
+	WetSlipCooldownSec = 10.0,
+	WetSlipChancePerSec = 0.22,
 }
 
 return table.freeze(ShipConfig)

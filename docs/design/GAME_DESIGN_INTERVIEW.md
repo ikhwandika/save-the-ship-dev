@@ -1,6 +1,6 @@
 # SAVE THE SHIP! — Game Design Interview (Redesigned Baseline)
 
-**Status:** `ACTIVE INTERVIEW — NEXT: GDI-L1-Q01`  
+**Status:** `COMPLETED — 48/48 OWNER APPROVED (2026-12-15)`  
 **GAME IMPLEMENTATION:** `NOT AUTHORIZED`  
 **Concept Source:** [`INITIAL_GAME_CONCEPT_v0.1.md`](INITIAL_GAME_CONCEPT_v0.1.md)  
 **Decision Log:** [`DESIGN_DECISION_REGISTER.md`](../registers/DESIGN_DECISION_REGISTER.md)  
@@ -20,7 +20,7 @@
 
 ---
 
-## Ringkasan Struktur Interview (40 Pertanyaan)
+## Ringkasan Struktur Interview (48 Pertanyaan)
 
 | Level | Fokus | Rentang ID | Jumlah |
 |---|---|---|---:|
@@ -28,6 +28,7 @@
 | **Level 2** | Core Gameplay Architecture | `GDI-L2-Q01` .. `GDI-L2-Q13` | 13 |
 | **Level 3** | System Design & Technical Feasibility | `GDI-L3-Q01` .. `GDI-L3-Q09` | 9 |
 | **Level 4** | Vertical Slice Definition | `GDI-L4-Q01` .. `GDI-L4-Q06` | 6 |
+| **Level 5** | Growth, Retention & LiveOps Strategy | `GDI-L5-Q01` .. `GDI-L5-Q08` | 8 |
 
 ---
 
@@ -846,3 +847,40 @@
 - **Dampak:** Menjadi gerbang final sebelum transisi dari Pre-Production/VS menuju Full Production.
 - **Dependensi:** `GDI-L4-Q05`.
 - **Rekomendasi Game Director:** **Opsi A** — Prinsip wajib manajemen proyek game profesional.
+
+
+---
+
+# LEVEL 5 — GROWTH, RETENTION & LIVEOPS STRATEGY
+
+### `GDI-L5-Q01` — Discovery & Organic Viral Loop
+- **Status:** `LOCKED — OWNER APPROVED (2026-12-15)`
+- **Pilihan Terpilih:** **A — Friend-Driven Co-op + Clip-Worthy Slapstick Loop** (bonus main bareng teman, invite mudah di lobby, end-screen foto/awards viral di TikTok/Shorts).
+
+### `GDI-L5-Q02` — First-5-Minute Onboarding & D1 Retention Hook
+- **Status:** `LOCKED — OWNER APPROVED (2026-12-15)`
+- **Pilihan Terpilih:** **A — Zero-Text-Wall Action Onboarding** (naik kapal <30 dtk, insiden pertama ringan dengan ikon 3D jelas agar langsung paham sambil bermain).
+
+### `GDI-L5-Q03` — Lobby, Party & Rematch Architecture
+- **Status:** `LOCKED — OWNER APPROVED (2026-12-15)`
+- **Pilihan Terpilih:** **B (Owner Specification) — Multi-Place Architecture** (Social Dock Lobby Place terpisah dari Gameplay Place via `TeleportService`/`ReserveServer` + Persistent Party + 1-Tap Rematch).
+
+### `GDI-L5-Q04` — D7 / D30 Retention Engine (Post-VS)
+- **Status:** `LOCKED — OWNER APPROVED (2026-12-15)`
+- **Pilihan Terpilih:** **A — Daily/Weekly Crew Quests + Cosmetic Collection Catalog + Voyage Pass (Season Track)**.
+
+### `GDI-L5-Q05` — Monetization Architecture (Post-VS)
+- **Status:** `LOCKED — OWNER APPROVED (2026-12-15; OVERRIDES L2-Q13)`
+- **Pilihan Terpilih:** **C (Owner Directive) — Co-op Balanced P2W + Maximized Monetization Suite** (`MonetizationEnabled = false` selama VS sampai DataStore & Receipt QA lulus; pemain gratis tetap 100% bisa menang).
+
+### `GDI-L5-Q06` — LiveOps Update Cadence & Content Scalability
+- **Status:** `LOCKED — OWNER APPROVED (2026-12-15)`
+- **Pilihan Terpilih:** **A — Bi-Weekly Modular Drops + Monthly Limited-Time Events + Seasonal Major Updates (2–3 bulan)**.
+
+### `GDI-L5-Q07` — Community & Creator Strategy
+- **Status:** `LOCKED — OWNER APPROVED (2026-12-15)`
+- **Pilihan Terpilih:** **B — Roblox Group & Code Redeem saja** (hadiah gabung Roblox Group + sistem redeem code).
+
+### `GDI-L5-Q08` — Analytics & LiveOps Telemetry
+- **Status:** `LOCKED — OWNER APPROVED (2026-12-15)`
+- **Pilihan Terpilih:** **A — Full Roblox `AnalyticsService` Instrumentation** (Onboarding Funnel, Balance/Quit Telemetry, Device Perf PC vs Mobile, Economy Tracking).

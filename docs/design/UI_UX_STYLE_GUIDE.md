@@ -1,6 +1,7 @@
 # SAVE THE SHIP! — UI/UX Style Guide (`Maritime Cartoon Hybrid`)
 
 **Status:** `APPROVED BY OWNER (CR-02 — 2026-12-15)`  
+**Production Pipeline:** [`PRODUCTION_PIPELINE.md`](../governance/PRODUCTION_PIPELINE.md) (Figma + Roblox UI Kits → FigBloxUI / UILint / RoImport / RbxUIConnect → Luau wiring)  
 **Visual Alignment:** Matches *Stylized / Vibrant Cartoon-Arcade* ship & world (`GDI-L1-Q12`) and the *Maritime Front-Page Newspaper* End-Screen (`VS-07`).
 
 ---
@@ -48,7 +49,7 @@
 |---|---|---|
 | **Top-Center** | `VoyageCompassBar` | Compact Navy & Brass pill: Zone name + Route `%` + `OceanCyan` progress bar + `Salvage` & `Reefs` counters + compact `Water %` / `Leaks` / `Pump` status strip. |
 | **Top-Right** | `DevDrawerToggle` | Small `[DEV]` pill (`NavySurface` + `BrassGold` trim) that expands a collapsible drawer for QA/Debug telemetry (`Dist`, `Spd`, `Roll/Pitch`, `OOB`) and test buttons (`Test Ragdoll`, `Reset Round`, `Spawn Leak`). |
-| **Bottom-Left** | `QuickCalloutBar` | Compact 2×2 chunky grid (`LEAK [1]`, `FIRE [2]`, `HELP [3]`, `BRACE [4]`) with nautical/comic icons. |
+| **Bottom-Left** | *(Reserved Clear)* | Kept clear (`CR-03`: Roblox native chat is used for crew callouts; no Quick-Callout Bar needed). |
 | **Bottom-Center** | `ToolSlotAndPicker` | Active Tool brass badge (`Hammer`, `Wrench`, `Extinguisher`, `Bucket`, or `None`) + contextual Action button when aiming/near crisis + 1-Tap `Tool Rack` picker modal when opened. |
 | **Bottom-Right** | *(Reserved Clear)* | Kept unobstructed for Roblox mobile Jump button and camera thumb control. |
 

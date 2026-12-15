@@ -99,3 +99,12 @@
 | `CR-02-C` | Tata Letak HUD & Pemisahan Debug | **Minimalist Nautical HUD + Tombol Lipat `[DEV]`** | Atas-Tengah = Kompas Rute & Bar Banjir/Krisis; Bawah-Kiri = Callout Wheel; Bawah-Tengah = Slot Active Tool + Aksi; Bawah-Kanan = kosong untuk Jump mobile; semua kontrol QA/Debug dipindah ke drawer `[DEV]` | `APPROVED` | 2026-12-15 |
 | `CR-02-D` | Pendekatan Aksi Perbaikan & 3D Tool | **Hybrid Taktil per Krisis** dengan 4 3D Tool di tangan, animasi `Motor6D`, VFX & SFX | Extinguisher (aim+hold semprot busa ke api + 3D ring), Bucket (ciduk & buang air fisik), Hammer (ayun paku papan berirama), Wrench (panel Breaker Listrik / Torque Crank Mesin), Bilge Pump (putar katup) | `APPROVED` | 2026-12-15 |
 | `CR-02-E` | Alur Produksi UI/UX & 3D Tool | **Style Guide + Preview Visual dulu**, lalu bangun 4 3D Tool stylized multi-part di Studio + animasi/VFX/SFX | Mencegah rework visual sebelum eksekusi di Studio | `APPROVED` | 2026-12-15 |
+
+---
+
+## Change Request `CR-03` — Official Non-Generic Production Pipeline & HUD Cleanup (`2026-12-15`)
+
+| Decision ID | Topik | Keputusan Owner | Alasan & Konsekuensi | Status | Tanggal Persetujuan |
+|---|---|---|---|---|---|
+| `CR-03-A` | Penghapusan Quick-Callout Bar (`LEAK`/`FIRE`/`HELP`/`BRACE`) | **Hapus Quick-Callout Bar; gunakan chat bawaan Roblox** | Menjaga HUD bawah-kiri tetap bersih dan menghindari tombol berlebihan di layar mobile | `APPROVED` | 2026-12-15 |
+| `CR-03-B` | Official Non-Generic Production Pipeline | **UI:** Figma + Roblox UI Kits → FigBloxUI / UILint / RoImport / RbxUIConnect → Luau QA; **3D Model, VFX & Animasi:** Blender; **SFX:** `/roblox-sfx` | Menjamin standar visual, animasi, VFX, dan audio non-generik lintas fase; terdokumentasi di [`PRODUCTION_PIPELINE.md`](../governance/PRODUCTION_PIPELINE.md) | `APPROVED` | 2026-12-15 |

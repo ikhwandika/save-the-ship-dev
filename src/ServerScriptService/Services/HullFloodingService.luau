@@ -43,6 +43,8 @@ local _pumpLight: BasePart? = nil
 
 local _waterLevel = 0
 local _pumpTimeLeft = 0
+local _pumpBlocked = false
+local _pumpBlockReason = ""
 local _lastBailAt: { [Player]: number } = {}
 local _lastLeakTestAt: { [Player]: number } = {}
 local _lastSlipAt: { [Player]: number } = {}
@@ -72,12 +74,36 @@ end
 local function updatePumpVisuals()
 	local active = _pumpTimeLeft > 0
 	if _pumpPrompt then
-		_pumpPrompt.ActionText = if active then "Bilge Pump Running" else "Start Bilge Pump"
-		_pumpPrompt.Enabled = not active
+		if _pumpBlocked then
+			_pumpPrompt.ActionText = "Pump Blocked"
+			_pumpPrompt.ObjectText = if _pumpBlockReason ~= "" then _pumpBlockReason else "Bilge Pump (Blocked)"
+			_pumpPrompt.Enabled = false
+		else
+			_pumpPrompt.ObjectText = "Bilge Pump"
+			_pumpPrompt.ActionText = if active then "Bilge Pump Running" else "Start Bilge Pump"
+			_pumpPrompt.Enabled = not active
+		end
 	end
 	if _pumpLight then
-		_pumpLight.Color = if active then Color3.fromRGB(64, 224, 128) else Color3.fromRGB(235, 72, 62)
+		if _pumpBlocked then
+			_pumpLight.Color = Color3.fromRGB(140, 82, 42)
+		else
+			_pumpLight.Color = if active then Color3.fromRGB(64, 224, 128) else Color3.fromRGB(235, 72, 62)
+		end
 	end
+end
+
+function HullFloodingService.SetPumpBlocked(blocked: boolean, reason: string?)
+	local nextReason = reason or ""
+	if _pumpBlocked == blocked and _pumpBlockReason == nextReason then
+		return
+	end
+	_pumpBlocked = blocked
+	_pumpBlockReason = nextReason
+	if blocked and _pumpTimeLeft > 0 then
+		_pumpTimeLeft = 0
+	end
+	updatePumpVisuals()
 end
 
 local function updateWaterVisual()
@@ -226,7 +252,7 @@ function HullFloodingService.AttachVessel(vessel: Model)
 			if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
 				return
 			end
-			if _pumpTimeLeft <= 0 then
+			if not _pumpBlocked and _pumpTimeLeft <= 0 then
 				_pumpTimeLeft = ShipConfig.PumpRunDurationSec
 				updatePumpVisuals()
 			end
@@ -258,6 +284,8 @@ end
 function HullFloodingService.Reset()
 	_waterLevel = 0
 	_pumpTimeLeft = 0
+	_pumpBlocked = false
+	_pumpBlockReason = ""
 	table.clear(_lastSlipAt)
 	for _, entry in ipairs(_breaches) do
 		setBreachVisual(entry, false)

@@ -19,6 +19,7 @@ local ragdollRemote = remotes:WaitForChild("VS01_RequestTestRagdoll") :: RemoteE
 local ragdollStateRemote = remotes:WaitForChild("VS01_RagdollStateChanged") :: RemoteEvent
 local resetRemote = remotes:WaitForChild("VS01_RequestResetRound") :: RemoteEvent
 local leakRemote = remotes:WaitForChild("VS03_RequestTestLeak") :: RemoteEvent
+local crisisRemote = remotes:WaitForChild("VS04_RequestTestCrisis") :: RemoteEvent
 
 -- Replaceable Character Scope (roblox-characters pattern)
 local generation = 0
@@ -314,7 +315,7 @@ screenGui.Parent = playerGui
 
 local panel = Instance.new("Frame")
 panel.Name = "Panel"
-panel.Size = UDim2.fromOffset(244, 206)
+panel.Size = UDim2.fromOffset(244, 246)
 panel.Position = UDim2.new(1, -16, 0, 16)
 panel.AnchorPoint = Vector2.new(1, 0)
 panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
@@ -378,6 +379,19 @@ end)
 leakBtn.Activated:Connect(function()
 	leakRemote:FireServer()
 end)
+
+local function makeCrisisBtn(text: string, x: number, kind: string, color: Color3)
+	local b = makeButton("Crisis_" .. kind, text, x, color)
+	b.Size = UDim2.fromOffset(72, 32)
+	b.Position = UDim2.fromOffset(x, 204)
+	b.TextSize = 11
+	b.Activated:Connect(function()
+		crisisRemote:FireServer(kind)
+	end)
+end
+makeCrisisBtn("Engine", 8, "Engine", Color3.fromRGB(196, 128, 42))
+makeCrisisBtn("Power", 86, "Electrical", Color3.fromRGB(186, 162, 42))
+makeCrisisBtn("Fire", 164, "Fire", Color3.fromRGB(204, 72, 48))
 
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then

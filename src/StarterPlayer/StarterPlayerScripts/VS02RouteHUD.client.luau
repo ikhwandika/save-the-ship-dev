@@ -18,7 +18,7 @@ screenGui.Parent = playerGui
 
 local topBar = Instance.new("Frame")
 topBar.Name = "TopBar"
-topBar.Size = UDim2.fromOffset(380, 80)
+topBar.Size = UDim2.fromOffset(380, 102)
 topBar.AnchorPoint = Vector2.new(0.5, 0)
 topBar.Position = UDim2.new(0.5, 0, 0, 12)
 topBar.BackgroundColor3 = Color3.fromRGB(16, 24, 38)
@@ -82,6 +82,18 @@ floodFill.BorderSizePixel = 0
 floodFill.Parent = floodBg
 Instance.new("UICorner", floodFill).CornerRadius = UDim.new(0, 4)
 
+local crisisLabel = Instance.new("TextLabel")
+crisisLabel.Name = "CrisisLabel"
+crisisLabel.Size = UDim2.new(1, -16, 0, 18)
+crisisLabel.Position = UDim2.fromOffset(8, 80)
+crisisLabel.BackgroundTransparency = 1
+crisisLabel.TextColor3 = Color3.fromRGB(168, 232, 186)
+crisisLabel.Font = Enum.Font.GothamMedium
+crisisLabel.TextSize = 12
+crisisLabel.TextXAlignment = Enum.TextXAlignment.Left
+crisisLabel.Text = "Engine: OK  |  Power: ON  |  Fires: 0"
+crisisLabel.Parent = topBar
+
 local bailBtn = Instance.new("TextButton")
 bailBtn.Name = "BailButton"
 bailBtn.Size = UDim2.fromOffset(156, 46)
@@ -112,7 +124,7 @@ local autoBadge = Instance.new("TextLabel")
 autoBadge.Name = "AutopilotBadge"
 autoBadge.Size = UDim2.fromOffset(140, 24)
 autoBadge.AnchorPoint = Vector2.new(0.5, 0)
-autoBadge.Position = UDim2.new(0.5, 0, 0, 98)
+autoBadge.Position = UDim2.new(0.5, 0, 0, 120)
 autoBadge.BackgroundColor3 = Color3.fromRGB(36, 152, 118)
 autoBadge.TextColor3 = Color3.new(1, 1, 1)
 autoBadge.Font = Enum.Font.GothamBold
@@ -180,4 +192,16 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	floodFill.BackgroundColor3 = if critical then Color3.fromRGB(238, 86, 72) else Color3.fromRGB(56, 168, 238)
 	canBail = water >= 10
 	bailBtn.Visible = canBail
+
+	local engBad = snap.EngineFailed == true
+	local elecBad = snap.ElectricalFailed == true
+	local fires = snap.ActiveFires or 0
+	local anyCrisis = engBad or elecBad or fires > 0
+	crisisLabel.TextColor3 = if anyCrisis then Color3.fromRGB(255, 168, 92) else Color3.fromRGB(168, 232, 186)
+	crisisLabel.Text = string.format(
+		"Engine: %s  |  Power: %s  |  Fires: %d",
+		if engBad then "FAIL" else "OK",
+		if elecBad then "OFF" else "ON",
+		fires
+	)
 end)

@@ -702,16 +702,17 @@ function ShipBuilderService.BuildVessel(): Model
 	waterFolder.Name = "FloodWaterVolumes"
 	waterFolder.Parent = model
 
-	local waterDefs = {
-		{ Name = "Water_Mid", SizeX = 44, SizeZ = 76, Z = 4 },
-		{ Name = "Water_Fwd", SizeX = 24, SizeZ = 18, Z = -41 },
-		{ Name = "Water_Aft", SizeX = 28, SizeZ = 20, Z = 54 },
-	}
-	for _, wd in ipairs(waterDefs) do
+	local waterZ = { -51, -43, -35, -27, -19, -11, -3, 5, 13, 21, 29, 37, 45, 53, 61, 69 }
+	for i = 1, #waterZ - 1 do
+		local z0 = waterZ[i]
+		local z1 = waterZ[i + 1]
+		local midZ = (z0 + z1) * 0.5
+		local lenZ = z1 - z0
+		local widthX = math.min(hullHalfWidth(z0), hullHalfWidth(z1)) * 0.86 * 2
 		local wp = createPart({
-			Name = wd.Name,
-			Size = Vector3.new(wd.SizeX, 0.4, wd.SizeZ),
-			CFrame = baseCF * CFrame.new(0, -2.3, wd.Z),
+			Name = "WaterStrip_" .. tostring(i),
+			Size = Vector3.new(widthX, 0.4, lenZ),
+			CFrame = baseCF * CFrame.new(0, -2.3, midZ),
 			Color = Color3.fromRGB(36, 158, 224),
 			Material = Enum.Material.SmoothPlastic,
 			Transparency = 1,
@@ -720,14 +721,14 @@ function ShipBuilderService.BuildVessel(): Model
 			Massless = true,
 			Parent = waterFolder,
 		})
-		wp:SetAttribute("BaseX", wd.SizeX)
-		wp:SetAttribute("BaseZSize", wd.SizeZ)
-		wp:SetAttribute("BaseZOffset", wd.Z)
+		wp:SetAttribute("BaseX", widthX)
+		wp:SetAttribute("BaseZSize", lenZ)
+		wp:SetAttribute("BaseZOffset", midZ)
 		local weld = Instance.new("Weld")
 		weld.Name = "WaterWeld"
 		weld.Part0 = hullRoot
 		weld.Part1 = wp
-		weld.C0 = CFrame.new(0, -2.3, wd.Z)
+		weld.C0 = CFrame.new(0, -2.3, midZ)
 		weld.Parent = wp
 	end
 

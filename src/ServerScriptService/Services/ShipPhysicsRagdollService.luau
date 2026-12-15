@@ -129,7 +129,12 @@ function ShipPhysicsRagdollService.RecoverRagdoll(player: Player)
 		return
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then
+		hrp.CanCollide = true
+	end
 
+	local keepCollide = { Head = true, UpperTorso = true, Torso = true }
 	for _, desc in ipairs(character:GetDescendants()) do
 		if desc:IsA("BallSocketConstraint") and desc.Name == "VS01_RagdollSocket" then
 			desc:Destroy()
@@ -137,11 +142,14 @@ function ShipPhysicsRagdollService.RecoverRagdoll(player: Player)
 			desc:Destroy()
 		elseif desc:IsA("Motor6D") then
 			desc.Enabled = true
+		elseif desc:IsA("BasePart") and desc.Name ~= "HumanoidRootPart" then
+			desc.CanCollide = keepCollide[desc.Name] == true
 		end
 	end
 
 	character:SetAttribute("VS01_Ragdolled", false)
 	if humanoid then
+		humanoid.AutoRotate = true
 		humanoid.PlatformStand = false
 		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
 	end
@@ -169,8 +177,17 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 	_ragdollActive[player] = true
 	character:SetAttribute("VS01_Ragdolled", true)
 
+	local ragdollLimbs = {
+		Head = true, UpperTorso = true, LowerTorso = true,
+		LeftUpperArm = true, RightUpperArm = true,
+		LeftUpperLeg = true, RightUpperLeg = true,
+		Torso = true,
+	}
+	hrp.CanCollide = false
 	for _, desc in ipairs(character:GetDescendants()) do
-		if desc:IsA("Motor6D") and desc.Part0 and desc.Part1 and desc.Name ~= "RootJoint" then
+		if desc:IsA("BasePart") and ragdollLimbs[desc.Name] then
+			desc.CanCollide = true
+		elseif desc:IsA("Motor6D") and desc.Part0 and desc.Part1 and desc.Name ~= "RootJoint" and desc.Name ~= "Root" then
 			local att0 = Instance.new("Attachment")
 			att0.Name = "VS01_RagAtt0"
 			att0.CFrame = desc.C0
@@ -187,13 +204,16 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 			socket.Attachment1 = att1
 			socket.LimitsEnabled = true
 			socket.TwistLimitsEnabled = true
-			socket.UpperAngle = 45
+			socket.UpperAngle = 75
+			socket.TwistLowerAngle = -45
+			socket.TwistUpperAngle = 45
 			socket.Parent = desc.Part0
 
 			desc.Enabled = false
 		end
 	end
 
+	humanoid.AutoRotate = false
 	humanoid.PlatformStand = true
 	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 

@@ -51,6 +51,7 @@ local _autopilotLeft = 0
 local _driftPhase = 0
 local _reefHits = 0
 local _lastReefHitAt = -100
+local _reefCooldowns: { [string]: number } = {}
 local _salvageCount = 0
 local _salvageScore = 0
 local _collectedSalvage: { [string]: boolean } = {}
@@ -237,6 +238,7 @@ function NavigationService.Reset()
 	_driftPhase = 0
 	_reefHits = 0
 	_lastReefHitAt = -100
+	table.clear(_reefCooldowns)
 	_salvageCount = 0
 	_salvageScore = 0
 	table.clear(_collectedSalvage)
@@ -338,10 +340,16 @@ function NavigationService.Step(dt: number): NavState
 			if distSq < minDist * minDist then
 				local dist = math.sqrt(distSq)
 				local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
-				_x = reef.X + nx * (minDist + 2)
-				_z = math.min(0, reef.Z + nz * (minDist + 2))
-				if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec then
+				_x = reef.X + nx * (minDist + 6)
+				_z = math.min(0, reef.Z + nz * (minDist + 6))
+				if nx >= 0 then
+					_yaw = math.min(_yaw, -math.rad(18))
+				else
+					_yaw = math.max(_yaw, math.rad(18))
+				end
+				if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec and now >= (_reefCooldowns[reef.Id] or 0) then
 					_lastReefHitAt = now
+					_reefCooldowns[reef.Id] = now + 8.0
 					_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
 					_reefHits += 1
 					justHitReef = true

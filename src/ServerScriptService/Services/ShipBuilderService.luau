@@ -263,8 +263,8 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		local bb = Instance.new("BillboardGui")
 		bb.Size = UDim2.fromOffset(90, 28)
 		bb.StudsOffset = Vector3.new(0, 7, 0)
-		bb.AlwaysOnTop = true
-		bb.MaxDistance = 420
+		bb.AlwaysOnTop = false
+		bb.MaxDistance = 260
 		bb.Parent = box
 		local bLbl = Instance.new("TextLabel")
 		bLbl.Size = UDim2.fromScale(1, 1)

@@ -58,7 +58,7 @@ local ShipConfig = {
 	HelmMaxDistance = 18,
 	HelmInputMinInterval = 0.04,
 	ShipCollisionRadius = 26,
-	ReefHitCooldownSec = 2.0,
+	ReefHitCooldownSec = 4.0,
 	ReefBounceSpeed = -4,
 	SalvagePickupRadius = 42,
 }

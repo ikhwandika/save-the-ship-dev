@@ -87,12 +87,20 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 	end
 	if payload.Active then
 		lastShipCF = nil
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
+		humanoid.AutoRotate = false
+		humanoid.PlatformStand = true
 		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 		if typeof(payload.Impulse) == "Vector3" and payload.Impulse.Magnitude > 0 then
 			hrp:ApplyImpulse(payload.Impulse * hrp.AssemblyMass)
 		end
+		local dir = if math.random() < 0.5 then 1 else -1
+		hrp.AssemblyAngularVelocity = Vector3.new(5.5 * dir, 2.5 * dir, -5.5 * dir)
 	else
 		lastShipCF = nil
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+		humanoid.AutoRotate = true
+		humanoid.PlatformStand = false
 		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
 	end
 end)

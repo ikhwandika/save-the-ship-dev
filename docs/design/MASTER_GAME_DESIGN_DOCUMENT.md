@@ -47,6 +47,33 @@
 - **PONR & Shared Lifeboat (`L2-Q09`, `L2-Q10`):** Saat batas mutlak tercapai, PONR terkunci permanen (perbaikan dikunci) dan countdown tenggelam dimulai; kru berlari ke **Shared Lifeboat** yang meluncur otomatis saat semua kru hidup naik atau countdown habis.
 - **Outcome & Awards (`L2-Q12`):** *Tiered Performance Rating + Fun Slapstick Awards + Currency* di layar akhir.
 
+### 2.4 4-Act Expedition Pacing (`[ASSUMPTION]` Starting Numbers — Anti Mid-Game Fatigue)
+Untuk menjaga kurva *Flow* selama ekspedisi **10–15 menit** (`L1-Q08`, `L1-Q09`):
+- **Act 1 — Warmup & First Leak (`0:00–2:30` `[ASSUMPTION]`):** Cuaca cerah/berombak ringan; 1 insiden pemanasan (*Zero-Text-Wall Onboarding* `L5-Q02`) agar pemain baru langsung mencoba mini-game & alat.
+- **Act 2 — Reef & Squall (`2:30–6:30` `[ASSUMPTION]`):** Kemudi aktif menghindari karang, *Safe vs Risky Route Split*, kombinasi 2–3 krisis, dan jendela pemulihan dengan *Floating Salvage*.
+- **Act 3 — Maelstrom Climax (`6:30–10:30` `[ASSUMPTION]`):** Badai puncak + **Rogue Wave ("BRACE FOR IMPACT!")**, potensi seluruh 5 krisis aktif bersamaan dengan *1–2 step cascades*.
+- **Act 4 — Final Harbor Sprint / PONR Evacuation (`10:30–13:00` `[ASSUMPTION]`):** Garis akhir pelabuhan terlihat; kru berpacu mempertahankan kapal sampai dermaga atau berlari ke **Shared Lifeboat** jika PONR terpicu.
+
+### 2.5 Core Fun, Risk-Reward & Slapstick Mechanics Upgrades
+- **Checkpoint / Saved Mini-Game Progress:** Jika pemain terpental ragdoll saat memperbaiki, progres stasiun **tidak reset ke 0%** (tersimpan / turun sangat lambat), mencegah frustrasi di mobile (`L2-Q06` × `L3-Q03`).
+- **"BRACE FOR IMPACT!" Synchronized Rogue Wave:** Klakson peringatan + dinding ombak terlihat `3s` `[ASSUMPTION]` sebelum hantaman. Pemain yang memegang *Brace Handle* tetap stabil (*skill ceiling*); yang telat terpental ragdoll melintasi dek secara komedi.
+- **Active Helm + Autopilot Trim + Route Split:** Kapten bisa mengaktifkan **Autopilot Trim singkat (`10–15s` `[ASSUMPTION]`)** untuk turun membantu krisis darurat, serta memilih rute *Aman Lambat* vs *Cepat Berisiko* (`L2-Q02`).
+- **Floating Salvage / Bonus Cargo (Greed vs Safety):** Peti hadiah ekstra muncul di jendela pemulihan; kru memutuskan apakah layak berbelok mengambilnya demi koin bonus.
+- **1-Tap Quick-Callout Emote Wheel:** Tombol cepat (*"BOCOR!"*, *"API!"*, *"BANTU!"*, *"BRACE!"*) memunculkan ikon komik + *chirp* SFX + ping 3D untuk koordinasi tanpa *voice chat*.
+- **Maritime Front-Page Newspaper End-Screen:** Layar akhir bergaya halaman depan koran laut lengkap dengan foto pose 1–6 kru dan *Fun Slapstick Awards* (*"Raja Terpeleset"*, *"Tukang Tambal MVP"*).
+
+### 2.6 Game Feel (3-Tier Juice) & Accessibility
+- **Camera-Offset-Only Shake:** Menggunakan `trauma^2` + *summed sines* + *real-time decay* pada offset kamera saja (tidak pernah mengguncang collider kapal/karakter).
+- **3-Tier Feedback Bundle (`feedback(tier, pos)`):**
+  - **Small (`0.10–0.20` trauma, tanpa hit-stop):** Ambil alat (*squash & stretch* `1.3x/0.7x` → `EaseOut Back`), tap mini-game, cipratan ember.
+  - **Medium (`0.30–0.50` trauma, `0.04–0.06s` pop):** Lambung jebol, mini-game selesai, terpeleset/ragdoll (*bonk/boing* SFX + bintang kartun).
+  - **Large (`0.70–1.00` trauma, `0.10–0.15s` impact):** Tabrak karang, hantaman Rogue Wave, listrik padam, **PONR Klaxon**, sekoci meluncur.
+- **Accessibility (WCAG 2.3.1):** Maksimal **≤3 kilatan terang/detik** (lampu PONR/listrik memakai *pulsing tint*, bukan strobe) + toggle **Camera Shake (0–100%)** dan **Reduce Flashing** di Settings.
+
+### 2.7 Starting Tuning Baseline (`[ASSUMPTION]`) & Post-VS Sinks
+- **Starting Numbers (`[ASSUMPTION]`):** Water Level `0–100%` (PONR di `100%`), Evacuation countdown `25s`, Mini-Game duration `2–4s` (alat cocok) / `5–7s` (tanpa alat), Ragdoll cap `1.5–2.5s`, Server OOB Watchdog `10 Hz`.
+- **Post-VS Progression Sinks (`L5-Q04`, `L5-Q05`):** Ship Variants (*Tugboat, Ferry, Cargo, Yacht* dengan layout unik, bukan sekadar stat OP), Tool Skins, Emotes, Ship Horns, & Crew Titles.
+
 ---
 
 ## 3. Technical & Multi-Place Architecture (`GDI-L3-Q01` .. `Q09`, `L5-Q03`)

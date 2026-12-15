@@ -59,12 +59,30 @@ Each domain is isolated into a single-responsibility service/controller (no mono
 ## 3. Strict Server Authority & Remote Contract (`GDI-L3-Q02`, `GDI-L3-Q07`)
 
 - **Intent-Only Remotes:** Clients never send "damage repaired", "water drained", "ship arrived", or "player rescued". Clients send only:
-  - `RequestHelmInput(steer, throttle)` (rate-limited, corridor-clamped)
+  - `RequestHelmInput(steer, throttle)` & `RequestAutopilotTrim()` (rate-limited, corridor-clamped)
   - `RequestToolAction(toolRackId)` (distance-checked)
-  - `RequestStartRepair(stationId)` / `SubmitMiniGameStep(sessionId, stepToken)` / `CancelRepair(sessionId)` (distance + state + cooldown checked)
+  - `RequestStartRepair(stationId)` / `SubmitMiniGameStep(sessionId, stepToken)` / `CancelRepair(sessionId)` (distance + state + cooldown checked; **station progress preserved across ragdoll interrupts**)
+  - `RequestBrace(handleId)` (proximity-checked during Rogue Wave telegraph)
+  - `RequestQuickCallout(calloutEnum)` (enum allowlist + rate-limited)
+  - `RequestSalvageGrab(crateId)` (proximity + active state checked)
   - `RequestLifeboatBoard()` (only valid in `PONR_EVACUATION` + proximity check)
   - `RequestRematchVote()` (only valid in `RESOLUTION`)
-- **Atomic End-State Arbitration:** `OutcomeAndAwardsService` locks terminal resolution exactly once per round. If PONR triggers before Arrival validation completes, `PONR_EVACUATION` wins; once `RESOLUTION` locks, no hazard or repair can mutate the outcome.
+- **Atomic End-State Arbitration:** `OutcomeAndAwardsService` locks terminal resolution exactly once per round with an idempotent `roundTxId` (ready for post-VS DataStore settlement). If PONR triggers before Arrival validation completes, `PONR_EVACUATION` wins; once `RESOLUTION` locks, no hazard or repair can mutate the outcome.
+
+### 3.1 Roblox Multiplayer & Physics Safety Contracts (`ro-engineer` & `multiplayer-game`)
+1. **Anti-Clipping & Ragdoll Stability (`RSK-05`):**
+   - Ship geometry MUST include a **Thickened Invisible Hull Containment Shell** around exterior walls/decks.
+   - `ShipPhysicsRagdollService` runs a **Server OOB Watchdog (`10 Hz`)**: any player detected outside hull containment or below ocean kill-plane is snapped safely back onto the active deck with splash SFX/VFX.
+   - **Ragdoll Duration Cap (`1.5–2.5s` `[ASSUMPTION]`):** Ragdoll automatically transitions back to upright control to prevent indefinite stun-locks.
+2. **Fixed Simulation Tick & Bandwidth:**
+   - Core ship/flooding/director simulation runs on a **fixed `10 Hz` server tick**, separated from event-driven remotes.
+   - Clients receive a full state snapshot on join/reconnect and compact state diffs thereafter.
+3. **Round-Scoped Lifecycle Cleanup (`Trove/Maid`):**
+   - Every round-scoped connection, `task.delay`, active crisis, spawned salvage, tool, and ragdoll state MUST be registered in a round `Trove/Maid` and destroyed cleanly before **1-Tap Rematch** initializes the next round.
+4. **Strict Luau Typing & Runtime Validation:**
+   - All new ModuleScripts use `--!strict` typed public interfaces; all remote payloads are validated at runtime for `typeof`, finite numbers (`math.isfinite`), enum allowlists, bounds, distance, and rate limits.
+5. **Unified Client Game Feel Bus:**
+   - `SlapstickFXController` exposes `feedback(tier, pos)` (`Small` / `Medium` / `Large`) driving camera-offset `trauma^2` shake, squash/stretch, SFX, and WCAG-compliant pulsing tints (`<= 3 flashes/s`) honoring player Settings (`ShakeStrength 0..1`, `ReduceFlashing`).
 
 ---
 

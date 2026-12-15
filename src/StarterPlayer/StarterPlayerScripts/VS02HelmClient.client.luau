@@ -7,6 +7,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local UIManager = require(Shared:WaitForChild("UIManager"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
+
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -28,63 +32,42 @@ screenGui.Name = "VS02_HelmHUD"
 screenGui.ResetOnSpawn = false
 screenGui.Enabled = false
 screenGui.Parent = playerGui
+UIManager.RegisterScreenGui(screenGui)
 
-local panel = Instance.new("Frame")
-panel.Size = UDim2.fromOffset(350, 176)
+local helmModal = UITheme.CreateLightGlassModal("HUD_Helm", "BRIDGE HELM", 376, 174)
+local panel = helmModal.Root
 panel.AnchorPoint = Vector2.new(0.5, 1)
 panel.Position = UDim2.new(0.5, 0, 1, -18)
-panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
-panel.BackgroundTransparency = 0.15
 panel.Parent = screenGui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
-local stroke = Instance.new("UIStroke", panel)
-stroke.Color = Color3.fromRGB(82, 160, 235)
-stroke.Thickness = 1.5
+helmModal.CloseButton.Visible = false
 
 local label = Instance.new("TextLabel")
-label.Size = UDim2.new(1, -16, 0, 44)
-label.Position = UDim2.fromOffset(8, 6)
+label.Size = UDim2.new(1, -16, 0, 38)
+label.Position = UDim2.fromOffset(8, 20)
 label.BackgroundTransparency = 1
-label.TextColor3 = Color3.fromRGB(240, 246, 255)
-label.Font = Enum.Font.GothamMedium
-label.TextSize = 14
+label.TextColor3 = UITheme.Colors.InkNavy
+label.Font = UITheme.Fonts.Data
+label.TextSize = 13
 label.TextXAlignment = Enum.TextXAlignment.Left
 label.TextYAlignment = Enum.TextYAlignment.Top
 label.Text = "HELM"
-label.Parent = panel
+label.Parent = helmModal.Body
 
 local function makeButton(text: string, x: number): TextButton
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.fromOffset(74, 52)
-	btn.Position = UDim2.fromOffset(x, 66)
-	btn.BackgroundColor3 = Color3.fromRGB(52, 128, 208)
-	btn.TextColor3 = Color3.new(1, 1, 1)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 22
-	btn.Text = text
-	btn.AutoButtonColor = true
-	btn.Parent = panel
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+	local btn = UITheme.MakeGlossyButton("Btn_" .. text, text, "Blue", UDim2.fromOffset(78, 48), 18)
+	btn.Position = UDim2.fromOffset(x, 62)
+	btn.Parent = helmModal.Body
 	return btn
 end
 
-local leftBtn = makeButton("◀", 8)
-local rightBtn = makeButton("▶", 88)
-local slowerBtn = makeButton("▼", 188)
-local fasterBtn = makeButton("▲", 268)
+local leftBtn = makeButton("<", 10)
+local rightBtn = makeButton(">", 94)
+local slowerBtn = makeButton("-", 192)
+local fasterBtn = makeButton("+", 276)
 
-local autoBtn = Instance.new("TextButton")
-autoBtn.Name = "AutopilotButton"
-autoBtn.Size = UDim2.fromOffset(334, 38)
-autoBtn.Position = UDim2.fromOffset(8, 128)
-autoBtn.BackgroundColor3 = Color3.fromRGB(36, 152, 118)
-autoBtn.TextColor3 = Color3.new(1, 1, 1)
-autoBtn.Font = Enum.Font.GothamBold
-autoBtn.TextSize = 14
-autoBtn.Text = "AUTOPILOT TRIM 13s  [T]"
-autoBtn.AutoButtonColor = true
-autoBtn.Parent = panel
-Instance.new("UICorner", autoBtn).CornerRadius = UDim.new(0, 8)
+local autoBtn = UITheme.MakeGlossyButton("AutopilotButton", "AUTOPILOT TRIM 13s  [T]", "Green", UDim2.fromOffset(344, 40), 13)
+autoBtn.Position = UDim2.fromOffset(10, 116)
+autoBtn.Parent = helmModal.Body
 
 local function isHelmsman(): boolean
 	return localPlayer:GetAttribute("VS02_IsHelmsman") == true
@@ -175,7 +158,7 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	local half = math.max(1, snap.CorridorHalf or 120)
 	local edgePct = math.floor(math.abs(snap.Lateral or 0) / half * 100)
 	local warn = edgePct >= 80
-	label.TextColor3 = if warn then Color3.fromRGB(255, 120, 96) else Color3.fromRGB(240, 246, 255)
+	label.TextColor3 = if warn then UITheme.Colors.GlossRedBot else UITheme.Colors.InkNavy
 	label.Text = string.format(
 		"HELM  |  %s %d°  |  %s (%d/%d)\nSpeed %.0f st/s  |  Lane %s (%d%%)%s",
 		side, math.floor(math.abs(heading) + 0.5), THROTTLE_NAMES[throttle] or "?", throttle, MAX_THROTTLE,
@@ -184,15 +167,23 @@ stateRemote.OnClientEvent:Connect(function(snap)
 end)
 
 local function refreshVisibility()
-	screenGui.Enabled = isHelmsman()
-	if not isHelmsman() then
-		keySteer = 0
-		buttonSteer = 0
-	else
+	local active = isHelmsman()
+	screenGui.Enabled = active
+	if active then
+		UIManager.NotifyModalOpened("Helm")
 		sendClock = 0
 		lastLocalChange = 0
+	else
+		UIManager.NotifyModalClosed("Helm")
+		keySteer = 0
+		buttonSteer = 0
 	end
 end
+UIManager.RegisterModal("Helm", function()
+	screenGui.Enabled = false
+	keySteer = 0
+	buttonSteer = 0
+end)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(refreshVisibility)
 refreshVisibility()
 

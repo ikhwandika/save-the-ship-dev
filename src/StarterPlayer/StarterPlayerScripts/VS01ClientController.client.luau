@@ -10,6 +10,9 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -317,61 +320,79 @@ local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "VS01_DebugHUD"
 screenGui.ResetOnSpawn = false
 screenGui.Parent = playerGui
+UIManager.RegisterScreenGui(screenGui)
 
-local panel = Instance.new("Frame")
-panel.Name = "Panel"
-panel.Size = UDim2.fromOffset(244, 246)
-panel.Position = UDim2.new(1, -16, 0, 16)
+-- Compact Top-Right [DEV] Pill (collapsed by default)
+local devPill = Instance.new("TextButton")
+devPill.Name = "HUD_DevDrawer"
+devPill.Size = UDim2.fromOffset(88, 36)
+devPill.Position = UDim2.new(1, -16, 0, 14)
+devPill.AnchorPoint = Vector2.new(1, 0)
+devPill.BackgroundColor3 = UITheme.Colors.White
+devPill.Text = ""
+devPill.AutoButtonColor = false
+devPill.BorderSizePixel = 0
+devPill.Parent = screenGui
+Instance.new("UICorner", devPill).CornerRadius = UDim.new(0, 18)
+UITheme.AddGradient(devPill, UITheme.Colors.White, UITheme.Colors.GlassBevel, 90)
+UITheme.AddStroke(devPill, UITheme.Colors.InkNavy, 2)
+
+local devIco = Instance.new("ImageLabel")
+devIco.Size = UDim2.fromOffset(22, 22)
+devIco.Position = UDim2.fromOffset(10, 7)
+devIco.BackgroundTransparency = 1
+devIco.ScaleType = Enum.ScaleType.Fit
+devIco.Image = IconRegistry.ico_hud_dev
+devIco.Parent = devPill
+
+local devLbl = Instance.new("TextLabel")
+devLbl.Size = UDim2.fromOffset(44, 36)
+devLbl.Position = UDim2.fromOffset(36, 0)
+devLbl.BackgroundTransparency = 1
+devLbl.Font = UITheme.Fonts.Display
+devLbl.TextSize = 13
+devLbl.TextColor3 = UITheme.Colors.InkNavy
+devLbl.Text = "DEV"
+devLbl.Parent = devPill
+
+local drawerModal = UITheme.CreateLightGlassModal("DrawerPanel", "DEV TOOLS", 252, 246)
+local panel = drawerModal.Root
+panel.Position = UDim2.new(1, -16, 0, 56)
 panel.AnchorPoint = Vector2.new(1, 0)
-panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
-panel.BackgroundTransparency = 0.15
+panel.Visible = false
 panel.Parent = screenGui
 
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 10)
-corner.Parent = panel
-
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(82, 160, 235)
-stroke.Thickness = 1.5
-stroke.Parent = panel
+devPill.Activated:Connect(function()
+	panel.Visible = not panel.Visible
+end)
+drawerModal.CloseButton.Activated:Connect(function()
+	panel.Visible = false
+end)
 
 local statusLabel = Instance.new("TextLabel")
 statusLabel.Name = "StatusLabel"
-statusLabel.Size = UDim2.new(1, -16, 0, 96)
-statusLabel.Position = UDim2.fromOffset(8, 8)
+statusLabel.Size = UDim2.new(1, -16, 0, 80)
+statusLabel.Position = UDim2.fromOffset(8, 22)
 statusLabel.BackgroundTransparency = 1
-statusLabel.TextColor3 = Color3.fromRGB(240, 246, 255)
+statusLabel.TextColor3 = UITheme.Colors.InkNavy
 statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 statusLabel.TextYAlignment = Enum.TextYAlignment.Top
-statusLabel.Font = Enum.Font.GothamMedium
-statusLabel.TextSize = 13
+statusLabel.Font = UITheme.Fonts.Data
+statusLabel.TextSize = 12
 statusLabel.Text = "VS-01 S.S. MAYDAY\nConnecting..."
-statusLabel.Parent = panel
+statusLabel.Parent = drawerModal.Body
 
-local function makeButton(name: string, text: string, posX: number, color: Color3): TextButton
-	local btn = Instance.new("TextButton")
-	btn.Name = name
-	btn.Size = UDim2.fromOffset(108, 40)
-	btn.Position = UDim2.fromOffset(posX, 112)
-	btn.BackgroundColor3 = color
-	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
-	btn.Text = text
-	btn.Parent = panel
+local ragdollBtn = UITheme.MakeGlossyButton("RagdollBtn", "Ragdoll", "Orange", UDim2.fromOffset(108, 38), 12)
+ragdollBtn.Position = UDim2.fromOffset(8, 106)
+ragdollBtn.Parent = drawerModal.Body
 
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 8)
-	c.Parent = btn
-	return btn
-end
+local resetBtn = UITheme.MakeGlossyButton("ResetBtn", "Reset", "Blue", UDim2.fromOffset(108, 38), 12)
+resetBtn.Position = UDim2.fromOffset(124, 106)
+resetBtn.Parent = drawerModal.Body
 
-local ragdollBtn = makeButton("RagdollBtn", "Test Ragdoll", 8, Color3.fromRGB(224, 112, 48))
-local resetBtn = makeButton("ResetBtn", "Reset Round", 128, Color3.fromRGB(52, 128, 208))
-local leakBtn = makeButton("LeakBtn", "Spawn Leak", 8, Color3.fromRGB(186, 68, 68))
-leakBtn.Size = UDim2.fromOffset(228, 36)
-leakBtn.Position = UDim2.fromOffset(8, 160)
+local leakBtn = UITheme.MakeGlossyButton("LeakBtn", "Spawn Leak", "Red", UDim2.fromOffset(224, 36), 12)
+leakBtn.Position = UDim2.fromOffset(8, 150)
+leakBtn.Parent = drawerModal.Body
 
 ragdollBtn.Activated:Connect(function()
 	ragdollRemote:FireServer()
@@ -385,18 +406,17 @@ leakBtn.Activated:Connect(function()
 	leakRemote:FireServer()
 end)
 
-local function makeCrisisBtn(text: string, x: number, kind: string, color: Color3)
-	local b = makeButton("Crisis_" .. kind, text, x, color)
-	b.Size = UDim2.fromOffset(72, 32)
-	b.Position = UDim2.fromOffset(x, 204)
-	b.TextSize = 11
+local function makeCrisisBtn(text: string, x: number, kind: string, pal: UITheme.GlossyColor)
+	local b = UITheme.MakeGlossyButton("Crisis_" .. kind, text, pal, UDim2.fromOffset(70, 34), 11)
+	b.Position = UDim2.fromOffset(x, 194)
+	b.Parent = drawerModal.Body
 	b.Activated:Connect(function()
 		crisisRemote:FireServer(kind)
 	end)
 end
-makeCrisisBtn("Engine", 8, "Engine", Color3.fromRGB(196, 128, 42))
-makeCrisisBtn("Power", 86, "Electrical", Color3.fromRGB(186, 162, 42))
-makeCrisisBtn("Fire", 164, "Fire", Color3.fromRGB(204, 72, 48))
+makeCrisisBtn("Engine", 8, "Engine", "Orange")
+makeCrisisBtn("Power", 85, "Electrical", "Blue")
+makeCrisisBtn("Fire", 162, "Fire", "Red")
 
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then

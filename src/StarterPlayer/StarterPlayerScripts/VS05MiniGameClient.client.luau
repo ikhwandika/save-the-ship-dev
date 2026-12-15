@@ -7,6 +7,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local UIManager = require(Shared:WaitForChild("UIManager"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
+
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -28,76 +32,51 @@ screenGui.Name = "VS05_MiniGameHUD"
 screenGui.ResetOnSpawn = false
 screenGui.Enabled = false
 screenGui.Parent = playerGui
+UIManager.RegisterScreenGui(screenGui)
 
-local panel = Instance.new("Frame")
-panel.Name = "Panel"
-panel.Size = UDim2.fromOffset(350, 188)
+local mgModal = UITheme.CreateLightGlassModal("HUD_MiniGame", "REPAIR", 376, 182, UITheme.Colors.GlossOrange, UITheme.Colors.GlossOrangeBot)
+local panel = mgModal.Root
 panel.AnchorPoint = Vector2.new(0.5, 1)
 panel.Position = UDim2.new(0.5, 0, 1, -18)
-panel.BackgroundColor3 = Color3.fromRGB(18, 26, 42)
-panel.BackgroundTransparency = 0.1
 panel.Parent = screenGui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
-local stroke = Instance.new("UIStroke", panel)
-stroke.Color = Color3.fromRGB(92, 186, 255)
-stroke.Thickness = 1.6
 
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Name = "TitleLabel"
-titleLabel.Size = UDim2.new(1, -56, 0, 26)
-titleLabel.Position = UDim2.fromOffset(10, 8)
-titleLabel.BackgroundTransparency = 1
-titleLabel.TextColor3 = Color3.fromRGB(240, 248, 255)
-titleLabel.Font = Enum.Font.GothamBold
-titleLabel.TextSize = 15
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.Text = "REPAIR"
-titleLabel.Parent = panel
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "CloseButton"
-closeBtn.Size = UDim2.fromOffset(34, 28)
-closeBtn.Position = UDim2.new(1, -42, 0, 6)
-closeBtn.BackgroundColor3 = Color3.fromRGB(180, 64, 64)
-closeBtn.TextColor3 = Color3.new(1, 1, 1)
-closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 14
-closeBtn.Text = "X"
-closeBtn.Parent = panel
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
+local titleLabel = mgModal.HeaderTitle
+local closeBtn = mgModal.CloseButton
 
 local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, -20, 0, 16)
-barBg.Position = UDim2.fromOffset(10, 38)
-barBg.BackgroundColor3 = Color3.fromRGB(36, 48, 70)
+barBg.Size = UDim2.new(1, -24, 0, 14)
+barBg.Position = UDim2.fromOffset(12, 24)
+barBg.BackgroundColor3 = UITheme.Colors.TrackNavy
 barBg.BorderSizePixel = 0
-barBg.Parent = panel
-Instance.new("UICorner", barBg).CornerRadius = UDim.new(0, 8)
+barBg.Parent = mgModal.Body
+Instance.new("UICorner", barBg).CornerRadius = UDim.new(0, 7)
+UITheme.AddStroke(barBg, UITheme.Colors.White, 2)
 
 local barFill = Instance.new("Frame")
 barFill.Size = UDim2.fromScale(0, 1)
-barFill.BackgroundColor3 = Color3.fromRGB(68, 210, 146)
+barFill.BackgroundColor3 = UITheme.Colors.White
 barFill.BorderSizePixel = 0
 barFill.Parent = barBg
-Instance.new("UICorner", barFill).CornerRadius = UDim.new(0, 8)
+Instance.new("UICorner", barFill).CornerRadius = UDim.new(0, 7)
+UITheme.AddGradient(barFill, UITheme.Colors.GlossGreen, UITheme.Colors.GlossGreenBot, 90)
 
 local hintLabel = Instance.new("TextLabel")
-hintLabel.Size = UDim2.new(1, -20, 0, 20)
-hintLabel.Position = UDim2.fromOffset(10, 58)
+hintLabel.Size = UDim2.new(1, -24, 0, 18)
+hintLabel.Position = UDim2.fromOffset(12, 42)
 hintLabel.BackgroundTransparency = 1
-hintLabel.TextColor3 = Color3.fromRGB(180, 224, 255)
-hintLabel.Font = Enum.Font.GothamMedium
+hintLabel.TextColor3 = UITheme.Colors.InkNavy
+hintLabel.Font = UITheme.Fonts.Data
 hintLabel.TextSize = 12
 hintLabel.TextXAlignment = Enum.TextXAlignment.Left
 hintLabel.Text = ""
-hintLabel.Parent = panel
+hintLabel.Parent = mgModal.Body
 
 local workArea = Instance.new("Frame")
 workArea.Name = "WorkArea"
-workArea.Size = UDim2.new(1, -20, 0, 96)
-workArea.Position = UDim2.fromOffset(10, 82)
+workArea.Size = UDim2.new(1, -24, 0, 96)
+workArea.Position = UDim2.fromOffset(12, 64)
 workArea.BackgroundTransparency = 1
-workArea.Parent = panel
+workArea.Parent = mgModal.Body
 
 local function clearWorkArea()
 	for _, child in ipairs(workArea:GetChildren()) do
@@ -280,6 +259,7 @@ local function closeOverlay(notifyServer: boolean)
 		return
 	end
 	screenGui.Enabled = false
+	UIManager.NotifyModalClosed("MiniGame")
 	activeKind = ""
 	clearWorkArea()
 	engineNeedleBar = nil
@@ -287,6 +267,10 @@ local function closeOverlay(notifyServer: boolean)
 		stepRemote:FireServer("Cancel")
 	end
 end
+
+UIManager.RegisterModal("MiniGame", function()
+	closeOverlay(true)
+end)
 
 closeBtn.Activated:Connect(function()
 	closeOverlay(true)
@@ -310,6 +294,7 @@ stateRemote.OnClientEvent:Connect(function(payload)
 		buildModeUI(activeKind)
 		refreshHeader()
 		screenGui.Enabled = true
+		UIManager.NotifyModalOpened("MiniGame")
 	elseif payload.Action == "Update" then
 		progress = payload.Progress or progress
 		refreshHeader()

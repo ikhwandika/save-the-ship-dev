@@ -258,7 +258,7 @@ function NavigationService.GetSpeed(): number
 	return _speed
 end
 
-function NavigationService.Step(dt: number, waterLevel: number?): NavState
+function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: number?): NavState
 	if RunService:IsStudio() then
 		local devPos = Workspace:GetAttribute("VS02_DevShipPos")
 		if typeof(devPos) == "Vector3" then
@@ -281,7 +281,7 @@ function NavigationService.Step(dt: number, waterLevel: number?): NavState
 
 	if not _arrived then
 		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * 0.35
-		local targetSpeed: number = ShipConfig.ThrottleSpeeds[_throttle + 1] * waterDrag
+		local targetSpeed: number = ShipConfig.ThrottleSpeeds[_throttle + 1] * waterDrag * (engineFactor or 1)
 		local accel = ShipConfig.NavAccel * dt
 		if _speed < targetSpeed then
 			_speed = math.min(targetSpeed, _speed + accel)

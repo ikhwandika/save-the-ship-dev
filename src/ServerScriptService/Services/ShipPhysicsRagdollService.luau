@@ -10,6 +10,7 @@ local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
+local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -267,7 +268,15 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			local dt = task.wait(tickInterval)
 			_simTime += dt
 
-			local nav = NavigationService.Step(dt, _lastWaterLevel)
+			local crisis = CrisisSystemsService.Step(_lastWaterLevel)
+			local pumpBlocked = (not crisis.PowerOnline) or crisis.FireAtPump
+			local blockReason = if crisis.FireAtPump
+				then "Bilge Pump (On Fire!)"
+				elseif not crisis.PowerOnline then "Bilge Pump (No Power)"
+				else ""
+			HullFloodingService.SetPumpBlocked(pumpBlocked, blockReason)
+
+			local nav = NavigationService.Step(dt, _lastWaterLevel, crisis.EngineFactor)
 			_distanceZ = nav.Progress
 			if oceanPlane and oceanPlane:IsA("BasePart") then
 				oceanPlane.CFrame = CFrame.new(nav.X, ShipConfig.OceanY - 0.5, nav.Z)
@@ -368,6 +377,10 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				PumpActive = flood.PumpActive,
 				PumpTimeLeft = flood.PumpTimeLeft,
 				FloodCritical = flood.FloodCritical,
+				EngineFailed = crisis.EngineFailed,
+				ElectricalFailed = crisis.ElectricalFailed,
+				ActiveFires = crisis.ActiveFires,
+				PowerOnline = crisis.PowerOnline,
 				DistanceZ = _distanceZ,
 				Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else NavigationService.GetSpeed(),
 				RollDeg = _currentRollDeg,

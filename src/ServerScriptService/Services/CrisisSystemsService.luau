@@ -1,0 +1,376 @@
+--!strict
+-- CrisisSystemsService (VS-04): Server-authoritative Engine Failure, Electrical Failure, Fire,
+-- and shallow 1-2 step readable cascades (Electrical -> Dim Lights + BilgePump OFF; Fire -> Station Blocked) (GDI-L2-Q04, L3-Q01).
+
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
+
+local CrisisSystemsService = {}
+
+export type CrisisState = {
+	EngineFailed: boolean,
+	ElectricalFailed: boolean,
+	ActiveFires: number,
+	FireAtPump: boolean,
+	PowerOnline: boolean,
+	EngineFactor: number,
+}
+
+type FireStation = {
+	Key: string,
+	Prompt: ProximityPrompt,
+	Flame: ParticleEmitter,
+	Smoke: ParticleEmitter,
+	Sign: BillboardGui,
+	Burning: boolean,
+}
+
+local _engineFailed = false
+local _electricalFailed = false
+local _lightingDimmed = false
+local _lastTestAt: { [Player]: number } = {}
+
+local _enginePrompt: ProximityPrompt? = nil
+local _engineSmoke: ParticleEmitter? = nil
+local _engineSign: BillboardGui? = nil
+
+local _elecPrompt: ProximityPrompt? = nil
+local _elecSparks: ParticleEmitter? = nil
+local _elecSign: BillboardGui? = nil
+
+local _fireStations: { [string]: FireStation } = {}
+
+local function isPlayerAble(player: Player): boolean
+	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	return hum ~= nil and hum.Health > 0 and (char :: Model):GetAttribute("VS01_Ragdolled") ~= true
+end
+
+local function makeBillboard(parent: BasePart, text: string, color: Color3, yOffset: number): BillboardGui
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromOffset(108, 30)
+	bb.StudsOffset = Vector3.new(0, yOffset, 0)
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 120
+	bb.Enabled = false
+	bb.Parent = parent
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.TextColor3 = color
+	lbl.TextStrokeTransparency = 0.15
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextScaled = true
+	lbl.Text = text
+	lbl.Parent = bb
+	return bb
+end
+
+local function syncVisuals()
+	local fireEngine = _fireStations.Engine and _fireStations.Engine.Burning == true
+	local fireElec = _fireStations.Electrical and _fireStations.Electrical.Burning == true
+
+	if _enginePrompt then
+		_enginePrompt.Enabled = _engineFailed and not fireEngine
+	end
+	if _engineSmoke then
+		_engineSmoke.Enabled = _engineFailed
+	end
+	if _engineSign then
+		_engineSign.Enabled = _engineFailed and not fireEngine
+	end
+
+	if _elecPrompt then
+		_elecPrompt.Enabled = _electricalFailed and not fireElec
+	end
+	if _elecSparks then
+		_elecSparks.Enabled = _electricalFailed
+	end
+	if _elecSign then
+		_elecSign.Enabled = _electricalFailed and not fireElec
+	end
+
+	for _, st in pairs(_fireStations) do
+		st.Prompt.Enabled = st.Burning
+		st.Flame.Enabled = st.Burning
+		st.Smoke.Enabled = st.Burning
+		st.Sign.Enabled = st.Burning
+	end
+
+	if _electricalFailed and not _lightingDimmed then
+		_lightingDimmed = true
+		Lighting.Brightness = 0.55
+		Lighting.Ambient = Color3.fromRGB(26, 34, 48)
+	elseif not _electricalFailed and _lightingDimmed then
+		_lightingDimmed = false
+		ShipBuilderService.ApplyMaritimeLighting()
+	end
+end
+
+function CrisisSystemsService.Init(remotesFolder: Folder)
+	local existing = remotesFolder:FindFirstChild("VS04_RequestTestCrisis")
+	local remote: RemoteEvent
+	if existing and existing:IsA("RemoteEvent") then
+		remote = existing
+	else
+		remote = Instance.new("RemoteEvent")
+		remote.Name = "VS04_RequestTestCrisis"
+		remote.Parent = remotesFolder
+	end
+
+	remote.OnServerEvent:Connect(function(player: Player, kind: any)
+		if typeof(kind) ~= "string" then
+			return
+		end
+		local now = os.clock()
+		if now - (_lastTestAt[player] or 0) < ShipConfig.RemoteCooldownSec then
+			return
+		end
+		_lastTestAt[player] = now
+		CrisisSystemsService.TriggerCrisis(kind)
+	end)
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		_lastTestAt[player] = nil
+	end)
+end
+
+function CrisisSystemsService.AttachVessel(vessel: Model)
+	table.clear(_fireStations)
+	_enginePrompt = nil
+	_engineSmoke = nil
+	_engineSign = nil
+	_elecPrompt = nil
+	_elecSparks = nil
+	_elecSign = nil
+
+	local colliders = vessel:FindFirstChild("Colliders")
+	if not colliders then
+		return
+	end
+
+	local enginePart = colliders:FindFirstChild("Col_EngineBoiler")
+	local elecPart = colliders:FindFirstChild("Col_ElectricalPanel")
+	local pumpPart = colliders:FindFirstChild("Col_BilgePump")
+
+	local staleNames = {
+		EngineRepairPrompt = true, EngineSmoke = true,
+		ElectricalRepairPrompt = true, ElectricalSparks = true,
+		ExtinguishPrompt = true, FireFlame = true, FireSmoke = true,
+	}
+	for _, part in ipairs({ enginePart, elecPart, pumpPart }) do
+		if part then
+			for _, child in ipairs(part:GetChildren()) do
+				if staleNames[child.Name] or child:IsA("BillboardGui") then
+					child:Destroy()
+				end
+			end
+		end
+	end
+
+	if enginePart and enginePart:IsA("BasePart") then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "EngineRepairPrompt"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.ActionText = "Repair Engine"
+		prompt.ObjectText = "Engine Boiler"
+		prompt.HoldDuration = 2.0
+		prompt.MaxActivationDistance = 14
+		prompt.RequiresLineOfSight = false
+		prompt.Enabled = false
+		prompt.Parent = enginePart
+		prompt.Triggered:Connect(function(player: Player)
+			if isPlayerAble(player) then
+				_engineFailed = false
+				syncVisuals()
+			end
+		end)
+		_enginePrompt = prompt
+
+		local smoke = Instance.new("ParticleEmitter")
+		smoke.Name = "EngineSmoke"
+		smoke.Color = ColorSequence.new(Color3.fromRGB(58, 62, 68))
+		smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.8), NumberSequenceKeypoint.new(1, 4.5) })
+		smoke.Lifetime = NumberRange.new(1.0, 1.8)
+		smoke.Rate = 22
+		smoke.Speed = NumberRange.new(4, 8)
+		smoke.Enabled = false
+		smoke.Parent = enginePart
+		_engineSmoke = smoke
+		_engineSign = makeBillboard(enginePart, "! ENGINE", Color3.fromRGB(255, 168, 62), 6.5)
+	end
+
+	if elecPart and elecPart:IsA("BasePart") then
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "ElectricalRepairPrompt"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.ActionText = "Restore Power"
+		prompt.ObjectText = "Electrical Panel"
+		prompt.HoldDuration = 1.8
+		prompt.MaxActivationDistance = 12
+		prompt.RequiresLineOfSight = false
+		prompt.Enabled = false
+		prompt.Parent = elecPart
+		prompt.Triggered:Connect(function(player: Player)
+			if isPlayerAble(player) then
+				_electricalFailed = false
+				syncVisuals()
+			end
+		end)
+		_elecPrompt = prompt
+
+		local sparks = Instance.new("ParticleEmitter")
+		sparks.Name = "ElectricalSparks"
+		sparks.Color = ColorSequence.new(Color3.fromRGB(255, 224, 92))
+		sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.2) })
+		sparks.Lifetime = NumberRange.new(0.25, 0.5)
+		sparks.Rate = 26
+		sparks.Speed = NumberRange.new(6, 12)
+		sparks.SpreadAngle = Vector2.new(180, 180)
+		sparks.Enabled = false
+		sparks.Parent = elecPart
+		_elecSparks = sparks
+		_elecSign = makeBillboard(elecPart, "! POWER", Color3.fromRGB(255, 218, 72), 5.5)
+	end
+
+	local fireTargets: { { Key: string, Part: Instance?, Label: string } } = {
+		{ Key = "Engine", Part = enginePart, Label = "Engine Fire" },
+		{ Key = "Electrical", Part = elecPart, Label = "Panel Fire" },
+		{ Key = "Pump", Part = pumpPart, Label = "Pump Fire" },
+	}
+	for _, target in ipairs(fireTargets) do
+		local part = target.Part
+		if part and part:IsA("BasePart") then
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.Name = "ExtinguishPrompt"
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.ActionText = "Extinguish Fire"
+			prompt.ObjectText = target.Label
+			prompt.HoldDuration = 1.6
+			prompt.MaxActivationDistance = 14
+			prompt.RequiresLineOfSight = false
+			prompt.Enabled = false
+			prompt.Parent = part
+
+			local flame = Instance.new("ParticleEmitter")
+			flame.Name = "FireFlame"
+			flame.Color = ColorSequence.new(Color3.fromRGB(255, 168, 46), Color3.fromRGB(235, 58, 32))
+			flame.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.2), NumberSequenceKeypoint.new(1, 0.6) })
+			flame.Lifetime = NumberRange.new(0.4, 0.75)
+			flame.Rate = 32
+			flame.Speed = NumberRange.new(5, 9)
+			flame.Enabled = false
+			flame.Parent = part
+
+			local smoke = Instance.new("ParticleEmitter")
+			smoke.Name = "FireSmoke"
+			smoke.Color = ColorSequence.new(Color3.fromRGB(48, 48, 52))
+			smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 4.0) })
+			smoke.Lifetime = NumberRange.new(0.9, 1.5)
+			smoke.Rate = 16
+			smoke.Speed = NumberRange.new(4, 7)
+			smoke.Enabled = false
+			smoke.Parent = part
+
+			local sign = makeBillboard(part, "! FIRE", Color3.fromRGB(255, 88, 56), 8.0)
+
+			local station: FireStation = {
+				Key = target.Key,
+				Prompt = prompt,
+				Flame = flame,
+				Smoke = smoke,
+				Sign = sign,
+				Burning = false,
+			}
+			prompt.Triggered:Connect(function(player: Player)
+				if isPlayerAble(player) then
+					station.Burning = false
+					syncVisuals()
+				end
+			end)
+			_fireStations[target.Key] = station
+		end
+	end
+
+	syncVisuals()
+end
+
+function CrisisSystemsService.Reset()
+	_engineFailed = false
+	_electricalFailed = false
+	for _, st in pairs(_fireStations) do
+		st.Burning = false
+	end
+	_lightingDimmed = false
+	ShipBuilderService.ApplyMaritimeLighting()
+	syncVisuals()
+end
+
+function CrisisSystemsService.TriggerCrisis(kind: string): boolean
+	if kind == "Engine" then
+		if _engineFailed then
+			return false
+		end
+		_engineFailed = true
+		syncVisuals()
+		return true
+	elseif kind == "Electrical" then
+		if _electricalFailed then
+			return false
+		end
+		_electricalFailed = true
+		syncVisuals()
+		return true
+	elseif kind == "Fire" then
+		local candidates: { FireStation } = {}
+		for _, st in pairs(_fireStations) do
+			if not st.Burning then
+				table.insert(candidates, st)
+			end
+		end
+		if #candidates == 0 then
+			return false
+		end
+		candidates[math.random(1, #candidates)].Burning = true
+		syncVisuals()
+		return true
+	end
+	return false
+end
+
+function CrisisSystemsService.Step(waterLevel: number): CrisisState
+	if waterLevel >= 60 then
+		local extinguished = false
+		for _, st in pairs(_fireStations) do
+			if st.Burning then
+				st.Burning = false
+				extinguished = true
+			end
+		end
+		if extinguished then
+			syncVisuals()
+		end
+	end
+
+	local fireCount = 0
+	for _, st in pairs(_fireStations) do
+		if st.Burning then
+			fireCount += 1
+		end
+	end
+
+	return {
+		EngineFailed = _engineFailed,
+		ElectricalFailed = _electricalFailed,
+		ActiveFires = fireCount,
+		FireAtPump = _fireStations.Pump ~= nil and _fireStations.Pump.Burning,
+		PowerOnline = not _electricalFailed,
+		EngineFactor = if _engineFailed then 0.15 else 1.0,
+	}
+end
+
+return CrisisSystemsService

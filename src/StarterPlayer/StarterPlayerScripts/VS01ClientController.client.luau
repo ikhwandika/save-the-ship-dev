@@ -2,6 +2,7 @@
 -- VS01ClientController: Hybrid Ship-Relative Carry (PreSimulation), Client-Smooth Ragdoll,
 -- Replaceable Character Scope, and mobile-friendly VS-01 Debug HUD.
 
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -37,6 +38,17 @@ local ragdollRecoverUntil = 0
 local carryParams = RaycastParams.new()
 carryParams.FilterType = Enum.RaycastFilterType.Include
 carryParams.IgnoreWater = true
+
+local underwaterTint = Lighting:FindFirstChild("VS03_UnderwaterTint") :: ColorCorrectionEffect?
+if not underwaterTint then
+	underwaterTint = Instance.new("ColorCorrectionEffect")
+	underwaterTint.Name = "VS03_UnderwaterTint"
+	underwaterTint.TintColor = Color3.fromRGB(145, 222, 255)
+	underwaterTint.Brightness = -0.06
+	underwaterTint.Saturation = 0.12
+	underwaterTint.Enabled = false
+	underwaterTint.Parent = Lighting
+end
 
 local SWIM_DISABLED_STATES = {
 	Enum.HumanoidStateType.Freefall,
@@ -190,7 +202,22 @@ RunService.PreSimulation:Connect(function()
 	if not hullRoot or not colliders then
 		carryActive = false
 		lastShipCF = nil
+		if underwaterTint then
+			underwaterTint.Enabled = false
+		end
 		return
+	end
+
+	-- Underwater camera tint when camera is submerged inside lower hull
+	if underwaterTint then
+		local cam = Workspace.CurrentCamera
+		local waterSurfaceY = -2.45 + (currentWaterLevel / 100) * 13.0
+		if cam and currentWaterLevel > 2 then
+			local camLP = hullRoot.CFrame:PointToObjectSpace(cam.CFrame.Position)
+			underwaterTint.Enabled = math.abs(camLP.X) < 25 and camLP.Z > -52 and camLP.Z < 69 and camLP.Y > -3.5 and camLP.Y < waterSurfaceY
+		else
+			underwaterTint.Enabled = false
+		end
 	end
 
 	-- Flood Wading & Swimming on Lower Deck (smooth LinearVelocity + hysteresis, zero Terrain jitter)

@@ -91,12 +91,12 @@ local function updateWaterVisual()
 		end
 		return
 	end
-	local waterHeight = math.max(0.25, (_waterLevel / 100) * 13.1)
+	local surfaceY = -2.45 + (_waterLevel / 100) * 13.0
 	for _, v in ipairs(_waterVolumes) do
 		if v.Part.Parent and v.Weld.Parent then
-			v.Part.Transparency = 0.45
-			v.Part.Size = Vector3.new(v.BaseX, waterHeight, v.BaseZSize)
-			v.Weld.C0 = CFrame.new(0, -2.5 + waterHeight * 0.5, v.BaseZOffset)
+			v.Part.Transparency = 0.32
+			v.Part.Size = Vector3.new(v.BaseX, 0.15, v.BaseZSize)
+			v.Weld.C0 = CFrame.new(0, surfaceY, v.BaseZOffset)
 		end
 	end
 end

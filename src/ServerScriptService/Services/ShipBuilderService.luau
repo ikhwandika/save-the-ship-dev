@@ -237,8 +237,9 @@ function ShipBuilderService.BuildVessel(): Model
 	end
 	-- Lower Deck Solid Props
 	addCollider("Col_EngineBoiler", CFrame.new(0, 2.0, 46), Vector3.new(16.5, 9.5, 14.5))
-	addCollider("Col_BilgePump", CFrame.new(-16.5, 1.0, -32), Vector3.new(6.5, 6.5, 7.5))
-	addCollider("Col_ElectricalPanel", CFrame.new(20.5, 1.5, 8), Vector3.new(2.4, 7.4, 6.2))
+	-- Note: glTF Y-up mirrors Blender X -> Roblox X = -Blender X (BilgePump +16.5, ElectricalPanel -20.5, BridgeStairs +6.8)
+	addCollider("Col_BilgePump", CFrame.new(16.5, 1.0, -32), Vector3.new(6.5, 6.5, 7.5))
+	addCollider("Col_ElectricalPanel", CFrame.new(-20.5, 1.5, 8), Vector3.new(2.4, 7.4, 6.2))
 	for _, side in ipairs({ -1, 1 }) do
 		addCollider("Col_ToolRack", CFrame.new(side * 15.5, 0.6, -42), Vector3.new(2.6, 6.2, 6.8))
 	end
@@ -263,9 +264,10 @@ function ShipBuilderService.BuildVessel(): Model
 	end
 	addCurvedDeckStrips("Col_MainDeck_Stern", 17, 73, 6, 13.0)
 
-	-- Wide Interior Staircase Ramp (Lower Deck Y=-2.5, Z=+15.5 -> Main Deck Y=+13.5, Z=-14.5)
-	local mainStairAngle = math.atan2(16.0, 30.0)
-	addCollider("Col_MainStairRamp", CFrame.new(0, 5.2, 0.5) * CFrame.Angles(mainStairAngle, 0, 0), Vector3.new(14.2, 1, 34.2))
+	-- Wide Interior Staircase Ramp (Lower Deck Y=-2.5, Z=+15.8 -> Main Deck Y=+13.5, Z=-14.8) via exact CFrame.lookAt!
+	local mainBot = Vector3.new(0, -2.6, 15.8)
+	local mainTop = Vector3.new(0, 13.4, -14.8)
+	addCollider("Col_MainStairRamp", CFrame.lookAt((mainBot + mainTop) * 0.5, mainTop), Vector3.new(14.2, 1.0, (mainTop - mainBot).Magnitude + 1.0))
 
 	-- Tier 1 Walk-In Deckhouse Walls (open 7-stud side doors & 9-stud rear door)
 	addCollider("Col_Deckhouse_Front", CFrame.new(0, 19.25, -19.5), Vector3.new(33.2, 11.5, 1.1))
@@ -276,9 +278,10 @@ function ShipBuilderService.BuildVessel(): Model
 	end
 	addCollider("Col_BridgeDeckFloor", CFrame.new(0, 25.0, 5.0), Vector3.new(34.8, 1.0, 51.6))
 
-	-- Forward Exterior Staircase Ramp (Forecastle Z=-33, Y=13.5 -> Bridge Deck Z=-20.5, Y=25.5)
-	local extStairAngle = -math.atan2(12.0, 12.5)
-	addCollider("Col_BridgeStairRamp", CFrame.new(-6.8, 19.2, -26.75) * CFrame.Angles(extStairAngle, 0, 0), Vector3.new(6.8, 1, 17.6))
+	-- Forward Exterior Staircase Ramp at Roblox X = +6.8 (mirrored from Blender -6.8) via exact CFrame.lookAt!
+	local extBot = Vector3.new(6.8, 13.5, -33.4)
+	local extTop = Vector3.new(6.8, 25.0, -20.2)
+	addCollider("Col_BridgeStairRamp", CFrame.lookAt((extBot + extTop) * 0.5, extTop), Vector3.new(6.8, 1.0, (extTop - extBot).Magnitude + 1.0))
 
 	-- === TIER 2: WALK-IN WHEELHOUSE (open side & rear doorways) ===
 	addCollider("Col_Wheelhouse_Front", CFrame.new(0, 30.6, -16.0), Vector3.new(23.0, 10.2, 1.2))

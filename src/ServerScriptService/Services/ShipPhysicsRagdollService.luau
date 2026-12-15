@@ -1,0 +1,302 @@
+--!strict
+-- ShipPhysicsRagdollService: Server-authoritative moving ship (AlignPosition/AlignOrientation),
+-- Client-Smooth Server-Authorized Full Ragdoll (1.5-2.5s cap), and 10 Hz OOB Watchdog (RSK-05).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+
+local ShipPhysicsRagdollService = {}
+
+export type ShipStateSnapshot = {
+	DistanceZ: number,
+	Speed: number,
+	RollDeg: number,
+	PitchDeg: number,
+	OOBRecoveries: number,
+}
+
+local _vessel: Model? = nil
+local _hullRoot: BasePart? = nil
+local _alignPos: AlignPosition? = nil
+local _alignOri: AlignOrientation? = nil
+local _ragdollRemote: RemoteEvent? = nil
+local _simTime = 0
+local _distanceZ = 0
+local _currentRollDeg = 0
+local _currentPitchDeg = 0
+local _oobRecoveries = 0
+local _ragdollTokens: { [Player]: number } = {}
+local _ragdollActive: { [Player]: boolean } = {}
+
+local function getHullRoot(): BasePart?
+	if _hullRoot and _hullRoot.Parent then
+		return _hullRoot
+	end
+	return nil
+end
+
+function ShipPhysicsRagdollService.SetRagdollRemote(remote: RemoteEvent)
+	_ragdollRemote = remote
+end
+
+function ShipPhysicsRagdollService.ClearPlayerState(player: Player)
+	_ragdollTokens[player] = nil
+	_ragdollActive[player] = nil
+end
+
+function ShipPhysicsRagdollService.AttachVessel(vessel: Model)
+	_vessel = vessel
+	local root = vessel.PrimaryPart :: BasePart
+	_hullRoot = root
+	_alignPos = root:FindFirstChild("ShipAlignPosition") :: AlignPosition
+	_alignOri = root:FindFirstChild("ShipAlignOrientation") :: AlignOrientation
+
+	if FeatureFlags.MovingShipFallbackToAnchored then
+		root.Anchored = true
+	else
+		root.Anchored = false
+		pcall(function()
+			root:SetNetworkOwner(nil)
+		end)
+	end
+end
+
+function ShipPhysicsRagdollService.ResetShipTransform()
+	_simTime = 0
+	_distanceZ = 0
+	_currentRollDeg = 0
+	_currentPitchDeg = 0
+	local root = getHullRoot()
+	if not root then
+		return
+	end
+	local prevTick = (root:GetAttribute("VesselResetTick") :: number?) or 0
+	root:SetAttribute("VesselResetTick", prevTick + 1)
+
+	local startCF = ShipConfig.StartCFrame
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
+	if _vessel then
+		_vessel:PivotTo(startCF)
+	end
+	if _alignPos then
+		_alignPos.Position = startCF.Position
+	end
+	if _alignOri then
+		_alignOri.CFrame = startCF
+	end
+end
+
+function ShipPhysicsRagdollService.GetSafeRecoveryCFrame(): CFrame
+	local root = getHullRoot()
+	if not root then
+		return ShipConfig.StartCFrame * CFrame.new(0, 14.5, 24)
+	end
+	local att = root:FindFirstChild("SafeRecoveryPoint")
+	if att and att:IsA("Attachment") then
+		return root.CFrame * CFrame.new(att.Position)
+	end
+	return root.CFrame * CFrame.new(0, 14.5, 24)
+end
+
+function ShipPhysicsRagdollService.GetDeckSpawnCFrame(slotIndex: number): CFrame
+	local root = getHullRoot()
+	if not root then
+		return ShipConfig.StartCFrame * CFrame.new(0, 14.5, 0)
+	end
+	local spawns = root:FindFirstChild("DeckSpawns")
+	if spawns then
+		local list = spawns:GetChildren()
+		if #list > 0 then
+			local picked = list[((slotIndex - 1) % #list) + 1]
+			if picked:IsA("Attachment") then
+				return root.CFrame * CFrame.new(picked.Position)
+			end
+		end
+	end
+	return ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+end
+
+function ShipPhysicsRagdollService.RecoverRagdoll(player: Player)
+	local character = player.Character
+	if not character then
+		_ragdollActive[player] = nil
+		return
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+
+	for _, desc in ipairs(character:GetDescendants()) do
+		if desc:IsA("BallSocketConstraint") and desc.Name == "VS01_RagdollSocket" then
+			desc:Destroy()
+		elseif desc:IsA("Attachment") and (desc.Name == "VS01_RagAtt0" or desc.Name == "VS01_RagAtt1") then
+			desc:Destroy()
+		elseif desc:IsA("Motor6D") then
+			desc.Enabled = true
+		end
+	end
+
+	character:SetAttribute("VS01_Ragdolled", false)
+	if humanoid then
+		humanoid.PlatformStand = false
+		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+	_ragdollActive[player] = false
+
+	if _ragdollRemote then
+		_ragdollRemote:FireClient(player, { Active = false })
+	end
+end
+
+function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: number?, impulse: Vector3?): boolean
+	local character = player.Character
+	if not character then
+		return false
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local hrp = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not hrp or humanoid.Health <= 0 then
+		return false
+	end
+
+	local clampedDur = math.clamp(durationSec or ShipConfig.RagdollMinDuration, ShipConfig.RagdollMinDuration, ShipConfig.RagdollMaxDuration)
+	local nextToken = (_ragdollTokens[player] or 0) + 1
+	_ragdollTokens[player] = nextToken
+	_ragdollActive[player] = true
+	character:SetAttribute("VS01_Ragdolled", true)
+
+	for _, desc in ipairs(character:GetDescendants()) do
+		if desc:IsA("Motor6D") and desc.Part0 and desc.Part1 and desc.Name ~= "RootJoint" then
+			local att0 = Instance.new("Attachment")
+			att0.Name = "VS01_RagAtt0"
+			att0.CFrame = desc.C0
+			att0.Parent = desc.Part0
+
+			local att1 = Instance.new("Attachment")
+			att1.Name = "VS01_RagAtt1"
+			att1.CFrame = desc.C1
+			att1.Parent = desc.Part1
+
+			local socket = Instance.new("BallSocketConstraint")
+			socket.Name = "VS01_RagdollSocket"
+			socket.Attachment0 = att0
+			socket.Attachment1 = att1
+			socket.LimitsEnabled = true
+			socket.TwistLimitsEnabled = true
+			socket.UpperAngle = 45
+			socket.Parent = desc.Part0
+
+			desc.Enabled = false
+		end
+	end
+
+	humanoid.PlatformStand = true
+	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+
+	-- Client owns HumanoidRootPart network ownership when alive, so notify client to apply smooth local impulse
+	if _ragdollRemote then
+		_ragdollRemote:FireClient(player, {
+			Active = true,
+			Impulse = impulse or Vector3.zero,
+		})
+	elseif impulse then
+		hrp:ApplyImpulse(impulse * hrp.AssemblyMass)
+	end
+
+	task.delay(clampedDur, function()
+		if _ragdollTokens[player] == nextToken then
+			ShipPhysicsRagdollService.RecoverRagdoll(player)
+		end
+	end)
+
+	return true
+end
+
+function ShipPhysicsRagdollService.IsRagdolled(player: Player): boolean
+	return _ragdollActive[player] == true
+end
+
+function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: (ShipStateSnapshot) -> ())
+	local tickInterval = 1 / ShipConfig.SimTickHz
+
+	roundTrove:AddThread(function()
+		while true do
+			local dt = task.wait(tickInterval)
+			_simTime += dt
+
+			local rollRad = math.rad(ShipConfig.MaxRollDeg) * math.sin((_simTime / ShipConfig.WaveRollPeriod) * math.pi * 2)
+			local pitchRad = math.rad(ShipConfig.MaxPitchDeg) * math.sin((_simTime / ShipConfig.WavePitchPeriod) * math.pi * 2)
+			local heaveY = ShipConfig.WaveHeaveAmp * math.sin((_simTime / 3.8) * math.pi * 2)
+
+			_currentRollDeg = math.deg(rollRad)
+			_currentPitchDeg = math.deg(pitchRad)
+
+			if not FeatureFlags.MovingShipFallbackToAnchored then
+				_distanceZ += ShipConfig.BaseSpeed * dt
+				local targetCF = ShipConfig.StartCFrame
+					* CFrame.new(0, heaveY, -_distanceZ)
+					* CFrame.Angles(pitchRad, 0, rollRad)
+
+				if _alignPos and _alignOri then
+					_alignPos.Position = targetCF.Position
+					_alignOri.CFrame = targetCF
+				end
+			end
+
+			onSnapshot({
+				DistanceZ = _distanceZ,
+				Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else ShipConfig.BaseSpeed,
+				RollDeg = _currentRollDeg,
+				PitchDeg = _currentPitchDeg,
+				OOBRecoveries = _oobRecoveries,
+			})
+		end
+	end)
+
+	local oobInterval = 1 / ShipConfig.OOBCheckHz
+	roundTrove:AddThread(function()
+		while true do
+			task.wait(oobInterval)
+			local root = getHullRoot()
+			if not root then
+				continue
+			end
+
+			for _, player in ipairs(Players:GetPlayers()) do
+				local character = player.Character
+				local hrp = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+				if hrp and hrp:IsA("BasePart") then
+					local localPos = root.CFrame:PointToObjectSpace(hrp.Position)
+					local outOfHullX = math.abs(localPos.X) > ShipConfig.ContainmentHalfX
+					local outOfHullY = localPos.Y < ShipConfig.ContainmentMinY or localPos.Y > ShipConfig.ContainmentMaxY
+					local outOfHullZ = math.abs(localPos.Z) > ShipConfig.ContainmentHalfZ
+					local belowOcean = hrp.Position.Y < (ShipConfig.OceanY + ShipConfig.OOBKillOffsetY)
+
+					if outOfHullX or outOfHullY or outOfHullZ or belowOcean then
+						_oobRecoveries += 1
+						_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
+						ShipPhysicsRagdollService.RecoverRagdoll(player)
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.AssemblyAngularVelocity = Vector3.zero
+						hrp.CFrame = ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+					end
+				end
+			end
+		end
+	end)
+end
+
+function ShipPhysicsRagdollService.GetSnapshot(): ShipStateSnapshot
+	return {
+		DistanceZ = _distanceZ,
+		Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else ShipConfig.BaseSpeed,
+		RollDeg = _currentRollDeg,
+		PitchDeg = _currentPitchDeg,
+		OOBRecoveries = _oobRecoveries,
+	}
+end
+
+return ShipPhysicsRagdollService

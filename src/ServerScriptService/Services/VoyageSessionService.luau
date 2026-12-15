@@ -1,0 +1,174 @@
+--!strict
+-- VoyageSessionService: Studio Dev Start, Round-Scoped Trove Cleanup, In-Place Reset, & Validated Remotes.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local Trove = require(Shared:WaitForChild("Trove"))
+
+local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
+local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
+
+local VoyageSessionService = {}
+
+local _roundTrove: any = nil
+local _roundId = 0
+local _phase = "WAITING"
+local _lastRemoteAt: { [Player]: number } = {}
+local _playerSlots: { [Player]: number } = {}
+local _nextSlot = 1
+
+local _remotesFolder: Folder
+local _ragdollRemote: RemoteEvent
+local _ragdollStateRemote: RemoteEvent
+local _resetRemote: RemoteEvent
+local _stateRemote: RemoteEvent
+
+local function ensureRemotes()
+	local existing = ReplicatedStorage:FindFirstChild("Remotes")
+	if existing and existing:IsA("Folder") then
+		_remotesFolder = existing
+	else
+		_remotesFolder = Instance.new("Folder")
+		_remotesFolder.Name = "Remotes"
+		_remotesFolder.Parent = ReplicatedStorage
+	end
+
+	local function getOrCreateRemote(name: string): RemoteEvent
+		local found = _remotesFolder:FindFirstChild(name)
+		if found and found:IsA("RemoteEvent") then
+			return found
+		end
+		local re = Instance.new("RemoteEvent")
+		re.Name = name
+		re.Parent = _remotesFolder
+		return re
+	end
+
+	_ragdollRemote = getOrCreateRemote("VS01_RequestTestRagdoll")
+	_ragdollStateRemote = getOrCreateRemote("VS01_RagdollStateChanged")
+	_resetRemote = getOrCreateRemote("VS01_RequestResetRound")
+	_stateRemote = getOrCreateRemote("VS01_ShipStateChanged")
+
+	ShipPhysicsRagdollService.SetRagdollRemote(_ragdollStateRemote)
+end
+
+local function isRateLimited(player: Player): boolean
+	local now = os.clock()
+	local prev = _lastRemoteAt[player] or 0
+	if (now - prev) < ShipConfig.RemoteCooldownSec then
+		return true
+	end
+	_lastRemoteAt[player] = now
+	return false
+end
+
+local function placeCharacterOnDeck(player: Player, character: Model)
+	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+	if not hrp or player.Character ~= character then
+		return
+	end
+	local slot = _playerSlots[player] or 1
+	task.wait(0.1)
+	if hrp.Parent and player.Character == character then
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.CFrame = ShipPhysicsRagdollService.GetDeckSpawnCFrame(slot)
+	end
+end
+
+local function bindPlayer(player: Player)
+	if not _playerSlots[player] then
+		_playerSlots[player] = _nextSlot
+		_nextSlot += 1
+	end
+	player.CharacterAdded:Connect(function(char)
+		placeCharacterOnDeck(player, char)
+	end)
+	if player.Character then
+		task.defer(placeCharacterOnDeck, player, player.Character)
+	end
+end
+
+function VoyageSessionService.StartRound()
+	if _roundTrove then
+		_roundTrove:Clean()
+		_roundTrove = nil
+	end
+
+	_roundId += 1
+	_phase = "VOYAGE"
+	local trove = Trove.new()
+	_roundTrove = trove
+
+	local vessel = ShipBuilderService.EnsureBuilt()
+	ShipPhysicsRagdollService.AttachVessel(vessel)
+	ShipPhysicsRagdollService.ResetShipTransform()
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		ShipPhysicsRagdollService.RecoverRagdoll(player)
+		if player.Character then
+			placeCharacterOnDeck(player, player.Character)
+		end
+	end
+
+	ShipPhysicsRagdollService.StartSimulation(trove, function(snap)
+		_stateRemote:FireAllClients({
+			RoundId = _roundId,
+			Phase = _phase,
+			DistanceZ = snap.DistanceZ,
+			Speed = snap.Speed,
+			RollDeg = snap.RollDeg,
+			PitchDeg = snap.PitchDeg,
+			OOBRecoveries = snap.OOBRecoveries,
+		})
+	end)
+end
+
+function VoyageSessionService.ResetRound()
+	_phase = "RESETTING"
+	VoyageSessionService.StartRound()
+end
+
+function VoyageSessionService.GetRoundId(): number
+	return _roundId
+end
+
+function VoyageSessionService.GetPhase(): string
+	return _phase
+end
+
+function VoyageSessionService.Init()
+	ensureRemotes()
+
+	local vessel = ShipBuilderService.EnsureBuilt()
+	ShipPhysicsRagdollService.AttachVessel(vessel)
+
+	Players.PlayerAdded:Connect(bindPlayer)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		_lastRemoteAt[player] = nil
+		_playerSlots[player] = nil
+		ShipPhysicsRagdollService.ClearPlayerState(player)
+	end)
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		bindPlayer(player)
+	end
+
+	_ragdollRemote.OnServerEvent:Connect(function(player: Player)
+		if _phase ~= "VOYAGE" or isRateLimited(player) then
+			return
+		end
+		ShipPhysicsRagdollService.TriggerRagdoll(player, 1.8, Vector3.new(10, 14, -6))
+	end)
+
+	_resetRemote.OnServerEvent:Connect(function(player: Player)
+		if isRateLimited(player) then
+			return
+		end
+		VoyageSessionService.ResetRound()
+	end)
+end
+
+return VoyageSessionService

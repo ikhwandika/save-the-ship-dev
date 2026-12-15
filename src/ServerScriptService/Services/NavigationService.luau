@@ -334,31 +334,48 @@ function NavigationService.Step(dt: number, waterLevel: number?): NavState
 			end
 		end
 
-		-- Reef & Fork Island collisions
+		-- Reef & Fork Island collisions (3-circle hull capsule: bow + midship + stern)
 		local now = os.clock()
+		local fwdX = -math.sin(_yaw)
+		local fwdZ = -math.cos(_yaw)
+		local hullCircles = {
+			{ Offset = 46, Radius = 22 },
+			{ Offset = 0, Radius = 28 },
+			{ Offset = -46, Radius = 24 },
+		}
+		local hitAnyReef = false
 		for _, reef in ipairs(RouteCourse.Reefs) do
-			local dx = _x - reef.X
-			local dz = _z - reef.Z
-			local minDist = ShipConfig.ShipCollisionRadius + reef.Radius
-			local distSq = dx * dx + dz * dz
-			if distSq < minDist * minDist then
-				local dist = math.sqrt(distSq)
-				local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
-				_x = reef.X + nx * (minDist + 6)
-				_z = math.min(0, reef.Z + nz * (minDist + 6))
-				if nx >= 0 then
-					_yaw = math.min(_yaw, -math.rad(18))
-				else
-					_yaw = math.max(_yaw, math.rad(18))
+			for _, circle in ipairs(hullCircles) do
+				local cx = _x + fwdX * circle.Offset
+				local cz = _z + fwdZ * circle.Offset
+				local dx = cx - reef.X
+				local dz = cz - reef.Z
+				local minDist = circle.Radius + reef.Radius * 1.12
+				local distSq = dx * dx + dz * dz
+				if distSq < minDist * minDist then
+					local dist = math.sqrt(distSq)
+					local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
+					local push = (minDist - dist) + 4
+					_x += nx * push
+					_z = math.min(0, _z + nz * push)
+					if nx >= 0 then
+						_yaw = math.min(_yaw, -math.rad(18))
+					else
+						_yaw = math.max(_yaw, math.rad(18))
+					end
+					if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec and now >= (_reefCooldowns[reef.Id] or 0) then
+						_lastReefHitAt = now
+						_reefCooldowns[reef.Id] = now + 8.0
+						_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
+						_reefHits += 1
+						justHitReef = true
+						reefHitSide = if nx >= 0 then 1 else -1
+					end
+					hitAnyReef = true
+					break
 				end
-				if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec and now >= (_reefCooldowns[reef.Id] or 0) then
-					_lastReefHitAt = now
-					_reefCooldowns[reef.Id] = now + 8.0
-					_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
-					_reefHits += 1
-					justHitReef = true
-					reefHitSide = if nx >= 0 then 1 else -1
-				end
+			end
+			if hitAnyReef then
 				break
 			end
 		end

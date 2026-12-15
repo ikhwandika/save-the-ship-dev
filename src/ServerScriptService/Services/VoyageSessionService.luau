@@ -62,7 +62,7 @@ local function ensureRemotes()
 	NavigationService.Init(_remotesFolder)
 	HullFloodingService.Init(_remotesFolder)
 	CrisisSystemsService.Init(_remotesFolder)
-	ToolRoleService.Init()
+	ToolRoleService.Init(_remotesFolder)
 	MiniGameService.Init(_remotesFolder)
 	QuickCalloutService.Init(_remotesFolder)
 end

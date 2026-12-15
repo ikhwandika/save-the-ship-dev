@@ -7,6 +7,16 @@ local Players = game:GetService("Players")
 local ToolRoleService = {}
 
 local _tools: { [Player]: string } = {}
+local _lastSelect: { [Player]: number } = {}
+local _rackStateRemote: RemoteEvent? = nil
+local _vessel: Model? = nil
+
+local VALID_TOOLS: { [string]: boolean } = {
+	Hammer = true,
+	Wrench = true,
+	Extinguisher = true,
+	Bucket = true,
+}
 
 local function setPlayerTool(player: Player, toolName: string)
 	_tools[player] = toolName
@@ -19,9 +29,63 @@ local function isPlayerAble(player: Player): boolean
 	return hum ~= nil and hum.Health > 0 and (char :: Model):GetAttribute("VS01_Ragdolled") ~= true
 end
 
-function ToolRoleService.Init()
+local function isNearAnyToolRack(player: Player): boolean
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	local vessel = _vessel or workspace:FindFirstChild("SaveTheShip_Vessel")
+	local colliders = if vessel then vessel:FindFirstChild("Colliders") else nil
+	if not (hrp and colliders) then
+		return false
+	end
+	for _, child in ipairs(colliders:GetChildren()) do
+		if child.Name == "Col_ToolRack" and child:IsA("BasePart") then
+			if (hrp.Position - child.Position).Magnitude <= 20 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function ToolRoleService.Init(remotesFolder: Folder)
+	local rackState = remotesFolder:FindFirstChild("VS05_ToolRackState")
+	if not rackState then
+		local r = Instance.new("RemoteEvent")
+		r.Name = "VS05_ToolRackState"
+		r.Parent = remotesFolder
+		rackState = r
+	end
+	_rackStateRemote = rackState :: RemoteEvent
+
+	local selectTool = remotesFolder:FindFirstChild("VS05_SelectTool")
+	if not selectTool then
+		local r = Instance.new("RemoteEvent")
+		r.Name = "VS05_SelectTool"
+		r.Parent = remotesFolder
+		selectTool = r
+	end
+
+	(selectTool :: RemoteEvent).OnServerEvent:Connect(function(player: Player, toolName: unknown)
+		if typeof(toolName) ~= "string" or not VALID_TOOLS[toolName] then
+			return
+		end
+		local now = os.clock()
+		if _lastSelect[player] and (now - _lastSelect[player]) < 0.25 then
+			return
+		end
+		_lastSelect[player] = now
+		if not isPlayerAble(player) or not isNearAnyToolRack(player) then
+			return
+		end
+		setPlayerTool(player, toolName)
+		if _rackStateRemote then
+			_rackStateRemote:FireClient(player, false)
+		end
+	end)
+
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_tools[player] = nil
+		_lastSelect[player] = nil
 	end)
 end
 
@@ -37,9 +101,9 @@ function ToolRoleService.Reset()
 end
 
 function ToolRoleService.AttachVessel(vessel: Model)
-	local hullRoot = vessel.PrimaryPart
+	_vessel = vessel
 	local colliders = vessel:FindFirstChild("Colliders")
-	if not (hullRoot and colliders) then
+	if not colliders then
 		return
 	end
 
@@ -51,37 +115,20 @@ function ToolRoleService.AttachVessel(vessel: Model)
 				end
 			end
 
-			local localX = hullRoot.CFrame:PointToObjectSpace(child.Position).X
-			local specs: { { Name: string, Text: string, Key: Enum.KeyCode, Offset: Vector3 } }
-			if localX < 0 then
-				specs = {
-					{ Name = "Hammer", Text = "Grab Hammer (Patch Leaks)", Key = Enum.KeyCode.E, Offset = Vector3.new(0, 0, -1.5) },
-					{ Name = "Wrench", Text = "Grab Wrench (Engine & Power)", Key = Enum.KeyCode.R, Offset = Vector3.new(0, 0, 1.5) },
-				}
-			else
-				specs = {
-					{ Name = "Extinguisher", Text = "Grab Extinguisher (Put Out Fire)", Key = Enum.KeyCode.E, Offset = Vector3.new(0, 0, -1.5) },
-					{ Name = "Bucket", Text = "Grab Bucket (Bail Water)", Key = Enum.KeyCode.R, Offset = Vector3.new(0, 0, 1.5) },
-				}
-			end
-
-			for _, spec in ipairs(specs) do
-				local prompt = Instance.new("ProximityPrompt")
-				prompt.Name = "ToolPrompt_" .. spec.Name
-				prompt.KeyboardKeyCode = spec.Key
-				prompt.ActionText = spec.Text
-				prompt.ObjectText = "Tool Rack"
-				prompt.HoldDuration = 0.2
-				prompt.MaxActivationDistance = 12
-				prompt.RequiresLineOfSight = false
-				prompt.UIOffset = Vector2.new(0, if spec.Key == Enum.KeyCode.E then -18 else 18)
-				prompt.Parent = child
-				prompt.Triggered:Connect(function(player: Player)
-					if isPlayerAble(player) then
-						setPlayerTool(player, spec.Name)
-					end
-				end)
-			end
+			local prompt = Instance.new("ProximityPrompt")
+			prompt.Name = "OpenToolRackPrompt"
+			prompt.KeyboardKeyCode = Enum.KeyCode.E
+			prompt.ActionText = "Open Tool Rack"
+			prompt.ObjectText = "Tool Rack"
+			prompt.HoldDuration = 0.15
+			prompt.MaxActivationDistance = 15
+			prompt.RequiresLineOfSight = false
+			prompt.Parent = child
+			prompt.Triggered:Connect(function(player: Player)
+				if isPlayerAble(player) and _rackStateRemote then
+					_rackStateRemote:FireClient(player, true)
+				end
+			end)
 		end
 	end
 end

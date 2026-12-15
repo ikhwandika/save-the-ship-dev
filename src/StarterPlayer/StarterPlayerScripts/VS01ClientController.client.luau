@@ -239,7 +239,11 @@ RunService.PreSimulation:Connect(function()
 			enterSwim(humanoid, hrp)
 			local lv = swimVelocity
 			if lv then
-				local moveVec = humanoid.MoveDirection * 11
+				local mgGui = playerGui:FindFirstChild("VS05_MiniGameHUD")
+				if mgGui and mgGui:IsA("ScreenGui") and mgGui.Enabled then
+					lv.VectorVelocity = hullRoot.AssemblyLinearVelocity
+				else
+					local moveVec = humanoid.MoveDirection * 11
 				local vertVel = 0
 				if humanoid.Jump then
 					vertVel = 10
@@ -262,6 +266,7 @@ RunService.PreSimulation:Connect(function()
 				end
 				local shipVel = hullRoot.AssemblyLinearVelocity
 				lv.VectorVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
+				end
 			end
 			lastShipCF = hullRoot.CFrame
 			carryActive = false

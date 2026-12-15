@@ -206,7 +206,7 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				prompt.ActionText = "Patch Breach"
 				prompt.ObjectText = "Hull Leak"
 				prompt.HoldDuration = 0.2
-				prompt.MaxActivationDistance = 12
+				prompt.MaxActivationDistance = 16
 				prompt.RequiresLineOfSight = false
 				prompt.Enabled = false
 				prompt.Parent = child
@@ -262,7 +262,7 @@ function HullFloodingService.AttachVessel(vessel: Model)
 		prompt.ActionText = "Start Bilge Pump"
 		prompt.ObjectText = "Bilge Pump"
 		prompt.HoldDuration = 0.2
-		prompt.MaxActivationDistance = 12
+		prompt.MaxActivationDistance = 16
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = pump
 		MiniGameService.RegisterStation("Pump_Bilge", "Pump", pump, function()

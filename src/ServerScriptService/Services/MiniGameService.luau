@@ -55,7 +55,7 @@ local function isPlayerValidForStation(player: Player, station: StationEntry): b
 	if hum.Health <= 0 or char:GetAttribute("VS01_Ragdolled") == true then
 		return false
 	end
-	return (hrp.Position - station.Part.Position).Magnitude <= 16
+	return (hrp.Position - station.Part.Position).Magnitude <= 22
 end
 
 local function computeGain(kind: StationKind, quality: string): number

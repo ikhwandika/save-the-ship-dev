@@ -180,7 +180,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		prompt.ActionText = "Repair Engine"
 		prompt.ObjectText = "Engine Boiler"
 		prompt.HoldDuration = 0.2
-		prompt.MaxActivationDistance = 14
+		prompt.MaxActivationDistance = 16
 		prompt.RequiresLineOfSight = false
 		prompt.Enabled = false
 		prompt.Parent = enginePart
@@ -216,7 +216,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		prompt.ActionText = "Restore Power"
 		prompt.ObjectText = "Electrical Panel"
 		prompt.HoldDuration = 0.2
-		prompt.MaxActivationDistance = 12
+		prompt.MaxActivationDistance = 16
 		prompt.RequiresLineOfSight = false
 		prompt.Enabled = false
 		prompt.Parent = elecPart
@@ -260,7 +260,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			prompt.ActionText = "Extinguish Fire"
 			prompt.ObjectText = target.Label
 			prompt.HoldDuration = 0.2
-			prompt.MaxActivationDistance = 14
+			prompt.MaxActivationDistance = 16
 			prompt.RequiresLineOfSight = false
 			prompt.Enabled = false
 			prompt.Parent = part

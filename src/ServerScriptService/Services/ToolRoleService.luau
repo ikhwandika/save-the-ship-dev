@@ -55,13 +55,13 @@ function ToolRoleService.AttachVessel(vessel: Model)
 			local specs: { { Name: string, Text: string, Key: Enum.KeyCode, Offset: Vector3 } }
 			if localX < 0 then
 				specs = {
-					{ Name = "Hammer", Text = "Grab Hammer (2x Leaks)", Key = Enum.KeyCode.E, Offset = Vector3.new(0, 0, -1.5) },
-					{ Name = "Wrench", Text = "Grab Wrench (2x Engine/Power)", Key = Enum.KeyCode.R, Offset = Vector3.new(0, 0, 1.5) },
+					{ Name = "Hammer", Text = "Grab Hammer (Patch Leaks)", Key = Enum.KeyCode.E, Offset = Vector3.new(0, 0, -1.5) },
+					{ Name = "Wrench", Text = "Grab Wrench (Engine & Power)", Key = Enum.KeyCode.R, Offset = Vector3.new(0, 0, 1.5) },
 				}
 			else
 				specs = {
-					{ Name = "Extinguisher", Text = "Grab Extinguisher (2x Fire)", Key = Enum.KeyCode.E, Offset = Vector3.new(0, 0, -1.5) },
-					{ Name = "Bucket", Text = "Grab Big Bucket (2x Bail)", Key = Enum.KeyCode.R, Offset = Vector3.new(0, 0, 1.5) },
+					{ Name = "Extinguisher", Text = "Grab Extinguisher (Put Out Fire)", Key = Enum.KeyCode.E, Offset = Vector3.new(0, 0, -1.5) },
+					{ Name = "Bucket", Text = "Grab Bucket (Bail Water)", Key = Enum.KeyCode.R, Offset = Vector3.new(0, 0, 1.5) },
 				}
 			end
 

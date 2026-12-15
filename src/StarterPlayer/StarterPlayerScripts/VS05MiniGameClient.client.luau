@@ -15,7 +15,6 @@ local stepRemote = remotes:WaitForChild("VS05_MiniGameStep") :: RemoteEvent
 
 local activeKind = ""
 local progress = 0
-local hasBonus = false
 
 -- Per-mode local state
 local patchTargetSlot = 1
@@ -234,15 +233,46 @@ end
 
 local function refreshHeader()
 	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
-	local toolTag = if hasBonus then "  |  2x TOOL!" else ""
-	titleLabel.Text = string.format("%s  (%d%%)%s", string.upper(activeKind), math.floor(progress + 0.5), toolTag)
+	titleLabel.Text = string.format("%s  (%d%%)", string.upper(activeKind), math.floor(progress + 0.5))
 	hintLabel.Text = if activeKind == "Patch"
-		then "Tap highlighted NAIL"
+		then "Tap highlighted NAIL!"
 		elseif activeKind == "Engine" then "Tap WRENCH in the green sweet-spot!"
 		elseif activeKind == "Electrical" then "Tap highlighted breaker 1 -> 4"
-		elseif activeKind == "Fire" then "Tap SPRAY FOAM rapidly"
-		elseif activeKind == "Pump" then "Alternate CRANK L / CRANK R"
+		elseif activeKind == "Fire" then "Tap SPRAY FOAM rapidly!"
+		elseif activeKind == "Pump" then "Alternate CRANK L / CRANK R!"
 		else ""
+end
+
+local needToastGui = Instance.new("ScreenGui")
+needToastGui.Name = "VS05_NeedToolToastHUD"
+needToastGui.ResetOnSpawn = false
+needToastGui.Parent = playerGui
+
+local needToast = Instance.new("TextLabel")
+needToast.Name = "NeedToolToast"
+needToast.Size = UDim2.fromOffset(360, 36)
+needToast.AnchorPoint = Vector2.new(0.5, 1)
+needToast.Position = UDim2.new(0.5, 0, 1, -24)
+needToast.BackgroundColor3 = Color3.fromRGB(168, 52, 46)
+needToast.BackgroundTransparency = 0.08
+needToast.TextColor3 = Color3.new(1, 1, 1)
+needToast.Font = Enum.Font.GothamBold
+needToast.TextSize = 14
+needToast.Visible = false
+needToast.Parent = needToastGui
+Instance.new("UICorner", needToast).CornerRadius = UDim.new(0, 10)
+local needToastToken = 0
+
+local function showNeedTool(toolName: string)
+	needToastToken += 1
+	local myToken = needToastToken
+	needToast.Text = string.format("Need %s! Grab at Tool Rack (Lower Bow)", toolName)
+	needToast.Visible = true
+	task.delay(2.5, function()
+		if needToastToken == myToken then
+			needToast.Visible = false
+		end
+	end)
 end
 
 local function closeOverlay(notifyServer: boolean)
@@ -263,10 +293,7 @@ closeBtn.Activated:Connect(function()
 end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-	if processed or not screenGui.Enabled then
-		return
-	end
-	if input.KeyCode == Enum.KeyCode.Escape then
+	if not processed and screenGui.Enabled and input.KeyCode == Enum.KeyCode.Escape then
 		closeOverlay(true)
 	end
 end)
@@ -275,16 +302,16 @@ stateRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then
 		return
 	end
-	if payload.Action == "Open" then
+	if payload.Action == "NeedTool" then
+		showNeedTool(tostring(payload.RequiredTool or "Tool"))
+	elseif payload.Action == "Open" then
 		activeKind = tostring(payload.Kind or "Patch")
 		progress = payload.Progress or 0
-		hasBonus = payload.HasBonusTool == true
 		buildModeUI(activeKind)
 		refreshHeader()
 		screenGui.Enabled = true
 	elseif payload.Action == "Update" then
 		progress = payload.Progress or progress
-		hasBonus = payload.HasBonusTool == true
 		refreshHeader()
 	elseif payload.Action == "Complete" or payload.Action == "Close" then
 		closeOverlay(false)

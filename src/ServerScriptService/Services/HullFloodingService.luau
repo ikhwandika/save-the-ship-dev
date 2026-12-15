@@ -161,11 +161,11 @@ function HullFloodingService.Init(remotesFolder: Folder)
 		if now - (_lastBailAt[player] or 0) < ShipConfig.BucketBailCooldownSec then
 			return
 		end
+		if ToolRoleService.GetPlayerTool(player) ~= "Bucket" then
+			return
+		end
 		_lastBailAt[player] = now
-		local bailAmt = if ToolRoleService.GetPlayerTool(player) == "Bucket"
-			then ShipConfig.BucketBailAmount * 2
-			else ShipConfig.BucketBailAmount
-		_waterLevel = math.max(0, _waterLevel - bailAmt)
+		_waterLevel = math.max(0, _waterLevel - ShipConfig.BucketBailAmount * 2)
 		updateWaterVisual()
 	end)
 

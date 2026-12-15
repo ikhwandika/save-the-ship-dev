@@ -6,7 +6,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
-local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 local bailRemote = remotes:WaitForChild("VS03_RequestBucketBail") :: RemoteEvent
@@ -109,6 +110,26 @@ bailBtn.Parent = screenGui
 Instance.new("UICorner", bailBtn).CornerRadius = UDim.new(0, 10)
 
 local canBail = false
+local function hasBucket(): boolean
+	return localPlayer:GetAttribute("VS05_ActiveTool") == "Bucket"
+end
+local function refreshBailButton(water: number)
+	if water < 10 then
+		canBail = false
+		bailBtn.Visible = false
+		return
+	end
+	bailBtn.Visible = true
+	if hasBucket() then
+		canBail = true
+		bailBtn.BackgroundColor3 = Color3.fromRGB(36, 148, 214)
+		bailBtn.Text = "BAIL WATER [F]"
+	else
+		canBail = false
+		bailBtn.BackgroundColor3 = Color3.fromRGB(72, 82, 98)
+		bailBtn.Text = "NEED BUCKET (Rack)"
+	end
+end
 bailBtn.Activated:Connect(function()
 	if canBail then
 		bailRemote:FireServer()
@@ -190,8 +211,7 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	floodLabel.Text = string.format("Water: %d%%  |  Leaks: %d  |  Pump: %s%s", water, leaks, pumpText, if critical then "  !" else "")
 	floodFill.Size = UDim2.fromScale(water / 100, 1)
 	floodFill.BackgroundColor3 = if critical then Color3.fromRGB(238, 86, 72) else Color3.fromRGB(56, 168, 238)
-	canBail = water >= 10
-	bailBtn.Visible = canBail
+	refreshBailButton(water)
 
 	local engBad = snap.EngineFailed == true
 	local elecBad = snap.ElectricalFailed == true

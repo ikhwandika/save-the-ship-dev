@@ -18,12 +18,12 @@ type StationEntry = {
 	Progress: number,
 }
 
-local MATCH_TOOL: { [StationKind]: string } = {
+local MATCH_TOOL: { [StationKind]: string? } = {
 	Patch = "Hammer",
 	Engine = "Wrench",
 	Electrical = "Wrench",
 	Fire = "Extinguisher",
-	Pump = "Wrench",
+	Pump = nil,
 }
 
 local _stations: { [string]: StationEntry } = {}
@@ -37,8 +37,12 @@ local function sendState(player: Player, payload: { [string]: any })
 	end
 end
 
-local function hasBonusTool(player: Player, kind: StationKind): boolean
-	return ToolRoleService.GetPlayerTool(player) == MATCH_TOOL[kind]
+local function missingRequiredTool(player: Player, kind: StationKind): string?
+	local req = MATCH_TOOL[kind]
+	if req and ToolRoleService.GetPlayerTool(player) ~= req then
+		return req
+	end
+	return nil
 end
 
 local function isPlayerValidForStation(player: Player, station: StationEntry): boolean
@@ -54,22 +58,19 @@ local function isPlayerValidForStation(player: Player, station: StationEntry): b
 	return (hrp.Position - station.Part.Position).Magnitude <= 16
 end
 
-local function computeGain(kind: StationKind, quality: string, bonus: boolean): number
+local function computeGain(kind: StationKind, quality: string): number
 	if kind == "Patch" then
-		return if bonus then 34 else 20
+		return 34
 	elseif kind == "Engine" then
-		if quality == "Good" then
-			return if bonus then 46 else 28
-		end
-		return if bonus then 18 else 12
+		return if quality == "Good" then 46 else 18
 	elseif kind == "Electrical" then
-		return if bonus then 34 else 25
+		return 34
 	elseif kind == "Fire" then
-		return if bonus then 32 else 18
+		return 32
 	elseif kind == "Pump" then
 		return 34
 	end
-	return 20
+	return 34
 end
 
 function MiniGameService.Init(remotesFolder: Folder)
@@ -114,9 +115,15 @@ function MiniGameService.Init(remotesFolder: Folder)
 			return
 		end
 
+		local missing = missingRequiredTool(player, station.Kind)
+		if missing then
+			_playerStation[player] = nil
+			sendState(player, { Action = "NeedTool", RequiredTool = missing })
+			return
+		end
+
 		local q = if quality == "Good" then "Good" else "Normal"
-		local bonus = hasBonusTool(player, station.Kind)
-		station.Progress = math.clamp(station.Progress + computeGain(station.Kind, q, bonus), 0, 100)
+		station.Progress = math.clamp(station.Progress + computeGain(station.Kind, q), 0, 100)
 
 		if station.Progress >= 100 then
 			station.Progress = 0
@@ -134,7 +141,6 @@ function MiniGameService.Init(remotesFolder: Folder)
 						Action = "Update",
 						StationId = sid,
 						Progress = station.Progress,
-						HasBonusTool = hasBonusTool(p, station.Kind),
 					})
 				end
 			end
@@ -162,13 +168,17 @@ function MiniGameService.OpenForPlayer(player: Player, stationId: string)
 	if not station or not isPlayerValidForStation(player, station) then
 		return
 	end
+	local missing = missingRequiredTool(player, station.Kind)
+	if missing then
+		sendState(player, { Action = "NeedTool", RequiredTool = missing })
+		return
+	end
 	_playerStation[player] = stationId
 	sendState(player, {
 		Action = "Open",
 		StationId = stationId,
 		Kind = station.Kind,
 		Progress = station.Progress,
-		HasBonusTool = hasBonusTool(player, station.Kind),
 	})
 end
 

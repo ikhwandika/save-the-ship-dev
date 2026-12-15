@@ -116,3 +116,13 @@
 | Decision ID | Topik | Keputusan Owner | Alasan & Konsekuensi | Status | Tanggal Persetujuan |
 |---|---|---|---|---|---|
 | `CR-04-A` | Pivot Visual UI/UX ke **Sleek Tactical-Maritime** | **Ganti *Maritime Cartoon Hybrid* menjadi *Sleek Tactical-Maritime*** (HUD mengambang 90% lapang, panel gelap semi-transparan bersudut *chamfered* 45°, garis tipis `1.5px` Gold/Cyan, CTA cerah selektif) | Menyesuaikan selera visual Owner dari 3 referensi UI + *Steal an Egg* agar lebih bersih, tajam, dan tidak berkesan kotak kartun gemuk; terdokumentasi di [`UI_UX_STYLE_GUIDE.md`](../design/UI_UX_STYLE_GUIDE.md) & [`FIGMA_DESIGN_SYSTEM_RULES.md`](../design/FIGMA_DESIGN_SYSTEM_RULES.md) | `APPROVED` | 2026-12-16 |
+
+---
+
+## Change Request `CR-05` — Clean Floating-Icon Arcade UI/UX (`2026-12-16`)
+
+| Decision ID | Topik | Keputusan Owner | Alasan & Konsekuensi | Status | Tanggal Persetujuan |
+|---|---|---|---|---|---|
+| `CR-05-A` | Arah Visual Utama UI/UX | **Clean Floating-Icon Arcade (*Steal an Egg* + Ref 1)** — HUD mengambang tanpa kotak + modal *Bright Frosted/Ocean Light-Glass* dengan tombol 3D glossy | Menghindari kesan UI kotak gelap generik; menjaga layar pelayaran bersih sekaligus membuat modal cerah, empuk, dan ramah HP | `APPROVED` | 2026-12-16 |
+| `CR-05-B` | Susunan HUD Utama | **Floating Minimalist Strip** (bar progres ramping atas-tengah + ikon kapal bergerak) + **Ikon Status Kiri Mengambang** (`Water %`, `Salvage`, ikon `Fire`/`Leak` muncul hanya saat aktif) | Memberikan keterbacaan instan tanpa menutup pandangan ke kapal | `APPROVED` | 2026-12-16 |
+| `CR-05-C` | Aset Ikon | **Slot Ikon Siap Ganti (`ICON_SLOT`)** untuk paket ikon Roblox/itch.io pilihan Owner | Memisahkan tata letak & style sistem dari pemilihan aset ikon final oleh Owner | `APPROVED` | 2026-12-16 |

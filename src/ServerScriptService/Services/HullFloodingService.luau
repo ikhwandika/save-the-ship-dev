@@ -309,18 +309,20 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 		if forceSlip then
 			Workspace:SetAttribute("VS03_ForceSlip", nil)
 		end
-		for _, player in ipairs(Players:GetPlayers()) do
-			local char = player.Character
-			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-			local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-			if char and hum and hrp and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true then
-				local localPos = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
-				local onLowerDeck = localPos.Y < 8
-				local moving = hum.MoveDirection.Magnitude > 0.5
-				if onLowerDeck and (forceSlip or (moving and (now - (_lastSlipAt[player] or 0) >= ShipConfig.WetSlipCooldownSec))) then
-					if forceSlip or math.random() < (ShipConfig.WetSlipChancePerSec * dt) then
-						_lastSlipAt[player] = now
-						onSlip(player)
+		if forceSlip or _waterLevel < 50 then
+			for _, player in ipairs(Players:GetPlayers()) do
+				local char = player.Character
+				local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+				local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+				if char and hum and hrp and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true then
+					local localPos = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
+					local onLowerFloor = localPos.Y < 2.8
+					local walking = hum.MoveDirection.Magnitude > 0.5 and hum:GetState() ~= Enum.HumanoidStateType.Swimming
+					if forceSlip or (onLowerFloor and walking and (now - (_lastSlipAt[player] or 0) >= ShipConfig.WetSlipCooldownSec)) then
+						if forceSlip or math.random() < (ShipConfig.WetSlipChancePerSec * dt) then
+							_lastSlipAt[player] = now
+							onSlip(player)
+						end
 					end
 				end
 			end

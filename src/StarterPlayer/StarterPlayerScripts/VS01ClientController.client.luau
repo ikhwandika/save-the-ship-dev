@@ -33,6 +33,7 @@ local carryActive = false
 local currentWaterLevel = 0
 local floodMoveMode = "DRY" -- "DRY" | "WADE" | "SWIM"
 local swimVelocity: LinearVelocity? = nil
+local ragdollRecoverUntil = 0
 local carryParams = RaycastParams.new()
 carryParams.FilterType = Enum.RaycastFilterType.Include
 carryParams.IgnoreWater = true
@@ -45,7 +46,7 @@ local SWIM_DISABLED_STATES = {
 	Enum.HumanoidStateType.GettingUp,
 }
 
-local function exitSwim(humanoid: Humanoid?)
+local function exitSwim(humanoid: Humanoid?, skipStateChange: boolean?)
 	if swimVelocity then
 		swimVelocity:Destroy()
 		swimVelocity = nil
@@ -54,7 +55,7 @@ local function exitSwim(humanoid: Humanoid?)
 		for _, st in ipairs(SWIM_DISABLED_STATES) do
 			humanoid:SetStateEnabled(st, true)
 		end
-		if floodMoveMode == "SWIM" then
+		if not skipStateChange and floodMoveMode == "SWIM" then
 			humanoid:ChangeState(Enum.HumanoidStateType.Running)
 		end
 	end
@@ -141,7 +142,7 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		return
 	end
 	if payload.Active then
-		exitSwim(humanoid)
+		exitSwim(humanoid, true)
 		floodMoveMode = "DRY"
 		lastShipCF = nil
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
@@ -155,6 +156,10 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		hrp.AssemblyAngularVelocity = Vector3.new(5.5 * dir, 2.5 * dir, -5.5 * dir)
 	else
 		lastShipCF = nil
+		local _, yaw, _ = hrp.CFrame:ToEulerAnglesYXZ()
+		hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 1.0, 0)) * CFrame.Angles(0, yaw, 0)
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		ragdollRecoverUntil = os.clock() + 0.35
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
 		humanoid.AutoRotate = true
 		humanoid.PlatformStand = false
@@ -195,9 +200,10 @@ RunService.PreSimulation:Connect(function()
 		local waterSurfaceY = -2.5 + (currentWaterLevel / 100) * 13.1
 		local submergeDepth = waterSurfaceY - (lp.Y - 3.0)
 
+		local canSwimNow = os.clock() >= ragdollRecoverUntil
 		local shouldSwim = if floodMoveMode == "SWIM"
-			then (inLowerHull and currentWaterLevel >= 24 and submergeDepth >= 2.6)
-			else (inLowerHull and currentWaterLevel >= 30 and submergeDepth >= 3.6)
+			then (canSwimNow and inLowerHull and currentWaterLevel >= 24 and submergeDepth >= 2.6)
+			else (canSwimNow and inLowerHull and currentWaterLevel >= 30 and submergeDepth >= 3.6)
 
 		if shouldSwim then
 			floodMoveMode = "SWIM"

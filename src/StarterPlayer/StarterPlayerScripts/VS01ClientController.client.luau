@@ -2,6 +2,7 @@
 -- VS01ClientController: Hybrid Ship-Relative Carry (PreSimulation), Client-Smooth Ragdoll,
 -- Replaceable Character Scope, and mobile-friendly VS-01 Debug HUD.
 
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,6 +18,7 @@ local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 local ragdollRemote = remotes:WaitForChild("VS01_RequestTestRagdoll") :: RemoteEvent
 local ragdollStateRemote = remotes:WaitForChild("VS01_RagdollStateChanged") :: RemoteEvent
 local resetRemote = remotes:WaitForChild("VS01_RequestResetRound") :: RemoteEvent
+local leakRemote = remotes:WaitForChild("VS03_RequestTestLeak") :: RemoteEvent
 
 -- Replaceable Character Scope (roblox-characters pattern)
 local generation = 0
@@ -25,15 +27,80 @@ local currentCharacter: Model? = nil
 local currentHumanoid: Humanoid? = nil
 local currentRoot: BasePart? = nil
 
--- Ship-Relative Carry state
+-- Ship-Relative Carry & Flood Swim state
 local lastShipCF: CFrame? = nil
 local lastResetTick: number = -1
 local carryActive = false
+local currentWaterLevel = 0
+local floodMoveMode = "DRY" -- "DRY" | "WADE" | "SWIM"
+local swimVelocity: LinearVelocity? = nil
+local ragdollRecoverUntil = 0
 local carryParams = RaycastParams.new()
 carryParams.FilterType = Enum.RaycastFilterType.Include
 carryParams.IgnoreWater = true
 
+local underwaterTint = Lighting:FindFirstChild("VS03_UnderwaterTint") :: ColorCorrectionEffect?
+if not underwaterTint then
+	underwaterTint = Instance.new("ColorCorrectionEffect")
+	underwaterTint.Name = "VS03_UnderwaterTint"
+	underwaterTint.TintColor = Color3.fromRGB(145, 222, 255)
+	underwaterTint.Brightness = -0.06
+	underwaterTint.Saturation = 0.12
+	underwaterTint.Enabled = false
+	underwaterTint.Parent = Lighting
+end
+
+local SWIM_DISABLED_STATES = {
+	Enum.HumanoidStateType.Freefall,
+	Enum.HumanoidStateType.Jumping,
+	Enum.HumanoidStateType.Running,
+	Enum.HumanoidStateType.Landed,
+	Enum.HumanoidStateType.GettingUp,
+}
+
+local function exitSwim(humanoid: Humanoid?, skipStateChange: boolean?)
+	if swimVelocity then
+		swimVelocity:Destroy()
+		swimVelocity = nil
+	end
+	if humanoid and humanoid.Parent then
+		for _, st in ipairs(SWIM_DISABLED_STATES) do
+			humanoid:SetStateEnabled(st, true)
+		end
+		if not skipStateChange and floodMoveMode == "SWIM" then
+			humanoid:ChangeState(Enum.HumanoidStateType.Running)
+		end
+	end
+end
+
+local function enterSwim(humanoid: Humanoid, hrp: BasePart)
+	if not swimVelocity then
+		local rootAtt = hrp:FindFirstChild("RootAttachment")
+		if not (rootAtt and rootAtt:IsA("Attachment")) then
+			rootAtt = Instance.new("Attachment")
+			rootAtt.Name = "VS03_SwimAtt"
+			rootAtt.Parent = hrp
+		end
+		local lv = Instance.new("LinearVelocity")
+		lv.Name = "VS03_SwimVel"
+		lv.Attachment0 = rootAtt :: Attachment
+		lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+		lv.RelativeTo = Enum.ActuatorRelativeTo.World
+		lv.MaxForce = 6e4
+		lv.Parent = hrp
+		swimVelocity = lv
+	end
+	for _, st in ipairs(SWIM_DISABLED_STATES) do
+		humanoid:SetStateEnabled(st, false)
+	end
+	if humanoid:GetState() ~= Enum.HumanoidStateType.Swimming then
+		humanoid:ChangeState(Enum.HumanoidStateType.Swimming)
+	end
+end
+
 local function clearCharacter()
+	exitSwim(currentHumanoid)
+	floodMoveMode = "DRY"
 	generation += 1
 	for _, conn in ipairs(charConnections) do
 		conn:Disconnect()
@@ -63,6 +130,7 @@ local function bindCharacter(character: Model)
 	currentHumanoid = humanoid
 	currentRoot = root
 	lastShipCF = nil
+	floodMoveMode = "DRY"
 end
 
 localPlayer.CharacterRemoving:Connect(function(character: Model)
@@ -86,6 +154,8 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		return
 	end
 	if payload.Active then
+		exitSwim(humanoid, true)
+		floodMoveMode = "DRY"
 		lastShipCF = nil
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
 		humanoid.AutoRotate = false
@@ -98,6 +168,10 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		hrp.AssemblyAngularVelocity = Vector3.new(5.5 * dir, 2.5 * dir, -5.5 * dir)
 	else
 		lastShipCF = nil
+		local _, yaw, _ = hrp.CFrame:ToEulerAnglesYXZ()
+		hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 1.0, 0)) * CFrame.Angles(0, yaw, 0)
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		ragdollRecoverUntil = os.clock() + 0.35
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
 		humanoid.AutoRotate = true
 		humanoid.PlatformStand = false
@@ -128,7 +202,78 @@ RunService.PreSimulation:Connect(function()
 	if not hullRoot or not colliders then
 		carryActive = false
 		lastShipCF = nil
+		if underwaterTint then
+			underwaterTint.Enabled = false
+		end
 		return
+	end
+
+	-- Underwater camera tint when camera is submerged inside lower hull
+	if underwaterTint then
+		local cam = Workspace.CurrentCamera
+		local waterSurfaceY = -2.45 + (currentWaterLevel / 100) * 13.0
+		if cam and currentWaterLevel > 2 then
+			local camLP = hullRoot.CFrame:PointToObjectSpace(cam.CFrame.Position)
+			underwaterTint.Enabled = math.abs(camLP.X) < 25 and camLP.Z > -52 and camLP.Z < 69 and camLP.Y > -3.5 and camLP.Y < waterSurfaceY
+		else
+			underwaterTint.Enabled = false
+		end
+	end
+
+	-- Flood Wading & Swimming on Lower Deck (smooth LinearVelocity + hysteresis, zero Terrain jitter)
+	if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
+		local lp = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
+		local inLowerHull = math.abs(lp.X) < 25 and lp.Z > -52 and lp.Z < 68 and lp.Y < 13.0
+		local waterSurfaceY = -2.5 + (currentWaterLevel / 100) * 13.1
+		local submergeDepth = waterSurfaceY - (lp.Y - 3.0)
+
+		local canSwimNow = os.clock() >= ragdollRecoverUntil
+		local shouldSwim = if floodMoveMode == "SWIM"
+			then (canSwimNow and inLowerHull and currentWaterLevel >= 24 and submergeDepth >= 2.6)
+			else (canSwimNow and inLowerHull and currentWaterLevel >= 30 and submergeDepth >= 3.6)
+
+		if shouldSwim then
+			floodMoveMode = "SWIM"
+			humanoid.WalkSpeed = 11
+			enterSwim(humanoid, hrp)
+			local lv = swimVelocity
+			if lv then
+				local moveVec = humanoid.MoveDirection * 11
+				local vertVel = 0
+				if humanoid.Jump then
+					vertVel = 10
+				elseif humanoid.MoveDirection.Magnitude > 0.05 then
+					local cam = Workspace.CurrentCamera
+					if cam then
+						local look = cam.CFrame.LookVector
+						local flatLook = Vector3.new(look.X, 0, look.Z)
+						local forwardDot = if flatLook.Magnitude > 0.01 then humanoid.MoveDirection:Dot(flatLook.Unit) else 0
+						vertVel = look.Y * forwardDot * 11
+					end
+				else
+					vertVel = math.clamp((waterSurfaceY - 0.8 - lp.Y) * 0.6, -1.2, 1.2)
+				end
+				if not humanoid.Jump and lp.Y >= waterSurfaceY - 0.5 then
+					vertVel = math.min(vertVel, 0)
+				end
+				if lp.Y <= -0.5 then
+					vertVel = math.max(vertVel, 0)
+				end
+				local shipVel = hullRoot.AssemblyLinearVelocity
+				lv.VectorVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
+			end
+			lastShipCF = hullRoot.CFrame
+			carryActive = false
+			return
+		elseif inLowerHull and currentWaterLevel >= 12 and submergeDepth >= 1.2 then
+			exitSwim(humanoid)
+			floodMoveMode = "WADE"
+			humanoid.WalkSpeed = 12
+		elseif floodMoveMode ~= "DRY" then
+			exitSwim(humanoid)
+			floodMoveMode = "DRY"
+			humanoid.WalkSpeed = 16
+		end
 	end
 
 	local currentCF = hullRoot.CFrame
@@ -169,7 +314,7 @@ screenGui.Parent = playerGui
 
 local panel = Instance.new("Frame")
 panel.Name = "Panel"
-panel.Size = UDim2.fromOffset(244, 162)
+panel.Size = UDim2.fromOffset(244, 206)
 panel.Position = UDim2.new(1, -16, 0, 16)
 panel.AnchorPoint = Vector2.new(1, 0)
 panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
@@ -218,6 +363,9 @@ end
 
 local ragdollBtn = makeButton("RagdollBtn", "Test Ragdoll", 8, Color3.fromRGB(224, 112, 48))
 local resetBtn = makeButton("ResetBtn", "Reset Round", 128, Color3.fromRGB(52, 128, 208))
+local leakBtn = makeButton("LeakBtn", "Spawn Leak", 8, Color3.fromRGB(186, 68, 68))
+leakBtn.Size = UDim2.fromOffset(228, 36)
+leakBtn.Position = UDim2.fromOffset(8, 160)
 
 ragdollBtn.Activated:Connect(function()
 	ragdollRemote:FireServer()
@@ -227,10 +375,15 @@ resetBtn.Activated:Connect(function()
 	resetRemote:FireServer()
 end)
 
+leakBtn.Activated:Connect(function()
+	leakRemote:FireServer()
+end)
+
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then
 		return
 	end
+	currentWaterLevel = snap.WaterLevel or 0
 	statusLabel.Text = string.format(
 		"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
 		snap.RoundId or 0,

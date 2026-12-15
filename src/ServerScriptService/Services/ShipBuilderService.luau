@@ -642,6 +642,144 @@ function ShipBuilderService.BuildVessel(): Model
 	alignOri.CFrame = hullRoot.CFrame
 	alignOri.Parent = hullRoot
 
+	-- === VS-03 BREACH POINTS & FLOOD WATER ===
+	local breachFolder = Instance.new("Folder")
+	breachFolder.Name = "BreachPoints"
+	breachFolder.Parent = model
+
+	local breachDefs = {
+		{ Name = "Breach_Port_Fwd", Offset = CFrame.new(-19.5, 1.8, -12) },
+		{ Name = "Breach_Stbd_Fwd", Offset = CFrame.new(19.5, 1.8, -6) },
+		{ Name = "Breach_Port_Aft", Offset = CFrame.new(-19.5, 1.8, 22) },
+		{ Name = "Breach_Stbd_Aft", Offset = CFrame.new(19.5, 1.8, 40) },
+	}
+	for _, def in ipairs(breachDefs) do
+		local bp = createPart({
+			Name = def.Name,
+			Size = Vector3.new(2.2, 5.2, 5.2),
+			CFrame = baseCF * def.Offset,
+			Color = Color3.fromRGB(22, 28, 36),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			Massless = true,
+			Parent = breachFolder,
+		})
+		local emitter = Instance.new("ParticleEmitter")
+		emitter.Name = "LeakSpray"
+		emitter.Color = ColorSequence.new(Color3.fromRGB(165, 226, 255))
+		emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.1), NumberSequenceKeypoint.new(1, 2.2) })
+		emitter.Lifetime = NumberRange.new(0.45, 0.8)
+		emitter.Rate = 28
+		emitter.Speed = NumberRange.new(8, 14)
+		emitter.SpreadAngle = Vector2.new(24, 24)
+		emitter.Enabled = false
+		emitter.Parent = bp
+
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "LeakSign"
+		bb.Size = UDim2.fromOffset(96, 30)
+		bb.StudsOffset = Vector3.new(0, 4.5, 0)
+		bb.AlwaysOnTop = false
+		bb.MaxDistance = 120
+		bb.Enabled = false
+		bb.Parent = bp
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.TextColor3 = Color3.fromRGB(255, 102, 82)
+		lbl.TextStrokeTransparency = 0.15
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextScaled = true
+		lbl.Text = "! LEAK"
+		lbl.Parent = bb
+
+		table.insert(partsToWeld, bp)
+	end
+
+	local waterFolder = Instance.new("Folder")
+	waterFolder.Name = "FloodWaterVolumes"
+	waterFolder.Parent = model
+
+	local waterZ = { -51, -43, -35, -27, -19, -11, -3, 5, 13, 21, 29, 37, 45, 53, 61, 69 }
+	for i = 1, #waterZ - 1 do
+		local z0 = waterZ[i]
+		local z1 = waterZ[i + 1]
+		local midZ = (z0 + z1) * 0.5
+		local lenZ = z1 - z0
+		local widthX = math.min(hullHalfWidth(z0), hullHalfWidth(z1)) * 0.86 * 2
+		local wp = createPart({
+			Name = "WaterStrip_" .. tostring(i),
+			Size = Vector3.new(widthX, 0.4, lenZ),
+			CFrame = baseCF * CFrame.new(0, -2.3, midZ),
+			Color = Color3.fromRGB(36, 158, 224),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			Massless = true,
+			Parent = waterFolder,
+		})
+		wp:SetAttribute("BaseX", widthX)
+		wp:SetAttribute("BaseZSize", lenZ)
+		wp:SetAttribute("BaseZOffset", midZ)
+		local weld = Instance.new("Weld")
+		weld.Name = "WaterWeld"
+		weld.Part0 = hullRoot
+		weld.Part1 = wp
+		weld.C0 = CFrame.new(0, -2.3, midZ)
+		weld.Parent = wp
+	end
+
+	local bowSprayPart = createPart({
+		Name = "BowSprayPart",
+		Size = Vector3.new(10, 1, 4),
+		CFrame = baseCF * CFrame.new(0, -1.2, -68),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		Massless = true,
+		Parent = model,
+	})
+	local bowSpray = Instance.new("ParticleEmitter")
+	bowSpray.Name = "BowSpray"
+	bowSpray.Color = ColorSequence.new(Color3.fromRGB(225, 246, 255))
+	bowSpray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 4.2) })
+	bowSpray.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	bowSpray.Lifetime = NumberRange.new(0.6, 1.1)
+	bowSpray.Rate = 0
+	bowSpray.Speed = NumberRange.new(10, 18)
+	bowSpray.SpreadAngle = Vector2.new(45, 25)
+	bowSpray.EmissionDirection = Enum.NormalId.Top
+	bowSpray.Enabled = false
+	bowSpray.Parent = bowSprayPart
+	table.insert(partsToWeld, bowSprayPart)
+
+	local sternWakePart = createPart({
+		Name = "SternWakePart",
+		Size = Vector3.new(16, 1, 4),
+		CFrame = baseCF * CFrame.new(0, -1.5, 68),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		Massless = true,
+		Parent = model,
+	})
+	local sternWake = Instance.new("ParticleEmitter")
+	sternWake.Name = "SternWake"
+	sternWake.Color = ColorSequence.new(Color3.fromRGB(210, 240, 255))
+	sternWake.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.2), NumberSequenceKeypoint.new(1, 6.0) })
+	sternWake.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	sternWake.Lifetime = NumberRange.new(0.9, 1.6)
+	sternWake.Rate = 0
+	sternWake.Speed = NumberRange.new(6, 12)
+	sternWake.SpreadAngle = Vector2.new(35, 15)
+	sternWake.EmissionDirection = Enum.NormalId.Back
+	sternWake.Enabled = false
+	sternWake.Parent = sternWakePart
+	table.insert(partsToWeld, sternWakePart)
+
 	for _, part in ipairs(partsToWeld) do
 		weldToRoot(hullRoot, part)
 	end

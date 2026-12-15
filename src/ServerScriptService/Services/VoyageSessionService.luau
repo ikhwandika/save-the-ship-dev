@@ -11,6 +11,7 @@ local Trove = require(Shared:WaitForChild("Trove"))
 local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
 local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
 local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
+local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
 
 local VoyageSessionService = {}
 
@@ -55,6 +56,7 @@ local function ensureRemotes()
 
 	ShipPhysicsRagdollService.SetRagdollRemote(_ragdollStateRemote)
 	NavigationService.Init(_remotesFolder)
+	HullFloodingService.Init(_remotesFolder)
 end
 
 local function isRateLimited(player: Player): boolean
@@ -109,6 +111,8 @@ function VoyageSessionService.StartRound()
 	ShipPhysicsRagdollService.AttachVessel(vessel)
 	NavigationService.AttachVessel(vessel)
 	NavigationService.Reset()
+	HullFloodingService.AttachVessel(vessel)
+	HullFloodingService.Reset()
 	ShipPhysicsRagdollService.ResetShipTransform()
 
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -143,6 +147,11 @@ function VoyageSessionService.StartRound()
 			SalvageScore = snap.SalvageScore,
 			ReefHits = snap.ReefHits,
 			Arrived = snap.Arrived,
+			WaterLevel = snap.WaterLevel,
+			ActiveBreaches = snap.ActiveBreaches,
+			PumpActive = snap.PumpActive,
+			PumpTimeLeft = snap.PumpTimeLeft,
+			FloodCritical = snap.FloodCritical,
 		})
 	end)
 end
@@ -166,6 +175,7 @@ function VoyageSessionService.Init()
 	local vessel = ShipBuilderService.EnsureBuilt()
 	ShipPhysicsRagdollService.AttachVessel(vessel)
 	NavigationService.AttachVessel(vessel)
+	HullFloodingService.AttachVessel(vessel)
 
 	Players.PlayerAdded:Connect(bindPlayer)
 	Players.PlayerRemoving:Connect(function(player: Player)

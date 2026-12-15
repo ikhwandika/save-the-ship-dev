@@ -243,18 +243,25 @@ function ShipBuilderService.BuildVessel(): Model
 		addCollider("Col_ToolRack", CFrame.new(side * 15.5, 0.6, -42), Vector3.new(2.6, 6.2, 6.8))
 	end
 
-	-- === TIER 1: MAIN DECK (Y = +13.5 top) — Tapered snugly to match curved bow & stern! ===
-	-- Tapered Bow Forecastle Deck (3 stepped slabs so ZERO invisible floor sticks out past curved bow!)
-	addCollider("Col_MainDeck_BowMid", CFrame.new(0, 13.0, -27), Vector3.new(50, 1, 20))
-	addCollider("Col_MainDeck_BowFore", CFrame.new(0, 13.0, -46), Vector3.new(38, 1, 18))
-	addCollider("Col_MainDeck_BowTip", CFrame.new(0, 13.0, -61), Vector3.new(18, 1, 14))
+	-- === TIER 1: MAIN DECK (Y = +13.5 top) — Curve-matched Z-strips from hullHalfWidth(z), ZERO floor gaps or overhang! ===
+	local function addCurvedDeckStrips(prefix: string, zStart: number, zEnd: number, stepZ: number, deckY: number)
+		local z = zStart
+		local idx = 1
+		while z < zEnd do
+			local zNext = math.min(z + stepZ, zEnd)
+			local zMid = (z + zNext) * 0.5
+			local halfW = math.max(hullHalfWidth(z), hullHalfWidth(zNext)) - 0.8
+			addCollider(prefix .. "_" .. tostring(idx), CFrame.new(0, deckY, zMid), Vector3.new(halfW * 2, 1, (zNext - z) + 0.4))
+			z = zNext
+			idx += 1
+		end
+	end
+	addCurvedDeckStrips("Col_MainDeck_Bow", -72, -17, 6, 13.0)
 	-- Mid-Deck flanking central wide stairwell (X in [-7.5, 7.5], Z in [-17, +17] open)
 	for _, side in ipairs({ -1, 1 }) do
-		addCollider(if side < 0 then "Col_MainDeck_MidPort" else "Col_MainDeck_MidStbd", CFrame.new(side * 18.0, 13.0, 0), Vector3.new(21, 1, 34))
+		addCollider(if side < 0 then "Col_MainDeck_MidPort" else "Col_MainDeck_MidStbd", CFrame.new(side * 18.5, 13.0, 0), Vector3.new(22, 1, 34.4))
 	end
-	-- Tapered Stern Deck (2 stepped slabs matching curved stern!)
-	addCollider("Col_MainDeck_SternMid", CFrame.new(0, 13.0, 36), Vector3.new(54, 1, 38))
-	addCollider("Col_MainDeck_SternAft", CFrame.new(0, 13.0, 63), Vector3.new(34, 1, 18))
+	addCurvedDeckStrips("Col_MainDeck_Stern", 17, 73, 6, 13.0)
 
 	-- Wide Interior Staircase Ramp (Lower Deck Y=-2.5, Z=+15.5 -> Main Deck Y=+13.5, Z=-14.5)
 	local mainStairAngle = math.atan2(16.0, 30.0)

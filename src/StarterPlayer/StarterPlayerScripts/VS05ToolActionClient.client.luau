@@ -101,7 +101,7 @@ local function equipToolForPlayer(player: Player)
 
 	local gripOffset = CFrame.new(0, -0.1, -0.25) * CFrame.Angles(math.rad(-75), 0, 0)
 	if toolName == "Extinguisher" then
-		gripOffset = CFrame.new(0, -0.35, -0.35)
+		gripOffset = CFrame.new(0, -0.15, -0.35) * CFrame.Angles(math.rad(75), 0, 0)
 	elseif toolName == "Bucket" then
 		gripOffset = CFrame.new(0, -0.15, 0)
 	end
@@ -159,6 +159,13 @@ end
 local function setSprayVfx(active: boolean)
 	local model = equippedModels[localPlayer]
 	if model then
+		local att = model:FindFirstChild("NozzleAttachment", true)
+		local char = localPlayer.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		if active and att and att:IsA("Attachment") and hrp then
+			local pos = att.WorldPosition
+			att.WorldCFrame = CFrame.lookAt(pos, pos + hrp.CFrame.LookVector * 10)
+		end
 		local pe = model:FindFirstChild("FoamEmitter", true)
 		if pe and pe:IsA("ParticleEmitter") then
 			pe.Enabled = active
@@ -217,7 +224,15 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		if tr then
 			tr:Play(0.06, 1, 1.1)
 		end
-		emitLocalToolVfx("SplashEmitter", 24)
+		local model = equippedModels[localPlayer]
+		local char = localPlayer.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		local att = if model then model:FindFirstChild("SplashAttachment", true) else nil
+		if att and att:IsA("Attachment") and hrp then
+			local pos = att.WorldPosition
+			att.WorldCFrame = CFrame.lookAt(pos, pos + hrp.CFrame.LookVector * 10 + Vector3.new(0, 3, 0))
+		end
+		emitLocalToolVfx("SplashEmitter", 28)
 		Sfx.play("bucket_splash", nil, 0.08)
 	elseif kind == "Complete" then
 		local sub = string.split(pulse, "|")[2] or ""

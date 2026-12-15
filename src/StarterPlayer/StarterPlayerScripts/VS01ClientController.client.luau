@@ -1,16 +1,159 @@
 --!strict
--- VS01ClientController: Minimal mobile-friendly VS-01 debug HUD (Ship state, Test Ragdoll, Reset Round).
+-- VS01ClientController: Hybrid Ship-Relative Carry (PreSimulation), Client-Smooth Ragdoll,
+-- Replaceable Character Scope, and mobile-friendly VS-01 Debug HUD.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 local ragdollRemote = remotes:WaitForChild("VS01_RequestTestRagdoll") :: RemoteEvent
+local ragdollStateRemote = remotes:WaitForChild("VS01_RagdollStateChanged") :: RemoteEvent
 local resetRemote = remotes:WaitForChild("VS01_RequestResetRound") :: RemoteEvent
 
+-- Replaceable Character Scope (roblox-characters pattern)
+local generation = 0
+local charConnections: { RBXScriptConnection } = {}
+local currentCharacter: Model? = nil
+local currentHumanoid: Humanoid? = nil
+local currentRoot: BasePart? = nil
+
+-- Ship-Relative Carry state
+local lastShipCF: CFrame? = nil
+local lastResetTick: number = -1
+local carryActive = false
+local carryParams = RaycastParams.new()
+carryParams.FilterType = Enum.RaycastFilterType.Include
+carryParams.IgnoreWater = true
+
+local function clearCharacter()
+	generation += 1
+	for _, conn in ipairs(charConnections) do
+		conn:Disconnect()
+	end
+	table.clear(charConnections)
+	currentCharacter = nil
+	currentHumanoid = nil
+	currentRoot = nil
+	lastShipCF = nil
+	carryActive = false
+end
+
+local function bindCharacter(character: Model)
+	if localPlayer.Character ~= character or currentCharacter == character then
+		return
+	end
+	clearCharacter()
+	currentCharacter = character
+	local thisGen = generation
+
+	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
+	local root = character:WaitForChild("HumanoidRootPart", 10) :: BasePart?
+	if not humanoid or not root or generation ~= thisGen then
+		return
+	end
+
+	currentHumanoid = humanoid
+	currentRoot = root
+	lastShipCF = nil
+end
+
+localPlayer.CharacterRemoving:Connect(function(character: Model)
+	if currentCharacter == character then
+		clearCharacter()
+	end
+end)
+localPlayer.CharacterAdded:Connect(bindCharacter)
+if localPlayer.Character then
+	task.defer(bindCharacter, localPlayer.Character)
+end
+
+-- Client-Smooth Ragdoll impulse & state sync
+ragdollStateRemote.OnClientEvent:Connect(function(payload)
+	if type(payload) ~= "table" then
+		return
+	end
+	local humanoid = currentHumanoid
+	local hrp = currentRoot
+	if not humanoid or not hrp or not hrp.Parent then
+		return
+	end
+	if payload.Active then
+		lastShipCF = nil
+		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+		if typeof(payload.Impulse) == "Vector3" and payload.Impulse.Magnitude > 0 then
+			hrp:ApplyImpulse(payload.Impulse * hrp.AssemblyMass)
+		end
+	else
+		lastShipCF = nil
+		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+end)
+
+-- Ship-Relative Carry loop (PreSimulation)
+RunService.PreSimulation:Connect(function()
+	local character = currentCharacter
+	local humanoid = currentHumanoid
+	local hrp = currentRoot
+	if not character or not humanoid or not hrp or humanoid.Health <= 0 then
+		carryActive = false
+		lastShipCF = nil
+		return
+	end
+
+	if character:GetAttribute("VS01_Ragdolled") == true or humanoid.PlatformStand then
+		carryActive = false
+		lastShipCF = nil
+		return
+	end
+
+	local vessel = Workspace:FindFirstChild(ShipConfig.VesselName)
+	local hullRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+	local colliders = if vessel then vessel:FindFirstChild("Colliders") else nil
+	if not hullRoot or not colliders then
+		carryActive = false
+		lastShipCF = nil
+		return
+	end
+
+	local currentCF = hullRoot.CFrame
+	local resetTick = (hullRoot:GetAttribute("VesselResetTick") :: number?) or 0
+	if resetTick ~= lastResetTick then
+		lastResetTick = resetTick
+		lastShipCF = currentCF
+		carryActive = false
+		return
+	end
+
+	carryParams.FilterDescendantsInstances = { colliders }
+	local rayResult = Workspace:Raycast(hrp.Position, Vector3.new(0, -ShipConfig.CarryRayLength, 0), carryParams)
+	if not rayResult then
+		carryActive = false
+		lastShipCF = currentCF
+		return
+	end
+
+	carryActive = true
+	if lastShipCF then
+		local deltaCF = currentCF * lastShipCF:Inverse()
+		if deltaCF.Position.Magnitude <= ShipConfig.CarryMaxStepStuds then
+			local newPos = deltaCF:PointToWorldSpace(hrp.Position)
+			local _, yawDelta, _ = deltaCF:ToEulerAnglesYXZ()
+			local _, charYaw, _ = hrp.CFrame:ToEulerAnglesYXZ()
+			hrp.CFrame = CFrame.new(newPos) * CFrame.Angles(0, charYaw + yawDelta, 0)
+		end
+	end
+	lastShipCF = currentCF
+end)
+
+-- Minimal Mobile-Friendly VS-01 Debug HUD
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "VS01_DebugHUD"
 screenGui.ResetOnSpawn = false
@@ -18,7 +161,7 @@ screenGui.Parent = playerGui
 
 local panel = Instance.new("Frame")
 panel.Name = "Panel"
-panel.Size = UDim2.fromOffset(230, 148)
+panel.Size = UDim2.fromOffset(244, 162)
 panel.Position = UDim2.new(1, -16, 0, 16)
 panel.AnchorPoint = Vector2.new(1, 0)
 panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
@@ -36,7 +179,7 @@ stroke.Parent = panel
 
 local statusLabel = Instance.new("TextLabel")
 statusLabel.Name = "StatusLabel"
-statusLabel.Size = UDim2.new(1, -16, 0, 82)
+statusLabel.Size = UDim2.new(1, -16, 0, 96)
 statusLabel.Position = UDim2.fromOffset(8, 8)
 statusLabel.BackgroundTransparency = 1
 statusLabel.TextColor3 = Color3.fromRGB(240, 246, 255)
@@ -44,14 +187,14 @@ statusLabel.TextXAlignment = Enum.TextXAlignment.Left
 statusLabel.TextYAlignment = Enum.TextYAlignment.Top
 statusLabel.Font = Enum.Font.GothamMedium
 statusLabel.TextSize = 13
-statusLabel.Text = "VS-01 Ship Foundation\nConnecting..."
+statusLabel.Text = "VS-01 S.S. MAYDAY\nConnecting..."
 statusLabel.Parent = panel
 
 local function makeButton(name: string, text: string, posX: number, color: Color3): TextButton
 	local btn = Instance.new("TextButton")
 	btn.Name = name
-	btn.Size = UDim2.fromOffset(102, 40)
-	btn.Position = UDim2.fromOffset(posX, 98)
+	btn.Size = UDim2.fromOffset(108, 40)
+	btn.Position = UDim2.fromOffset(posX, 112)
 	btn.BackgroundColor3 = color
 	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 	btn.Font = Enum.Font.GothamBold
@@ -66,7 +209,7 @@ local function makeButton(name: string, text: string, posX: number, color: Color
 end
 
 local ragdollBtn = makeButton("RagdollBtn", "Test Ragdoll", 8, Color3.fromRGB(224, 112, 48))
-local resetBtn = makeButton("ResetBtn", "Reset Round", 120, Color3.fromRGB(52, 128, 208))
+local resetBtn = makeButton("ResetBtn", "Reset Round", 128, Color3.fromRGB(52, 128, 208))
 
 ragdollBtn.Activated:Connect(function()
 	ragdollRemote:FireServer()
@@ -81,11 +224,12 @@ stateRemote.OnClientEvent:Connect(function(snap)
 		return
 	end
 	statusLabel.Text = string.format(
-		"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
+		"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
 		snap.RoundId or 0,
 		tostring(snap.Phase or "?"),
 		snap.DistanceZ or 0,
 		snap.Speed or 0,
+		if carryActive then "ON" else "OFF",
 		snap.RollDeg or 0,
 		snap.PitchDeg or 0,
 		snap.OOBRecoveries or 0

@@ -1,6 +1,6 @@
 --!strict
 -- ShipPhysicsRagdollService: Server-authoritative moving ship (AlignPosition/AlignOrientation),
--- Full Uncapped Ragdoll (1.5-2.5s cap), and 10 Hz OOB Watchdog (RSK-05).
+-- Client-Smooth Server-Authorized Full Ragdoll (1.5-2.5s cap), and 10 Hz OOB Watchdog (RSK-05).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +23,7 @@ local _vessel: Model? = nil
 local _hullRoot: BasePart? = nil
 local _alignPos: AlignPosition? = nil
 local _alignOri: AlignOrientation? = nil
+local _ragdollRemote: RemoteEvent? = nil
 local _simTime = 0
 local _distanceZ = 0
 local _currentRollDeg = 0
@@ -36,6 +37,15 @@ local function getHullRoot(): BasePart?
 		return _hullRoot
 	end
 	return nil
+end
+
+function ShipPhysicsRagdollService.SetRagdollRemote(remote: RemoteEvent)
+	_ragdollRemote = remote
+end
+
+function ShipPhysicsRagdollService.ClearPlayerState(player: Player)
+	_ragdollTokens[player] = nil
+	_ragdollActive[player] = nil
 end
 
 function ShipPhysicsRagdollService.AttachVessel(vessel: Model)
@@ -64,6 +74,9 @@ function ShipPhysicsRagdollService.ResetShipTransform()
 	if not root then
 		return
 	end
+	local prevTick = (root:GetAttribute("VesselResetTick") :: number?) or 0
+	root:SetAttribute("VesselResetTick", prevTick + 1)
+
 	local startCF = ShipConfig.StartCFrame
 	root.AssemblyLinearVelocity = Vector3.zero
 	root.AssemblyAngularVelocity = Vector3.zero
@@ -81,19 +94,19 @@ end
 function ShipPhysicsRagdollService.GetSafeRecoveryCFrame(): CFrame
 	local root = getHullRoot()
 	if not root then
-		return ShipConfig.StartCFrame * CFrame.new(0, 14, 0)
+		return ShipConfig.StartCFrame * CFrame.new(0, 14.5, 24)
 	end
 	local att = root:FindFirstChild("SafeRecoveryPoint")
 	if att and att:IsA("Attachment") then
 		return root.CFrame * CFrame.new(att.Position)
 	end
-	return root.CFrame * CFrame.new(0, 14, 0)
+	return root.CFrame * CFrame.new(0, 14.5, 24)
 end
 
 function ShipPhysicsRagdollService.GetDeckSpawnCFrame(slotIndex: number): CFrame
 	local root = getHullRoot()
 	if not root then
-		return ShipConfig.StartCFrame * CFrame.new(0, 14, 0)
+		return ShipConfig.StartCFrame * CFrame.new(0, 14.5, 0)
 	end
 	local spawns = root:FindFirstChild("DeckSpawns")
 	if spawns then
@@ -126,11 +139,16 @@ function ShipPhysicsRagdollService.RecoverRagdoll(player: Player)
 		end
 	end
 
+	character:SetAttribute("VS01_Ragdolled", false)
 	if humanoid then
 		humanoid.PlatformStand = false
 		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
 	end
 	_ragdollActive[player] = false
+
+	if _ragdollRemote then
+		_ragdollRemote:FireClient(player, { Active = false })
+	end
 end
 
 function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: number?, impulse: Vector3?): boolean
@@ -148,8 +166,8 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 	local nextToken = (_ragdollTokens[player] or 0) + 1
 	_ragdollTokens[player] = nextToken
 	_ragdollActive[player] = true
+	character:SetAttribute("VS01_Ragdolled", true)
 
-	-- Convert joints to BallSocketConstraints once if not already converted
 	for _, desc in ipairs(character:GetDescendants()) do
 		if desc:IsA("Motor6D") and desc.Part0 and desc.Part1 and desc.Name ~= "RootJoint" then
 			local att0 = Instance.new("Attachment")
@@ -177,7 +195,14 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 
 	humanoid.PlatformStand = true
 	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
-	if impulse then
+
+	-- Client owns HumanoidRootPart network ownership when alive, so notify client to apply smooth local impulse
+	if _ragdollRemote then
+		_ragdollRemote:FireClient(player, {
+			Active = true,
+			Impulse = impulse or Vector3.zero,
+		})
+	elseif impulse then
 		hrp:ApplyImpulse(impulse * hrp.AssemblyMass)
 	end
 
@@ -197,7 +222,6 @@ end
 function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: (ShipStateSnapshot) -> ())
 	local tickInterval = 1 / ShipConfig.SimTickHz
 
-	-- 10 Hz Moving Ship & Wave Simulation
 	roundTrove:AddThread(function()
 		while true do
 			local dt = task.wait(tickInterval)
@@ -232,7 +256,6 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 		end
 	end)
 
-	-- 10 Hz Anti-Clipping & OOB Watchdog (RSK-05)
 	local oobInterval = 1 / ShipConfig.OOBCheckHz
 	roundTrove:AddThread(function()
 		while true do

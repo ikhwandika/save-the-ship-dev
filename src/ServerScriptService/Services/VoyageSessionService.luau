@@ -22,6 +22,7 @@ local _nextSlot = 1
 
 local _remotesFolder: Folder
 local _ragdollRemote: RemoteEvent
+local _ragdollStateRemote: RemoteEvent
 local _resetRemote: RemoteEvent
 local _stateRemote: RemoteEvent
 
@@ -47,8 +48,11 @@ local function ensureRemotes()
 	end
 
 	_ragdollRemote = getOrCreateRemote("VS01_RequestTestRagdoll")
+	_ragdollStateRemote = getOrCreateRemote("VS01_RagdollStateChanged")
 	_resetRemote = getOrCreateRemote("VS01_RequestResetRound")
 	_stateRemote = getOrCreateRemote("VS01_ShipStateChanged")
+
+	ShipPhysicsRagdollService.SetRagdollRemote(_ragdollStateRemote)
 end
 
 local function isRateLimited(player: Player): boolean
@@ -63,14 +67,27 @@ end
 
 local function placeCharacterOnDeck(player: Player, character: Model)
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
-	if not hrp then
+	if not hrp or player.Character ~= character then
 		return
 	end
 	local slot = _playerSlots[player] or 1
 	task.wait(0.1)
-	if hrp.Parent then
+	if hrp.Parent and player.Character == character then
 		hrp.AssemblyLinearVelocity = Vector3.zero
 		hrp.CFrame = ShipPhysicsRagdollService.GetDeckSpawnCFrame(slot)
+	end
+end
+
+local function bindPlayer(player: Player)
+	if not _playerSlots[player] then
+		_playerSlots[player] = _nextSlot
+		_nextSlot += 1
+	end
+	player.CharacterAdded:Connect(function(char)
+		placeCharacterOnDeck(player, char)
+	end)
+	if player.Character then
+		task.defer(placeCharacterOnDeck, player, player.Character)
 	end
 end
 
@@ -128,33 +145,15 @@ function VoyageSessionService.Init()
 	local vessel = ShipBuilderService.EnsureBuilt()
 	ShipPhysicsRagdollService.AttachVessel(vessel)
 
-	Players.PlayerAdded:Connect(function(player: Player)
-		_playerSlots[player] = _nextSlot
-		_nextSlot += 1
-		player.CharacterAdded:Connect(function(char)
-			placeCharacterOnDeck(player, char)
-		end)
-		if player.Character then
-			placeCharacterOnDeck(player, player.Character)
-		end
-	end)
-
+	Players.PlayerAdded:Connect(bindPlayer)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastRemoteAt[player] = nil
 		_playerSlots[player] = nil
+		ShipPhysicsRagdollService.ClearPlayerState(player)
 	end)
 
 	for _, player in ipairs(Players:GetPlayers()) do
-		if not _playerSlots[player] then
-			_playerSlots[player] = _nextSlot
-			_nextSlot += 1
-		end
-		player.CharacterAdded:Connect(function(char)
-			placeCharacterOnDeck(player, char)
-		end)
-		if player.Character then
-			placeCharacterOnDeck(player, player.Character)
-		end
+		bindPlayer(player)
 	end
 
 	_ragdollRemote.OnServerEvent:Connect(function(player: Player)

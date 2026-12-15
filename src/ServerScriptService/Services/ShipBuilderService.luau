@@ -1,6 +1,7 @@
 --!strict
--- ShipBuilderService: Builds the Stylized Cartoon-Arcade "S.S. MAYDAY" Compact Multi-Zone Vessel
--- with Thickened Invisible Hull Containment Shell, detailed interior/exterior landmarks, and maritime lighting.
+-- ShipBuilderService: Builds the 148x60 "S.S. MAYDAY" 3-Tier Native Collider & Containment Architecture
+-- and attaches the 15-module Blender VisualShell from ReplicatedStorage.Assets.SS_Mayday_Visuals
+-- with crystal-clear native Roblox Glass on SM_Ship_BridgeGlass.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,37 +12,33 @@ local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local ShipBuilderService = {}
 
 local function createPart(props: {
-	ClassName: string?,
 	Name: string,
 	Size: Vector3,
 	CFrame: CFrame,
-	Color: Color3,
+	Color: Color3?,
 	Material: Enum.Material?,
 	Transparency: number?,
 	CanCollide: boolean?,
+	CanTouch: boolean?,
+	CanQuery: boolean?,
 	Anchored: boolean?,
 	Massless: boolean?,
-	Shape: Enum.PartType?,
 	Parent: Instance,
-}): BasePart
-	local className = props.ClassName or "Part"
-	local part = Instance.new(className) :: BasePart
+}): Part
+	local part = Instance.new("Part")
 	part.Name = props.Name
 	part.Size = props.Size
 	part.CFrame = props.CFrame
-	part.Color = props.Color
+	part.Color = props.Color or Color3.fromRGB(160, 160, 160)
 	part.Material = props.Material or Enum.Material.SmoothPlastic
-	part.Transparency = props.Transparency or 0
+	part.Transparency = if props.Transparency ~= nil then props.Transparency else 1
 	part.CanCollide = if props.CanCollide ~= nil then props.CanCollide else true
+	part.CanTouch = if props.CanTouch ~= nil then props.CanTouch else false
+	part.CanQuery = if props.CanQuery ~= nil then props.CanQuery else true
 	part.Anchored = if props.Anchored ~= nil then props.Anchored else false
 	part.Massless = if props.Massless ~= nil then props.Massless else true
-	if part:IsA("Part") then
-		if props.Shape then
-			part.Shape = props.Shape
-		end
-		part.TopSurface = Enum.SurfaceType.Smooth
-		part.BottomSurface = Enum.SurfaceType.Smooth
-	end
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
 	part.Parent = props.Parent
 	return part
 end
@@ -57,14 +54,15 @@ local function weldToRoot(root: BasePart, part: BasePart)
 end
 
 function ShipBuilderService.ApplyMaritimeLighting()
-	Lighting.Brightness = 2.4
+	Lighting.Brightness = 2.0
+	Lighting.ExposureCompensation = -0.1
 	Lighting.ClockTime = 10.5
 	Lighting.GeographicLatitude = 22
 	Lighting.Ambient = Color3.fromRGB(110, 145, 175)
 	Lighting.OutdoorAmbient = Color3.fromRGB(130, 165, 195)
 	Lighting.FogColor = Color3.fromRGB(172, 222, 248)
-	Lighting.FogStart = 280
-	Lighting.FogEnd = 1600
+	Lighting.FogStart = 320
+	Lighting.FogEnd = 1800
 end
 
 function ShipBuilderService.BuildOceanReference(): Folder
@@ -81,41 +79,42 @@ function ShipBuilderService.BuildOceanReference(): Folder
 
 	createPart({
 		Name = "OceanPlane",
-		Size = Vector3.new(2400, 1, 2400),
-		CFrame = CFrame.new(0, ShipConfig.OceanY - 0.5, -700),
+		Size = Vector3.new(2800, 1, 2800),
+		CFrame = CFrame.new(0, ShipConfig.OceanY - 0.5, -800),
 		Color = Color3.fromRGB(28, 134, 206),
 		Material = Enum.Material.SmoothPlastic,
 		Transparency = 0.1,
 		CanCollide = false,
+		CanQuery = false,
 		Anchored = true,
 		Massless = false,
 		Parent = folder,
 	})
 
 	for i = 1, 16 do
-		local zPos = -i * 80
-		for _, sideX in ipairs({ -48, 48 }) do
+		local zPos = -i * 90
+		for _, sideX in ipairs({ -84, 84 }) do
 			local buoyColor = if sideX < 0 then Color3.fromRGB(242, 82, 68) else Color3.fromRGB(255, 206, 56)
-			createPart({
-				Name = string.format("ChannelBuoy_%d_%s", i, if sideX < 0 then "L" else "R"),
-				Size = Vector3.new(9, 3.5, 3.5),
-				CFrame = CFrame.new(sideX, ShipConfig.OceanY + 3, zPos) * CFrame.Angles(0, 0, math.rad(90)),
-				Color = buoyColor,
-				Material = Enum.Material.SmoothPlastic,
-				Shape = Enum.PartType.Cylinder,
-				CanCollide = false,
-				Anchored = true,
-				Massless = false,
-				Parent = folder,
-			})
+			local buoy = Instance.new("Part")
+			buoy.Name = string.format("ChannelBuoy_%d_%s", i, if sideX < 0 then "L" else "R")
+			buoy.Size = Vector3.new(10, 4, 4)
+			buoy.CFrame = CFrame.new(sideX, ShipConfig.OceanY + 3.5, zPos) * CFrame.Angles(0, 0, math.rad(90))
+			buoy.Color = buoyColor
+			buoy.Material = Enum.Material.SmoothPlastic
+			buoy.Shape = Enum.PartType.Cylinder
+			buoy.CanCollide = false
+			buoy.CanQuery = false
+			buoy.Anchored = true
+			buoy.Parent = folder
+
 			createPart({
 				Name = string.format("BuoyFoam_%d_%s", i, if sideX < 0 then "L" else "R"),
-				Size = Vector3.new(6, 0.3, 6),
+				Size = Vector3.new(7, 0.3, 7),
 				CFrame = CFrame.new(sideX, ShipConfig.OceanY + 0.1, zPos),
 				Color = Color3.fromRGB(235, 248, 255),
-				Material = Enum.Material.SmoothPlastic,
 				Transparency = 0.35,
 				CanCollide = false,
+				CanQuery = false,
 				Anchored = true,
 				Massless = false,
 				Parent = folder,
@@ -147,522 +146,200 @@ function ShipBuilderService.BuildVessel(): Model
 	local baseCF = ShipConfig.StartCFrame
 	local partsToWeld: { BasePart } = {}
 
-	local function addPart(props: {
-		ClassName: string?,
-		Name: string,
-		Offset: CFrame,
-		Size: Vector3,
-		Color: Color3,
-		Material: Enum.Material?,
-		Transparency: number?,
-		CanCollide: boolean?,
-		Massless: boolean?,
-		Shape: Enum.PartType?,
-	}): BasePart
+	local hullRoot = createPart({
+		Name = "HullRoot",
+		Size = Vector3.new(54, 3, 140),
+		CFrame = baseCF,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		Massless = false,
+		Parent = model,
+	})
+	hullRoot.CustomPhysicalProperties = PhysicalProperties.new(2.0, 0.7, 0.0, 1.0, 1.0)
+	model.PrimaryPart = hullRoot
+
+	local collidersFolder = Instance.new("Folder")
+	collidersFolder.Name = "Colliders"
+	collidersFolder.Parent = model
+
+	local function addCollider(name: string, offset: CFrame, size: Vector3, canQuery: boolean?): Part
 		local p = createPart({
-			ClassName = props.ClassName,
-			Name = props.Name,
-			Size = props.Size,
-			CFrame = baseCF * props.Offset,
-			Color = props.Color,
-			Material = props.Material,
-			Transparency = props.Transparency,
-			CanCollide = props.CanCollide,
+			Name = name,
+			Size = size,
+			CFrame = baseCF * offset,
+			Transparency = 1,
+			CanCollide = true,
+			CanTouch = false,
+			CanQuery = if canQuery ~= nil then canQuery else true,
 			Anchored = false,
-			Massless = props.Massless,
-			Shape = props.Shape,
-			Parent = model,
+			Massless = true,
+			Parent = collidersFolder,
 		})
 		table.insert(partsToWeld, p)
 		return p
 	end
 
-	local cNavy = Color3.fromRGB(32, 68, 126)
-	local cRed = Color3.fromRGB(204, 52, 48)
-	local cWhite = Color3.fromRGB(244, 247, 252)
-	local cWoodLight = Color3.fromRGB(206, 152, 92)
-	local cWoodDark = Color3.fromRGB(134, 88, 52)
-	local cBrass = Color3.fromRGB(224, 178, 62)
-	local cYellow = Color3.fromRGB(255, 204, 46)
-	local cSteel = Color3.fromRGB(92, 104, 118)
-	local cGlass = Color3.fromRGB(122, 206, 246)
-
-	-- 1. Hull Root Keel (non-massless core body)
-	local hullRoot = addPart({
-		Name = "HullRoot",
-		Offset = CFrame.new(0, -4, 0),
-		Size = Vector3.new(30, 3, 72),
-		Color = cRed,
-		Material = Enum.Material.SmoothPlastic,
-		Massless = false,
-	})
-	hullRoot.CustomPhysicalProperties = PhysicalProperties.new(2.0, 0.7, 0.0, 1.0, 1.0)
-	model.PrimaryPart = hullRoot
-
-	-- Tapered Pointed V-Bow Prow (WedgeParts rotated ±90° around Z so they taper horizontally to a sharp prow at -Z)
-	addPart({
-		ClassName = "WedgePart",
-		Name = "BowProw_Port",
-		Offset = CFrame.new(-7.5, 2.5, -43) * CFrame.Angles(0, 0, math.rad(-90)),
-		Size = Vector3.new(10, 15, 14),
-		Color = cNavy,
-		CanCollide = true,
-	})
-	addPart({
-		ClassName = "WedgePart",
-		Name = "BowProw_Starboard",
-		Offset = CFrame.new(7.5, 2.5, -43) * CFrame.Angles(0, 0, math.rad(90)),
-		Size = Vector3.new(10, 15, 14),
-		Color = cNavy,
-		CanCollide = true,
-	})
-	addPart({
-		ClassName = "WedgePart",
-		Name = "BowProw_KeelPort",
-		Offset = CFrame.new(-7.5, -4, -43) * CFrame.Angles(0, 0, math.rad(-90)),
-		Size = Vector3.new(3, 15, 14),
-		Color = cRed,
-		CanCollide = false,
-	})
-	addPart({
-		ClassName = "WedgePart",
-		Name = "BowProw_KeelStarboard",
-		Offset = CFrame.new(7.5, -4, -43) * CFrame.Angles(0, 0, math.rad(90)),
-		Size = Vector3.new(3, 15, 14),
-		Color = cRed,
-		CanCollide = false,
-	})
-	addPart({
-		ClassName = "WedgePart",
-		Name = "BowProw_DeckPort",
-		Offset = CFrame.new(-7.5, 7.5, -42.5) * CFrame.Angles(0, 0, math.rad(-90)),
-		Size = Vector3.new(1, 15, 13),
-		Color = cWoodLight,
-		Material = Enum.Material.WoodPlanks,
-		CanCollide = true,
-	})
-	addPart({
-		ClassName = "WedgePart",
-		Name = "BowProw_DeckStarboard",
-		Offset = CFrame.new(7.5, 7.5, -42.5) * CFrame.Angles(0, 0, math.rad(90)),
-		Size = Vector3.new(1, 15, 13),
-		Color = cWoodLight,
-		Material = Enum.Material.WoodPlanks,
-		CanCollide = true,
-	})
-
-	-- White Waterline Accent Stripe along both hull sides & stern
-	for _, side in ipairs({ -1, 1 }) do
-		addPart({
-			Name = if side < 0 then "HullStripe_Port" else "HullStripe_Starboard",
-			Offset = CFrame.new(side * 16.3, -1.8, 0),
-			Size = Vector3.new(0.4, 1.2, 72),
-			Color = cWhite,
-			CanCollide = false,
-		})
-		addPart({
-			Name = if side < 0 then "HullWall_Port" else "HullWall_Starboard",
-			Offset = CFrame.new(side * 15.5, 2.5, 0),
-			Size = Vector3.new(1.5, 10, 72),
-			Color = cNavy,
-		})
-		addPart({
-			Name = if side < 0 then "RubRail_Port" else "RubRail_Starboard",
-			Offset = CFrame.new(side * 16.5, 7.2, 0),
-			Size = Vector3.new(0.9, 1.1, 73),
-			Color = Color3.fromRGB(48, 54, 62),
-			CanCollide = false,
-		})
-	end
-
-	-- Hull Portholes (Brass ring + warm glowing glass along Port & Starboard — Cylinder X-axis faces ±X)
-	for _, side in ipairs({ -1, 1 }) do
-		for _, zOff in ipairs({ -22, -10, 4, 18, 28 }) do
-			addPart({
-				Name = "PortholeFrame",
-				Offset = CFrame.new(side * 16.35, 3.2, zOff),
-				Size = Vector3.new(0.35, 2.6, 2.6),
-				Color = cBrass,
-				Shape = Enum.PartType.Cylinder,
-				CanCollide = false,
-			})
-			addPart({
-				Name = "PortholeGlass",
-				Offset = CFrame.new(side * 16.45, 3.2, zOff),
-				Size = Vector3.new(0.25, 1.8, 1.8),
-				Color = Color3.fromRGB(255, 232, 154),
-				Material = Enum.Material.Neon,
-				Shape = Enum.PartType.Cylinder,
-				CanCollide = false,
-			})
-		end
-	end
-
-	-- Bow & Stern Hull Walls + "S.S. MAYDAY" Stern Nameplate
-	addPart({
-		Name = "HullWall_Bow",
-		Offset = CFrame.new(0, 2.5, -36),
-		Size = Vector3.new(32, 10, 2),
-		Color = cNavy,
-	})
-	local sternWall = addPart({
-		Name = "HullWall_Stern",
-		Offset = CFrame.new(0, 2.5, 36),
-		Size = Vector3.new(32, 10, 2),
-		Color = cNavy,
-	})
-	local nameGui = Instance.new("SurfaceGui")
-	nameGui.Face = Enum.NormalId.Back
-	nameGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	nameGui.PixelsPerStud = 20
-	nameGui.Parent = sternWall
-	local nameLbl = Instance.new("TextLabel")
-	nameLbl.Size = UDim2.fromScale(1, 0.5)
-	nameLbl.Position = UDim2.fromScale(0, 0.25)
-	nameLbl.BackgroundTransparency = 1
-	nameLbl.Text = "S.S. MAYDAY"
-	nameLbl.TextColor3 = cYellow
-	nameLbl.TextStrokeTransparency = 0.2
-	nameLbl.Font = Enum.Font.FredokaOne
-	nameLbl.TextScaled = true
-	nameLbl.Parent = nameGui
-
-	-- 2. Lower Deck Floor + Interior Structural Ribs
-	addPart({
-		Name = "LowerDeckFloor",
-		Offset = CFrame.new(0, -2, 0),
-		Size = Vector3.new(30, 1, 70),
-		Color = cWoodDark,
-		Material = Enum.Material.WoodPlanks,
-	})
-	for _, zRib in ipairs({ -28, -16, 16, 28 }) do
+	-- === TIER 0: LOWER DECK (Y = -2.5 top, 16-stud headroom for tall R15) ===
+	addCollider("Col_LowerDeckFloor", CFrame.new(0, -3.0, 8), Vector3.new(44, 1, 120))
+	-- Bulkhead Archway flanking walls (Y = -22 and Y = +30, leaving 16-stud wide x 11.5-stud tall center passage)
+	for _, zArch in ipairs({ -22, 30 }) do
 		for _, side in ipairs({ -1, 1 }) do
-			addPart({
-				Name = "HullRib",
-				Offset = CFrame.new(side * 14.3, 2.5, zRib),
-				Size = Vector3.new(1, 9, 1.4),
-				Color = Color3.fromRGB(96, 64, 38),
-				Material = Enum.Material.Wood,
-				CanCollide = false,
-			})
+			addCollider("Col_LowerArchWall", CFrame.new(side * 16, 5.2, zArch), Vector3.new(14.5, 15, 1.8))
 		end
 	end
-
-	-- Engine Room (Aft Lower Deck) — Stylized Green/Brass Boiler, Pipes, Red Valve Wheel & Breaker Box
-	local engineBoiler = addPart({
-		Name = "EngineZonePlaceholder",
-		Offset = CFrame.new(0, 1.5, 25),
-		Size = Vector3.new(10, 6, 9),
-		Color = Color3.fromRGB(64, 132, 98),
-		Material = Enum.Material.SmoothPlastic,
-	})
-	local engLight = Instance.new("PointLight")
-	engLight.Range = 50
-	engLight.Brightness = 1.8
-	engLight.Color = Color3.fromRGB(255, 236, 188)
-	engLight.Parent = engineBoiler
-
-	addPart({
-		Name = "BoilerTank",
-		Offset = CFrame.new(0, 2.8, 25) * CFrame.Angles(0, 0, math.rad(90)),
-		Size = Vector3.new(5.5, 8, 5.5),
-		Color = cBrass,
-		Shape = Enum.PartType.Cylinder,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "EnginePipe_Port",
-		Offset = CFrame.new(-4, 5, 25) * CFrame.Angles(0, 0, math.rad(90)),
-		Size = Vector3.new(5, 1.2, 1.2),
-		Color = Color3.fromRGB(196, 118, 62),
-		Shape = Enum.PartType.Cylinder,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "EngineValveWheel",
-		Offset = CFrame.new(0, 2, 20.2) * CFrame.Angles(0, math.rad(90), 0),
-		Size = Vector3.new(0.5, 2.6, 2.6),
-		Color = cRed,
-		Shape = Enum.PartType.Cylinder,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "ElectricalBreakerBox",
-		Offset = CFrame.new(13.8, 3, 18),
-		Size = Vector3.new(1.5, 4.2, 3.2),
-		Color = cYellow,
-	})
-	addPart({
-		Name = "BilgePumpUnit",
-		Offset = CFrame.new(-11.5, 0.5, -18),
-		Size = Vector3.new(4, 4, 5),
-		Color = Color3.fromRGB(52, 152, 219),
-	})
-
-	local forwardLightPart = addPart({
-		Name = "LowerForwardLight",
-		Offset = CFrame.new(0, 6.2, -20),
-		Size = Vector3.new(3, 0.5, 3),
-		Color = Color3.fromRGB(255, 244, 204),
-		Material = Enum.Material.Neon,
-		CanCollide = false,
-	})
-	local fwdLight = Instance.new("PointLight")
-	fwdLight.Range = 50
-	fwdLight.Brightness = 1.8
-	fwdLight.Color = Color3.fromRGB(255, 240, 200)
-	fwdLight.Parent = forwardLightPart
-
-	-- 3. Upper Deck Floor + Wide Low-Slope Stair Ramp with Brass Handrails
-	addPart({
-		Name = "UpperDeck_Bow",
-		Offset = CFrame.new(0, 7.5, -20),
-		Size = Vector3.new(30, 1, 30),
-		Color = cWoodLight,
-		Material = Enum.Material.WoodPlanks,
-	})
-	addPart({
-		Name = "UpperDeck_Stern",
-		Offset = CFrame.new(0, 7.5, 23),
-		Size = Vector3.new(30, 1, 24),
-		Color = cWoodLight,
-		Material = Enum.Material.WoodPlanks,
-	})
+	-- Lower Deck Solid Props
+	addCollider("Col_EngineBoiler", CFrame.new(0, 2.0, 46), Vector3.new(16.5, 9.5, 14.5))
+	addCollider("Col_BilgePump", CFrame.new(-16.5, 1.0, -32), Vector3.new(6.5, 6.5, 7.5))
+	addCollider("Col_ElectricalPanel", CFrame.new(20.5, 1.5, 8), Vector3.new(2.4, 7.4, 6.2))
 	for _, side in ipairs({ -1, 1 }) do
-		addPart({
-			Name = if side < 0 then "UpperDeck_SidePort" else "UpperDeck_SideStarboard",
-			Offset = CFrame.new(side * 11.5, 7.5, 3),
-			Size = Vector3.new(7, 1, 16),
-			Color = cWoodLight,
-			Material = Enum.Material.WoodPlanks,
-		})
-		addPart({
-			Name = "StairHandrail",
-			Offset = CFrame.new(side * 5.2, 5.2, 3) * CFrame.Angles(math.rad(-28), 0, 0),
-			Size = Vector3.new(0.5, 2.2, 19),
-			Color = cBrass,
-			CanCollide = false,
-		})
-	end
-	addPart({
-		Name = "MainStairRamp",
-		Offset = CFrame.new(0, 2.8, 3) * CFrame.Angles(math.rad(-28), 0, 0),
-		Size = Vector3.new(10, 1, 19),
-		Color = Color3.fromRGB(168, 120, 72),
-		Material = Enum.Material.WoodPlanks,
-	})
-
-	-- 4. Upper Deck Railings, Lifebuoys & Yellow Brace Bollards
-	for _, side in ipairs({ -1, 1 }) do
-		addPart({
-			Name = if side < 0 then "UpperRail_TopPort" else "UpperRail_TopStarboard",
-			Offset = CFrame.new(side * 15, 10.6, 0),
-			Size = Vector3.new(0.9, 0.7, 70),
-			Color = cWhite,
-		})
-		addPart({
-			Name = if side < 0 then "UpperRail_MidPort" else "UpperRail_MidStarboard",
-			Offset = CFrame.new(side * 15, 9.2, 0),
-			Size = Vector3.new(0.6, 0.5, 70),
-			Color = cWoodDark,
-			CanCollide = false,
-		})
-		for zPost = -32, 32, 8 do
-			addPart({
-				Name = "RailStanchion",
-				Offset = CFrame.new(side * 15, 9.2, zPost),
-				Size = Vector3.new(0.7, 2.8, 0.7),
-				Color = cWhite,
-				CanCollide = false,
-			})
-		end
-		-- Hanging Lifebuoys (Cylinder X-axis faces ±X)
-		for _, zRing in ipairs({ -8, 14 }) do
-			addPart({
-				Name = "LifebuoyRing",
-				Offset = CFrame.new(side * 16.1, 9.4, zRing),
-				Size = Vector3.new(0.7, 2.8, 2.8),
-				Color = Color3.fromRGB(255, 102, 48),
-				Shape = Enum.PartType.Cylinder,
-				CanCollide = false,
-			})
-		end
-		-- Brace Handles / Bollards on Upper Deck
-		for _, zBollard in ipairs({ -12, 16 }) do
-			addPart({
-				Name = "BraceBollard",
-				Offset = CFrame.new(side * 12, 8.8, zBollard) * CFrame.Angles(0, 0, math.rad(90)),
-				Size = Vector3.new(1.8, 1.4, 1.4),
-				Color = cYellow,
-				Shape = Enum.PartType.Cylinder,
-			})
-		end
+		addCollider("Col_ToolRack", CFrame.new(side * 15.5, 0.6, -42), Vector3.new(2.6, 6.2, 6.8))
 	end
 
-	-- 5. Stylized Walk-In Wheelhouse / Bridge Cabin, Striped Smokestack Funnel & Mast
-	addPart({
-		Name = "BridgeFloor",
-		Offset = CFrame.new(0, 8.2, -23),
-		Size = Vector3.new(18, 0.8, 12),
-		Color = cWoodDark,
-		Material = Enum.Material.WoodPlanks,
-	})
-	addPart({
-		Name = "BridgeFrontWall",
-		Offset = CFrame.new(0, 10.2, -28.6),
-		Size = Vector3.new(18, 3.6, 0.8),
-		Color = cWhite,
-	})
+	-- === TIER 1: MAIN DECK (Y = +13.5 top) & WALK-IN DECKHOUSE ===
+	-- Solid Bow Forecastle Deck (Y in [-70, -17])
+	addCollider("Col_MainDeck_Bow", CFrame.new(0, 13.0, -43.5), Vector3.new(54, 1, 53))
+	-- Mid-Deck flanking central wide stairwell (X in [-7.5, 7.5], Z in [-17, +17] open)
 	for _, side in ipairs({ -1, 1 }) do
-		addPart({
-			Name = if side < 0 then "BridgeSideWall_Port" else "BridgeSideWall_Starboard",
-			Offset = CFrame.new(side * 8.6, 10.2, -23),
-			Size = Vector3.new(0.8, 3.6, 12),
-			Color = cWhite,
-		})
+		addCollider(if side < 0 then "Col_MainDeck_MidPort" else "Col_MainDeck_MidStbd", CFrame.new(side * 18.0, 13.0, 0), Vector3.new(21, 1, 34))
 	end
-	addPart({
-		Name = "BridgeGlassFront",
-		Offset = CFrame.new(0, 13.5, -28.6),
-		Size = Vector3.new(17.2, 3.2, 0.4),
-		Color = cGlass,
-		Material = Enum.Material.Glass,
-		Transparency = 0.45,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "BridgeRoof",
-		Offset = CFrame.new(0, 15.6, -23),
-		Size = Vector3.new(19.5, 1.2, 13.5),
-		Color = cWhite,
-	})
-	addPart({
-		Name = "HelmPedestal",
-		Offset = CFrame.new(0, 10.2, -26.5),
-		Size = Vector3.new(3.2, 3.2, 2),
-		Color = cWoodDark,
-		Material = Enum.Material.Wood,
-	})
-	-- Red & White Striped Tugboat Smokestack Funnel (Vertical Cylinder via 90° Z-rotation)
-	addPart({
-		Name = "Smokestack_Base",
-		Offset = CFrame.new(0, 18.2, -19.5) * CFrame.Angles(0, 0, math.rad(90)),
-		Size = Vector3.new(4.5, 4.2, 4.2),
-		Color = cRed,
-		Shape = Enum.PartType.Cylinder,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "Smokestack_Stripe",
-		Offset = CFrame.new(0, 19.6, -19.5) * CFrame.Angles(0, 0, math.rad(90)),
-		Size = Vector3.new(1.2, 4.3, 4.3),
-		Color = cWhite,
-		Shape = Enum.PartType.Cylinder,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "Smokestack_Rim",
-		Offset = CFrame.new(0, 20.6, -19.5) * CFrame.Angles(0, 0, math.rad(90)),
-		Size = Vector3.new(0.8, 4.5, 4.5),
-		Color = Color3.fromRGB(45, 48, 54),
-		Shape = Enum.PartType.Cylinder,
-		CanCollide = false,
-	})
-	-- Mast + Navigation Beacons
-	addPart({
-		Name = "BridgeMast",
-		Offset = CFrame.new(0, 20, -25.5),
-		Size = Vector3.new(0.8, 8, 0.8),
-		Color = cBrass,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "MastCrossbar",
-		Offset = CFrame.new(0, 22, -25.5),
-		Size = Vector3.new(7, 0.6, 0.6),
-		Color = cWhite,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "Beacon_PortRed",
-		Offset = CFrame.new(-3.4, 22.5, -25.5),
-		Size = Vector3.new(0.9, 0.9, 0.9),
-		Color = cRed,
-		Material = Enum.Material.Neon,
-		Shape = Enum.PartType.Ball,
-		CanCollide = false,
-	})
-	addPart({
-		Name = "Beacon_StarboardGreen",
-		Offset = CFrame.new(3.4, 22.5, -25.5),
-		Size = Vector3.new(0.9, 0.9, 0.9),
-		Color = Color3.fromRGB(64, 232, 112),
-		Material = Enum.Material.Neon,
-		Shape = Enum.PartType.Ball,
-		CanCollide = false,
-	})
+	-- Solid Stern Deck (Z in [+17, +72.2])
+	addCollider("Col_MainDeck_Stern", CFrame.new(0, 13.0, 44.6), Vector3.new(54, 1, 55.2))
 
-	-- 6. Stern Lifeboat Davits (Port & Starboard)
+	-- Wide Interior Staircase Ramp (Lower Deck Y=-2.5, Z=+15.5 -> Main Deck Y=+13.5, Z=-14.5)
+	local mainStairAngle = math.atan2(16.0, 30.0)
+	addCollider("Col_MainStairRamp", CFrame.new(0, 5.2, 0.5) * CFrame.Angles(mainStairAngle, 0, 0), Vector3.new(14.2, 1, 34.2))
+
+	-- Tier 1 Walk-In Deckhouse Walls (Z in [13.5..25.0], open 7-stud side doors & 9-stud rear door!)
+	addCollider("Col_Deckhouse_Front", CFrame.new(0, 19.25, -19.5), Vector3.new(33.2, 11.5, 1.1))
 	for _, side in ipairs({ -1, 1 }) do
-		for _, zDavit in ipairs({ 24, 32 }) do
-			addPart({
-				Name = "LifeboatDavitPost",
-				Offset = CFrame.new(side * 14.5, 10.8, zDavit),
-				Size = Vector3.new(1, 5.5, 1),
-				Color = cSteel,
-				CanCollide = false,
-			})
-		end
+		addCollider("Col_Deckhouse_Rear", CFrame.new(side * 10.5, 19.25, 29.5), Vector3.new(12.2, 11.5, 1.1))
+		addCollider("Col_Deckhouse_SideFwd", CFrame.new(side * 16.0, 19.25, -14.25), Vector3.new(1.1, 11.5, 11.5))
+		addCollider("Col_Deckhouse_SideAft", CFrame.new(side * 16.0, 19.25, 14.25), Vector3.new(1.1, 11.5, 31.5))
 	end
+	-- Bridge Deck Floor / Deckhouse Roof (top at Y = +25.5)
+	addCollider("Col_BridgeDeckFloor", CFrame.new(0, 25.0, 5.0), Vector3.new(34.8, 1.0, 51.6))
 
-	-- 7. THICKENED INVISIBLE HULL CONTAINMENT SHELL (RSK-05 Anti-Clipping for Full Ragdoll)
+	-- Forward Exterior Staircase Ramp (Forecastle Z=-33, Y=13.5 -> Bridge Deck Z=-20.5, Y=25.5)
+	-- Climbs toward +Z -> negative X rotation tilts +Z upward!
+	local extStairAngle = -math.atan2(12.0, 12.5)
+	addCollider("Col_BridgeStairRamp", CFrame.new(-6.8, 19.2, -26.75) * CFrame.Angles(extStairAngle, 0, 0), Vector3.new(6.8, 1, 17.6))
+
+	-- === TIER 2: WALK-IN WHEELHOUSE (Y = +25.5..+36.0, open side & rear doorways!) ===
+	addCollider("Col_Wheelhouse_Front", CFrame.new(0, 30.6, -16.0), Vector3.new(23.0, 10.2, 1.2))
 	for _, side in ipairs({ -1, 1 }) do
-		addPart({
-			Name = if side < 0 then "Containment_Port" else "Containment_Starboard",
-			Offset = CFrame.new(side * 17.5, 11, 0),
-			Size = Vector3.new(3, 30, 78),
-			Color = Color3.fromRGB(255, 0, 0),
+		addCollider("Col_Wheelhouse_SideFwd", CFrame.new(side * 11.2, 30.6, -10.4), Vector3.new(1.0, 10.2, 10.4))
+		addCollider("Col_Wheelhouse_SideAft", CFrame.new(side * 11.2, 30.6, 2.2), Vector3.new(1.0, 10.2, 3.0))
+		addCollider("Col_Wheelhouse_Rear", CFrame.new(side * 7.5, 30.6, 3.3), Vector3.new(8.0, 10.2, 1.0))
+	end
+	addCollider("Col_Wheelhouse_Roof", CFrame.new(0, 35.8, -6.8), Vector3.new(26.4, 1.4, 23.6))
+	addCollider("Col_HelmConsole", CFrame.new(0, 27.6, -12.4), Vector3.new(4.8, 4.2, 2.6))
+
+	-- Perimeter Deck Railings Colliders
+	for _, side in ipairs({ -1, 1 }) do
+		addCollider(if side < 0 then "Col_RailPort" else "Col_RailStbd", CFrame.new(side * 28.8, 16.5, 0), Vector3.new(1, 4.0, 136))
+	end
+	addCollider("Col_RailStern", CFrame.new(0, 16.5, 72.5), Vector3.new(20, 4.0, 1))
+
+	-- === THICKENED 3-STUD INVISIBLE HULL CONTAINMENT SHELL (RSK-05) ===
+	for _, side in ipairs({ -1, 1 }) do
+		addCollider(if side < 0 then "Containment_Port" else "Containment_Starboard", CFrame.new(side * 31.2, 22, 0), Vector3.new(3, 62, 152), false)
+	end
+	addCollider("Containment_Bow", CFrame.new(0, 22, -75), Vector3.new(64, 62, 3), false)
+	addCollider("Containment_Stern", CFrame.new(0, 22, 75), Vector3.new(64, 62, 3), false)
+	addCollider("Containment_KeelFloor", CFrame.new(0, -8.0, 0), Vector3.new(64, 3, 152), false)
+
+	-- === MARITIME INTERIOR LIGHTING ===
+	local lightsFolder = Instance.new("Folder")
+	lightsFolder.Name = "ShipLights"
+	lightsFolder.Parent = model
+	for _, lightSpec in ipairs({
+		{ Name = "LowerFwdLight", Offset = CFrame.new(0, 10.5, -34), Range = 60, Brightness = 1.8 },
+		{ Name = "LowerMidLight", Offset = CFrame.new(0, 10.5, 0), Range = 56, Brightness = 1.6 },
+		{ Name = "LowerAftLight", Offset = CFrame.new(0, 10.5, 44), Range = 60, Brightness = 1.8 },
+		{ Name = "DeckhouseLight", Offset = CFrame.new(0, 23.0, 6), Range = 50, Brightness = 1.4 },
+		{ Name = "BridgeLight", Offset = CFrame.new(0, 33.5, -6), Range = 40, Brightness = 1.4 },
+	}) do
+		local lp = createPart({
+			Name = lightSpec.Name,
+			Size = Vector3.new(1, 1, 1),
+			CFrame = baseCF * lightSpec.Offset,
 			Transparency = 1,
-			CanCollide = true,
+			CanCollide = false,
+			CanQuery = false,
+			Massless = true,
+			Parent = lightsFolder,
 		})
+		local pl = Instance.new("PointLight")
+		pl.Range = lightSpec.Range
+		pl.Brightness = lightSpec.Brightness
+		pl.Color = Color3.fromRGB(255, 242, 208)
+		pl.Parent = lp
+		table.insert(partsToWeld, lp)
 	end
-	addPart({
-		Name = "Containment_Bow",
-		Offset = CFrame.new(0, 11, -38),
-		Size = Vector3.new(38, 30, 3),
-		Color = Color3.fromRGB(255, 0, 0),
-		Transparency = 1,
-		CanCollide = true,
-	})
-	addPart({
-		Name = "Containment_Stern",
-		Offset = CFrame.new(0, 11, 38),
-		Size = Vector3.new(38, 30, 3),
-		Color = Color3.fromRGB(255, 0, 0),
-		Transparency = 1,
-		CanCollide = true,
-	})
-	addPart({
-		Name = "Containment_KeelFloor",
-		Offset = CFrame.new(0, -4.5, 0),
-		Size = Vector3.new(38, 3, 78),
-		Color = Color3.fromRGB(255, 0, 0),
-		Transparency = 1,
-		CanCollide = true,
-	})
 
-	-- 8. Spawn, Recovery & Mover Attachments on HullRoot
+	-- === ATTACH BLENDER 15-MODULE VISUAL SHELL + TRANSPARENT GLASS ===
+	local assetsFolder = ReplicatedStorage:FindFirstChild("Assets")
+	local visualTemplate = if assetsFolder then assetsFolder:FindFirstChild("SS_Mayday_Visuals") else nil
+	if visualTemplate and visualTemplate:IsA("Model") then
+		local visualShell = visualTemplate:Clone()
+		visualShell.Name = "VisualShell"
+
+		-- Align visualShell via SM_Ship_HullExterior & SM_Ship_UpperDeck2 (UpperDeck2 center Y=+13.05 in Blender)
+		local hullMesh = visualShell:FindFirstChild("SM_Ship_HullExterior", true)
+		local upperDeckMesh = visualShell:FindFirstChild("SM_Ship_UpperDeck2", true) or visualShell:FindFirstChild("SM_Ship_UpperDeck", true)
+		if hullMesh and hullMesh:IsA("BasePart") and upperDeckMesh and upperDeckMesh:IsA("BasePart") then
+			local deckLocal = hullMesh.CFrame:PointToObjectSpace(upperDeckMesh.Position)
+			local yShift = deckLocal.Y - 13.05
+			visualShell.WorldPivot = hullMesh.CFrame * CFrame.new(0, yShift, 0)
+		elseif hullMesh and hullMesh:IsA("BasePart") then
+			visualShell.WorldPivot = hullMesh.CFrame * CFrame.new(0, -5.85, 0)
+		end
+		visualShell:PivotTo(baseCF)
+		visualShell.Parent = model
+
+		for _, desc in ipairs(visualShell:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.CanCollide = false
+				desc.CanTouch = false
+				desc.CanQuery = false
+				desc.Anchored = false
+				desc.Massless = true
+
+				-- Make Wheelhouse Bridge Windows crystal-clear native Roblox Glass!
+				if desc.Name == "SM_Ship_BridgeGlass" then
+					for _, child in ipairs(desc:GetChildren()) do
+						if child:IsA("SurfaceAppearance") then
+							child:Destroy()
+						end
+					end
+					if desc:IsA("MeshPart") then
+						desc.TextureID = ""
+					end
+					desc.Material = Enum.Material.Glass
+					desc.Color = Color3.fromRGB(165, 224, 248)
+					desc.Transparency = 0.72
+				end
+
+				table.insert(partsToWeld, desc)
+			end
+		end
+	else
+		warn("[ShipBuilderService] ReplicatedStorage.Assets.SS_Mayday_Visuals not found; running collider-only shell.")
+	end
+
+	-- === SPAWN, RECOVERY & MOVER ATTACHMENTS (Exact standing height Y=16.5 on Main Deck Y=13.5!) ===
 	local spawnsFolder = Instance.new("Folder")
 	spawnsFolder.Name = "DeckSpawns"
 	spawnsFolder.Parent = hullRoot
 
 	local spawnOffsets = {
-		Vector3.new(-6, 12.5, -14),
-		Vector3.new(6, 12.5, -14),
-		Vector3.new(-6, 12.5, 18),
-		Vector3.new(6, 12.5, 18),
-		Vector3.new(-8, 12.5, 25),
-		Vector3.new(8, 12.5, 25),
+		Vector3.new(-10, 16.5, 42),
+		Vector3.new(10, 16.5, 42),
+		Vector3.new(-10, 16.5, -40),
+		Vector3.new(10, 16.5, -40),
+		Vector3.new(-6, 16.5, 50),
+		Vector3.new(6, 16.5, 50),
 	}
 	for idx, offset in ipairs(spawnOffsets) do
 		local att = Instance.new("Attachment")
@@ -673,7 +350,7 @@ function ShipBuilderService.BuildVessel(): Model
 
 	local recoveryAtt = Instance.new("Attachment")
 	recoveryAtt.Name = "SafeRecoveryPoint"
-	recoveryAtt.Position = Vector3.new(0, 13.5, 20)
+	recoveryAtt.Position = Vector3.new(0, 16.5, 44)
 	recoveryAtt.Parent = hullRoot
 
 	local rootAtt = Instance.new("Attachment")
@@ -684,7 +361,7 @@ function ShipBuilderService.BuildVessel(): Model
 	alignPos.Name = "ShipAlignPosition"
 	alignPos.Mode = Enum.PositionAlignmentMode.OneAttachment
 	alignPos.Attachment0 = rootAtt
-	alignPos.MaxForce = 5e8
+	alignPos.MaxForce = 8e8
 	alignPos.Responsiveness = 14
 	alignPos.Position = hullRoot.Position
 	alignPos.Parent = hullRoot
@@ -693,7 +370,7 @@ function ShipBuilderService.BuildVessel(): Model
 	alignOri.Name = "ShipAlignOrientation"
 	alignOri.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	alignOri.Attachment0 = rootAtt
-	alignOri.MaxTorque = 5e8
+	alignOri.MaxTorque = 8e8
 	alignOri.Responsiveness = 12
 	alignOri.CFrame = hullRoot.CFrame
 	alignOri.Parent = hullRoot

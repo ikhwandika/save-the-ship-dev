@@ -108,3 +108,11 @@
 |---|---|---|---|---|---|
 | `CR-03-A` | Penghapusan Quick-Callout Bar (`LEAK`/`FIRE`/`HELP`/`BRACE`) | **Hapus Quick-Callout Bar; gunakan chat bawaan Roblox** | Menjaga HUD bawah-kiri tetap bersih dan menghindari tombol berlebihan di layar mobile | `APPROVED` | 2026-12-15 |
 | `CR-03-B` | Official Non-Generic Production Pipeline | **UI:** Figma + Roblox UI Kits → FigBloxUI / UILint / RoImport / RbxUIConnect → Luau QA; **3D Model, VFX & Animasi:** Blender; **SFX:** `/roblox-sfx` | Menjamin standar visual, animasi, VFX, dan audio non-generik lintas fase; terdokumentasi di [`PRODUCTION_PIPELINE.md`](../governance/PRODUCTION_PIPELINE.md) | `APPROVED` | 2026-12-15 |
+
+---
+
+## Change Request `CR-04` — Sleek Tactical-Maritime UI/UX Pivot & Figma Design System (`2026-12-16`)
+
+| Decision ID | Topik | Keputusan Owner | Alasan & Konsekuensi | Status | Tanggal Persetujuan |
+|---|---|---|---|---|---|
+| `CR-04-A` | Pivot Visual UI/UX ke **Sleek Tactical-Maritime** | **Ganti *Maritime Cartoon Hybrid* menjadi *Sleek Tactical-Maritime*** (HUD mengambang 90% lapang, panel gelap semi-transparan bersudut *chamfered* 45°, garis tipis `1.5px` Gold/Cyan, CTA cerah selektif) | Menyesuaikan selera visual Owner dari 3 referensi UI + *Steal an Egg* agar lebih bersih, tajam, dan tidak berkesan kotak kartun gemuk; terdokumentasi di [`UI_UX_STYLE_GUIDE.md`](../design/UI_UX_STYLE_GUIDE.md) & [`FIGMA_DESIGN_SYSTEM_RULES.md`](../design/FIGMA_DESIGN_SYSTEM_RULES.md) | `APPROVED` | 2026-12-16 |

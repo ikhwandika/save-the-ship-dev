@@ -23,17 +23,21 @@ export type CrisisState = {
 
 type FireStation = {
 	Key: string,
+	Part: BasePart,
 	Prompt: ProximityPrompt,
 	Flame: ParticleEmitter,
 	Smoke: ParticleEmitter,
 	Sign: BillboardGui,
+	SignLabel: TextLabel,
 	Burning: boolean,
+	SprayProgress: number,
 }
 
 local _engineFailed = false
 local _electricalFailed = false
 local _lightingDimmed = false
 local _lastTestAt: { [Player]: number } = {}
+local _lastSprayAt: { [Player]: number } = {}
 
 local _enginePrompt: ProximityPrompt? = nil
 local _engineSmoke: ParticleEmitter? = nil
@@ -135,8 +139,54 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 		CrisisSystemsService.TriggerCrisis(kind)
 	end)
 
+	local directExt = remotesFolder:FindFirstChild("VS05_DirectExtinguish")
+	if not (directExt and directExt:IsA("RemoteEvent")) then
+		local r = Instance.new("RemoteEvent")
+		r.Name = "VS05_DirectExtinguish"
+		r.Parent = remotesFolder
+		directExt = r
+	end
+	(directExt :: RemoteEvent).OnServerEvent:Connect(function(player: Player)
+		if player:GetAttribute("VS05_ActiveTool") ~= "Extinguisher" or not isPlayerAble(player) then
+			return
+		end
+		local now = os.clock()
+		if now - (_lastSprayAt[player] or 0) < 0.2 then
+			return
+		end
+		_lastSprayAt[player] = now
+		local char = player.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		if not hrp then
+			return
+		end
+		local best: FireStation? = nil
+		local bestDist = 22
+		for _, st in pairs(_fireStations) do
+			if st.Burning then
+				local d = (hrp.Position - st.Part.Position).Magnitude
+				if d <= bestDist then
+					bestDist = d
+					best = st
+				end
+			end
+		end
+		if best then
+			best.SprayProgress += 20
+			if best.SprayProgress >= 100 then
+				best.Burning = false
+				best.SprayProgress = 0
+				best.SignLabel.Text = "! FIRE"
+				syncVisuals()
+			else
+				best.SignLabel.Text = string.format("! FIRE (%d%%)", best.SprayProgress)
+			end
+		end
+	end)
+
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastTestAt[player] = nil
+		_lastSprayAt[player] = nil
 	end)
 end
 
@@ -286,18 +336,24 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			smoke.Parent = part
 
 			local sign = makeBillboard(part, "! FIRE", Color3.fromRGB(255, 88, 56), 8.0)
+			local signLbl = sign:FindFirstChildOfClass("TextLabel") :: TextLabel
 
 			local station: FireStation = {
 				Key = target.Key,
+				Part = part,
 				Prompt = prompt,
 				Flame = flame,
 				Smoke = smoke,
 				Sign = sign,
+				SignLabel = signLbl,
 				Burning = false,
+				SprayProgress = 0,
 			}
 			local fireSid = "Fire_" .. target.Key
 			MiniGameService.RegisterStation(fireSid, "Fire", part, function()
 				station.Burning = false
+				station.SprayProgress = 0
+				station.SignLabel.Text = "! FIRE"
 				syncVisuals()
 			end)
 			prompt.Triggered:Connect(function(player: Player)

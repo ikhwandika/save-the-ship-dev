@@ -191,8 +191,11 @@ local function refreshToolUI()
 	end
 
 	canBail = (name == "Bucket" and currentWater >= 10)
-	actionBtn.Visible = canBail
-	if canBail then
+	local isExtinguisher = (name == "Extinguisher")
+	actionBtn.Visible = canBail or isExtinguisher
+	if isExtinguisher then
+		actionLbl.Text = "SPRAY"
+	elseif canBail then
 		actionLbl.Text = "BAIL [F]"
 	end
 end
@@ -206,8 +209,22 @@ stateRemote.OnClientEvent:Connect(function(snap)
 end)
 refreshToolUI()
 
+actionBtn.MouseButton1Down:Connect(function()
+	if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
+		localPlayer:SetAttribute("VS05_Spraying", true)
+	end
+end)
+local function stopSprayBtn()
+	if localPlayer:GetAttribute("VS05_Spraying") == true then
+		localPlayer:SetAttribute("VS05_Spraying", false)
+	end
+end
+actionBtn.MouseButton1Up:Connect(stopSprayBtn)
+actionBtn.MouseLeave:Connect(stopSprayBtn)
+
 actionBtn.Activated:Connect(function()
 	if canBail then
+		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
 		bailRemote:FireServer()
 	end
 end)
@@ -222,6 +239,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		return
 	end
 	if not processed and canBail and input.KeyCode == Enum.KeyCode.F then
+		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
 		bailRemote:FireServer()
 	end
 end)

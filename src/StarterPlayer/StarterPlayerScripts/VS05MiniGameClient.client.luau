@@ -20,7 +20,10 @@ local stepRemote = remotes:WaitForChild("VS05_MiniGameStep") :: RemoteEvent
 local activeKind = ""
 local progress = 0
 
--- Per-mode local state
+local function fireStep(q: string)
+	localPlayer:SetAttribute("VS05_ToolPulse", activeKind .. "|" .. tostring(os.clock()))
+	stepRemote:FireServer("Hit", q)
+end
 local patchTargetSlot = 1
 local engineNeedle = 0.5
 local engineDir = 1
@@ -120,7 +123,7 @@ local function buildModeUI(kind: string)
 				if i == patchTargetSlot then
 					patchTargetSlot = (patchTargetSlot % 3) + 1
 					refreshPatch()
-					stepRemote:FireServer("Hit", "Good")
+					fireStep("Good")
 				end
 			end)
 			table.insert(buttons, b)
@@ -155,7 +158,7 @@ local function buildModeUI(kind: string)
 		local btn = makeActionBtn("WRENCH!", UDim2.new(1, 0, 0, 48), UDim2.fromOffset(0, 42), Color3.fromRGB(52, 138, 224))
 		btn.Activated:Connect(function()
 			local q = if engineNeedle >= 0.36 and engineNeedle <= 0.64 then "Good" else "Normal"
-			stepRemote:FireServer("Hit", q)
+			fireStep(q)
 		end)
 	elseif kind == "Electrical" then
 		elecNextIdx = 1
@@ -171,7 +174,7 @@ local function buildModeUI(kind: string)
 				if i == elecNextIdx then
 					elecNextIdx = (elecNextIdx % 4) + 1
 					refreshElec()
-					stepRemote:FireServer("Hit", "Good")
+					fireStep("Good")
 				end
 			end)
 			table.insert(buttons, b)
@@ -298,7 +301,10 @@ stateRemote.OnClientEvent:Connect(function(payload)
 	elseif payload.Action == "Update" then
 		progress = payload.Progress or progress
 		refreshHeader()
-	elseif payload.Action == "Complete" or payload.Action == "Close" then
+	elseif payload.Action == "Complete" then
+		localPlayer:SetAttribute("VS05_ToolPulse", "Complete|" .. activeKind .. "|" .. tostring(os.clock()))
+		closeOverlay(false)
+	elseif payload.Action == "Close" then
 		closeOverlay(false)
 	end
 end)

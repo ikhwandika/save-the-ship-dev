@@ -3,6 +3,8 @@
 
 local TweenService = game:GetService("TweenService")
 
+local Sfx = require(script.Parent:WaitForChild("Sfx"))
+
 local UITheme = {}
 
 UITheme.Colors = {
@@ -128,6 +130,7 @@ function UITheme.MakeGlossyButton(name: string, text: string, paletteKey: Glossy
 	lbl.ZIndex = 2
 
 	btn.MouseButton1Down:Connect(function()
+		Sfx.play("ui_click", nil, 0.08)
 		TweenService:Create(face, TweenInfo.new(0.06, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, 3) }):Play()
 	end)
 	local function release()

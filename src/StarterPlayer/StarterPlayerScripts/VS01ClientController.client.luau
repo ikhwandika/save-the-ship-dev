@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
@@ -158,6 +159,7 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		return
 	end
 	if payload.Active then
+		Sfx.play("ragdoll_bonk", nil, 0.08)
 		exitSwim(humanoid, true)
 		floodMoveMode = "DRY"
 		lastShipCF = nil

@@ -1,15 +1,18 @@
-> **STATUS: REQUIRES REVALIDATION — NOT ACTIVE FINAL ARCHITECTURE**  
-> **Reset Notice (2026-12-11):** This ADR originated from the pre-reset `SYS-01-L2-Q10` design process, which has been superseded.  
-> - **Do NOT treat ADR-001 as final active architecture.**  
-> - **Do NOT execute any technical spike (`SPIKE-SAIL-01`, etc.) based on this document.**  
-> - Retained as historical decision record; validity must be re-evaluated after the new Game Design Interview (`GDI-L2-Q01` / `GDI-L3-Q03`) establishes ship movement requirements.
+> **STATUS: REVALIDATED — PROPOSED FOR OWNER APPROVAL (2026-12-15)**  
+> **GAME IMPLEMENTATION:** `NOT AUTHORIZED`  
+> **Revalidation Addendum (2026-12-15):** Revalidated against the completed 48-decision GDI (`GDI-L2-Q01`, `L2-Q02`, `L3-Q03`, `L3-Q06`, `L4-Q04`, `L5-Q03`).  
+> - **Multi-Place Isolation (`GDI-L5-Q03`, `ADR-002`):** Moving-ship simulation runs inside an isolated `ReserveServer` Gameplay Place (1 ship, **1–6 players**), reducing physics & replication contention.
+> - **Full Uncapped Ragdoll & Anti-Clipping Envelope (`GDI-L3-Q03`, `RSK-05`):** Because characters can ragdoll/slide freely on tilted decks, the ship hull & interior MUST include an **Anti-Clipping Safety Envelope** (thickened invisible collision shells + ship-relative OOB recovery fallback) so ragdolling players never clip into the ocean void.
+> - **PC-First Visuals + Mobile Low-Settings (`GDI-L3-Q06`, `RSK-06`):** Client ocean rendering supports aggressive Low-Settings downgrades on mobile while keeping gameplay hazard signals (3D icons, simplified water plane, fire/leak indicators) 100% visible.
+> - **Direct VS Build Override (`GDI-L4-Q04`):** The Owner waived the separate pre-VS spike phase (`SPIKE-SAIL-01`). Moving-ship + ragdoll stability is built and verified directly in **`VS-02`** of [`VERTICAL_SLICE_MICRO_PHASE_ROADMAP.md`](../roadmap/VERTICAL_SLICE_MICRO_PHASE_ROADMAP.md), retaining an explicit fallback switch to anchored-deck/moving-world if fatal clipping/desync occurs.  
+> *(The historical 2026-11-23 ADR-001 text below is preserved for provenance; pre-reset `SYS-01` references therein are `SUPERSEDED`.)*
 
 ---
 
 # ADR-001 — Hybrid Physical Sailing & Dynamic Ocean Architecture
 
 **Project:** SAVE THE SHIP!  
-**Status:** **REQUIRES REVALIDATION (Historical Pre-Reset Architecture Decision — Not Active Final Architecture; No Technical Spike Authorized)**  
+**Status:** **REVALIDATED — PROPOSED FOR OWNER APPROVAL (Aligned with GDI-L2-Q01, L3-Q03, L3-Q06, L4-Q04, L5-Q03)**  
 **Date:** 2026-11-23  
 **Owner:** Project Owner (final decision); Game Director / Technical PM (proposal)  
 **Type:** Architecture Decision Record + risk mitigation plan; **DOCUMENTATION ONLY**  

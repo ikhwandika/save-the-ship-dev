@@ -1,7 +1,15 @@
+> **STATUS: REQUIRES REVALIDATION — NOT ACTIVE FINAL ARCHITECTURE**  
+> **Reset Notice (2026-12-11):** This ADR originated from the pre-reset `SYS-01-L2-Q10` design process, which has been superseded.  
+> - **Do NOT treat ADR-001 as final active architecture.**  
+> - **Do NOT execute any technical spike (`SPIKE-SAIL-01`, etc.) based on this document.**  
+> - Retained as historical decision record; validity must be re-evaluated after the new Game Design Interview (`GDI-L2-Q01` / `GDI-L3-Q03`) establishes ship movement requirements.
+
+---
+
 # ADR-001 — Hybrid Physical Sailing & Dynamic Ocean Architecture
 
 **Project:** SAVE THE SHIP!  
-**Status:** **OWNER APPROVED — ARCHITECTURE DESIGN BASELINE; TECH VALIDATION PENDING**  
+**Status:** **REQUIRES REVALIDATION (Historical Pre-Reset Architecture Decision — Not Active Final Architecture; No Technical Spike Authorized)**  
 **Date:** 2026-11-23  
 **Owner:** Project Owner (final decision); Game Director / Technical PM (proposal)  
 **Type:** Architecture Decision Record + risk mitigation plan; **DOCUMENTATION ONLY**  

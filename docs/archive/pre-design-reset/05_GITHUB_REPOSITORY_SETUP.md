@@ -1,3 +1,9 @@
+> **STATUS: SUPERSEDED — HISTORICAL DECISION — NOT ACTIVE DESIGN AUTHORITY**  
+> Archived on **2026-12-11** as part of the Owner-approved SAVE THE SHIP! Design Reset.  
+> Historical bootstrap runbook for PR #1 and PR #2; retained for provenance only.
+
+---
+
 # SETUP-REPO-01 — Repository Bootstrap & Owner Review
 
 **Repository:** https://github.com/ikhwandika/save-the-ship-dev (PRIVATE)  

@@ -1,26 +1,45 @@
 # SAVE THE SHIP! — START HERE
 
-**Project:** SAVE THE SHIP! / Disaster Crew · Roblox cooperative disaster survival  
-**Stage:** PRE-PRODUCTION — GAME DESIGN INTERVIEW  
-**As of:** 2026-11-23  
-**NO implementation authorization.** A design approval is not code, nor QA proof.
+**Stage:** `PRE-PRODUCTION — GAME DESIGN INTERVIEW`  
+**GAME IMPLEMENTATION:** `NOT AUTHORIZED`  
+**Last Updated:** 2026-12-11  
+**Next Exact Question:** `GDI-L1-Q01`
 
-## Current checkpoint
+---
 
-- SYS-01 Level 1: **Q01–Q22 APPROVED / BASELINE LOCKED**.
-- SYS-01 Level 2: **Q01–Q22 APPROVED** (Q10 Hybrid Physical Sailing is **TECHNICAL VALIDATION PENDING**).
-- Last approved: **SYS-01-L2-Q22 A — No Mid-Round Join for Vertical Slice**.
-- **NEXT QUESTION — OWNER AUTHORIZED RESUME:** `SYS-01-L2-Q23 — Early Exit and AFK`.
-- Scope anchor: **Harbor Delivery**, difficulty Normal only, crew **1–4**, voyage target **6–8 minutes**, actual moving ship on Mesh Ocean subject to spike.
-- Reference repo `ikhwandika/dont-wake-the-baby-dev` is **READ ONLY**.
-- [ADR-001](https://github.com/ikhwandika/save-the-ship-dev/pull/2) records Owner-approved Hybrid Physical Sailing and Dynamic Visual Ocean. The [legacy impact record](docs/archive/README.md) identifies the superseded static-deck assumptions.
-- Documentation baseline is tracked in PRs #1 and #2. Gameplay execution requires a separate Owner-approved micro-phase.
+## 1. Current Project State
 
-## Required reading, in order
+- **Design Reset Complete (2026-12-11):** All pre-reset design decisions (`SYS-01-L1-Q01..Q22`, `SYS-01-L2-Q01..Q23`) are **SUPERSEDED** and archived in [`docs/archive/pre-design-reset/`](docs/archive/pre-design-reset/).
+- **Legacy Architecture (`ADR-001`):** Marked **`REQUIRES REVALIDATION`**. Not active final architecture; no technical spike authorized.
+- **Starting Concept:** [`docs/design/INITIAL_GAME_CONCEPT_v0.1.md`](docs/design/INITIAL_GAME_CONCEPT_v0.1.md) (Raw Draft v0.1 — Pre-Interview, Not Approved Design).
+- **Reference Repository:** `https://github.com/ikhwandika/dont-wake-the-baby-dev` is **STRICTLY READ-ONLY** (benchmarked in [`REFERENCE_ADOPTION_MATRIX.md`](docs/governance/REFERENCE_ADOPTION_MATRIX.md)).
 
-1. [`docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md`](docs/01_MASTER_GAME_DESIGN_INTERVIEW_v2_1.md) — **active interview/decision authority** (only Approved/Locked entries are binding).
-2. [`docs/02_REFERENCE_ADOPTION_BLUEPRINT_v1_0.md`](docs/02_REFERENCE_ADOPTION_BLUEPRINT_v1_0.md) — actual reference findings; **DRAFT**, Owner review required.
-3. [`docs/03_AI_GOVERNANCE_DRAFT.md`](docs/03_AI_GOVERNANCE_DRAFT.md) — proposed governance; owner directive enforced; do not implement.
-4. [`AGENTS.md`](AGENTS.md) — every agent's read/stop contract.
+---
 
-**Interview checkpoint:** ask exactly **SYS-01-L2-Q23**. One decision per turn. Record accepted changes in canonical interview document and sync through an approved documentation PR with verified GitHub readback. Do not silently turn future bank questions into approvals.
+## 2. Authority Priority Order
+
+1. **Owner-approved decisions** ([`DESIGN_DECISION_REGISTER.md`](docs/registers/DESIGN_DECISION_REGISTER.md))
+2. **Raw Concept & Active Design Docs** ([`INITIAL_GAME_CONCEPT_v0.1.md`](docs/design/INITIAL_GAME_CONCEPT_v0.1.md), [`MASTER_GAME_DESIGN_DOCUMENT.md`](docs/design/MASTER_GAME_DESIGN_DOCUMENT.md))
+3. **Approved ADRs** ([`ADR_REGISTER.md`](docs/registers/ADR_REGISTER.md))
+4. **Project Governance** ([`AI_GOVERNANCE.md`](docs/governance/AI_GOVERNANCE.md))
+5. **DWTB Process Benchmark** ([`REFERENCE_ADOPTION_MATRIX.md`](docs/governance/REFERENCE_ADOPTION_MATRIX.md))
+6. **Game Director / Antigravity Recommendations** (advisory only)
+
+---
+
+## 3. Active Documentation Map
+
+| Area | Document | Purpose |
+|---|---|---|
+| Entry & Rules | [`AGENTS.md`](AGENTS.md) | AI agent operating contract and boundaries |
+| Raw Concept | [`docs/design/INITIAL_GAME_CONCEPT_v0.1.md`](docs/design/INITIAL_GAME_CONCEPT_v0.1.md) | Only starting point for the new interview |
+| Active GDD | [`docs/design/MASTER_GAME_DESIGN_DOCUMENT.md`](docs/design/MASTER_GAME_DESIGN_DOCUMENT.md) | Pre-production skeleton (0 approved specs yet) |
+| Interview | [`docs/design/GAME_DESIGN_INTERVIEW.md`](docs/design/GAME_DESIGN_INTERVIEW.md) | Redesigned 4-level interview (`GDI-L1-Q01`+) |
+| Interview QA | [`docs/design/GAME_DESIGN_INTERVIEW_QUALITY_AUDIT.md`](docs/design/GAME_DESIGN_INTERVIEW_QUALITY_AUDIT.md) | Pre-interview quality audit report |
+| Decisions | [`docs/registers/DESIGN_DECISION_REGISTER.md`](docs/registers/DESIGN_DECISION_REGISTER.md) | Canonical log of Owner-approved decisions |
+| Open Items | [`docs/registers/OPEN_DECISIONS_REGISTER.md`](docs/registers/OPEN_DECISIONS_REGISTER.md) | Open interview & revalidation queue |
+| ADRs | [`docs/registers/ADR_REGISTER.md`](docs/registers/ADR_REGISTER.md) | Architecture decision status (`ADR-001` = `REQUIRES REVALIDATION`) |
+| Risks | [`docs/registers/RISK_REGISTER.md`](docs/registers/RISK_REGISTER.md) | Active governance, design, and technical risks |
+| Governance | [`docs/governance/AI_GOVERNANCE.md`](docs/governance/AI_GOVERNANCE.md) | Roles, micro-scope protocol, CR rules, PR workflow |
+| DWTB Matrix | [`docs/governance/REFERENCE_ADOPTION_MATRIX.md`](docs/governance/REFERENCE_ADOPTION_MATRIX.md) | Benchmark classification from DWTB |
+| Audit & Log | [`DOCUMENTATION_RESET_AUDIT_REPORT.md`](docs/governance/DOCUMENTATION_RESET_AUDIT_REPORT.md) & [`DOCUMENTATION_CHANGELOG.md`](docs/governance/DOCUMENTATION_CHANGELOG.md) | Phase 0 audit & documentation history |

@@ -149,7 +149,7 @@ RunService.PreSimulation:Connect(function()
 	end
 
 	carryActive = true
-	if lastShipCF then
+	if hullRoot.Anchored and lastShipCF then
 		local deltaCF = currentCF * lastShipCF:Inverse()
 		if deltaCF.Position.Magnitude <= ShipConfig.CarryMaxStepStuds then
 			local newPos = deltaCF:PointToWorldSpace(hrp.Position)

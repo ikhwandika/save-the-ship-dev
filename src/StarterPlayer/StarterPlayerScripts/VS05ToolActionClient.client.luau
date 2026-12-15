@@ -1,7 +1,7 @@
 --!strict
 -- VS05ToolActionClient (Track B): Welds Blender 3D tools to RightHand/Right Arm for all players,
--- drives Motor6D procedural animations + VFX + /roblox-sfx verified audio, and handles direct
--- Extinguisher spray onto active fires via VS05_DirectExtinguish.
+-- plays full-body Blender R15 Animator tracks (ReplicatedStorage.Animations) + VFX + /roblox-sfx audio,
+-- and handles direct Extinguisher spray onto active fires via VS05_DirectExtinguish.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local ToolsFolder = ReplicatedStorage:WaitForChild("Tools")
+local AnimsFolder = ReplicatedStorage:WaitForChild("Animations")
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local directExtinguishRemote = remotes:WaitForChild("VS05_DirectExtinguish") :: RemoteEvent
@@ -20,33 +21,50 @@ local localPlayer = Players.LocalPlayer
 Sfx.preload()
 
 local equippedModels: { [Player]: Model } = {}
-local baseRightShoulderC0: CFrame? = nil
+local cachedTracks: { [string]: AnimationTrack } = {}
+local cachedAnimator: Animator? = nil
 local spraySound: Sound? = nil
 local lastSprayTick = 0
-local animUntil = 0
-local animKind = ""
 local mouseHeld = false
+
+local function getLocalTrack(animName: string): AnimationTrack?
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local animator = if hum then hum:FindFirstChildOfClass("Animator") else nil
+	if not animator then
+		return nil
+	end
+	if cachedAnimator ~= animator then
+		cachedAnimator = animator
+		table.clear(cachedTracks)
+	end
+	if cachedTracks[animName] then
+		return cachedTracks[animName]
+	end
+	local animObj = AnimsFolder:FindFirstChild(animName)
+	if not (animObj and animObj:IsA("Animation")) then
+		return nil
+	end
+	local ok, track = pcall(function()
+		return animator:LoadAnimation(animObj)
+	end)
+	if ok and track then
+		track.Priority = Enum.AnimationPriority.Action
+		cachedTracks[animName] = track
+		return track
+	end
+	return nil
+end
+
+local function stopSprayTrack()
+	local tr = cachedTracks["Anim_Extinguisher_Spray"]
+	if tr and tr.IsPlaying then
+		tr:Stop(0.12)
+	end
+end
 
 local function findGripPart(char: Model): BasePart?
 	return (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
-end
-
-local function findRightShoulder(char: Model): Motor6D?
-	local upperArm = char:FindFirstChild("RightUpperArm")
-	if upperArm then
-		local m = upperArm:FindFirstChild("RightShoulder")
-		if m and m:IsA("Motor6D") then
-			return m
-		end
-	end
-	local torso = char:FindFirstChild("Torso")
-	if torso then
-		local m = torso:FindFirstChild("Right Shoulder")
-		if m and m:IsA("Motor6D") then
-			return m
-		end
-	end
-	return nil
 end
 
 local function clearEquippedTool(player: Player)
@@ -81,10 +99,9 @@ local function equipToolForPlayer(player: Player)
 		return
 	end
 
-	-- Orient handle cleanly in RightHand (standing upright, pointing forward -Z)
 	local gripOffset = CFrame.new(0, -0.1, -0.25) * CFrame.Angles(math.rad(-75), 0, 0)
 	if toolName == "Extinguisher" then
-		gripOffset = CFrame.new(0, -0.35, -0.35) * CFrame.Angles(0, 0, 0)
+		gripOffset = CFrame.new(0, -0.35, -0.35)
 	elseif toolName == "Bucket" then
 		gripOffset = CFrame.new(0, -0.15, 0)
 	end
@@ -103,10 +120,14 @@ local function hookPlayer(player: Player)
 		equipToolForPlayer(player)
 		if player == localPlayer then
 			localPlayer:SetAttribute("VS05_Spraying", false)
+			stopSprayTrack()
 		end
 	end)
 	player.CharacterAdded:Connect(function()
-		baseRightShoulderC0 = nil
+		if player == localPlayer then
+			cachedAnimator = nil
+			table.clear(cachedTracks)
+		end
 		task.defer(function()
 			equipToolForPlayer(player)
 		end)
@@ -144,10 +165,15 @@ local function setSprayVfx(active: boolean)
 		end
 	end
 	if active then
+		local tr = getLocalTrack("Anim_Extinguisher_Spray")
+		if tr and not tr.IsPlaying then
+			tr:Play(0.1)
+		end
 		if not spraySound or not spraySound.Parent then
 			spraySound = Sfx.play("extinguisher_spray", Workspace, 0.04)
 		end
 	else
+		stopSprayTrack()
 		if spraySound then
 			pcall(function()
 				spraySound:Stop()
@@ -158,26 +184,39 @@ local function setSprayVfx(active: boolean)
 	end
 end
 
--- Listen to tool action pulses from VS05ToolClient & VS05MiniGameClient
 localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	local pulse = localPlayer:GetAttribute("VS05_ToolPulse")
 	if type(pulse) ~= "string" or pulse == "" then
 		return
 	end
 	local kind = string.split(pulse, "|")[1]
-	animKind = kind
-	animUntil = os.clock() + 0.36
 
 	if kind == "Patch" then
+		local tr = getLocalTrack("Anim_Hammer_Swing")
+		if tr then
+			tr:Play(0.06, 1, 1.15)
+		end
 		emitLocalToolVfx("ImpactEmitter", 16)
 		Sfx.play("hammer_hit", nil, 0.08)
 	elseif kind == "Engine" then
+		local tr = getLocalTrack("Anim_Wrench_Crank")
+		if tr then
+			tr:Play(0.08, 1, 1.1)
+		end
 		emitLocalToolVfx("ImpactEmitter", 14)
 		Sfx.play("wrench_ratchet", nil, 0.08)
 	elseif kind == "Electrical" then
+		local tr = getLocalTrack("Anim_Wrench_Crank")
+		if tr then
+			tr:Play(0.08, 1, 1.1)
+		end
 		emitLocalToolVfx("ImpactEmitter", 14)
 		Sfx.play("breaker_flip", nil, 0.08)
 	elseif kind == "Bucket" then
+		local tr = getLocalTrack("Anim_Bucket_Toss")
+		if tr then
+			tr:Play(0.06, 1, 1.1)
+		end
 		emitLocalToolVfx("SplashEmitter", 24)
 		Sfx.play("bucket_splash", nil, 0.08)
 	elseif kind == "Complete" then
@@ -230,27 +269,5 @@ RunService.RenderStepped:Connect(function()
 	if isSpraying and (now - lastSprayTick) >= 0.22 then
 		lastSprayTick = now
 		directExtinguishRemote:FireServer()
-	end
-
-	local shoulder = findRightShoulder(char)
-	if shoulder then
-		if not baseRightShoulderC0 then
-			baseRightShoulderC0 = shoulder.C0
-		end
-		local baseC0 = baseRightShoulderC0 :: CFrame
-		if isSpraying then
-			local recoil = math.sin(now * 24) * math.rad(3)
-			shoulder.C0 = shoulder.C0:Lerp(baseC0 * CFrame.Angles(math.rad(72) + recoil, 0, math.rad(-10)), 0.35)
-		elseif now < animUntil then
-			local t = 1 - ((animUntil - now) / 0.36)
-			local swing = math.sin(t * math.pi)
-			if animKind == "Patch" or animKind == "Bucket" then
-				shoulder.C0 = shoulder.C0:Lerp(baseC0 * CFrame.Angles(math.rad(105 * swing), 0, 0), 0.45)
-			else
-				shoulder.C0 = shoulder.C0:Lerp(baseC0 * CFrame.Angles(math.rad(68), math.rad(25 * math.sin(t * math.pi * 2)), 0), 0.4)
-			end
-		else
-			shoulder.C0 = shoulder.C0:Lerp(baseC0, 0.25)
-		end
 	end
 end)

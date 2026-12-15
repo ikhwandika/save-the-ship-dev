@@ -174,7 +174,7 @@ local function buildModeUI(kind: string)
 		needle.Parent = track
 		engineNeedleBar = needle
 
-		local btn = makeActionBtn("WRENCH!  [SPACE]", UDim2.new(1, 0, 0, 48), UDim2.fromOffset(0, 42), Color3.fromRGB(52, 138, 224))
+		local btn = makeActionBtn("WRENCH!", UDim2.new(1, 0, 0, 48), UDim2.fromOffset(0, 42), Color3.fromRGB(52, 138, 224))
 		btn.Activated:Connect(function()
 			local q = if engineNeedle >= 0.36 and engineNeedle <= 0.64 then "Good" else "Normal"
 			stepRemote:FireServer("Hit", q)
@@ -200,7 +200,7 @@ local function buildModeUI(kind: string)
 		end
 		refreshElec()
 	elseif kind == "Fire" then
-		local btn = makeActionBtn("SPRAY FOAM!  [SPACE]", UDim2.new(1, 0, 0, 74), UDim2.fromOffset(0, 10), Color3.fromRGB(218, 78, 52))
+		local btn = makeActionBtn("SPRAY FOAM!", UDim2.new(1, 0, 0, 74), UDim2.fromOffset(0, 10), Color3.fromRGB(218, 78, 52))
 		btn.Activated:Connect(function()
 			stepRemote:FireServer("Hit", "Good")
 		end)
@@ -237,11 +237,11 @@ local function refreshHeader()
 	local toolTag = if hasBonus then "  |  2x TOOL!" else ""
 	titleLabel.Text = string.format("%s  (%d%%)%s", string.upper(activeKind), math.floor(progress + 0.5), toolTag)
 	hintLabel.Text = if activeKind == "Patch"
-		then "Tap highlighted NAIL (or press Space)"
-		elseif activeKind == "Engine" then "Hit WRENCH in the green sweet-spot!"
+		then "Tap highlighted NAIL"
+		elseif activeKind == "Engine" then "Tap WRENCH in the green sweet-spot!"
 		elseif activeKind == "Electrical" then "Tap highlighted breaker 1 -> 4"
-		elseif activeKind == "Fire" then "Tap SPRAY FOAM rapidly (or Space)"
-		elseif activeKind == "Pump" then "Alternate CRANK L / CRANK R (or Space)"
+		elseif activeKind == "Fire" then "Tap SPRAY FOAM rapidly"
+		elseif activeKind == "Pump" then "Alternate CRANK L / CRANK R"
 		else ""
 end
 
@@ -268,13 +268,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	end
 	if input.KeyCode == Enum.KeyCode.Escape then
 		closeOverlay(true)
-	elseif input.KeyCode == Enum.KeyCode.Space then
-		if activeKind == "Engine" then
-			local q = if engineNeedle >= 0.36 and engineNeedle <= 0.64 then "Good" else "Normal"
-			stepRemote:FireServer("Hit", q)
-		elseif activeKind == "Patch" or activeKind == "Fire" or activeKind == "Pump" then
-			stepRemote:FireServer("Hit", "Good")
-		end
 	end
 end)
 

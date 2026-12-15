@@ -33,6 +33,11 @@ Split the Roblox Universe into **two dedicated Places** connected via `TeleportS
   - Full `ADR-001` moving ship, ragdoll physics, 5 crisis systems, Pacing Director, PONR + Shared Lifeboat, and End-Screen Photo/Slapstick Awards.
   - **1-Tap Rematch:** At the end of a voyage, the surviving party can immediately trigger an **in-place round reset** ("Sail Again!") inside the same reserved Gameplay server without re-teleporting, or return to the Social Dock Lobby Place.
 
+### Development Place Topology (Owner Decision — 2026-12-15)
+- **Single Private Development Universe:** No separate Staging Experience is used during VS; development runs inside one Private Universe backed by Git `main` + Roblox Studio Version History.
+- **Start Place (Place Induk):** Reserved cleanly for **Place A — Social Dock Lobby** (built in **`VS-09`**).
+- **Gameplay Sub-Place (`SaveTheShip_Gameplay`):** Created inside the Universe from the start and used directly for **`VS-01` .. `VS-08`** (using a local *Studio Dev Start* bypass so Play Solo and Local Server testing work without `TeleportService:ReserveServer`, with zero migration rework when `VS-09` connects the Start Place).
+
 ---
 
 ## 3. Security, Resilience & Anti-Exploit Contract (`RSK-10`)

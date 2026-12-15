@@ -190,16 +190,44 @@ function ShipBuilderService.BuildVessel(): Model
 		return p
 	end
 
-	-- === TIER 0: LOWER DECK (Y = -2.5 top, 16-stud headroom, snug inside curved hull!) ===
+	-- Exact hull beam curve matching build_ss_mayday.py (guarantees 1:1 snug colliders, ZERO invisible walls or gaps!)
+	local function hullHalfWidth(z: number): number
+		if z < -20 then
+			local t = math.clamp((z + 74) / 54, 0, 1)
+			return 1.5 + 28.5 * (math.sin(t * math.pi * 0.5) ^ 0.72)
+		elseif z > 36 then
+			local t = math.clamp((74 - z) / 38, 0, 1)
+			return 8.0 + 22.0 * (math.sin(t * math.pi * 0.5) ^ 0.58)
+		end
+		return 30.0
+	end
+
+	local function addWallSegment(name: string, p0: Vector3, p1: Vector3, height: number, thickness: number, centerY: number)
+		local mid = (p0 + p1) * 0.5
+		local dist = (p1 - p0).Magnitude
+		if dist < 0.2 then
+			return
+		end
+		local cf = CFrame.lookAt(Vector3.new(mid.X, centerY, mid.Z), Vector3.new(p1.X, centerY, p1.Z))
+		addCollider(name, cf, Vector3.new(thickness, height, dist + 0.6), false)
+	end
+
+	-- === TIER 0: LOWER DECK (Y = -2.5 top, 16-stud headroom, curve-hugging inner hull walls!) ===
 	addCollider("Col_LowerDeck_Mid", CFrame.new(0, -3.0, 6), Vector3.new(38, 1, 92))
 	addCollider("Col_LowerDeck_Fwd", CFrame.new(0, -3.0, -45), Vector3.new(22, 1, 14))
 	addCollider("Col_LowerDeck_Aft", CFrame.new(0, -3.0, 58), Vector3.new(26, 1, 18))
-	-- Snug Lower Deck Inner Hull Side/End Walls (prevents clipping out of lower hull!)
+
+	local lowerZ = { -50, -40, -28, -16, 0, 18, 36, 50, 60, 68 }
 	for _, side in ipairs({ -1, 1 }) do
-		addCollider("Col_LowerHullWall", CFrame.new(side * 22.5, 5.2, 6), Vector3.new(2, 16, 98), false)
+		for i = 1, #lowerZ - 1 do
+			local z0, z1 = lowerZ[i], lowerZ[i + 1]
+			local p0 = Vector3.new(side * (hullHalfWidth(z0) * 0.76), 0, z0)
+			local p1 = Vector3.new(side * (hullHalfWidth(z1) * 0.76), 0, z1)
+			addWallSegment("Col_LowerHullSeg", p0, p1, 16, 1.8, 5.2)
+		end
 	end
-	addCollider("Col_LowerHullWall_Bow", CFrame.new(0, 5.2, -52), Vector3.new(28, 16, 2), false)
-	addCollider("Col_LowerHullWall_Stern", CFrame.new(0, 5.2, 68), Vector3.new(32, 16, 2), false)
+	addCollider("Col_LowerHullWall_Bow", CFrame.new(0, 5.2, -51), Vector3.new(26, 16, 2), false)
+	addCollider("Col_LowerHullWall_Stern", CFrame.new(0, 5.2, 69), Vector3.new(30, 16, 2), false)
 
 	-- Bulkhead Archway flanking walls (Y = -22 and Y = +30, leaving 16-stud wide x 11.5-stud tall center passage)
 	for _, zArch in ipairs({ -22, 30 }) do
@@ -255,17 +283,25 @@ function ShipBuilderService.BuildVessel(): Model
 	addCollider("Col_Wheelhouse_Roof", CFrame.new(0, 35.8, -6.8), Vector3.new(26.4, 1.4, 23.6))
 	addCollider("Col_HelmConsole", CFrame.new(0, 27.6, -12.4), Vector3.new(4.8, 4.2, 2.6))
 
-	-- === SNUG PERIMETER DECK RAIL COLLIDERS (follow curved bow & stern — NO giant outer box!) ===
+	-- === CURVE-HUGGING PERIMETER BULWARK & RAILING COLLIDERS (exact CFrame.lookAt along hullHalfWidth!) ===
+	local railZ = { -72, -64, -54, -44, -32, -20, -6, 10, 26, 38, 50, 60, 68, 73 }
 	for _, side in ipairs({ -1, 1 }) do
-		-- Midship side rails (Z in [-24..+48])
-		addCollider(if side < 0 then "Col_RailMid_Port" else "Col_RailMid_Stbd", CFrame.new(side * 28.8, 17.0, 12), Vector3.new(1.2, 6.5, 74), false)
-		-- Angled Bow cheek rails (Z in [-69..-24])
-		addCollider("Col_RailBowCheek", CFrame.new(side * 19.0, 18.0, -48) * CFrame.Angles(0, side * math.rad(-26), 0), Vector3.new(1.2, 6.5, 48), false)
-		-- Angled Stern quarter rails (Z in [+48..+72])
-		addCollider("Col_RailSternQuarter", CFrame.new(side * 21.0, 17.0, 61) * CFrame.Angles(0, side * math.rad(34), 0), Vector3.new(1.2, 6.5, 28), false)
+		for i = 1, #railZ - 1 do
+			local z0, z1 = railZ[i], railZ[i + 1]
+			local p0 = Vector3.new(side * (hullHalfWidth(z0) - 0.6), 0, z0)
+			local p1 = Vector3.new(side * (hullHalfWidth(z1) - 0.6), 0, z1)
+			addWallSegment("Col_BulwarkSeg", p0, p1, 7.0, 1.6, 17.0)
+		end
 	end
-	addCollider("Col_RailStern", CFrame.new(0, 17.0, 72.5), Vector3.new(20, 6.5, 1.2), false)
-	addCollider("Col_RailBowTip", CFrame.new(0, 18.5, -69.5), Vector3.new(14, 6.5, 1.2), false)
+	-- Solid Stern Transom & Bow Stem closures
+	addWallSegment("Col_BulwarkStern", Vector3.new(-hullHalfWidth(73) + 0.6, 0, 73), Vector3.new(hullHalfWidth(73) - 0.6, 0, 73), 7.0, 1.6, 17.0)
+	addWallSegment("Col_BulwarkBow", Vector3.new(-hullHalfWidth(-72) + 0.6, 0, -72), Vector3.new(hullHalfWidth(-72) - 0.6, 0, -72), 7.0, 1.6, 17.5)
+
+	-- Solid Deck Props Colliders (Yellow Towing Bollards & Bow Anchor Winch)
+	addCollider("Col_Bollard_BowPort", CFrame.new(-11.5, 15.2, -46.0), Vector3.new(5.0, 3.4, 2.4))
+	addCollider("Col_Bollard_BowStbd", CFrame.new(11.5, 15.2, -46.0), Vector3.new(5.0, 3.4, 2.4))
+	addCollider("Col_Bollard_Stern", CFrame.new(0.0, 15.2, 56.0), Vector3.new(5.0, 3.4, 2.4))
+	addCollider("Col_BowAnchorWinch", CFrame.new(0.0, 15.2, -58.0), Vector3.new(7.4, 3.6, 4.4))
 
 	-- === SOFT BALANCED MARITIME INTERIOR LIGHTING (Zero flashbang glare!) ===
 	local lightsFolder = Instance.new("Folder")

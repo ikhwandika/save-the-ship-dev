@@ -160,7 +160,7 @@ function VoyageSessionService.Init()
 		if _phase ~= "VOYAGE" or isRateLimited(player) then
 			return
 		end
-		ShipPhysicsRagdollService.TriggerRagdoll(player, 1.8, Vector3.new(18, 22, -10))
+		ShipPhysicsRagdollService.TriggerRagdoll(player, 1.8, Vector3.new(10, 14, -6))
 	end)
 
 	_resetRemote.OnServerEvent:Connect(function(player: Player)

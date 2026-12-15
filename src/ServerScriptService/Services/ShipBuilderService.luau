@@ -1,7 +1,6 @@
 --!strict
--- ShipBuilderService: Builds the 148x60 "S.S. MAYDAY" 3-Tier Native Collider & Containment Architecture
--- and attaches the 15-module Blender VisualShell from ReplicatedStorage.Assets.SS_Mayday_Visuals
--- with crystal-clear native Roblox Glass on SM_Ship_BridgeGlass.
+-- ShipBuilderService: Builds the 148x60 "S.S. MAYDAY" 3-Tier Snug Collider Architecture (zero floating outer boxes),
+-- balanced maritime lighting (zero white bloom glare), and attaches the 15-module Blender VisualShell with Glass.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -54,15 +53,26 @@ local function weldToRoot(root: BasePart, part: BasePart)
 end
 
 function ShipBuilderService.ApplyMaritimeLighting()
-	Lighting.Brightness = 2.0
-	Lighting.ExposureCompensation = -0.1
+	Lighting.Brightness = 1.35
+	Lighting.ExposureCompensation = -0.25
 	Lighting.ClockTime = 10.5
 	Lighting.GeographicLatitude = 22
-	Lighting.Ambient = Color3.fromRGB(110, 145, 175)
-	Lighting.OutdoorAmbient = Color3.fromRGB(130, 165, 195)
-	Lighting.FogColor = Color3.fromRGB(172, 222, 248)
-	Lighting.FogStart = 320
-	Lighting.FogEnd = 1800
+	Lighting.Ambient = Color3.fromRGB(72, 90, 110)
+	Lighting.OutdoorAmbient = Color3.fromRGB(92, 114, 136)
+	Lighting.FogColor = Color3.fromRGB(168, 212, 238)
+	Lighting.FogStart = 350
+	Lighting.FogEnd = 1900
+
+	-- Tame any default BloomEffect so white cabin walls & deck never flashbang the camera
+	for _, child in ipairs(Lighting:GetChildren()) do
+		if child:IsA("BloomEffect") then
+			child.Intensity = 0.06
+			child.Threshold = 1.85
+			child.Size = 12
+		elseif child:IsA("SunRaysEffect") then
+			child.Intensity = 0.04
+		end
+	end
 end
 
 function ShipBuilderService.BuildOceanReference(): Folder
@@ -148,7 +158,7 @@ function ShipBuilderService.BuildVessel(): Model
 
 	local hullRoot = createPart({
 		Name = "HullRoot",
-		Size = Vector3.new(54, 3, 140),
+		Size = Vector3.new(44, 3, 120),
 		CFrame = baseCF,
 		Transparency = 1,
 		CanCollide = false,
@@ -180,8 +190,17 @@ function ShipBuilderService.BuildVessel(): Model
 		return p
 	end
 
-	-- === TIER 0: LOWER DECK (Y = -2.5 top, 16-stud headroom for tall R15) ===
-	addCollider("Col_LowerDeckFloor", CFrame.new(0, -3.0, 8), Vector3.new(44, 1, 120))
+	-- === TIER 0: LOWER DECK (Y = -2.5 top, 16-stud headroom, snug inside curved hull!) ===
+	addCollider("Col_LowerDeck_Mid", CFrame.new(0, -3.0, 6), Vector3.new(38, 1, 92))
+	addCollider("Col_LowerDeck_Fwd", CFrame.new(0, -3.0, -45), Vector3.new(22, 1, 14))
+	addCollider("Col_LowerDeck_Aft", CFrame.new(0, -3.0, 58), Vector3.new(26, 1, 18))
+	-- Snug Lower Deck Inner Hull Side/End Walls (prevents clipping out of lower hull!)
+	for _, side in ipairs({ -1, 1 }) do
+		addCollider("Col_LowerHullWall", CFrame.new(side * 22.5, 5.2, 6), Vector3.new(2, 16, 98), false)
+	end
+	addCollider("Col_LowerHullWall_Bow", CFrame.new(0, 5.2, -52), Vector3.new(28, 16, 2), false)
+	addCollider("Col_LowerHullWall_Stern", CFrame.new(0, 5.2, 68), Vector3.new(32, 16, 2), false)
+
 	-- Bulkhead Archway flanking walls (Y = -22 and Y = +30, leaving 16-stud wide x 11.5-stud tall center passage)
 	for _, zArch in ipairs({ -22, 30 }) do
 		for _, side in ipairs({ -1, 1 }) do
@@ -196,36 +215,37 @@ function ShipBuilderService.BuildVessel(): Model
 		addCollider("Col_ToolRack", CFrame.new(side * 15.5, 0.6, -42), Vector3.new(2.6, 6.2, 6.8))
 	end
 
-	-- === TIER 1: MAIN DECK (Y = +13.5 top) & WALK-IN DECKHOUSE ===
-	-- Solid Bow Forecastle Deck (Y in [-70, -17])
-	addCollider("Col_MainDeck_Bow", CFrame.new(0, 13.0, -43.5), Vector3.new(54, 1, 53))
+	-- === TIER 1: MAIN DECK (Y = +13.5 top) — Tapered snugly to match curved bow & stern! ===
+	-- Tapered Bow Forecastle Deck (3 stepped slabs so ZERO invisible floor sticks out past curved bow!)
+	addCollider("Col_MainDeck_BowMid", CFrame.new(0, 13.0, -27), Vector3.new(50, 1, 20))
+	addCollider("Col_MainDeck_BowFore", CFrame.new(0, 13.0, -46), Vector3.new(38, 1, 18))
+	addCollider("Col_MainDeck_BowTip", CFrame.new(0, 13.0, -61), Vector3.new(18, 1, 14))
 	-- Mid-Deck flanking central wide stairwell (X in [-7.5, 7.5], Z in [-17, +17] open)
 	for _, side in ipairs({ -1, 1 }) do
 		addCollider(if side < 0 then "Col_MainDeck_MidPort" else "Col_MainDeck_MidStbd", CFrame.new(side * 18.0, 13.0, 0), Vector3.new(21, 1, 34))
 	end
-	-- Solid Stern Deck (Z in [+17, +72.2])
-	addCollider("Col_MainDeck_Stern", CFrame.new(0, 13.0, 44.6), Vector3.new(54, 1, 55.2))
+	-- Tapered Stern Deck (2 stepped slabs matching curved stern!)
+	addCollider("Col_MainDeck_SternMid", CFrame.new(0, 13.0, 36), Vector3.new(54, 1, 38))
+	addCollider("Col_MainDeck_SternAft", CFrame.new(0, 13.0, 63), Vector3.new(34, 1, 18))
 
 	-- Wide Interior Staircase Ramp (Lower Deck Y=-2.5, Z=+15.5 -> Main Deck Y=+13.5, Z=-14.5)
 	local mainStairAngle = math.atan2(16.0, 30.0)
 	addCollider("Col_MainStairRamp", CFrame.new(0, 5.2, 0.5) * CFrame.Angles(mainStairAngle, 0, 0), Vector3.new(14.2, 1, 34.2))
 
-	-- Tier 1 Walk-In Deckhouse Walls (Z in [13.5..25.0], open 7-stud side doors & 9-stud rear door!)
+	-- Tier 1 Walk-In Deckhouse Walls (open 7-stud side doors & 9-stud rear door)
 	addCollider("Col_Deckhouse_Front", CFrame.new(0, 19.25, -19.5), Vector3.new(33.2, 11.5, 1.1))
 	for _, side in ipairs({ -1, 1 }) do
 		addCollider("Col_Deckhouse_Rear", CFrame.new(side * 10.5, 19.25, 29.5), Vector3.new(12.2, 11.5, 1.1))
 		addCollider("Col_Deckhouse_SideFwd", CFrame.new(side * 16.0, 19.25, -14.25), Vector3.new(1.1, 11.5, 11.5))
 		addCollider("Col_Deckhouse_SideAft", CFrame.new(side * 16.0, 19.25, 14.25), Vector3.new(1.1, 11.5, 31.5))
 	end
-	-- Bridge Deck Floor / Deckhouse Roof (top at Y = +25.5)
 	addCollider("Col_BridgeDeckFloor", CFrame.new(0, 25.0, 5.0), Vector3.new(34.8, 1.0, 51.6))
 
 	-- Forward Exterior Staircase Ramp (Forecastle Z=-33, Y=13.5 -> Bridge Deck Z=-20.5, Y=25.5)
-	-- Climbs toward +Z -> negative X rotation tilts +Z upward!
 	local extStairAngle = -math.atan2(12.0, 12.5)
 	addCollider("Col_BridgeStairRamp", CFrame.new(-6.8, 19.2, -26.75) * CFrame.Angles(extStairAngle, 0, 0), Vector3.new(6.8, 1, 17.6))
 
-	-- === TIER 2: WALK-IN WHEELHOUSE (Y = +25.5..+36.0, open side & rear doorways!) ===
+	-- === TIER 2: WALK-IN WHEELHOUSE (open side & rear doorways) ===
 	addCollider("Col_Wheelhouse_Front", CFrame.new(0, 30.6, -16.0), Vector3.new(23.0, 10.2, 1.2))
 	for _, side in ipairs({ -1, 1 }) do
 		addCollider("Col_Wheelhouse_SideFwd", CFrame.new(side * 11.2, 30.6, -10.4), Vector3.new(1.0, 10.2, 10.4))
@@ -235,30 +255,28 @@ function ShipBuilderService.BuildVessel(): Model
 	addCollider("Col_Wheelhouse_Roof", CFrame.new(0, 35.8, -6.8), Vector3.new(26.4, 1.4, 23.6))
 	addCollider("Col_HelmConsole", CFrame.new(0, 27.6, -12.4), Vector3.new(4.8, 4.2, 2.6))
 
-	-- Perimeter Deck Railings Colliders
+	-- === SNUG PERIMETER DECK RAIL COLLIDERS (follow curved bow & stern — NO giant outer box!) ===
 	for _, side in ipairs({ -1, 1 }) do
-		addCollider(if side < 0 then "Col_RailPort" else "Col_RailStbd", CFrame.new(side * 28.8, 16.5, 0), Vector3.new(1, 4.0, 136))
+		-- Midship side rails (Z in [-24..+48])
+		addCollider(if side < 0 then "Col_RailMid_Port" else "Col_RailMid_Stbd", CFrame.new(side * 28.8, 17.0, 12), Vector3.new(1.2, 6.5, 74), false)
+		-- Angled Bow cheek rails (Z in [-69..-24])
+		addCollider("Col_RailBowCheek", CFrame.new(side * 19.0, 18.0, -48) * CFrame.Angles(0, side * math.rad(-26), 0), Vector3.new(1.2, 6.5, 48), false)
+		-- Angled Stern quarter rails (Z in [+48..+72])
+		addCollider("Col_RailSternQuarter", CFrame.new(side * 21.0, 17.0, 61) * CFrame.Angles(0, side * math.rad(34), 0), Vector3.new(1.2, 6.5, 28), false)
 	end
-	addCollider("Col_RailStern", CFrame.new(0, 16.5, 72.5), Vector3.new(20, 4.0, 1))
+	addCollider("Col_RailStern", CFrame.new(0, 17.0, 72.5), Vector3.new(20, 6.5, 1.2), false)
+	addCollider("Col_RailBowTip", CFrame.new(0, 18.5, -69.5), Vector3.new(14, 6.5, 1.2), false)
 
-	-- === THICKENED 3-STUD INVISIBLE HULL CONTAINMENT SHELL (RSK-05) ===
-	for _, side in ipairs({ -1, 1 }) do
-		addCollider(if side < 0 then "Containment_Port" else "Containment_Starboard", CFrame.new(side * 31.2, 22, 0), Vector3.new(3, 62, 152), false)
-	end
-	addCollider("Containment_Bow", CFrame.new(0, 22, -75), Vector3.new(64, 62, 3), false)
-	addCollider("Containment_Stern", CFrame.new(0, 22, 75), Vector3.new(64, 62, 3), false)
-	addCollider("Containment_KeelFloor", CFrame.new(0, -8.0, 0), Vector3.new(64, 3, 152), false)
-
-	-- === MARITIME INTERIOR LIGHTING ===
+	-- === SOFT BALANCED MARITIME INTERIOR LIGHTING (Zero flashbang glare!) ===
 	local lightsFolder = Instance.new("Folder")
 	lightsFolder.Name = "ShipLights"
 	lightsFolder.Parent = model
 	for _, lightSpec in ipairs({
-		{ Name = "LowerFwdLight", Offset = CFrame.new(0, 10.5, -34), Range = 60, Brightness = 1.8 },
-		{ Name = "LowerMidLight", Offset = CFrame.new(0, 10.5, 0), Range = 56, Brightness = 1.6 },
-		{ Name = "LowerAftLight", Offset = CFrame.new(0, 10.5, 44), Range = 60, Brightness = 1.8 },
-		{ Name = "DeckhouseLight", Offset = CFrame.new(0, 23.0, 6), Range = 50, Brightness = 1.4 },
-		{ Name = "BridgeLight", Offset = CFrame.new(0, 33.5, -6), Range = 40, Brightness = 1.4 },
+		{ Name = "LowerFwdLight", Offset = CFrame.new(0, 10.5, -34), Range = 42, Brightness = 0.65 },
+		{ Name = "LowerMidLight", Offset = CFrame.new(0, 10.5, 0), Range = 40, Brightness = 0.55 },
+		{ Name = "LowerAftLight", Offset = CFrame.new(0, 10.5, 44), Range = 42, Brightness = 0.65 },
+		{ Name = "DeckhouseLight", Offset = CFrame.new(0, 23.0, 6), Range = 32, Brightness = 0.35 },
+		{ Name = "BridgeLight", Offset = CFrame.new(0, 33.5, -6), Range = 28, Brightness = 0.35 },
 	}) do
 		local lp = createPart({
 			Name = lightSpec.Name,
@@ -273,7 +291,7 @@ function ShipBuilderService.BuildVessel(): Model
 		local pl = Instance.new("PointLight")
 		pl.Range = lightSpec.Range
 		pl.Brightness = lightSpec.Brightness
-		pl.Color = Color3.fromRGB(255, 242, 208)
+		pl.Color = Color3.fromRGB(255, 236, 198)
 		pl.Parent = lp
 		table.insert(partsToWeld, lp)
 	end
@@ -285,7 +303,6 @@ function ShipBuilderService.BuildVessel(): Model
 		local visualShell = visualTemplate:Clone()
 		visualShell.Name = "VisualShell"
 
-		-- Align visualShell via SM_Ship_HullExterior & SM_Ship_UpperDeck2 (UpperDeck2 center Y=+13.05 in Blender)
 		local hullMesh = visualShell:FindFirstChild("SM_Ship_HullExterior", true)
 		local upperDeckMesh = visualShell:FindFirstChild("SM_Ship_UpperDeck2", true) or visualShell:FindFirstChild("SM_Ship_UpperDeck", true)
 		if hullMesh and hullMesh:IsA("BasePart") and upperDeckMesh and upperDeckMesh:IsA("BasePart") then
@@ -306,7 +323,6 @@ function ShipBuilderService.BuildVessel(): Model
 				desc.Anchored = false
 				desc.Massless = true
 
-				-- Make Wheelhouse Bridge Windows crystal-clear native Roblox Glass!
 				if desc.Name == "SM_Ship_BridgeGlass" then
 					for _, child in ipairs(desc:GetChildren()) do
 						if child:IsA("SurfaceAppearance") then
@@ -328,7 +344,7 @@ function ShipBuilderService.BuildVessel(): Model
 		warn("[ShipBuilderService] ReplicatedStorage.Assets.SS_Mayday_Visuals not found; running collider-only shell.")
 	end
 
-	-- === SPAWN, RECOVERY & MOVER ATTACHMENTS (Exact standing height Y=16.5 on Main Deck Y=13.5!) ===
+	-- === SPAWN, RECOVERY & MOVER ATTACHMENTS ===
 	local spawnsFolder = Instance.new("Folder")
 	spawnsFolder.Name = "DeckSpawns"
 	spawnsFolder.Parent = hullRoot
@@ -336,8 +352,8 @@ function ShipBuilderService.BuildVessel(): Model
 	local spawnOffsets = {
 		Vector3.new(-10, 16.5, 42),
 		Vector3.new(10, 16.5, 42),
-		Vector3.new(-10, 16.5, -40),
-		Vector3.new(10, 16.5, -40),
+		Vector3.new(-10, 16.5, -36),
+		Vector3.new(10, 16.5, -36),
 		Vector3.new(-6, 16.5, 50),
 		Vector3.new(6, 16.5, 50),
 	}
@@ -362,7 +378,7 @@ function ShipBuilderService.BuildVessel(): Model
 	alignPos.Mode = Enum.PositionAlignmentMode.OneAttachment
 	alignPos.Attachment0 = rootAtt
 	alignPos.MaxForce = 8e8
-	alignPos.Responsiveness = 14
+	alignPos.Responsiveness = 10
 	alignPos.Position = hullRoot.Position
 	alignPos.Parent = hullRoot
 
@@ -371,7 +387,7 @@ function ShipBuilderService.BuildVessel(): Model
 	alignOri.Mode = Enum.OrientationAlignmentMode.OneAttachment
 	alignOri.Attachment0 = rootAtt
 	alignOri.MaxTorque = 8e8
-	alignOri.Responsiveness = 12
+	alignOri.Responsiveness = 8
 	alignOri.CFrame = hullRoot.CFrame
 	alignOri.Parent = hullRoot
 

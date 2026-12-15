@@ -1,6 +1,6 @@
 --!strict
--- ShipConfig: Baseline constants for VS-01 S.S. MAYDAY v4 (148x60 15-Module Blender Vessel),
--- Hybrid Ship-Relative Carry, Client-Smooth Ragdoll, & 10 Hz OOB Watchdog.
+-- ShipConfig: Tuned baseline constants for VS-01 S.S. MAYDAY v4 (148x60 15-Module Vessel),
+-- smooth weighty maritime motion, Hybrid Ship-Relative Carry, Client-Smooth Ragdoll, & 10 Hz OOB Watchdog.
 
 local ShipConfig = {
 	VesselName = "SaveTheShip_Vessel",
@@ -12,20 +12,20 @@ local ShipConfig = {
 	DeckUpperY = 13.5,
 	DeckLowerY = -2.5,
 	BridgeDeckY = 25.5,
-	ContainmentHalfX = 31.5,
-	ContainmentMinY = -8.5,
+	ContainmentHalfX = 31.0,
+	ContainmentMinY = -6.0,
 	ContainmentMaxY = 54,
-	ContainmentHalfZ = 75.5,
+	ContainmentHalfZ = 74.0,
 
-	-- World-space motion & wave response (ADR-001)
+	-- Smooth, weighty calm-voyage wave response (ADR-001; storms surge higher in VS-02)
 	StartCFrame = CFrame.new(0, 7, 0),
-	BaseSpeed = 14,
+	BaseSpeed = 12,
 	SimTickHz = 10,
-	MaxRollDeg = 8,
-	MaxPitchDeg = 4,
-	WaveHeaveAmp = 1.4,
-	WaveRollPeriod = 5.8,
-	WavePitchPeriod = 4.4,
+	MaxRollDeg = 2.2,
+	MaxPitchDeg = 1.2,
+	WaveHeaveAmp = 0.45,
+	WaveRollPeriod = 7.5,
+	WavePitchPeriod = 6.2,
 
 	-- Hybrid Ship-Relative Carry (PreSimulation)
 	CarryRayLength = 8.5,
@@ -38,7 +38,7 @@ local ShipConfig = {
 	-- OOB Watchdog (10 Hz)
 	OOBCheckHz = 10,
 	OceanY = 0,
-	OOBKillOffsetY = -8,
+	OOBKillOffsetY = -5,
 
 	-- Remote rate limit
 	RemoteCooldownSec = 1.0,

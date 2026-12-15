@@ -27,9 +27,16 @@ type BreachEntry = {
 	Active: boolean,
 }
 
+type WaterVolEntry = {
+	Part: BasePart,
+	Weld: Weld,
+	BaseX: number,
+	BaseZSize: number,
+	BaseZOffset: number,
+}
+
 local _breaches: { BreachEntry } = {}
-local _floodWater: BasePart? = nil
-local _floodWeld: Weld? = nil
+local _waterVolumes: { WaterVolEntry } = {}
 local _pumpPrompt: ProximityPrompt? = nil
 local _pumpLight: BasePart? = nil
 
@@ -73,17 +80,24 @@ local function updatePumpVisuals()
 end
 
 local function updateWaterVisual()
-	local water = _floodWater
-	local weld = _floodWeld
-	if not (water and water.Parent and weld and weld.Parent) then
+	if #_waterVolumes == 0 then
 		return
 	end
 	if _waterLevel <= 0.5 then
-		water.Transparency = 1
-	else
-		water.Transparency = 0.42
-		local offsetY = -2.6 + (_waterLevel / 100) * 13.1
-		weld.C0 = CFrame.new(0, offsetY, 6)
+		for _, v in ipairs(_waterVolumes) do
+			if v.Part.Parent then
+				v.Part.Transparency = 1
+			end
+		end
+		return
+	end
+	local waterHeight = math.max(0.25, (_waterLevel / 100) * 13.1)
+	for _, v in ipairs(_waterVolumes) do
+		if v.Part.Parent and v.Weld.Parent then
+			v.Part.Transparency = 0.45
+			v.Part.Size = Vector3.new(v.BaseX, waterHeight, v.BaseZSize)
+			v.Weld.C0 = CFrame.new(0, -2.5 + waterHeight * 0.5, v.BaseZOffset)
+		end
 	end
 end
 
@@ -138,8 +152,7 @@ end
 
 function HullFloodingService.AttachVessel(vessel: Model)
 	table.clear(_breaches)
-	_floodWater = nil
-	_floodWeld = nil
+	table.clear(_waterVolumes)
 	_pumpPrompt = nil
 	_pumpLight = nil
 
@@ -178,12 +191,19 @@ function HullFloodingService.AttachVessel(vessel: Model)
 		end
 	end
 
-	local fw = vessel:FindFirstChild("FloodWater")
-	if fw and fw:IsA("BasePart") then
-		_floodWater = fw
-		local weld = fw:FindFirstChild("FloodWaterWeld")
-		if weld and weld:IsA("Weld") then
-			_floodWeld = weld
+	local waterFolder = vessel:FindFirstChild("FloodWaterVolumes")
+	if waterFolder then
+		for _, child in ipairs(waterFolder:GetChildren()) do
+			local weld = child:FindFirstChild("WaterWeld")
+			if child:IsA("BasePart") and weld and weld:IsA("Weld") then
+				table.insert(_waterVolumes, {
+					Part = child,
+					Weld = weld,
+					BaseX = (child:GetAttribute("BaseX") :: number?) or 44,
+					BaseZSize = (child:GetAttribute("BaseZSize") :: number?) or 76,
+					BaseZOffset = (child:GetAttribute("BaseZOffset") :: number?) or 4,
+				})
+			end
 		end
 	end
 

@@ -698,24 +698,38 @@ function ShipBuilderService.BuildVessel(): Model
 		table.insert(partsToWeld, bp)
 	end
 
-	local floodWater = createPart({
-		Name = "FloodWater",
-		Size = Vector3.new(36, 0.8, 92),
-		CFrame = baseCF * CFrame.new(0, -2.6, 6),
-		Color = Color3.fromRGB(32, 146, 204),
-		Material = Enum.Material.Glass,
-		Transparency = 1,
-		CanCollide = false,
-		CanQuery = false,
-		Massless = true,
-		Parent = model,
-	})
-	local floodWeld = Instance.new("Weld")
-	floodWeld.Name = "FloodWaterWeld"
-	floodWeld.Part0 = hullRoot
-	floodWeld.Part1 = floodWater
-	floodWeld.C0 = CFrame.new(0, -2.6, 6)
-	floodWeld.Parent = floodWater
+	local waterFolder = Instance.new("Folder")
+	waterFolder.Name = "FloodWaterVolumes"
+	waterFolder.Parent = model
+
+	local waterDefs = {
+		{ Name = "Water_Mid", SizeX = 44, SizeZ = 76, Z = 4 },
+		{ Name = "Water_Fwd", SizeX = 24, SizeZ = 18, Z = -41 },
+		{ Name = "Water_Aft", SizeX = 28, SizeZ = 20, Z = 54 },
+	}
+	for _, wd in ipairs(waterDefs) do
+		local wp = createPart({
+			Name = wd.Name,
+			Size = Vector3.new(wd.SizeX, 0.4, wd.SizeZ),
+			CFrame = baseCF * CFrame.new(0, -2.3, wd.Z),
+			Color = Color3.fromRGB(36, 158, 224),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			Massless = true,
+			Parent = waterFolder,
+		})
+		wp:SetAttribute("BaseX", wd.SizeX)
+		wp:SetAttribute("BaseZSize", wd.SizeZ)
+		wp:SetAttribute("BaseZOffset", wd.Z)
+		local weld = Instance.new("Weld")
+		weld.Name = "WaterWeld"
+		weld.Part0 = hullRoot
+		weld.Part1 = wp
+		weld.C0 = CFrame.new(0, -2.3, wd.Z)
+		weld.Parent = wp
+	end
 
 	for _, part in ipairs(partsToWeld) do
 		weldToRoot(hullRoot, part)

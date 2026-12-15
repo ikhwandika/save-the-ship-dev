@@ -26,10 +26,12 @@ local currentCharacter: Model? = nil
 local currentHumanoid: Humanoid? = nil
 local currentRoot: BasePart? = nil
 
--- Ship-Relative Carry state
+-- Ship-Relative Carry & Flood Swim state
 local lastShipCF: CFrame? = nil
 local lastResetTick: number = -1
 local carryActive = false
+local currentWaterLevel = 0
+local floodMoveMode = "DRY" -- "DRY" | "WADE" | "SWIM"
 local carryParams = RaycastParams.new()
 carryParams.FilterType = Enum.RaycastFilterType.Include
 carryParams.IgnoreWater = true
@@ -64,6 +66,7 @@ local function bindCharacter(character: Model)
 	currentHumanoid = humanoid
 	currentRoot = root
 	lastShipCF = nil
+	floodMoveMode = "DRY"
 end
 
 localPlayer.CharacterRemoving:Connect(function(character: Model)
@@ -130,6 +133,42 @@ RunService.PreSimulation:Connect(function()
 		carryActive = false
 		lastShipCF = nil
 		return
+	end
+
+	-- Flood Wading & Swimming on Lower Deck
+	if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
+		local lp = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
+		local inLowerHull = math.abs(lp.X) < 25 and lp.Z > -52 and lp.Z < 68 and lp.Y < 13.0
+		local waterSurfaceY = -2.5 + (currentWaterLevel / 100) * 13.1
+		local submergeDepth = waterSurfaceY - (lp.Y - 3.0)
+
+		if inLowerHull and currentWaterLevel >= 30 and submergeDepth >= 3.6 then
+			floodMoveMode = "SWIM"
+			humanoid.WalkSpeed = 11
+			if humanoid:GetState() ~= Enum.HumanoidStateType.Swimming then
+				humanoid:ChangeState(Enum.HumanoidStateType.Swimming)
+			end
+			local moveVec = humanoid.MoveDirection * 11
+			local targetY = waterSurfaceY - 0.8
+			local vertVel = if humanoid.Jump then 9 else math.clamp((targetY - lp.Y) * 4.5, -5, 8)
+			local shipVel = hullRoot.AssemblyLinearVelocity
+			hrp.AssemblyLinearVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
+			lastShipCF = hullRoot.CFrame
+			carryActive = false
+			return
+		elseif inLowerHull and currentWaterLevel >= 12 and submergeDepth >= 1.2 then
+			if floodMoveMode == "SWIM" then
+				humanoid:ChangeState(Enum.HumanoidStateType.Running)
+			end
+			floodMoveMode = "WADE"
+			humanoid.WalkSpeed = 12
+		elseif floodMoveMode ~= "DRY" then
+			if floodMoveMode == "SWIM" then
+				humanoid:ChangeState(Enum.HumanoidStateType.Running)
+			end
+			floodMoveMode = "DRY"
+			humanoid.WalkSpeed = 16
+		end
 	end
 
 	local currentCF = hullRoot.CFrame
@@ -239,6 +278,7 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then
 		return
 	end
+	currentWaterLevel = snap.WaterLevel or 0
 	statusLabel.Text = string.format(
 		"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
 		snap.RoundId or 0,

@@ -30,6 +30,13 @@ local _simTime = 0
 local _distanceZ = 0
 local _currentRollDeg = 0
 local _currentPitchDeg = 0
+local _currentListDeg = 0
+local _currentHeelDeg = 0
+local _joltPitchDeg = 0
+local _joltRollDeg = 0
+local _lastWaterLevel = 0
+local _bowSpray: ParticleEmitter? = nil
+local _sternWake: ParticleEmitter? = nil
 local _oobRecoveries = 0
 local _ragdollTokens: { [Player]: number } = {}
 local _ragdollActive: { [Player]: boolean } = {}
@@ -56,6 +63,10 @@ function ShipPhysicsRagdollService.AttachVessel(vessel: Model)
 	_hullRoot = root
 	_alignPos = root:FindFirstChild("ShipAlignPosition") :: AlignPosition
 	_alignOri = root:FindFirstChild("ShipAlignOrientation") :: AlignOrientation
+	local bowPart = vessel:FindFirstChild("BowSprayPart")
+	_bowSpray = if bowPart then bowPart:FindFirstChild("BowSpray") :: ParticleEmitter? else nil
+	local sternPart = vessel:FindFirstChild("SternWakePart")
+	_sternWake = if sternPart then sternPart:FindFirstChild("SternWake") :: ParticleEmitter? else nil
 
 	if FeatureFlags.MovingShipFallbackToAnchored then
 		root.Anchored = true
@@ -72,6 +83,11 @@ function ShipPhysicsRagdollService.ResetShipTransform()
 	_distanceZ = 0
 	_currentRollDeg = 0
 	_currentPitchDeg = 0
+	_currentListDeg = 0
+	_currentHeelDeg = 0
+	_joltPitchDeg = 0
+	_joltRollDeg = 0
+	_lastWaterLevel = 0
 	local root = getHullRoot()
 	if not root then
 		return
@@ -251,13 +267,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			local dt = task.wait(tickInterval)
 			_simTime += dt
 
-			local rollRad = math.rad(ShipConfig.MaxRollDeg) * math.sin((_simTime / ShipConfig.WaveRollPeriod) * math.pi * 2)
-			local pitchRad = math.rad(ShipConfig.MaxPitchDeg) * math.sin((_simTime / ShipConfig.WavePitchPeriod) * math.pi * 2)
-			local heaveY = ShipConfig.WaveHeaveAmp * math.sin((_simTime / 3.8) * math.pi * 2)
-
-			_currentRollDeg = math.deg(rollRad)
-			_currentPitchDeg = math.deg(pitchRad)
-			local nav = NavigationService.Step(dt)
+			local nav = NavigationService.Step(dt, _lastWaterLevel)
 			_distanceZ = nav.Progress
 			if oceanPlane and oceanPlane:IsA("BasePart") then
 				oceanPlane.CFrame = CFrame.new(nav.X, ShipConfig.OceanY - 0.5, nav.Z)
@@ -265,6 +275,8 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			if nav.JustHitReef then
 				HullFloodingService.SpawnBreach()
+				_joltPitchDeg = 6.5
+				_joltRollDeg = (if nav.ReefHitSide ~= 0 then nav.ReefHitSide else 1) * 8.5
 				for _, player in ipairs(Players:GetPlayers()) do
 					if not ShipPhysicsRagdollService.IsRagdolled(player) then
 						ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(6, 11, 7))
@@ -275,11 +287,60 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			local flood = HullFloodingService.Step(dt, getHullRoot(), function(player: Player)
 				ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(4, 9, 4))
 			end)
+			_lastWaterLevel = flood.WaterLevel
+
+			-- 10x Dynamic Ship Physics: Compound Zone Waves + Flood Draft/List + Steering Heel + Reef Impact Jolt
+			local zoneMult = if nav.LaneName == "RISKY"
+				then 1.75
+				elseif nav.LaneName == "SPRINT" then 1.55
+				elseif nav.LaneName == "S-CURVE" then 1.35
+				elseif nav.LaneName == "SAFE" then 1.25
+				else 1.0
+
+			local rollWaveDeg = ShipConfig.MaxRollDeg * zoneMult * (
+				0.72 * math.sin((_simTime / ShipConfig.WaveRollPeriod) * math.pi * 2)
+				+ 0.28 * math.sin((_simTime / (ShipConfig.WaveRollPeriod * 0.53)) * math.pi * 2 + 1.1)
+			)
+			local pitchWaveDeg = ShipConfig.MaxPitchDeg * zoneMult * (
+				0.75 * math.sin((_simTime / ShipConfig.WavePitchPeriod) * math.pi * 2)
+				+ 0.25 * math.sin((_simTime / (ShipConfig.WavePitchPeriod * 0.61)) * math.pi * 2 + 0.7)
+			)
+			local heaveY = ShipConfig.WaveHeaveAmp * zoneMult * (
+				0.75 * math.sin((_simTime / 3.8) * math.pi * 2)
+				+ 0.25 * math.sin((_simTime / 2.1) * math.pi * 2 + 0.5)
+			)
+
+			local alpha = math.clamp(dt * 3.0, 0, 1)
+			_currentListDeg += (flood.ListBias * 7.5 - _currentListDeg) * alpha
+			local targetHeel = nav.SteerInput * 4.5 * math.clamp(math.abs(nav.Speed) / 14, 0, 1)
+			_currentHeelDeg += (targetHeel - _currentHeelDeg) * alpha
+
+			local decay = math.exp(-dt * 2.8)
+			_joltPitchDeg *= decay
+			_joltRollDeg *= decay
+
+			local totalRollDeg = rollWaveDeg + _currentListDeg + _currentHeelDeg + _joltRollDeg
+			local totalPitchDeg = pitchWaveDeg + _joltPitchDeg
+			_currentRollDeg = totalRollDeg
+			_currentPitchDeg = totalPitchDeg
+
+			local draftDropY = -(flood.WaterLevel / 100) * 4.2
+			local rollRad = math.rad(totalRollDeg)
+			local pitchRad = math.rad(totalPitchDeg)
+
+			if _bowSpray then
+				_bowSpray.Enabled = nav.Speed > 2
+				_bowSpray.Rate = math.max(0, nav.Speed) * 2.6
+			end
+			if _sternWake then
+				_sternWake.Enabled = math.abs(nav.Speed) > 1
+				_sternWake.Rate = math.abs(nav.Speed) * 2.2
+			end
 
 			if not FeatureFlags.MovingShipFallbackToAnchored then
-				-- position, heading and speed come from NavigationService (VS-02)
+				-- position, heading and speed come from NavigationService (VS-02/VS-03)
 				local targetCF = ShipConfig.StartCFrame
-					* CFrame.new(nav.X, heaveY, nav.Z) * CFrame.Angles(0, nav.Yaw, 0)
+					* CFrame.new(nav.X, heaveY + draftDropY, nav.Z) * CFrame.Angles(0, nav.Yaw, 0)
 					* CFrame.Angles(pitchRad, 0, rollRad)
 
 				if _alignPos and _alignOri then

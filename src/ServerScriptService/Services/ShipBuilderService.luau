@@ -732,6 +732,54 @@ function ShipBuilderService.BuildVessel(): Model
 		weld.Parent = wp
 	end
 
+	local bowSprayPart = createPart({
+		Name = "BowSprayPart",
+		Size = Vector3.new(10, 1, 4),
+		CFrame = baseCF * CFrame.new(0, -1.2, -68),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		Massless = true,
+		Parent = model,
+	})
+	local bowSpray = Instance.new("ParticleEmitter")
+	bowSpray.Name = "BowSpray"
+	bowSpray.Color = ColorSequence.new(Color3.fromRGB(225, 246, 255))
+	bowSpray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 4.2) })
+	bowSpray.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	bowSpray.Lifetime = NumberRange.new(0.6, 1.1)
+	bowSpray.Rate = 0
+	bowSpray.Speed = NumberRange.new(10, 18)
+	bowSpray.SpreadAngle = Vector2.new(45, 25)
+	bowSpray.EmissionDirection = Enum.NormalId.Top
+	bowSpray.Enabled = false
+	bowSpray.Parent = bowSprayPart
+	table.insert(partsToWeld, bowSprayPart)
+
+	local sternWakePart = createPart({
+		Name = "SternWakePart",
+		Size = Vector3.new(16, 1, 4),
+		CFrame = baseCF * CFrame.new(0, -1.5, 68),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		Massless = true,
+		Parent = model,
+	})
+	local sternWake = Instance.new("ParticleEmitter")
+	sternWake.Name = "SternWake"
+	sternWake.Color = ColorSequence.new(Color3.fromRGB(210, 240, 255))
+	sternWake.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.2), NumberSequenceKeypoint.new(1, 6.0) })
+	sternWake.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	sternWake.Lifetime = NumberRange.new(0.9, 1.6)
+	sternWake.Rate = 0
+	sternWake.Speed = NumberRange.new(6, 12)
+	sternWake.SpreadAngle = Vector2.new(35, 15)
+	sternWake.EmissionDirection = Enum.NormalId.Back
+	sternWake.Enabled = false
+	sternWake.Parent = sternWakePart
+	table.insert(partsToWeld, sternWakePart)
+
 	for _, part in ipairs(partsToWeld) do
 		weldToRoot(hullRoot, part)
 	end

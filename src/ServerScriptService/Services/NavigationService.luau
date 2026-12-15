@@ -31,6 +31,8 @@ export type NavState = {
 	SalvageScore: number,
 	ReefHits: number,
 	JustHitReef: boolean,
+	ReefHitSide: number,
+	SteerInput: number,
 	Arrived: boolean,
 }
 
@@ -256,7 +258,7 @@ function NavigationService.GetSpeed(): number
 	return _speed
 end
 
-function NavigationService.Step(dt: number): NavState
+function NavigationService.Step(dt: number, waterLevel: number?): NavState
 	if RunService:IsStudio() then
 		local devPos = Workspace:GetAttribute("VS02_DevShipPos")
 		if typeof(devPos) == "Vector3" then
@@ -275,9 +277,11 @@ function NavigationService.Step(dt: number): NavState
 
 	local centerX, minX, maxX, halfW, laneName = RouteCourse.GetBounds(_z, _x)
 	local justHitReef = false
+	local reefHitSide = 0
 
 	if not _arrived then
-		local targetSpeed: number = ShipConfig.ThrottleSpeeds[_throttle + 1]
+		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * 0.35
+		local targetSpeed: number = ShipConfig.ThrottleSpeeds[_throttle + 1] * waterDrag
 		local accel = ShipConfig.NavAccel * dt
 		if _speed < targetSpeed then
 			_speed = math.min(targetSpeed, _speed + accel)
@@ -289,7 +293,7 @@ function NavigationService.Step(dt: number): NavState
 		if helmsman then
 			-- 1. Manual Helm: full steering authority (works forward and reverse)
 			local speedFactor = math.clamp(math.abs(_speed) / 12, 0.35, 1.25)
-			yawRate = -_steer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor
+			yawRate = -_steer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag
 		elseif _autopilotLeft > 0 then
 			-- 2. Autopilot Trim (13s): follows lane centerline, does NOT dodge reefs
 			_autopilotLeft = math.max(0, _autopilotLeft - dt)
@@ -353,6 +357,7 @@ function NavigationService.Step(dt: number): NavState
 					_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
 					_reefHits += 1
 					justHitReef = true
+					reefHitSide = if nx >= 0 then 1 else -1
 				end
 				break
 			end
@@ -401,6 +406,8 @@ function NavigationService.Step(dt: number): NavState
 		SalvageScore = _salvageScore,
 		ReefHits = _reefHits,
 		JustHitReef = justHitReef,
+		ReefHitSide = reefHitSide,
+		SteerInput = if _helmsman then _steer else 0,
 		Arrived = _arrived,
 	}
 end

@@ -17,6 +17,7 @@ export type FloodState = {
 	PumpActive: boolean,
 	PumpTimeLeft: number,
 	FloodCritical: boolean,
+	ListBias: number,
 }
 
 type BreachEntry = {
@@ -329,12 +330,24 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 		end
 	end
 
+	local portCount, stbdCount = 0, 0
+	for _, entry in ipairs(_breaches) do
+		if entry.Active then
+			if string.find(entry.Part.Name, "Port", 1, true) then
+				portCount += 1
+			elseif string.find(entry.Part.Name, "Stbd", 1, true) then
+				stbdCount += 1
+			end
+		end
+	end
+
 	return {
 		WaterLevel = math.floor(_waterLevel + 0.5),
 		ActiveBreaches = activeBreaches,
 		PumpActive = _pumpTimeLeft > 0,
 		PumpTimeLeft = _pumpTimeLeft,
 		FloodCritical = _waterLevel >= 75,
+		ListBias = math.clamp((portCount - stbdCount) * 0.5, -1, 1),
 	}
 end
 

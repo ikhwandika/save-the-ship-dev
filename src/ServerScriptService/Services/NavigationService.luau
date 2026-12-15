@@ -1,12 +1,16 @@
 --!strict
--- NavigationService (VS-02a): server-authoritative helm, throttle and guided corridor (GDI-L2-Q02).
--- Owns ship X/Z/heading/speed. One helmsman at a time; unattended ship holds a guided course.
+-- NavigationService (VS-02): server-authoritative 3-state helm, reverse throttle, 13s Autopilot Trim,
+-- curved Safe/Risky route bounds, reef collisions, floating salvage pickup, and harbor arrival (GDI-L2-Q02).
 -- Heading convention: yaw 0 = bow toward -Z, yaw > 0 turns toward -X (port). steer +1 = turn right (starboard).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
-local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local NavigationService = {}
 
@@ -17,8 +21,17 @@ export type NavState = {
 	Speed: number,
 	Throttle: number,
 	Progress: number,
+	ProgressPct: number,
 	Lateral: number,
+	CorridorHalf: number,
 	Helmsman: string,
+	AutopilotLeft: number,
+	LaneName: string,
+	SalvageCount: number,
+	SalvageScore: number,
+	ReefHits: number,
+	JustHitReef: boolean,
+	Arrived: boolean,
 }
 
 local _x = 0
@@ -32,6 +45,16 @@ local _helmPart: BasePart? = nil
 local _prompt: ProximityPrompt? = nil
 local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = nil
 local _lastInputAt: { [Player]: number } = {}
+local _lastAutoAt: { [Player]: number } = {}
+
+local _autopilotLeft = 0
+local _driftPhase = 0
+local _reefHits = 0
+local _lastReefHitAt = -100
+local _salvageCount = 0
+local _salvageScore = 0
+local _collectedSalvage: { [string]: boolean } = {}
+local _arrived = false
 
 local function maxThrottle(): number
 	return #ShipConfig.ThrottleSpeeds - 1
@@ -67,6 +90,9 @@ local function releaseHelm()
 end
 
 local function canHoldHelm(player: Player): boolean
+	if _arrived then
+		return false
+	end
 	local character = player.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 	local hrp = if character then character:FindFirstChild("HumanoidRootPart") else nil
@@ -92,6 +118,7 @@ local function acquireHelm(player: Player)
 	humanoid.JumpPower = 0
 	_helmsman = player
 	_steer = 0
+	_autopilotLeft = 0
 	player:SetAttribute("VS02_IsHelmsman", true)
 	updatePrompt()
 end
@@ -104,19 +131,39 @@ local function onPromptTriggered(player: Player)
 	end
 end
 
+local function hideSalvageVisual(crateId: string)
+	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local crates = if ocean then ocean:FindFirstChild("SalvageCrates") else nil
+	local part = if crates then crates:FindFirstChild(crateId) else nil
+	if part and part:IsA("BasePart") then
+		part.Transparency = 1
+		for _, desc in ipairs(part:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Transparency = 1
+			elseif desc:IsA("BillboardGui") then
+				desc.Enabled = false
+			end
+		end
+	end
+end
+
 function NavigationService.Init(remotesFolder: Folder)
-	local existing = remotesFolder:FindFirstChild("VS02_HelmInput")
-	local remote: RemoteEvent
-	if existing and existing:IsA("RemoteEvent") then
-		remote = existing
-	else
-		remote = Instance.new("RemoteEvent")
-		remote.Name = "VS02_HelmInput"
-		remote.Parent = remotesFolder
+	local function ensureRemote(name: string): RemoteEvent
+		local existing = remotesFolder:FindFirstChild(name)
+		if existing and existing:IsA("RemoteEvent") then
+			return existing
+		end
+		local re = Instance.new("RemoteEvent")
+		re.Name = name
+		re.Parent = remotesFolder
+		return re
 	end
 
-	remote.OnServerEvent:Connect(function(player: Player, steer: any, throttle: any)
-		if player ~= _helmsman then
+	local helmRemote = ensureRemote("VS02_HelmInput")
+	local autoRemote = ensureRemote("VS02_ToggleAutopilot")
+
+	helmRemote.OnServerEvent:Connect(function(player: Player, steer: any, throttle: any)
+		if player ~= _helmsman or _arrived then
 			return
 		end
 		if typeof(steer) ~= "number" or typeof(throttle) ~= "number" then
@@ -134,8 +181,22 @@ function NavigationService.Init(remotesFolder: Folder)
 		_throttle = math.clamp(math.floor(throttle + 0.5), 0, maxThrottle())
 	end)
 
+	autoRemote.OnServerEvent:Connect(function(player: Player)
+		if player ~= _helmsman or _arrived then
+			return
+		end
+		local now = os.clock()
+		if now - (_lastAutoAt[player] or 0) < ShipConfig.RemoteCooldownSec then
+			return
+		end
+		_lastAutoAt[player] = now
+		_autopilotLeft = ShipConfig.AutopilotDurationSec
+		releaseHelm()
+	end)
+
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastInputAt[player] = nil
+		_lastAutoAt[player] = nil
 		if _helmsman == player then
 			releaseHelm()
 		end
@@ -172,6 +233,21 @@ function NavigationService.Reset()
 	_throttle = ShipConfig.DefaultThrottle
 	_speed = ShipConfig.ThrottleSpeeds[_throttle + 1]
 	_steer = 0
+	_autopilotLeft = 0
+	_driftPhase = 0
+	_reefHits = 0
+	_lastReefHitAt = -100
+	_salvageCount = 0
+	_salvageScore = 0
+	table.clear(_collectedSalvage)
+	_arrived = false
+end
+
+-- Server-only QA helper for testing Fork / Reef / Salvage / Arrival in Play Solo.
+function NavigationService.DevSetPosition(x: number, z: number)
+	_x = x
+	_z = math.clamp(z, -RouteCourse.RouteLength, 0)
+	_yaw = 0
 end
 
 function NavigationService.GetSpeed(): number
@@ -179,60 +255,145 @@ function NavigationService.GetSpeed(): number
 end
 
 function NavigationService.Step(dt: number): NavState
+	if RunService:IsStudio() then
+		local devPos = Workspace:GetAttribute("VS02_DevShipPos")
+		if typeof(devPos) == "Vector3" then
+			Workspace:SetAttribute("VS02_DevShipPos", nil)
+			_x = devPos.X
+			_z = math.clamp(devPos.Z, -RouteCourse.RouteLength, 0)
+			_yaw = 0
+		end
+	end
+
 	local helmsman = _helmsman
 	if helmsman and (helmsman.Parent == nil or not canHoldHelm(helmsman)) then
 		releaseHelm()
 		helmsman = nil
 	end
 
-	local targetSpeed: number = ShipConfig.ThrottleSpeeds[_throttle + 1]
-	local accel = ShipConfig.NavAccel * dt
-	if _speed < targetSpeed then
-		_speed = math.min(targetSpeed, _speed + accel)
-	else
-		_speed = math.max(targetSpeed, _speed - accel)
+	local centerX, minX, maxX, halfW, laneName = RouteCourse.GetBounds(_z, _x)
+	local justHitReef = false
+
+	if not _arrived then
+		local targetSpeed: number = ShipConfig.ThrottleSpeeds[_throttle + 1]
+		local accel = ShipConfig.NavAccel * dt
+		if _speed < targetSpeed then
+			_speed = math.min(targetSpeed, _speed + accel)
+		else
+			_speed = math.max(targetSpeed, _speed - accel)
+		end
+
+		local yawRate = 0
+		if helmsman then
+			-- 1. Manual Helm: full steering authority (works forward and reverse)
+			local speedFactor = math.clamp(math.abs(_speed) / 12, 0.35, 1.25)
+			yawRate = -_steer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor
+		elseif _autopilotLeft > 0 then
+			-- 2. Autopilot Trim (13s): follows lane centerline, does NOT dodge reefs
+			_autopilotLeft = math.max(0, _autopilotLeft - dt)
+			local desired = math.clamp((_x - centerX) * 0.012, -math.rad(35), math.rad(35))
+			yawRate = math.clamp(desired - _yaw, -1, 1) * math.rad(ShipConfig.AutopilotTurnRateDeg)
+		else
+			-- 3. Unattended Helm: weak course-keeping + wave drift (can hit reefs on curves)
+			_driftPhase += dt * 0.85
+			local desired = math.clamp((_x - centerX) * 0.008, -math.rad(22), math.rad(22))
+			local driftRad = math.rad(ShipConfig.UnattendedDriftAmpDeg) * math.sin(_driftPhase)
+			yawRate = math.clamp(desired - _yaw, -1, 1) * math.rad(ShipConfig.UnattendedGuideRateDeg) + driftRad
+		end
+
+		local maxHeading = math.rad(ShipConfig.MaxHeadingDeg)
+		_yaw = math.clamp(_yaw + yawRate * dt, -maxHeading, maxHeading)
+
+		_x += -math.sin(_yaw) * _speed * dt
+		_z += -math.cos(_yaw) * _speed * dt
+
+		-- Cannot reverse past start bay (Z = 0)
+		if _z > 0 then
+			_z = 0
+			if _speed < 0 then
+				_speed = 0
+			end
+		end
+
+		-- Soft corridor bumper
+		if _x < minX then
+			_x = minX
+			if _yaw > 0 then
+				_yaw *= 0.5
+			end
+		elseif _x > maxX then
+			_x = maxX
+			if _yaw < 0 then
+				_yaw *= 0.5
+			end
+		end
+
+		-- Reef & Fork Island collisions
+		local now = os.clock()
+		for _, reef in ipairs(RouteCourse.Reefs) do
+			local dx = _x - reef.X
+			local dz = _z - reef.Z
+			local minDist = ShipConfig.ShipCollisionRadius + reef.Radius
+			local distSq = dx * dx + dz * dz
+			if distSq < minDist * minDist then
+				local dist = math.sqrt(distSq)
+				local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
+				_x = reef.X + nx * (minDist + 2)
+				_z = math.min(0, reef.Z + nz * (minDist + 2))
+				if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec then
+					_lastReefHitAt = now
+					_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
+					_reefHits += 1
+					justHitReef = true
+				end
+				break
+			end
+		end
+
+		-- Floating Salvage pickup
+		for _, crate in ipairs(RouteCourse.SalvageCrates) do
+			if not _collectedSalvage[crate.Id] then
+				local dx = _x - crate.X
+				local dz = _z - crate.Z
+				if (dx * dx + dz * dz) <= ShipConfig.SalvagePickupRadius * ShipConfig.SalvagePickupRadius then
+					_collectedSalvage[crate.Id] = true
+					_salvageCount += 1
+					_salvageScore += crate.Points
+					hideSalvageVisual(crate.Id)
+				end
+			end
+		end
+
+		-- Arrival Gate
+		if -_z >= RouteCourse.RouteLength then
+			_z = -RouteCourse.RouteLength
+			_arrived = true
+			_speed = 0
+			_throttle = 1 -- STOP
+			_autopilotLeft = 0
+			releaseHelm()
+		end
 	end
 
-	local half = ShipConfig.CorridorHalfWidth
-	local edgeFrac = math.abs(_x) / half
-	local yawRate = 0
-	if helmsman then
-		-- steer +1 = right = negative yaw; slower ship turns slower (min 25%)
-		yawRate = -_steer * math.rad(ShipConfig.MaxTurnRateDeg) * math.clamp(_speed / 12, 0.25, 1.25)
-	end
-
-	-- Guided Course: unattended ship steers back to the centerline; helmsman only gets a nudge near the edge.
-	local guide = 0
-	if not helmsman then
-		guide = 1
-	elseif edgeFrac > 0.8 then
-		guide = math.clamp((edgeFrac - 0.8) / 0.2, 0, 1) * 1.5
-	end
-	if guide > 0 then
-		local desired = math.clamp(_x * 0.008, -math.rad(30), math.rad(30))
-		yawRate += math.clamp(desired - _yaw, -1, 1) * math.rad(ShipConfig.GuideTurnRateDeg) * guide
-	end
-
-	local maxHeading = math.rad(ShipConfig.MaxHeadingDeg)
-	_yaw = math.clamp(_yaw + yawRate * dt, -maxHeading, maxHeading)
-
-	_x += -math.sin(_yaw) * _speed * dt
-	_z += -math.cos(_yaw) * _speed * dt
-
-	local hardLimit = half + 10
-	if math.abs(_x) > hardLimit then
-		_x = math.sign(_x) * hardLimit
-	end
-
+	local progress = math.clamp(-_z, 0, RouteCourse.RouteLength)
 	return {
 		X = _x,
 		Z = _z,
 		Yaw = _yaw,
 		Speed = _speed,
 		Throttle = _throttle,
-		Progress = -_z,
-		Lateral = _x,
-		Helmsman = if helmsman then helmsman.DisplayName else "",
+		Progress = progress,
+		ProgressPct = math.floor((progress / RouteCourse.RouteLength) * 100 + 0.5),
+		Lateral = _x - centerX,
+		CorridorHalf = halfW,
+		Helmsman = if _helmsman then _helmsman.DisplayName else "",
+		AutopilotLeft = _autopilotLeft,
+		LaneName = laneName,
+		SalvageCount = _salvageCount,
+		SalvageScore = _salvageScore,
+		ReefHits = _reefHits,
+		JustHitReef = justHitReef,
+		Arrived = _arrived,
 	}
 end
 

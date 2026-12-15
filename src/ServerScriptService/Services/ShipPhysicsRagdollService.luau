@@ -242,6 +242,14 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				oceanPlane.CFrame = CFrame.new(nav.X, ShipConfig.OceanY - 0.5, nav.Z)
 			end
 
+			if nav.JustHitReef then
+				for _, player in ipairs(Players:GetPlayers()) do
+					if not ShipPhysicsRagdollService.IsRagdolled(player) then
+						ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(6, 11, 7))
+					end
+				end
+			end
+
 			if not FeatureFlags.MovingShipFallbackToAnchored then
 				-- position, heading and speed come from NavigationService (VS-02)
 				local targetCF = ShipConfig.StartCFrame
@@ -259,7 +267,15 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				Throttle = nav.Throttle,
 				Lateral = nav.Lateral,
 				Helmsman = nav.Helmsman,
-				CorridorHalf = ShipConfig.CorridorHalfWidth,
+				CorridorHalf = nav.CorridorHalf,
+				RouteLength = ShipConfig.RouteLength,
+				ProgressPct = nav.ProgressPct,
+				AutopilotLeft = nav.AutopilotLeft,
+				LaneName = nav.LaneName,
+				SalvageCount = nav.SalvageCount,
+				SalvageScore = nav.SalvageScore,
+				ReefHits = nav.ReefHits,
+				Arrived = nav.Arrived,
 				DistanceZ = _distanceZ,
 				Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else NavigationService.GetSpeed(),
 				RollDeg = _currentRollDeg,

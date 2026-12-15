@@ -1,0 +1,95 @@
+--!strict
+-- RouteCourse: Deterministic 4,800-stud curved voyage course with S-Curve, Safe/Risky Island Fork,
+-- reefs/island obstacles, floating salvage crates, and Final Harbor Sprint (GDI-L2-Q02, L1-Q08).
+
+export type ReefDef = {
+	Id: string,
+	X: number,
+	Z: number,
+	Radius: number,
+	Height: number,
+	Kind: "Island" | "Reef",
+}
+
+export type SalvageDef = {
+	Id: string,
+	X: number,
+	Z: number,
+	Points: number,
+}
+
+local RouteCourse = {}
+
+RouteCourse.RouteLength = 4800
+
+function RouteCourse.GetBounds(z: number, currentX: number): (number, number, number, number, string)
+	if z > -800 then
+		return 0, -120, 120, 120, "BAY"
+	elseif z > -2000 then
+		local t = math.clamp((-800 - z) / 1200, 0, 1)
+		local centerX = 95 * math.sin(2 * math.pi * t)
+		local halfW = 115
+		return centerX, centerX - halfW, centerX + halfW, halfW, "S-CURVE"
+	elseif z > -3800 then
+		local t = math.clamp((-2000 - z) / 1800, 0, 1)
+		local s = math.sin(math.pi * t)
+		local islandHalf = 48 * s
+		local innerPad = 8 * s
+		if currentX < 0 then
+			local minX = -120 - 55 * s
+			local maxX = -islandHalf - innerPad
+			local centerX = (minX + maxX) * 0.5
+			local halfW = (maxX - minX) * 0.5
+			return centerX, minX, maxX, halfW, "RISKY"
+		else
+			local minX = islandHalf + innerPad
+			local maxX = 120 + 145 * s
+			local centerX = (minX + maxX) * 0.5
+			local halfW = (maxX - minX) * 0.5
+			return centerX, minX, maxX, halfW, "SAFE"
+		end
+	else
+		return 0, -120, 120, 120, "SPRINT"
+	end
+end
+
+RouteCourse.Reefs = {
+	-- S-Curve Reef Channel (-800 .. -2000)
+	{ Id = "Reef_SC1", X = 42, Z = -1050, Radius = 16, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_SC2", X = 25, Z = -1400, Radius = 18, Height = 14, Kind = "Reef" },
+	{ Id = "Reef_SC3", X = -135, Z = -1720, Radius = 16, Height = 12, Kind = "Reef" },
+
+	-- Central Fork Island (-2000 .. -3800)
+	{ Id = "ForkIsland_1", X = 0, Z = -2300, Radius = 24, Height = 26, Kind = "Island" },
+	{ Id = "ForkIsland_2", X = 0, Z = -2600, Radius = 36, Height = 34, Kind = "Island" },
+	{ Id = "ForkIsland_3", X = 0, Z = -2900, Radius = 44, Height = 42, Kind = "Island" },
+	{ Id = "ForkIsland_4", X = 0, Z = -3200, Radius = 36, Height = 34, Kind = "Island" },
+	{ Id = "ForkIsland_5", X = 0, Z = -3500, Radius = 24, Height = 26, Kind = "Island" },
+
+	-- Risky Shortcut Reefs (left channel)
+	{ Id = "Reef_Risky1", X = -88, Z = -2450, Radius = 14, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Risky2", X = -142, Z = -2900, Radius = 14, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Risky3", X = -85, Z = -3350, Radius = 14, Height = 12, Kind = "Reef" },
+
+	-- Safe Detour Reefs (right channel, wide clearance)
+	{ Id = "Reef_Safe1", X = 185, Z = -2650, Radius = 15, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Safe2", X = 135, Z = -3200, Radius = 15, Height = 12, Kind = "Reef" },
+
+	-- Final Harbor Sprint (-3800 .. -4800)
+	{ Id = "Reef_Sprint1", X = -55, Z = -4050, Radius = 16, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Sprint2", X = 55, Z = -4350, Radius = 16, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Sprint3", X = 0, Z = -4600, Radius = 15, Height = 12, Kind = "Reef" },
+} :: { ReefDef }
+
+RouteCourse.SalvageCrates = {
+	{ Id = "Salvage_SC1", X = 135, Z = -1120, Points = 100 },
+	{ Id = "Salvage_SC2", X = -125, Z = -1680, Points = 100 },
+	{ Id = "Salvage_Risky1", X = -125, Z = -2320, Points = 150 },
+	{ Id = "Salvage_Risky2", X = -100, Z = -2700, Points = 150 },
+	{ Id = "Salvage_Risky3", X = -115, Z = -3100, Points = 150 },
+	{ Id = "Salvage_Risky4", X = -120, Z = -3480, Points = 150 },
+	{ Id = "Salvage_Safe1", X = 210, Z = -2950, Points = 100 },
+	{ Id = "Salvage_Sprint1", X = 0, Z = -4220, Points = 100 },
+} :: { SalvageDef }
+
+return table.freeze(RouteCourse)

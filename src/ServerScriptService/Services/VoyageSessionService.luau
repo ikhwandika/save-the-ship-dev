@@ -105,6 +105,7 @@ function VoyageSessionService.StartRound()
 	_roundTrove = trove
 
 	local vessel = ShipBuilderService.EnsureBuilt()
+	ShipBuilderService.ResetSalvageVisuals()
 	ShipPhysicsRagdollService.AttachVessel(vessel)
 	NavigationService.AttachVessel(vessel)
 	NavigationService.Reset()
@@ -118,6 +119,9 @@ function VoyageSessionService.StartRound()
 	end
 
 	ShipPhysicsRagdollService.StartSimulation(trove, function(snap)
+		if snap.Arrived and _phase == "VOYAGE" then
+			_phase = "ARRIVED"
+		end
 		_stateRemote:FireAllClients({
 			RoundId = _roundId,
 			Phase = _phase,
@@ -131,6 +135,14 @@ function VoyageSessionService.StartRound()
 			Lateral = snap.Lateral,
 			Helmsman = snap.Helmsman,
 			CorridorHalf = snap.CorridorHalf,
+			RouteLength = snap.RouteLength,
+			ProgressPct = snap.ProgressPct,
+			AutopilotLeft = snap.AutopilotLeft,
+			LaneName = snap.LaneName,
+			SalvageCount = snap.SalvageCount,
+			SalvageScore = snap.SalvageScore,
+			ReefHits = snap.ReefHits,
+			Arrived = snap.Arrived,
 		})
 	end)
 end

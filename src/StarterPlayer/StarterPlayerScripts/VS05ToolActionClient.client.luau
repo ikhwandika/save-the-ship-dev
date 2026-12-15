@@ -18,14 +18,30 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local directExtinguishRemote = remotes:WaitForChild("VS05_DirectExtinguish") :: RemoteEvent
 
 local localPlayer = Players.LocalPlayer
-Sfx.preload()
+task.spawn(Sfx.preload)
 
 local equippedModels: { [Player]: Model } = {}
 local cachedTracks: { [string]: AnimationTrack } = {}
 local cachedAnimator: Animator? = nil
 local spraySound: Sound? = nil
 local lastSprayTick = 0
+local lastPulseAt = 0
 local mouseHeld = false
+local wasSpraying = false
+
+-- Cached local tool VFX/attachments (avoids FindFirstChild(..., true) in RenderStepped)
+local localFoamEmitter: ParticleEmitter? = nil
+local localNozzleAtt: Attachment? = nil
+local localSplashEmitter: ParticleEmitter? = nil
+local localSplashAtt: Attachment? = nil
+local localImpactEmitter: ParticleEmitter? = nil
+
+local ALL_ANIM_NAMES = {
+	"Anim_Extinguisher_Spray",
+	"Anim_Hammer_Swing",
+	"Anim_Wrench_Crank",
+	"Anim_Bucket_Toss",
+}
 
 local function getLocalTrack(animName: string): AnimationTrack?
 	local char = localPlayer.Character
@@ -56,6 +72,14 @@ local function getLocalTrack(animName: string): AnimationTrack?
 	return nil
 end
 
+local function prewarmAnimations()
+	task.spawn(function()
+		for _, name in ipairs(ALL_ANIM_NAMES) do
+			getLocalTrack(name)
+		end
+	end)
+end
+
 local function stopSprayTrack()
 	local tr = cachedTracks["Anim_Extinguisher_Spray"]
 	if tr and tr.IsPlaying then
@@ -72,6 +96,13 @@ local function clearEquippedTool(player: Player)
 	if old then
 		old:Destroy()
 		equippedModels[player] = nil
+	end
+	if player == localPlayer then
+		localFoamEmitter = nil
+		localNozzleAtt = nil
+		localSplashEmitter = nil
+		localSplashAtt = nil
+		localImpactEmitter = nil
 	end
 end
 
@@ -113,6 +144,29 @@ local function equipToolForPlayer(player: Player)
 	weld.Parent = handle
 	clone.Parent = char
 	equippedModels[player] = clone
+
+	if player == localPlayer then
+		local noz = clone:FindFirstChild("NozzleAttachment", true)
+		if noz and noz:IsA("Attachment") then
+			localNozzleAtt = noz
+		end
+		local foam = clone:FindFirstChild("FoamEmitter", true)
+		if foam and foam:IsA("ParticleEmitter") then
+			localFoamEmitter = foam
+		end
+		local splAtt = clone:FindFirstChild("SplashAttachment", true)
+		if splAtt and splAtt:IsA("Attachment") then
+			localSplashAtt = splAtt
+		end
+		local spl = clone:FindFirstChild("SplashEmitter", true)
+		if spl and spl:IsA("ParticleEmitter") then
+			localSplashEmitter = spl
+		end
+		local imp = clone:FindFirstChild("ImpactEmitter", true)
+		if imp and imp:IsA("ParticleEmitter") then
+			localImpactEmitter = imp
+		end
+	end
 end
 
 local function hookPlayer(player: Player)
@@ -130,10 +184,16 @@ local function hookPlayer(player: Player)
 		end
 		task.defer(function()
 			equipToolForPlayer(player)
+			if player == localPlayer then
+				prewarmAnimations()
+			end
 		end)
 	end)
 	if player.Character then
 		equipToolForPlayer(player)
+		if player == localPlayer then
+			prewarmAnimations()
+		end
 	end
 end
 
@@ -145,33 +205,19 @@ Players.PlayerRemoving:Connect(function(p: Player)
 	clearEquippedTool(p)
 end)
 
-local function emitLocalToolVfx(emitterName: string, count: number)
-	local model = equippedModels[localPlayer]
-	if not model then
-		return
-	end
-	local pe = model:FindFirstChild(emitterName, true)
-	if pe and pe:IsA("ParticleEmitter") then
-		pe:Emit(count)
-	end
-end
-
 local function setSprayVfx(active: boolean)
-	local model = equippedModels[localPlayer]
-	if model then
-		local att = model:FindFirstChild("NozzleAttachment", true)
-		local char = localPlayer.Character
-		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-		if active and att and att:IsA("Attachment") and hrp then
-			local pos = att.WorldPosition
-			att.WorldCFrame = CFrame.lookAt(pos, pos + hrp.CFrame.LookVector * 10)
-		end
-		local pe = model:FindFirstChild("FoamEmitter", true)
-		if pe and pe:IsA("ParticleEmitter") then
-			pe.Enabled = active
-		end
+	if localFoamEmitter and localFoamEmitter.Enabled ~= active then
+		localFoamEmitter.Enabled = active
 	end
 	if active then
+		if localNozzleAtt then
+			local char = localPlayer.Character
+			local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+			if hrp then
+				local pos = localNozzleAtt.WorldPosition
+				localNozzleAtt.WorldCFrame = CFrame.lookAt(pos, pos + hrp.CFrame.LookVector * 10)
+			end
+		end
 		local tr = getLocalTrack("Anim_Extinguisher_Spray")
 		if tr and not tr.IsPlaying then
 			tr:Play(0.1)
@@ -196,46 +242,11 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	if type(pulse) ~= "string" or pulse == "" then
 		return
 	end
-	local kind = string.split(pulse, "|")[1]
+	local parts = string.split(pulse, "|")
+	local kind = parts[1]
 
-	if kind == "Patch" then
-		local tr = getLocalTrack("Anim_Hammer_Swing")
-		if tr then
-			tr:Play(0.06, 1, 1.15)
-		end
-		emitLocalToolVfx("ImpactEmitter", 16)
-		Sfx.play("hammer_hit", nil, 0.08)
-	elseif kind == "Engine" then
-		local tr = getLocalTrack("Anim_Wrench_Crank")
-		if tr then
-			tr:Play(0.08, 1, 1.1)
-		end
-		emitLocalToolVfx("ImpactEmitter", 14)
-		Sfx.play("wrench_ratchet", nil, 0.08)
-	elseif kind == "Electrical" then
-		local tr = getLocalTrack("Anim_Wrench_Crank")
-		if tr then
-			tr:Play(0.08, 1, 1.1)
-		end
-		emitLocalToolVfx("ImpactEmitter", 14)
-		Sfx.play("breaker_flip", nil, 0.08)
-	elseif kind == "Bucket" then
-		local tr = getLocalTrack("Anim_Bucket_Toss")
-		if tr then
-			tr:Play(0.06, 1, 1.1)
-		end
-		local model = equippedModels[localPlayer]
-		local char = localPlayer.Character
-		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-		local att = if model then model:FindFirstChild("SplashAttachment", true) else nil
-		if att and att:IsA("Attachment") and hrp then
-			local pos = att.WorldPosition
-			att.WorldCFrame = CFrame.lookAt(pos, pos + hrp.CFrame.LookVector * 10 + Vector3.new(0, 3, 0))
-		end
-		emitLocalToolVfx("SplashEmitter", 28)
-		Sfx.play("bucket_splash", nil, 0.08)
-	elseif kind == "Complete" then
-		local sub = string.split(pulse, "|")[2] or ""
+	if kind == "Complete" then
+		local sub = parts[2] or ""
 		if sub == "Fire" then
 			Sfx.play("fire_extinguished")
 		elseif sub == "Patch" then
@@ -245,6 +256,59 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		elseif sub == "Engine" then
 			Sfx.play("wrench_ratchet")
 		end
+		return
+	end
+
+	local now = os.clock()
+	if now - lastPulseAt < 0.12 then
+		return
+	end
+	lastPulseAt = now
+
+	if kind == "Patch" then
+		local tr = getLocalTrack("Anim_Hammer_Swing")
+		if tr then
+			tr:Play(0.06, 1, 1.15)
+		end
+		if localImpactEmitter then
+			localImpactEmitter:Emit(16)
+		end
+		Sfx.play("hammer_hit", nil, 0.08)
+	elseif kind == "Engine" then
+		local tr = getLocalTrack("Anim_Wrench_Crank")
+		if tr then
+			tr:Play(0.08, 1, 1.1)
+		end
+		if localImpactEmitter then
+			localImpactEmitter:Emit(14)
+		end
+		Sfx.play("wrench_ratchet", nil, 0.08)
+	elseif kind == "Electrical" then
+		local tr = getLocalTrack("Anim_Wrench_Crank")
+		if tr then
+			tr:Play(0.08, 1, 1.1)
+		end
+		if localImpactEmitter then
+			localImpactEmitter:Emit(14)
+		end
+		Sfx.play("breaker_flip", nil, 0.08)
+	elseif kind == "Bucket" then
+		local tr = getLocalTrack("Anim_Bucket_Toss")
+		if tr then
+			tr:Play(0.06, 1, 1.1)
+		end
+		if localSplashAtt then
+			local char = localPlayer.Character
+			local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+			if hrp then
+				local pos = localSplashAtt.WorldPosition
+				localSplashAtt.WorldCFrame = CFrame.lookAt(pos, pos + hrp.CFrame.LookVector * 10 + Vector3.new(0, 3, 0))
+			end
+		end
+		if localSplashEmitter then
+			localSplashEmitter:Emit(28)
+		end
+		Sfx.play("bucket_splash", nil, 0.08)
 	end
 end)
 
@@ -271,18 +335,23 @@ end)
 
 RunService.RenderStepped:Connect(function()
 	local char = localPlayer.Character
-	if not char then
-		setSprayVfx(false)
+	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
+	local isSpraying = (char ~= nil) and (tool == "Extinguisher")
+		and (localPlayer:GetAttribute("VS05_Spraying") == true)
+		and (char:GetAttribute("VS01_Ragdolled") ~= true)
+
+	if not isSpraying and not wasSpraying then
 		return
 	end
-	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
-	local isSpraying = (tool == "Extinguisher") and (localPlayer:GetAttribute("VS05_Spraying") == true)
-		and (char:GetAttribute("VS01_Ragdolled") ~= true)
+
+	wasSpraying = isSpraying
 	setSprayVfx(isSpraying)
 
-	local now = os.clock()
-	if isSpraying and (now - lastSprayTick) >= 0.22 then
-		lastSprayTick = now
-		directExtinguishRemote:FireServer()
+	if isSpraying then
+		local now = os.clock()
+		if (now - lastSprayTick) >= 0.22 then
+			lastSprayTick = now
+			directExtinguishRemote:FireServer()
+		end
 	end
 end)

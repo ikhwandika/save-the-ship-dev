@@ -103,7 +103,7 @@ function MiniGameService.Init(remotesFolder: Folder)
 		end
 
 		local now = os.clock()
-		if now - (_lastStepAt[player] or 0) < 0.16 then
+		if now - (_lastStepAt[player] or 0) < 0.07 then
 			return
 		end
 		_lastStepAt[player] = now

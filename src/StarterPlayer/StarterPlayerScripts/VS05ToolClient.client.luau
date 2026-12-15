@@ -203,8 +203,11 @@ end
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(refreshToolUI)
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) == "table" then
+		local prevHasWater = currentWater >= 10
 		currentWater = math.clamp(snap.WaterLevel or 0, 0, 100)
-		refreshToolUI()
+		if (currentWater >= 10) ~= prevHasWater then
+			refreshToolUI()
+		end
 	end
 end)
 refreshToolUI()

@@ -20,8 +20,16 @@ local stepRemote = remotes:WaitForChild("VS05_MiniGameStep") :: RemoteEvent
 local activeKind = ""
 local progress = 0
 
+local lastPulseAt = 0
 local function fireStep(q: string)
-	localPlayer:SetAttribute("VS05_ToolPulse", activeKind .. "|" .. tostring(os.clock()))
+	local now = os.clock()
+	if now - lastPulseAt >= 0.12 then
+		lastPulseAt = now
+		localPlayer:SetAttribute("VS05_ToolPulse", activeKind .. "|" .. tostring(now))
+	end
+	progress = math.min(98, progress + 14)
+	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
+	titleLabel.Text = string.format("%s  (%d%%)", string.upper(activeKind), math.floor(progress + 0.5))
 	stepRemote:FireServer("Hit", q)
 end
 local patchTargetSlot = 1

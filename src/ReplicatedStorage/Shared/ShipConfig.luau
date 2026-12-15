@@ -42,6 +42,25 @@ local ShipConfig = {
 
 	-- Remote rate limit
 	RemoteCooldownSec = 1.0,
+
+	-- VS-02 navigation: 3-state Helm + Reverse + Autopilot Trim + Reef/Salvage (GDI-L2-Q02, L1-Q08 CR).
+	RouteLength = 4800,
+	CorridorHalfWidth = 120,
+	ThrottleSpeeds = { -6, 0, 6, 12, 18 }, -- REV, STOP, SLOW, CRUISE, FULL (index = level + 1)
+	DefaultThrottle = 3,
+	NavAccel = 4,
+	MaxTurnRateDeg = 12,
+	MaxHeadingDeg = 45,
+	AutopilotDurationSec = 13,
+	AutopilotTurnRateDeg = 7,
+	UnattendedGuideRateDeg = 1.6,
+	UnattendedDriftAmpDeg = 1.8,
+	HelmMaxDistance = 18,
+	HelmInputMinInterval = 0.04,
+	ShipCollisionRadius = 26,
+	ReefHitCooldownSec = 4.0,
+	ReefBounceSpeed = -4,
+	SalvagePickupRadius = 42,
 }
 
 return table.freeze(ShipConfig)

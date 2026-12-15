@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -128,7 +129,12 @@ function ShipPhysicsRagdollService.RecoverRagdoll(player: Player)
 		return
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then
+		hrp.CanCollide = true
+	end
 
+	local keepCollide = { Head = true, UpperTorso = true, Torso = true }
 	for _, desc in ipairs(character:GetDescendants()) do
 		if desc:IsA("BallSocketConstraint") and desc.Name == "VS01_RagdollSocket" then
 			desc:Destroy()
@@ -136,11 +142,14 @@ function ShipPhysicsRagdollService.RecoverRagdoll(player: Player)
 			desc:Destroy()
 		elseif desc:IsA("Motor6D") then
 			desc.Enabled = true
+		elseif desc:IsA("BasePart") and desc.Name ~= "HumanoidRootPart" then
+			desc.CanCollide = keepCollide[desc.Name] == true
 		end
 	end
 
 	character:SetAttribute("VS01_Ragdolled", false)
 	if humanoid then
+		humanoid.AutoRotate = true
 		humanoid.PlatformStand = false
 		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
 	end
@@ -168,8 +177,17 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 	_ragdollActive[player] = true
 	character:SetAttribute("VS01_Ragdolled", true)
 
+	local ragdollLimbs = {
+		Head = true, UpperTorso = true, LowerTorso = true,
+		LeftUpperArm = true, RightUpperArm = true,
+		LeftUpperLeg = true, RightUpperLeg = true,
+		Torso = true,
+	}
+	hrp.CanCollide = false
 	for _, desc in ipairs(character:GetDescendants()) do
-		if desc:IsA("Motor6D") and desc.Part0 and desc.Part1 and desc.Name ~= "RootJoint" then
+		if desc:IsA("BasePart") and ragdollLimbs[desc.Name] then
+			desc.CanCollide = true
+		elseif desc:IsA("Motor6D") and desc.Part0 and desc.Part1 and desc.Name ~= "RootJoint" and desc.Name ~= "Root" then
 			local att0 = Instance.new("Attachment")
 			att0.Name = "VS01_RagAtt0"
 			att0.CFrame = desc.C0
@@ -186,13 +204,16 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 			socket.Attachment1 = att1
 			socket.LimitsEnabled = true
 			socket.TwistLimitsEnabled = true
-			socket.UpperAngle = 45
+			socket.UpperAngle = 75
+			socket.TwistLowerAngle = -45
+			socket.TwistUpperAngle = 45
 			socket.Parent = desc.Part0
 
 			desc.Enabled = false
 		end
 	end
 
+	humanoid.AutoRotate = false
 	humanoid.PlatformStand = true
 	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 
@@ -219,8 +240,10 @@ function ShipPhysicsRagdollService.IsRagdolled(player: Player): boolean
 	return _ragdollActive[player] == true
 end
 
-function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: (ShipStateSnapshot) -> ())
+function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: (any) -> ())
 	local tickInterval = 1 / ShipConfig.SimTickHz
+	local oceanFolder = workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local oceanPlane = if oceanFolder then oceanFolder:FindFirstChild("OceanPlane") else nil
 
 	roundTrove:AddThread(function()
 		while true do
@@ -233,11 +256,24 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			_currentRollDeg = math.deg(rollRad)
 			_currentPitchDeg = math.deg(pitchRad)
+			local nav = NavigationService.Step(dt)
+			_distanceZ = nav.Progress
+			if oceanPlane and oceanPlane:IsA("BasePart") then
+				oceanPlane.CFrame = CFrame.new(nav.X, ShipConfig.OceanY - 0.5, nav.Z)
+			end
+
+			if nav.JustHitReef then
+				for _, player in ipairs(Players:GetPlayers()) do
+					if not ShipPhysicsRagdollService.IsRagdolled(player) then
+						ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(6, 11, 7))
+					end
+				end
+			end
 
 			if not FeatureFlags.MovingShipFallbackToAnchored then
-				_distanceZ += ShipConfig.BaseSpeed * dt
+				-- position, heading and speed come from NavigationService (VS-02)
 				local targetCF = ShipConfig.StartCFrame
-					* CFrame.new(0, heaveY, -_distanceZ)
+					* CFrame.new(nav.X, heaveY, nav.Z) * CFrame.Angles(0, nav.Yaw, 0)
 					* CFrame.Angles(pitchRad, 0, rollRad)
 
 				if _alignPos and _alignOri then
@@ -247,8 +283,21 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			end
 
 			onSnapshot({
+				HeadingDeg = math.deg(nav.Yaw),
+				Throttle = nav.Throttle,
+				Lateral = nav.Lateral,
+				Helmsman = nav.Helmsman,
+				CorridorHalf = nav.CorridorHalf,
+				RouteLength = ShipConfig.RouteLength,
+				ProgressPct = nav.ProgressPct,
+				AutopilotLeft = nav.AutopilotLeft,
+				LaneName = nav.LaneName,
+				SalvageCount = nav.SalvageCount,
+				SalvageScore = nav.SalvageScore,
+				ReefHits = nav.ReefHits,
+				Arrived = nav.Arrived,
 				DistanceZ = _distanceZ,
-				Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else ShipConfig.BaseSpeed,
+				Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else NavigationService.GetSpeed(),
 				RollDeg = _currentRollDeg,
 				PitchDeg = _currentPitchDeg,
 				OOBRecoveries = _oobRecoveries,
@@ -292,7 +341,7 @@ end
 function ShipPhysicsRagdollService.GetSnapshot(): ShipStateSnapshot
 	return {
 		DistanceZ = _distanceZ,
-		Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else ShipConfig.BaseSpeed,
+		Speed = if FeatureFlags.MovingShipFallbackToAnchored then 0 else NavigationService.GetSpeed(),
 		RollDeg = _currentRollDeg,
 		PitchDeg = _currentPitchDeg,
 		OOBRecoveries = _oobRecoveries,

@@ -14,7 +14,7 @@
 - **Core Player Fantasy (`L1-Q02`):** *Voyage Crew Under Pressure* — keseimbangan antara progres pelayaran menuju tujuan dan manajemen krisis kapal.
 - **Unique Selling Point (`L1-Q03`):** *Physical Slapstick & Expressive Crew Chaos* — komedi fisik, reaksi karakter ekspresif, dan kekacauan kru yang menghibur.
 - **Crew Size & Solo Support (`L1-Q06`, `L1-Q07`):** **1–6 pemain per kapal**; mode **Solo (1p)** tetap viable melalui *difficulty/pacing scaling* dan bantuan otomasi terbatas.
-- **Session Duration & Cadence (`L1-Q08`, `L1-Q09`):** Target **10–15 menit** per ekspedisi, menggunakan ritme **Wave / Escalating Peaks & Recovery Windows** (fase tenang → lonjakan krisis → jendela pemulihan → klimaks).
+- **Session Duration & Cadence (`L1-Q08`, `L1-Q09`):** Target **6–8 menit (`4.800 stud`)** untuk mode Normal / Vertical Slice *(penyesuaian yang disetujui Owner dari 10–15 menit agar lebih padat & ramah retensi Roblox; durasi 10–15 menit disimpan untuk mode Long/Hard Expedition pasca-VS)*, menggunakan ritme **Wave / Escalating Peaks & Recovery Windows** (fase tenang → lonjakan krisis → jendela pemulihan → klimaks).
 - **Roles & Teamwork (`L1-Q10`):** *Soft Specialization / Tool-Based Roles* — semua pemain bisa melakukan tugas dasar, membawa alat relevan memberi efisiensi & variasi aksi slapstick, bebas ditukar tanpa *hard class lock*.
 - **Win & Two-Tier Loss/Evacuation Outcome (`L1-Q04`, `L1-Q05`):**
   - **Win:** Kapal mencapai titik tujuan/pelabuhan aman; kondisi akhir kapal & kru menentukan peringkat kualitas kemenangan.
@@ -48,11 +48,11 @@
 - **Outcome & Awards (`L2-Q12`):** *Tiered Performance Rating + Fun Slapstick Awards + Currency* di layar akhir.
 
 ### 2.4 4-Act Expedition Pacing (`[ASSUMPTION]` Starting Numbers — Anti Mid-Game Fatigue)
-Untuk menjaga kurva *Flow* selama ekspedisi **10–15 menit** (`L1-Q08`, `L1-Q09`):
-- **Act 1 — Warmup & First Leak (`0:00–2:30` `[ASSUMPTION]`):** Cuaca cerah/berombak ringan; 1 insiden pemanasan (*Zero-Text-Wall Onboarding* `L5-Q02`) agar pemain baru langsung mencoba mini-game & alat.
-- **Act 2 — Reef & Squall (`2:30–6:30` `[ASSUMPTION]`):** Kemudi aktif menghindari karang, *Safe vs Risky Route Split*, kombinasi 2–3 krisis, dan jendela pemulihan dengan *Floating Salvage*.
-- **Act 3 — Maelstrom Climax (`6:30–10:30` `[ASSUMPTION]`):** Badai puncak + **Rogue Wave ("BRACE FOR IMPACT!")**, potensi seluruh 5 krisis aktif bersamaan dengan *1–2 step cascades*.
-- **Act 4 — Final Harbor Sprint / PONR Evacuation (`10:30–13:00` `[ASSUMPTION]`):** Garis akhir pelabuhan terlihat; kru berpacu mempertahankan kapal sampai dermaga atau berlari ke **Shared Lifeboat** jika PONR terpicu.
+Untuk menjaga kurva *Flow* selama ekspedisi **6–8 menit (`4.800 stud`)** (`L1-Q08` disesuaikan untuk Normal/VS, `L1-Q09`):
+- **Act 1 — Departure Bay & First Leak (`0:00–1:30`, `0 .. -800` `[ASSUMPTION]`):** Cuaca cerah/berombak ringan; 1 insiden pemanasan (*Zero-Text-Wall Onboarding* `L5-Q02`) agar pemain baru langsung mencoba kemudi, mini-game & alat.
+- **Act 2 — S-Curve Reef Channel (`1:30–4:00`, `-800 .. -2.000` `[ASSUMPTION]`):** Kemudi aktif menghindari karang di tikungan S, *Floating Salvage*, serta kombinasi 2–3 krisis.
+- **Act 3 — Island Fork & Maelstrom Climax (`4:00–6:30`, `-2.000 .. -3.800` `[ASSUMPTION]`):** *Safe vs Risky Route Split* mengitari pulau tengah + badai puncak & **Rogue Wave ("BRACE FOR IMPACT!")**, potensi seluruh 5 krisis aktif bersamaan dengan *1–2 step cascades*.
+- **Act 4 — Final Harbor Sprint / PONR Evacuation (`6:30–8:00`, `-3.800 .. -4.800` `[ASSUMPTION]`):** Garis akhir pelabuhan terlihat; kru berpacu mempertahankan kapal sampai dermaga atau berlari ke **Shared Lifeboat** jika PONR terpicu.
 
 ### 2.5 Core Fun, Risk-Reward & Slapstick Mechanics Upgrades
 - **Checkpoint / Saved Mini-Game Progress:** Jika pemain terpental ragdoll saat memperbaiki, progres stasiun **tidak reset ke 0%** (tersimpan / turun sangat lambat), mencegah frustrasi di mobile (`L2-Q06` × `L3-Q03`).

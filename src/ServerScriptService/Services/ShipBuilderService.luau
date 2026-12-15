@@ -6,7 +6,9 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
-local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local ShipBuilderService = {}
 
@@ -75,6 +77,53 @@ function ShipBuilderService.ApplyMaritimeLighting()
 	end
 end
 
+function ShipBuilderService.ResetSalvageVisuals()
+	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local crates = if ocean then ocean:FindFirstChild("SalvageCrates") else nil
+	if not crates then
+		return
+	end
+	for _, crate in ipairs(crates:GetChildren()) do
+		if crate:IsA("BasePart") then
+			crate.Transparency = 0
+			for _, desc in ipairs(crate:GetDescendants()) do
+				if desc:IsA("BasePart") then
+					desc.Transparency = 0.25
+				elseif desc:IsA("BillboardGui") then
+					desc.Enabled = true
+				end
+			end
+		end
+	end
+end
+
+local function makeBuoy(parent: Folder, name: string, x: number, z: number, color: Color3)
+	local buoy = Instance.new("Part")
+	buoy.Name = name
+	buoy.Size = Vector3.new(10, 4, 4)
+	buoy.CFrame = CFrame.new(x, ShipConfig.OceanY + 3.5, z) * CFrame.Angles(0, 0, math.rad(90))
+	buoy.Color = color
+	buoy.Material = Enum.Material.SmoothPlastic
+	buoy.Shape = Enum.PartType.Cylinder
+	buoy.CanCollide = false
+	buoy.CanQuery = false
+	buoy.Anchored = true
+	buoy.Parent = parent
+
+	createPart({
+		Name = name .. "_Foam",
+		Size = Vector3.new(7, 0.3, 7),
+		CFrame = CFrame.new(x, ShipConfig.OceanY + 0.1, z),
+		Color = Color3.fromRGB(235, 248, 255),
+		Transparency = 0.35,
+		CanCollide = false,
+		CanQuery = false,
+		Anchored = true,
+		Massless = false,
+		Parent = parent,
+	})
+end
+
 function ShipBuilderService.BuildOceanReference(): Folder
 	ShipBuilderService.ApplyMaritimeLighting()
 
@@ -101,36 +150,192 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		Parent = folder,
 	})
 
-	for i = 1, 16 do
-		local zPos = -i * 90
-		for _, sideX in ipairs({ -84, 84 }) do
-			local buoyColor = if sideX < 0 then Color3.fromRGB(242, 82, 68) else Color3.fromRGB(255, 206, 56)
-			local buoy = Instance.new("Part")
-			buoy.Name = string.format("ChannelBuoy_%d_%s", i, if sideX < 0 then "L" else "R")
-			buoy.Size = Vector3.new(10, 4, 4)
-			buoy.CFrame = CFrame.new(sideX, ShipConfig.OceanY + 3.5, zPos) * CFrame.Angles(0, 0, math.rad(90))
-			buoy.Color = buoyColor
-			buoy.Material = Enum.Material.SmoothPlastic
-			buoy.Shape = Enum.PartType.Cylinder
-			buoy.CanCollide = false
-			buoy.CanQuery = false
-			buoy.Anchored = true
-			buoy.Parent = folder
-
-			createPart({
-				Name = string.format("BuoyFoam_%d_%s", i, if sideX < 0 then "L" else "R"),
-				Size = Vector3.new(7, 0.3, 7),
-				CFrame = CFrame.new(sideX, ShipConfig.OceanY + 0.1, zPos),
-				Color = Color3.fromRGB(235, 248, 255),
-				Transparency = 0.35,
-				CanCollide = false,
-				CanQuery = false,
-				Anchored = true,
-				Massless = false,
-				Parent = folder,
-			})
+	-- Curved outer channel buoys + Fork Island inner buoys
+	local stepZ = 120
+	for i = 0, math.ceil(RouteCourse.RouteLength / stepZ) do
+		local zPos = 60 - i * stepZ
+		if zPos <= -2060 and zPos >= -3740 then
+			local _, rMin, rMax = RouteCourse.GetBounds(zPos, -80)
+			local _, sMin, sMax = RouteCourse.GetBounds(zPos, 80)
+			makeBuoy(folder, string.format("Buoy_RL_%d", i), rMin, zPos, Color3.fromRGB(242, 82, 68))
+			makeBuoy(folder, string.format("Buoy_RR_%d", i), rMax, zPos, Color3.fromRGB(255, 206, 56))
+			makeBuoy(folder, string.format("Buoy_SL_%d", i), sMin, zPos, Color3.fromRGB(242, 82, 68))
+			makeBuoy(folder, string.format("Buoy_SR_%d", i), sMax, zPos, Color3.fromRGB(255, 206, 56))
+		else
+			local _, minX, maxX = RouteCourse.GetBounds(zPos, 0)
+			makeBuoy(folder, string.format("Buoy_L_%d", i), minX, zPos, Color3.fromRGB(242, 82, 68))
+			makeBuoy(folder, string.format("Buoy_R_%d", i), maxX, zPos, Color3.fromRGB(255, 206, 56))
 		end
 	end
+
+	-- Fork signpost at Z = -1960
+	local signBoard = createPart({
+		Name = "ForkSign",
+		Size = Vector3.new(44, 10, 2),
+		CFrame = CFrame.new(0, ShipConfig.OceanY + 14, -1960),
+		Color = Color3.fromRGB(28, 38, 58),
+		Material = Enum.Material.SmoothPlastic,
+		Transparency = 0,
+		CanCollide = false,
+		CanQuery = false,
+		Anchored = true,
+		Massless = false,
+		Parent = folder,
+	})
+	local signGui = Instance.new("SurfaceGui")
+	signGui.Face = Enum.NormalId.Back
+	signGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	signGui.PixelsPerStud = 20
+	signGui.Parent = signBoard
+	local signLbl = Instance.new("TextLabel")
+	signLbl.Size = UDim2.fromScale(1, 1)
+	signLbl.BackgroundTransparency = 1
+	signLbl.TextColor3 = Color3.fromRGB(255, 224, 110)
+	signLbl.Font = Enum.Font.GothamBold
+	signLbl.TextScaled = true
+	signLbl.Text = "◀ RISKY (+SALVAGE)   |   SAFE DETOUR ▶"
+	signLbl.Parent = signGui
+
+	-- Stylized Reefs & Fork Island
+	local reefsFolder = Instance.new("Folder")
+	reefsFolder.Name = "Reefs"
+	reefsFolder.Parent = folder
+	for _, reef in ipairs(RouteCourse.Reefs) do
+		local isIsland = reef.Kind == "Island"
+		local rock = createPart({
+			Name = reef.Id,
+			Size = Vector3.new(reef.Radius * 2, reef.Height, reef.Radius * 2),
+			CFrame = CFrame.new(reef.X, ShipConfig.OceanY + reef.Height * 0.35, reef.Z),
+			Color = if isIsland then Color3.fromRGB(76, 138, 86) else Color3.fromRGB(92, 104, 118),
+			Material = Enum.Material.Slate,
+			Transparency = 0,
+			CanCollide = false,
+			CanQuery = false,
+			Anchored = true,
+			Massless = false,
+			Parent = reefsFolder,
+		})
+		createPart({
+			Name = reef.Id .. "_Foam",
+			Size = Vector3.new(reef.Radius * 2.35, 0.35, reef.Radius * 2.35),
+			CFrame = CFrame.new(reef.X, ShipConfig.OceanY + 0.15, reef.Z),
+			Color = Color3.fromRGB(230, 248, 255),
+			Transparency = 0.25,
+			CanCollide = false,
+			CanQuery = false,
+			Anchored = true,
+			Massless = false,
+			Parent = rock,
+		})
+	end
+
+	-- Floating Salvage Crates
+	local cratesFolder = Instance.new("Folder")
+	cratesFolder.Name = "SalvageCrates"
+	cratesFolder.Parent = folder
+	for _, crate in ipairs(RouteCourse.SalvageCrates) do
+		local box = createPart({
+			Name = crate.Id,
+			Size = Vector3.new(9, 7, 9),
+			CFrame = CFrame.new(crate.X, ShipConfig.OceanY + 3.2, crate.Z) * CFrame.Angles(0, math.rad(25), 0),
+			Color = Color3.fromRGB(244, 184, 52),
+			Material = Enum.Material.WoodPlanks,
+			Transparency = 0,
+			CanCollide = false,
+			CanQuery = false,
+			Anchored = true,
+			Massless = false,
+			Parent = cratesFolder,
+		})
+		createPart({
+			Name = crate.Id .. "_Ring",
+			Size = Vector3.new(16, 0.4, 16),
+			CFrame = CFrame.new(crate.X, ShipConfig.OceanY + 0.2, crate.Z),
+			Color = Color3.fromRGB(255, 224, 102),
+			Material = Enum.Material.Neon,
+			Transparency = 0.25,
+			CanCollide = false,
+			CanQuery = false,
+			Anchored = true,
+			Massless = false,
+			Parent = box,
+		})
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(90, 28)
+		bb.StudsOffset = Vector3.new(0, 7, 0)
+		bb.AlwaysOnTop = false
+		bb.MaxDistance = 260
+		bb.Parent = box
+		local bLbl = Instance.new("TextLabel")
+		bLbl.Size = UDim2.fromScale(1, 1)
+		bLbl.BackgroundTransparency = 1
+		bLbl.TextColor3 = Color3.fromRGB(255, 232, 118)
+		bLbl.TextStrokeTransparency = 0.2
+		bLbl.Font = Enum.Font.GothamBold
+		bLbl.TextScaled = true
+		bLbl.Text = string.format("+%d", crate.Points)
+		bLbl.Parent = bb
+	end
+
+	-- Harbor Arrival Gate at Z = -RouteLength
+	local gateZ = -RouteCourse.RouteLength
+	local gateFolder = Instance.new("Folder")
+	gateFolder.Name = "ArrivalGate"
+	gateFolder.Parent = folder
+	for _, xSide in ipairs({ -95, 95 }) do
+		createPart({
+			Name = if xSide < 0 then "GateTower_L" else "GateTower_R",
+			Size = Vector3.new(16, 48, 16),
+			CFrame = CFrame.new(xSide, ShipConfig.OceanY + 24, gateZ),
+			Color = Color3.fromRGB(235, 76, 62),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = 0,
+			CanCollide = false,
+			CanQuery = false,
+			Anchored = true,
+			Massless = false,
+			Parent = gateFolder,
+		})
+		createPart({
+			Name = if xSide < 0 then "GateBeacon_L" else "GateBeacon_R",
+			Size = Vector3.new(10, 10, 10),
+			CFrame = CFrame.new(xSide, ShipConfig.OceanY + 52, gateZ),
+			Color = Color3.fromRGB(255, 236, 120),
+			Material = Enum.Material.Neon,
+			Transparency = 0,
+			CanCollide = false,
+			CanQuery = false,
+			Anchored = true,
+			Massless = false,
+			Parent = gateFolder,
+		})
+	end
+	local arch = createPart({
+		Name = "GateArch",
+		Size = Vector3.new(206, 12, 8),
+		CFrame = CFrame.new(0, ShipConfig.OceanY + 46, gateZ),
+		Color = Color3.fromRGB(34, 152, 92),
+		Material = Enum.Material.SmoothPlastic,
+		Transparency = 0,
+		CanCollide = false,
+		CanQuery = false,
+		Anchored = true,
+		Massless = false,
+		Parent = gateFolder,
+	})
+	local archGui = Instance.new("SurfaceGui")
+	archGui.Face = Enum.NormalId.Back
+	archGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	archGui.PixelsPerStud = 20
+	archGui.Parent = arch
+	local archLbl = Instance.new("TextLabel")
+	archLbl.Size = UDim2.fromScale(1, 1)
+	archLbl.BackgroundTransparency = 1
+	archLbl.TextColor3 = Color3.new(1, 1, 1)
+	archLbl.Font = Enum.Font.GothamBold
+	archLbl.TextScaled = true
+	archLbl.Text = "HARBOR ARRIVAL"
+	archLbl.Parent = archGui
 
 	return folder
 end

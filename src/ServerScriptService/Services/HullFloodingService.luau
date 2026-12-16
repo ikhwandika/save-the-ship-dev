@@ -7,8 +7,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
-local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 
@@ -398,10 +400,11 @@ end
 function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Player) -> ()): FloodState
 	local activeBreaches = countActiveBreaches()
 
-	-- Stage 1: Inflow from open breaches (fair Solo 0.55x scaling so 1p Captains have time to engage Autopilot & patch!)
+	-- Stage 1: Inflow from open breaches (single-source DifficultyConfig scaling: 0.50x Solo Normal!)
 	if activeBreaches > 0 then
-		local soloMult = if #Players:GetPlayers() <= 1 then 0.55 else 1.0
-		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * soloMult * dt
+		local preset = DifficultyConfig.GetActivePreset()
+		local inflowMult = DifficultyConfig.GetFloodInflowMult(preset, #Players:GetPlayers())
+		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * inflowMult * dt
 	end
 
 	-- Stage 2: Active Bilge Pump drainage

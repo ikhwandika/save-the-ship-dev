@@ -314,7 +314,7 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 	end
 
 	local pCount = math.max(1, #Players:GetPlayers())
-	local totalHP = math.max(12, DifficultyConfig.GetKrakenHP(preset, pCount) * 2)
+	local totalHP = DifficultyConfig.GetKrakenTotalHP(preset, pCount)
 
 	_boss = {
 		Id = id,
@@ -436,8 +436,9 @@ local function triggerBossPhase2(b: KrakenBossState, preset: DifficultyConfig.Di
 		})
 		_alertRemote:FireAllClients({ Action = "InkCloud", Duration = 5.5 })
 	end
-	-- Fling 2 Barnacle Crab Raiders onto the open deck
-	MonsterEventService.SpawnCrabs(preset, 2)
+	-- Fling Barnacle Crab Raiders onto the open deck (1 Solo Normal / 2 Co-op from DifficultyConfig)
+	local pCount = math.max(1, #Players:GetPlayers())
+	MonsterEventService.SpawnCrabs(preset, DifficultyConfig.GetPhase2CrabCount(preset, pCount))
 end
 
 function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instance, _hitPos: Vector3, dmg: number, _knockback: number): boolean

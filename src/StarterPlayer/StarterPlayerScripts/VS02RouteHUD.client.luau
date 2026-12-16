@@ -42,6 +42,35 @@ local autoBadge = screenGui:WaitForChild("AutopilotBadge") :: TextLabel
 local arrivalBanner = screenGui:WaitForChild("ArrivalBanner") :: Frame
 local arrivalLbl = arrivalBanner:FindFirstChild("ArrivalLabel", true) :: TextLabel
 
+local stormPill = screenGui:FindFirstChild("StormTimerPill") :: Frame?
+local stormLabel = if stormPill then stormPill:FindFirstChild("TimerLabel") :: TextLabel? else nil
+local forecastLabel = if stormPill then stormPill:FindFirstChild("ForecastLabel") :: TextLabel? else nil
+
+local function refreshStormTimer()
+	if not (stormPill and stormLabel) then
+		return
+	end
+	local secLeft = math.max(0, math.floor((tonumber(workspace:GetAttribute("VS08_StormTimeLeft")) or 600) + 0.5))
+	local mins = math.floor(secLeft / 60)
+	local secs = secLeft % 60
+	stormLabel.Text = string.format("STORM %02d:%02d", mins, secs)
+	if secLeft <= 60 then
+		stormLabel.TextColor3 = Color3.fromRGB(255, 86, 86)
+	elseif secLeft <= 180 then
+		stormLabel.TextColor3 = Color3.fromRGB(255, 206, 72)
+	else
+		stormLabel.TextColor3 = UITheme.Colors.White
+	end
+	if forecastLabel then
+		local fc = tostring(workspace:GetAttribute("VS08_VoyageForecast") or "VOYAGE")
+		forecastLabel.Text = fc
+	end
+end
+
+workspace:GetAttributeChangedSignal("VS08_StormTimeLeft"):Connect(refreshStormTimer)
+workspace:GetAttributeChangedSignal("VS08_VoyageForecast"):Connect(refreshStormTimer)
+refreshStormTimer()
+
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then
 		return

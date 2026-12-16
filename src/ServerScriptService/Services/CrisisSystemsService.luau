@@ -6,11 +6,13 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 
-local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
+local SoundBank = require(Shared:WaitForChild("SoundBank"))
 
 local CrisisSystemsService = {}
 
@@ -58,6 +60,8 @@ type FireStation = {
 local _engineFailed = false
 local _electricalFailed = false
 local _lightingDimmed = false
+local _highWaterCascadeAge = 0.0
+local _highWaterWarned = false
 local _stepClock = 0
 local _lastTestAt: { [Player]: number } = {}
 local _lastSprayAt: { [Player]: number } = {}
@@ -602,6 +606,9 @@ function CrisisSystemsService.Reset()
 		st.BurnAge = 0
 	end
 	_lightingDimmed = false
+	_highWaterCascadeAge = 0.0
+	_highWaterWarned = false
+	workspace:SetAttribute("VS04_PowerOutage", false)
 	workspace:SetAttribute("VS05_ElectrifiedWater", false)
 	ShipBuilderService.ApplyMaritimeLighting()
 	syncVisuals()
@@ -653,6 +660,37 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 		_engineHeatLight.Brightness = 2.0 + 1.6 * (0.5 + 0.5 * math.sin(_stepClock * 16))
 	end
 
+	if workspace:GetAttribute("VS04_PowerOutage") ~= _electricalFailed then
+		workspace:SetAttribute("VS04_PowerOutage", _electricalFailed)
+	end
+
+	-- Shallow 1-Step Cascade (Phase A): Water >= 65% -> 8s clear warning -> Electrical Short-Circuit
+	local preset = DifficultyConfig.GetActivePreset()
+	if waterLevel >= 65 and not _electricalFailed then
+		if not _highWaterWarned then
+			_highWaterWarned = true
+			local rem = ReplicatedStorage:FindFirstChild("Remotes")
+			local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+			if alertEv and alertEv:IsA("RemoteEvent") then
+				alertEv:FireAllClients({
+					Action = "Banner",
+					Kind = "Lightning",
+					Text = string.format("BILGE WATER NEARING BREAKER! PUMP NOW (%.0fs)!", preset.ShallowCascadeWarningSec),
+					Duration = 4.2,
+				})
+			end
+		end
+		_highWaterCascadeAge += 0.1
+		if _highWaterCascadeAge >= preset.ShallowCascadeWarningSec then
+			_highWaterCascadeAge = 0.0
+			_highWaterWarned = false
+			CrisisSystemsService.TriggerCrisis("Electrical")
+		end
+	else
+		_highWaterCascadeAge = 0.0
+		_highWaterWarned = false
+	end
+
 	-- Systemic Combo #1: Electrical Outage + Water >= 40% => Electrified Bilge Water
 	local electrified = _electricalFailed and waterLevel >= 40
 	if workspace:GetAttribute("VS05_ElectrifiedWater") ~= electrified then
@@ -684,7 +722,7 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 			st.BurnAge += 0.1
 			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
 			st.Light.Brightness = (2.4 + 1.2 * math.sin(_stepClock * 22 + fireCount)) * remain
-			if st.BurnAge >= 28 and not spreadTriggered then
+			if preset.Name ~= "Normal" and st.BurnAge >= 28 and not spreadTriggered then
 				for _, other in pairs(_fireStations) do
 					if not other.Burning then
 						other.Burning = true

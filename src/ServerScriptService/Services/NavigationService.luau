@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
@@ -219,7 +220,8 @@ function NavigationService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastAutoAt[player] = now
-		_autopilotLeft = ShipConfig.AutopilotDurationSec
+		local preset = DifficultyConfig.GetActivePreset()
+		_autopilotLeft = DifficultyConfig.GetAutopilotDuration(preset, #Players:GetPlayers())
 		releaseHelm()
 	end)
 

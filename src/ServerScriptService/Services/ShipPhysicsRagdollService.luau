@@ -12,6 +12,7 @@ local NavigationService = require(script.Parent:WaitForChild("NavigationService"
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
+local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -42,6 +43,7 @@ local _sternWake: ParticleEmitter? = nil
 local _oobRecoveries = 0
 local _ragdollTokens: { [Player]: number } = {}
 local _ragdollActive: { [Player]: boolean } = {}
+local _overboardRescue: { [Player]: boolean } = {}
 
 local function getHullRoot(): BasePart?
 	if _hullRoot and _hullRoot.Parent then
@@ -57,6 +59,7 @@ end
 function ShipPhysicsRagdollService.ClearPlayerState(player: Player)
 	_ragdollTokens[player] = nil
 	_ragdollActive[player] = nil
+	_overboardRescue[player] = nil
 end
 
 function ShipPhysicsRagdollService.AttachVessel(vessel: Model)
@@ -462,12 +465,53 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 					local belowOcean = hrp.Position.Y < (ShipConfig.OceanY + ShipConfig.OOBKillOffsetY)
 
 					if outOfHullX or outOfHullY or outOfHullZ or belowOcean then
+						-- During PONR Evacuation, players are allowed in the ocean to swim to the Lifeboat!
+						if workspace:GetAttribute("VS07_PONRActive") == true then
+							continue
+						end
+						if _overboardRescue[player] then
+							continue
+						end
+						_overboardRescue[player] = true
 						_oobRecoveries += 1
-						_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
-						ShipPhysicsRagdollService.RecoverRagdoll(player)
-						hrp.AssemblyLinearVelocity = Vector3.zero
-						hrp.AssemblyAngularVelocity = Vector3.zero
-						hrp.CFrame = ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+						local droppedTool = ToolRoleService.ClearPlayerTool(player)
+						local rem = ReplicatedStorage:FindFirstChild("Remotes")
+						local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+						if alertEv and alertEv:IsA("RemoteEvent") then
+							alertEv:FireClient(player, {
+								Action = "ManOverboard",
+								Duration = 3.0,
+								DroppedTool = droppedTool,
+								Text = if droppedTool
+									then "MAN OVERBOARD! TOOL DROPPED — PULLING ABOARD (3s)..."
+									else "MAN OVERBOARD! PULLING ABOARD (3s)...",
+							})
+						end
+						task.delay(3.0, function()
+							_overboardRescue[player] = nil
+							if player.Parent == nil or workspace:GetAttribute("VS07_PONRActive") == true then
+								return
+							end
+							local c2 = player.Character
+							local hrp2 = if c2 then c2:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+							if hrp2 and hrp2:IsA("BasePart") then
+								_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
+								ShipPhysicsRagdollService.RecoverRagdoll(player)
+								hrp2.AssemblyLinearVelocity = Vector3.zero
+								hrp2.AssemblyAngularVelocity = Vector3.zero
+								hrp2.CFrame = ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+								if alertEv and alertEv:IsA("RemoteEvent") then
+									alertEv:FireClient(player, {
+										Action = "Banner",
+										Kind = "Clear",
+										Text = if droppedTool
+											then "PULLED ABOARD! GRAB TOOL FROM RACK!"
+											else "MAN OVERBOARD PULLED BACK ABOARD!",
+										Duration = 2.6,
+									})
+								end
+							end
+						end)
 					end
 				end
 			end

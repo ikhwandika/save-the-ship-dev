@@ -93,6 +93,13 @@ function ToolRoleService.GetPlayerTool(player: Player): string
 	return _tools[player] or ""
 end
 
+function ToolRoleService.ClearPlayerTool(player: Player): boolean
+	local prev = _tools[player] or ""
+	_tools[player] = nil
+	player:SetAttribute("VS05_ActiveTool", "")
+	return prev ~= ""
+end
+
 function ToolRoleService.Reset()
 	table.clear(_tools)
 	for _, player in ipairs(Players:GetPlayers()) do

@@ -588,9 +588,21 @@ alertRemote.OnClientEvent:Connect(function(payload)
 
 	elseif act == "InkCloud" then
 		local dur = tonumber(payload.Duration) or 5.0
+		inkOverlay.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
 		TweenService:Create(inkOverlay, TweenInfo.new(0.6), { BackgroundTransparency = 0.42 }):Play()
 		task.delay(dur, function()
 			TweenService:Create(inkOverlay, TweenInfo.new(1.0), { BackgroundTransparency = 1 }):Play()
+		end)
+
+	elseif act == "ManOverboard" then
+		local dur = tonumber(payload.Duration) or 3.0
+		Sfx.play("wave_crash", nil, 0.05)
+		triggerShake(0.45, 0.9)
+		showTopPill(tostring(payload.Text or "MAN OVERBOARD! PULLING ABOARD (3s)..."), dur, Color3.fromRGB(36, 168, 232))
+		inkOverlay.BackgroundColor3 = Color3.fromRGB(18, 126, 196)
+		TweenService:Create(inkOverlay, TweenInfo.new(0.25), { BackgroundTransparency = 0.46 }):Play()
+		task.delay(dur, function()
+			TweenService:Create(inkOverlay, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
 		end)
 
 	elseif act == "LightningTelegraph" and typeof(payload.Pos) == "Vector3" then

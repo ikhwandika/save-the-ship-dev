@@ -23,6 +23,33 @@ local fireRemote = remotes:WaitForChild("VS06_WeaponFire") :: RemoteEvent
 local reloadRemote = remotes:WaitForChild("VS06_WeaponReload") :: RemoteEvent
 local fxRemote = remotes:WaitForChild("VS06_WeaponFX") :: RemoteEvent
 local toolsFolder = ReplicatedStorage:WaitForChild("Tools")
+local animsFolder = ReplicatedStorage:WaitForChild("Animations")
+
+local cachedAnimator: Animator? = nil
+local cachedTracks: { [string]: AnimationTrack } = {}
+
+local function getWeaponTrack(animName: string, priority: Enum.AnimationPriority): AnimationTrack?
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
+	if not anim then return nil end
+	if cachedAnimator ~= anim then
+		cachedAnimator = anim
+		table.clear(cachedTracks)
+	end
+	if cachedTracks[animName] then
+		return cachedTracks[animName]
+	end
+	local obj = animsFolder:FindFirstChild(animName)
+	if not (obj and obj:IsA("Animation")) then return nil end
+	local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
+	if ok and tr then
+		tr.Priority = priority
+		cachedTracks[animName] = tr
+		return tr
+	end
+	return nil
+end
 
 -- Bind directly to StarterGui instances
 local toolGui = playerGui:WaitForChild("VS05_ToolHUD", 15) :: ScreenGui
@@ -91,7 +118,20 @@ local function syncWeaponModel(p: Player)
 		end
 	end
 
-	if slot ~= "Weapon" then return end
+	if slot ~= "Weapon" then
+		if p == localPlayer then
+			local aimTr = cachedTracks["Anim_Pistol_Aim"]
+			if aimTr and aimTr.IsPlaying then aimTr:Stop(0.12) end
+		end
+		return
+	end
+	if p == localPlayer then
+		local aimTr = getWeaponTrack("Anim_Pistol_Aim", Enum.AnimationPriority.Action)
+		if aimTr and not aimTr.IsPlaying then
+			aimTr.Looped = true
+			aimTr:Play(0.12)
+		end
+	end
 	local gripPart = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
 	local wId = tostring(p:GetAttribute("VS06_WeaponId") or WeaponRegistry.DefaultWeaponId)
 	local template = toolsFolder:FindFirstChild(wId) or toolsFolder:FindFirstChild("FlintlockPistol")
@@ -100,7 +140,7 @@ local function syncWeaponModel(p: Player)
 	local clone = template:Clone()
 	clone.Name = "Equipped3DWeapon_" .. wId
 	local handle = clone.PrimaryPart :: BasePart
-	clone:PivotTo(gripPart.CFrame * CFrame.new(0, -0.05, -0.22) * CFrame.Angles(math.rad(-80), 0, 0))
+	clone:PivotTo(gripPart.CFrame * CFrame.new(0, -0.14, 0.05) * CFrame.Angles(math.rad(85), 0, 0))
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = gripPart
 	weld.Part1 = handle
@@ -259,6 +299,12 @@ fxRemote.OnClientEvent:Connect(function(payload)
 		end
 		if typeof(payload.EndPos) == "Vector3" then
 			spawnShotBeam(origin, payload.EndPos, if typeof(payload.Color) == "Color3" then payload.Color else UITheme.Colors.GlossGold)
+		end
+		if shooter == localPlayer then
+			local fireTr = getWeaponTrack("Anim_Pistol_Fire", Enum.AnimationPriority.Action2)
+			if fireTr then
+				fireTr:Play(0.04, 1, 1.15)
+			end
 		end
 		Sfx.play(tostring(payload.FireSfx or "pistol_fire"), nil, 0.06)
 		if payload.Hit and shooter == localPlayer then

@@ -34,11 +34,42 @@ local waveActive = false
 local waveEndAt = 0
 local isBracing = false
 local sirenSound: Sound? = nil
+local animsFolder = ReplicatedStorage:WaitForChild("Animations")
+local braceTrack: AnimationTrack? = nil
+local braceAnimator: Animator? = nil
+
+local function getBraceTrack(): AnimationTrack?
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
+	if not anim then return nil end
+	if braceAnimator ~= anim then
+		braceAnimator = anim
+		braceTrack = nil
+	end
+	if braceTrack then return braceTrack end
+	local obj = animsFolder:FindFirstChild("Anim_Brace_Hold")
+	if not (obj and obj:IsA("Animation")) then return nil end
+	local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
+	if ok and tr then
+		tr.Priority = Enum.AnimationPriority.Action2
+		tr.Looped = true
+		braceTrack = tr
+		return tr
+	end
+	return nil
+end
 
 local function setBracing(val: boolean)
 	if isBracing == val then return end
 	isBracing = val
 	braceRemote:FireServer(val)
+	if val then
+		local tr = getBraceTrack()
+		if tr and not tr.IsPlaying then tr:Play(0.1) end
+	else
+		if braceTrack and braceTrack.IsPlaying then braceTrack:Stop(0.12) end
+	end
 	braceLbl.Text = if val then "BRACING! SAFE!" else "HOLD BRACE! [E]"
 	TweenService:Create(braceFace, TweenInfo.new(0.08, Enum.EasingStyle.Quad), {
 		Position = UDim2.fromOffset(0, if val then 5 else 0),

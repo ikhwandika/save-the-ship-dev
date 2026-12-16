@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
+local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 
 local MiniGameService = {}
 
@@ -158,6 +159,7 @@ function MiniGameService.Init(remotesFolder: Folder)
 			for p, activeSid in pairs(_playerStation) do
 				if activeSid == sid then
 					_playerStation[p] = nil
+					RoundAwardTracker.RecordRepair(p)
 					sendState(p, { Action = "Complete", StationId = sid })
 				end
 			end

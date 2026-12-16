@@ -1,0 +1,230 @@
+--!strict
+-- RoundAwardTracker (VS-07): Tracks real-time per-player voyage stats for
+-- Maritime Front-Page Newspaper Slapstick Awards, Grade (S/A/B/C/F), and Contextual Sub-Headlines.
+
+local Players = game:GetService("Players")
+
+local RoundAwardTracker = {}
+
+type PlayerStats = {
+	UserId: number,
+	DisplayName: string,
+	MonsterHits: number,
+	Repairs: number,
+	Ragdolls: number,
+	ChestSaved: boolean,
+	ChestDrops: number,
+}
+
+local _stats: { [number]: PlayerStats } = {}
+local _krakenSlain = false
+local _totalChestDrops = 0
+local _chestSaverName: string? = nil
+
+local function ensure(player: Player): PlayerStats
+	local st = _stats[player.UserId]
+	if not st then
+		st = {
+			UserId = player.UserId,
+			DisplayName = player.DisplayName,
+			MonsterHits = 0,
+			Repairs = 0,
+			Ragdolls = 0,
+			ChestSaved = false,
+			ChestDrops = 0,
+		}
+		_stats[player.UserId] = st
+	end
+	return st
+end
+
+function RoundAwardTracker.Reset()
+	table.clear(_stats)
+	_krakenSlain = false
+	_totalChestDrops = 0
+	_chestSaverName = nil
+	for _, p in ipairs(Players:GetPlayers()) do
+		ensure(p)
+	end
+end
+
+function RoundAwardTracker.RecordMonsterHit(player: Player)
+	ensure(player).MonsterHits += 1
+end
+
+function RoundAwardTracker.RecordKrakenSlain()
+	_krakenSlain = true
+end
+
+function RoundAwardTracker.RecordRepair(player: Player)
+	ensure(player).Repairs += 1
+end
+
+function RoundAwardTracker.RecordRagdoll(player: Player)
+	ensure(player).Ragdolls += 1
+end
+
+function RoundAwardTracker.RecordChestDropped(player: Player)
+	ensure(player).ChestDrops += 1
+	_totalChestDrops += 1
+end
+
+function RoundAwardTracker.RecordChestSaved(player: Player)
+	ensure(player).ChestSaved = true
+	_chestSaverName = player.DisplayName
+end
+
+local function pickTop(field: "MonsterHits" | "Repairs" | "Ragdolls"): (string, number)
+	local bestName = "—"
+	local bestVal = 0
+	for _, st in pairs(_stats) do
+		local v = (st :: any)[field] :: number
+		if v > bestVal then
+			bestVal = v
+			bestName = st.DisplayName
+		end
+	end
+	return bestName, bestVal
+end
+
+export type NewspaperSummary = {
+	RoundTxId: string,
+	RoundId: number,
+	Outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LOST",
+	Headline: string,
+	SubHeadline: string,
+	PhotoUserId: number,
+	PhotoCaption: string,
+	Grade: string,
+	SurvivedCount: number,
+	TotalCrew: number,
+	SalvageScore: number,
+	BossBounty: number,
+	ChestBonus: number,
+	TotalScore: number,
+	Awards: {
+		KrakenSlayer: { Winner: string, Detail: string },
+		MasterPlumber: { Winner: string, Detail: string },
+		HumanRagdoll: { Winner: string, Detail: string },
+		GreedyPirate: { Winner: string, Detail: string },
+	},
+}
+
+function RoundAwardTracker.BuildSummary(
+	roundTxId: string,
+	roundId: number,
+	outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LOST",
+	survivedPlayers: { Player },
+	rawSalvage: number,
+	bossBounty: number,
+	chestBonus: number,
+	peakWaterPct: number
+): NewspaperSummary
+	local allPlayers = Players:GetPlayers()
+	local totalCrew = math.max(1, #allPlayers)
+	local survivedCount = #survivedPlayers
+
+	-- Outcome salvage multiplier
+	local mult = if outcome == "HARBOR_ARRIVAL" then 1.0 elseif outcome == "PARTIAL_SAVE" then 0.5 else 0.25
+	local finalSalvage = math.floor(rawSalvage * mult)
+	local finalBounty = if outcome == "SHIP_LOST" then math.floor(bossBounty * 0.5) else bossBounty
+	local totalScore = finalSalvage + finalBounty + chestBonus
+
+	-- Transparent Grade Formula (S / A / B / C / F)
+	local grade = "C"
+	if outcome == "HARBOR_ARRIVAL" then
+		if totalScore >= 450 or _krakenSlain then
+			grade = "S"
+		elseif totalScore >= 200 then
+			grade = "A"
+		else
+			grade = "B"
+		end
+	elseif outcome == "PARTIAL_SAVE" then
+		if chestBonus > 0 and survivedCount >= totalCrew then
+			grade = "A"
+		elseif survivedCount >= math.ceil(totalCrew * 0.5) then
+			grade = "B"
+		else
+			grade = "C"
+		end
+	else
+		grade = "F"
+	end
+
+	-- Dynamic Headline & Contextual Sub-Headline reading real round events!
+	local headline = "S.S. MAYDAY TRIUMPHS! SAFE IN HARBOR!"
+	local subHeadline = string.format("Crew reaches harbor with %d%% hull flooding and %d total score!", math.floor(peakWaterPct), totalScore)
+	local caption = "Heroic crew photographed smiling at the harbor dock."
+
+	if outcome == "HARBOR_ARRIVAL" then
+		if _krakenSlain then
+			subHeadline = string.format("Crew slays The Abyssal Kraken and docks safely with %d%% flooded hull!", math.floor(peakWaterPct))
+			caption = "Kraken hunters celebrated by cheering harbor crowd!"
+		elseif peakWaterPct >= 70 then
+			subHeadline = string.format("Miracle docking! Vessel limps into port at %d%% water!", math.floor(peakWaterPct))
+			caption = "Soaked to the bone, still standing proud."
+		end
+	elseif outcome == "PARTIAL_SAVE" then
+		headline = "CREW ESCAPES ON LIFEBOAT AS SHIP SINKS!"
+		if _chestSaverName then
+			if _totalChestDrops > 0 then
+				subHeadline = string.format("%s fumbled the Golden Chest %dx before diving into the lifeboat!", _chestSaverName, _totalChestDrops)
+			else
+				subHeadline = string.format("%s shamelessly looted the Captain's Golden Chest (+150) while abandoning ship!", _chestSaverName)
+			end
+			caption = "Ship lost, but the treasure made it dry to shore!"
+		else
+			subHeadline = string.format("%d of %d sailors survived the Titanic plunge aboard the rescue lifeboat!", survivedCount, totalCrew)
+			caption = "Survivors spotted rowing furiously away from the wreck."
+		end
+	else
+		headline = "TRAGEDY AT SEA! S.S. MAYDAY LOST TO THE ABYSS!"
+		subHeadline = "Zero sailors made it to the lifeboat in time. Harbor search boats dispatched!"
+		caption = "Last known photograph before the vessel vanished."
+	end
+
+	local ksName, ksVal = pickTop("MonsterHits")
+	local mpName, mpVal = pickTop("Repairs")
+	local hrName, hrVal = pickTop("Ragdolls")
+
+	local photoPlayer = survivedPlayers[1] or allPlayers[1]
+	local photoUserId = if photoPlayer then photoPlayer.UserId else 1
+
+	return {
+		RoundTxId = roundTxId,
+		RoundId = roundId,
+		Outcome = outcome,
+		Headline = headline,
+		SubHeadline = subHeadline,
+		PhotoUserId = photoUserId,
+		PhotoCaption = caption,
+		Grade = grade,
+		SurvivedCount = survivedCount,
+		TotalCrew = totalCrew,
+		SalvageScore = finalSalvage,
+		BossBounty = finalBounty,
+		ChestBonus = chestBonus,
+		TotalScore = totalScore,
+		Awards = {
+			KrakenSlayer = {
+				Winner = ksName,
+				Detail = if ksVal > 0 then string.format("%d direct monster hits", ksVal) else "No monsters shot",
+			},
+			MasterPlumber = {
+				Winner = mpName,
+				Detail = if mpVal > 0 then string.format("%d crises repaired", mpVal) else "Kept hands dry",
+			},
+			HumanRagdoll = {
+				Winner = hrName,
+				Detail = if hrVal > 0 then string.format("Flung %d times on deck!", hrVal) else "Unshakeable sea legs",
+			},
+			GreedyPirate = {
+				Winner = _chestSaverName or "—",
+				Detail = if _chestSaverName then "Escaped with Captain's Chest (+150)!" else "Left the gold behind",
+			},
+		},
+	}
+end
+
+return RoundAwardTracker

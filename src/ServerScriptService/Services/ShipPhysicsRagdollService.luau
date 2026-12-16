@@ -11,6 +11,7 @@ local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
+local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -193,6 +194,7 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 	local nextToken = (_ragdollTokens[player] or 0) + 1
 	_ragdollTokens[player] = nextToken
 	_ragdollActive[player] = true
+	RoundAwardTracker.RecordRagdoll(player)
 	character:SetAttribute("VS01_Ragdolled", true)
 
 	local ragdollLimbs = {
@@ -330,12 +332,15 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			local krakenList = tonumber(workspace:GetAttribute("VS06_KrakenListBias")) or 0
 			local waveRoll = tonumber(workspace:GetAttribute("VS06_WaveRollBias")) or 0
-			local totalRollDeg = rollWaveDeg + _currentListDeg + _currentHeelDeg + _joltRollDeg + krakenList + waveRoll
-			local totalPitchDeg = pitchWaveDeg + _joltPitchDeg
+			local sinkRoll = tonumber(workspace:GetAttribute("VS07_SinkRollDeg")) or 0
+			local sinkPitch = tonumber(workspace:GetAttribute("VS07_SinkPitchDeg")) or 0
+			local sinkDepth = tonumber(workspace:GetAttribute("VS07_SinkDepthStuds")) or 0
+			local totalRollDeg = rollWaveDeg + _currentListDeg + _currentHeelDeg + _joltRollDeg + krakenList + waveRoll + sinkRoll
+			local totalPitchDeg = pitchWaveDeg + _joltPitchDeg + sinkPitch
 			_currentRollDeg = totalRollDeg
 			_currentPitchDeg = totalPitchDeg
 
-			local draftDropY = -(flood.WaterLevel / 100) * 4.2
+			local draftDropY = -(flood.WaterLevel / 100) * 4.2 - sinkDepth
 			local rollRad = math.rad(totalRollDeg)
 			local pitchRad = math.rad(totalPitchDeg)
 

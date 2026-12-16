@@ -71,11 +71,16 @@ local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
 
 local disGui = playerGui:WaitForChild("VS06_DisasterHUD", 15) :: ScreenGui
 local hitMarker = disGui:WaitForChild("HitMarker") :: TextLabel
+local aimCrosshair = disGui:WaitForChild("AimCrosshair") :: Frame
+local aimDot = aimCrosshair:WaitForChild("Dot") :: Frame
+local aimRing = aimCrosshair:WaitForChild("Ring") :: Frame
+local aimRingStroke = aimRing:WaitForChild("RingStroke") :: UIStroke
 
 local equippedWeaponModels: { [Player]: Model } = {}
 local reloadStartAt = 0
 local reloadDur = 1.5
 local isReloading = false
+local isAdsHeld = false
 local hitMarkerToken = 0
 
 local function bindStudPress(btn: TextButton)
@@ -140,7 +145,9 @@ local function syncWeaponModel(p: Player)
 	local clone = template:Clone()
 	clone.Name = "Equipped3DWeapon_" .. wId
 	local handle = clone.PrimaryPart :: BasePart
-	clone:PivotTo(gripPart.CFrame * CFrame.new(0, -0.14, 0.05) * CFrame.Angles(math.rad(85), 0, 0))
+	-- RightHand local -Y points forward when Anim_Pistol_Aim raises arm -84 deg;
+	-- -90 deg X maps Flintlock barrel (-Z) -> hand forward (-Y) and barrel top (+Y) -> world UP!
+	clone:PivotTo(gripPart.CFrame * CFrame.new(0, -0.14, -0.04) * CFrame.Angles(math.rad(-90), 0, 0))
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = gripPart
 	weld.Part1 = handle
@@ -173,6 +180,10 @@ local function refreshWeaponUI()
 
 	local isWeapon = (slot == "Weapon")
 	weaponZone.Visible = isWeapon
+	aimCrosshair.Visible = isWeapon
+	if not isWeapon then
+		isAdsHeld = false
+	end
 	if dock1Stroke then
 		dock1Stroke.Color = if not isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
 		dock1Stroke.Thickness = if not isWeapon then 4.5 else 4
@@ -248,6 +259,14 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		reloadRemote:FireServer()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 		fireActiveWeapon()
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		isAdsHeld = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		isAdsHeld = false
 	end
 end)
 
@@ -319,9 +338,59 @@ fxRemote.OnClientEvent:Connect(function(payload)
 	end
 end)
 
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(dt: number)
 	if isReloading then
 		local frac = math.clamp((os.clock() - reloadStartAt) / math.max(0.1, reloadDur), 0, 1)
 		reloadFill.Size = UDim2.fromScale(frac, 1)
+	end
+
+	local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon")
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	local cam = Workspace.CurrentCamera
+
+	-- Smooth Over-the-Shoulder Aim Camera (Humanoid.CameraOffset + FOV zoom)
+	if hum then
+		local targetOff = if isWeapon then Vector3.new(1.85, 0.55, 0) else Vector3.zero
+		if (hum.CameraOffset - targetOff).Magnitude > 0.01 then
+			hum.CameraOffset = hum.CameraOffset:Lerp(targetOff, math.min(1, dt * 10))
+		end
+	end
+	if cam and cam.CameraType == Enum.CameraType.Custom and localPlayer:GetAttribute("VS05_Spraying") ~= true then
+		local targetFov = if not isWeapon then 70 elseif isAdsHeld then 52 else 60
+		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
+			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 10)
+		end
+	end
+
+	-- Face avatar smoothly toward camera aim & tint crosshair GOLD when Soft Aim-Assist locks a monster
+	if isWeapon and cam and hrp and char and char:GetAttribute("VS01_Ragdolled") ~= true then
+		local look = cam.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude > 0.1 then
+			local goalRoot = CFrame.lookAt(hrp.Position, hrp.Position + flat.Unit)
+			hrp.CFrame = hrp.CFrame:Lerp(goalRoot, math.min(1, dt * 14))
+		end
+
+		local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
+		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
+		local locked = false
+		local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		if mFolder then
+			for _, m in ipairs(mFolder:GetChildren()) do
+				local tp = (m:FindFirstChild("Weakpoint") or m:FindFirstChild("Shell")) :: BasePart?
+				if tp then
+					local toT = tp.Position - cam.CFrame.Position
+					if toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos then
+						locked = true
+						break
+					end
+				end
+			end
+		end
+		local c = if locked then UITheme.Colors.GlossGold else UITheme.Colors.White
+		aimDot.BackgroundColor3 = c
+		aimRingStroke.Color = c
 	end
 end)

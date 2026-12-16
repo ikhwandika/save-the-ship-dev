@@ -1,0 +1,199 @@
+--!strict
+-- WeaponCombatService (VS-06): Server-authoritative 2-Slot switching (Tool vs Weapon),
+-- Flintlock Pistol (Tier 1) magazine + auto-reload + unlimited reserve, and raycast hit validation.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
+
+local WeaponCombatService = {}
+
+type PlayerWeaponState = {
+	Slot: "Tool" | "Weapon",
+	WeaponId: string,
+	Ammo: number,
+	Reloading: boolean,
+	ReloadToken: number,
+	LastFireAt: number,
+}
+
+local _states: { [Player]: PlayerWeaponState } = {}
+local _fxRemote: RemoteEvent? = nil
+local _hitCallback: ((Player, Instance, Vector3, number, number) -> boolean)? = nil
+
+local function ensureState(player: Player): PlayerWeaponState
+	local st = _states[player]
+	if not st then
+		local def = WeaponRegistry.Get(WeaponRegistry.DefaultWeaponId)
+		st = {
+			Slot = "Tool",
+			WeaponId = def.Id,
+			Ammo = def.MagSize,
+			Reloading = false,
+			ReloadToken = 0,
+			LastFireAt = 0,
+		}
+		_states[player] = st
+		player:SetAttribute("VS06_ActiveSlot", st.Slot)
+		player:SetAttribute("VS06_WeaponId", st.WeaponId)
+		player:SetAttribute("VS06_Ammo", st.Ammo)
+		player:SetAttribute("VS06_MagSize", def.MagSize)
+		player:SetAttribute("VS06_Reloading", false)
+	end
+	return st
+end
+
+local function startReload(player: Player, st: PlayerWeaponState)
+	local def = WeaponRegistry.Get(st.WeaponId)
+	if st.Reloading or st.Ammo >= def.MagSize then
+		return
+	end
+	st.Reloading = true
+	st.ReloadToken += 1
+	local myTok = st.ReloadToken
+	player:SetAttribute("VS06_Reloading", true)
+	if _fxRemote then
+		_fxRemote:FireClient(player, { Action = "ReloadStart", Duration = def.ReloadSec, Sfx = def.ReloadSfx })
+	end
+	task.delay(def.ReloadSec, function()
+		if _states[player] ~= st or st.ReloadToken ~= myTok then
+			return
+		end
+		st.Reloading = false
+		st.Ammo = def.MagSize
+		player:SetAttribute("VS06_Reloading", false)
+		player:SetAttribute("VS06_Ammo", st.Ammo)
+		if _fxRemote then
+			_fxRemote:FireClient(player, { Action = "ReloadDone" })
+		end
+	end)
+end
+
+function WeaponCombatService.SetHitHandler(cb: (Player, Instance, Vector3, number, number) -> boolean)
+	_hitCallback = cb
+end
+
+function WeaponCombatService.Init(remotesFolder: Folder)
+	local function getRemote(name: string): RemoteEvent
+		local existing = remotesFolder:FindFirstChild(name)
+		if existing and existing:IsA("RemoteEvent") then
+			return existing
+		end
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = remotesFolder
+		return r
+	end
+
+	local slotRemote = getRemote("VS06_SetSlot")
+	local fireRemote = getRemote("VS06_WeaponFire")
+	local reloadRemote = getRemote("VS06_WeaponReload")
+	_fxRemote = getRemote("VS06_WeaponFX")
+
+	slotRemote.OnServerEvent:Connect(function(player: Player, slot: any)
+		if slot ~= "Tool" and slot ~= "Weapon" then
+			return
+		end
+		local st = ensureState(player)
+		st.Slot = slot
+		player:SetAttribute("VS06_ActiveSlot", slot)
+	end)
+
+	reloadRemote.OnServerEvent:Connect(function(player: Player)
+		local st = ensureState(player)
+		if st.Slot ~= "Weapon" then
+			return
+		end
+		startReload(player, st)
+	end)
+
+	fireRemote.OnServerEvent:Connect(function(player: Player, aimPos: any, targetInst: any)
+		if typeof(aimPos) ~= "Vector3" then
+			return
+		end
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		if not (char and hum and hrp and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true) then
+			return
+		end
+
+		local st = ensureState(player)
+		if st.Slot ~= "Weapon" or st.Reloading then
+			return
+		end
+		local def = WeaponRegistry.Get(st.WeaponId)
+		local now = os.clock()
+		if now - st.LastFireAt < def.FireCooldownSec * 0.85 then
+			return
+		end
+		if st.Ammo <= 0 then
+			startReload(player, st)
+			return
+		end
+
+		st.LastFireAt = now
+		st.Ammo -= 1
+		player:SetAttribute("VS06_Ammo", st.Ammo)
+
+		local origin = hrp.Position + Vector3.new(0, 1.4, 0) + hrp.CFrame.LookVector * 1.5
+		local dir = aimPos - origin
+		local dist = math.min(def.RangeStuds, dir.Magnitude)
+		local endPos = if dir.Magnitude > 0.1 then origin + dir.Unit * dist else origin + hrp.CFrame.LookVector * 30
+
+		local hitMonster = false
+		if _hitCallback and typeof(targetInst) == "Instance" and targetInst:IsA("BasePart") then
+			if (targetInst.Position - origin).Magnitude <= def.RangeStuds + 12 then
+				hitMonster = _hitCallback(player, targetInst, targetInst.Position, def.Damage, def.Knockback)
+				if hitMonster then
+					endPos = targetInst.Position
+				end
+			end
+		end
+
+		if _fxRemote then
+			_fxRemote:FireAllClients({
+				Action = "Shot",
+				Shooter = player,
+				Origin = origin,
+				EndPos = endPos,
+				Color = def.TrailColor,
+				Hit = hitMonster,
+				FireSfx = def.FireSfx,
+				HitSfx = def.HitSfx,
+			})
+		end
+
+		if st.Ammo <= 0 then
+			startReload(player, st)
+		end
+	end)
+
+	Players.PlayerAdded:Connect(function(p: Player)
+		ensureState(p)
+	end)
+	for _, p in ipairs(Players:GetPlayers()) do
+		ensureState(p)
+	end
+	Players.PlayerRemoving:Connect(function(p: Player)
+		_states[p] = nil
+	end)
+end
+
+function WeaponCombatService.Reset()
+	for _, p in ipairs(Players:GetPlayers()) do
+		local st = ensureState(p)
+		local def = WeaponRegistry.Get(st.WeaponId)
+		st.Slot = "Tool"
+		st.Ammo = def.MagSize
+		st.Reloading = false
+		st.ReloadToken += 1
+		p:SetAttribute("VS06_ActiveSlot", "Tool")
+		p:SetAttribute("VS06_Ammo", st.Ammo)
+		p:SetAttribute("VS06_Reloading", false)
+	end
+end
+
+return WeaponCombatService

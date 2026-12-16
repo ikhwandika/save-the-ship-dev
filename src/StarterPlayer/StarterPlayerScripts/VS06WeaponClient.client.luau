@@ -1,0 +1,281 @@
+--!strict
+-- VS06WeaponClient (VS-06): Permanent 2-Slot Custom Equipment ([1] Tool | [2] Flintlock Pistol),
+-- StarterGui.VS05_ToolHUD binding, Raycast Aim + Soft Aim-Assist, 6-round Mag + Auto-Reload UI,
+-- Flintlock 3D weld + PowderSmoke/MuzzleFlash + Shot Trail + HitMarker.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Sfx = require(Shared:WaitForChild("Sfx"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
+local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local slotRemote = remotes:WaitForChild("VS06_SetSlot") :: RemoteEvent
+local fireRemote = remotes:WaitForChild("VS06_WeaponFire") :: RemoteEvent
+local reloadRemote = remotes:WaitForChild("VS06_WeaponReload") :: RemoteEvent
+local fxRemote = remotes:WaitForChild("VS06_WeaponFX") :: RemoteEvent
+local toolsFolder = ReplicatedStorage:WaitForChild("Tools")
+
+-- Bind directly to StarterGui instances
+local toolGui = playerGui:WaitForChild("VS05_ToolHUD", 15) :: ScreenGui
+local dock1 = toolGui:WaitForChild("ActiveToolBar") :: Frame
+local slot1Click = dock1:WaitForChild("SlotClickBtn") :: TextButton
+local dock1Stroke = dock1:FindFirstChildOfClass("UIStroke")
+
+local slot2 = toolGui:WaitForChild("WeaponSlotCard") :: TextButton
+local slot2Stroke = slot2:FindFirstChildOfClass("UIStroke")
+local slot2Face = slot2:WaitForChild("Face") :: Frame
+local weaponNameLbl = slot2Face:WaitForChild("WeaponName") :: TextLabel
+local ammoLbl = slot2Face:WaitForChild("AmmoLabel") :: TextLabel
+local reloadBarBg = slot2Face:WaitForChild("ReloadBarBg") :: Frame
+local reloadFill = reloadBarBg:WaitForChild("Fill") :: Frame
+
+local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
+local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
+local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
+
+local disGui = playerGui:WaitForChild("VS06_DisasterHUD", 15) :: ScreenGui
+local hitMarker = disGui:WaitForChild("HitMarker") :: TextLabel
+
+local equippedWeaponModels: { [Player]: Model } = {}
+local reloadStartAt = 0
+local reloadDur = 1.5
+local isReloading = false
+local hitMarkerToken = 0
+
+local function bindStudPress(btn: TextButton)
+	local face = btn:FindFirstChild("Face")
+	if not (face and face:IsA("Frame")) then return end
+	btn.MouseButton1Down:Connect(function()
+		TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, 5) }):Play()
+	end)
+	local function rel()
+		TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	end
+	btn.MouseButton1Up:Connect(rel)
+	btn.MouseLeave:Connect(rel)
+end
+bindStudPress(fireBtn)
+bindStudPress(reloadBtn)
+
+local function clearWeaponModel(p: Player)
+	local old = equippedWeaponModels[p]
+	if old then
+		old:Destroy()
+		equippedWeaponModels[p] = nil
+	end
+end
+
+local function syncWeaponModel(p: Player)
+	clearWeaponModel(p)
+	local slot = p:GetAttribute("VS06_ActiveSlot")
+	local char = p.Character
+	if not char then return end
+
+	-- Toggle visibility of Slot [1] 3D tool so hands never hold two items at once
+	for _, child in ipairs(char:GetChildren()) do
+		if child:IsA("Model") and string.sub(child.Name, 1, 15) == "Equipped3DTool_" then
+			for _, bp in ipairs(child:GetDescendants()) do
+				if bp:IsA("BasePart") then
+					bp.LocalTransparencyModifier = if slot == "Weapon" then 1 else 0
+				end
+			end
+		end
+	end
+
+	if slot ~= "Weapon" then return end
+	local gripPart = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
+	local wId = tostring(p:GetAttribute("VS06_WeaponId") or WeaponRegistry.DefaultWeaponId)
+	local template = toolsFolder:FindFirstChild(wId) or toolsFolder:FindFirstChild("FlintlockPistol")
+	if not (gripPart and template and template:IsA("Model") and template.PrimaryPart) then return end
+
+	local clone = template:Clone()
+	clone.Name = "Equipped3DWeapon_" .. wId
+	local handle = clone.PrimaryPart :: BasePart
+	clone:PivotTo(gripPart.CFrame * CFrame.new(0, -0.05, -0.22) * CFrame.Angles(math.rad(-80), 0, 0))
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = gripPart
+	weld.Part1 = handle
+	weld.Parent = handle
+	clone.Parent = char
+	equippedWeaponModels[p] = clone
+end
+
+local function hookPlayer(p: Player)
+	p:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function() syncWeaponModel(p) end)
+	p:GetAttributeChangedSignal("VS06_WeaponId"):Connect(function() syncWeaponModel(p) end)
+	p.CharacterAdded:Connect(function()
+		task.defer(syncWeaponModel, p)
+	end)
+	if p.Character then syncWeaponModel(p) end
+end
+for _, p in ipairs(Players:GetPlayers()) do hookPlayer(p) end
+Players.PlayerAdded:Connect(hookPlayer)
+Players.PlayerRemoving:Connect(clearWeaponModel)
+
+local function refreshWeaponUI()
+	local slot = localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool"
+	local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
+	local ammo = tonumber(localPlayer:GetAttribute("VS06_Ammo")) or wDef.MagSize
+	local reloading = localPlayer:GetAttribute("VS06_Reloading") == true
+
+	weaponNameLbl.Text = wDef.DisplayName
+	ammoLbl.Text = if reloading then "RELOADING..." else string.format("%d / %d", ammo, wDef.MagSize)
+	ammoLbl.TextColor3 = if reloading then UITheme.Colors.GlossGold elseif ammo == 0 then UITheme.Colors.GlossRed else UITheme.Colors.White
+
+	local isWeapon = (slot == "Weapon")
+	weaponZone.Visible = isWeapon
+	if dock1Stroke then
+		dock1Stroke.Color = if not isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+		dock1Stroke.Thickness = if not isWeapon then 4.5 else 4
+	end
+	if slot2Stroke then
+		slot2Stroke.Color = if isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+		slot2Stroke.Thickness = if isWeapon then 4.5 else 4
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshWeaponUI)
+localPlayer:GetAttributeChangedSignal("VS06_Ammo"):Connect(refreshWeaponUI)
+localPlayer:GetAttributeChangedSignal("VS06_Reloading"):Connect(refreshWeaponUI)
+refreshWeaponUI()
+
+-- Raycast Aim + Soft Aim-Assist toward Kraken Weakpoints & Giant Crabs
+local function fireActiveWeapon()
+	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then return end
+	local cam = Workspace.CurrentCamera
+	local char = localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not (cam and char and hrp) then return end
+
+	local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
+	local camPos = cam.CFrame.Position
+	local camDir = cam.CFrame.LookVector
+
+	-- Soft Aim-Assist: scan active monsters within forgiving cone
+	local bestTarget: BasePart? = nil
+	local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
+	local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+	if mFolder then
+		for _, m in ipairs(mFolder:GetChildren()) do
+			local targetPart = (m:FindFirstChild("Weakpoint") or m:FindFirstChild("Shell")) :: BasePart?
+			if targetPart then
+				local toT = targetPart.Position - camPos
+				local dist = toT.Magnitude
+				if dist <= wDef.RangeStuds and dist > 0.5 then
+					local cosAng = camDir:Dot(toT.Unit)
+					if cosAng > bestCos then
+						bestCos = cosAng
+						bestTarget = targetPart
+					end
+				end
+			end
+		end
+	end
+
+	local aimPos = if bestTarget then bestTarget.Position else (camPos + camDir * wDef.RangeStuds)
+	fireRemote:FireServer(aimPos, bestTarget)
+end
+
+slot1Click.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.08)
+	slotRemote:FireServer("Tool")
+end)
+slot2.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.08)
+	slotRemote:FireServer("Weapon")
+end)
+fireBtn.Activated:Connect(fireActiveWeapon)
+reloadBtn.Activated:Connect(function() reloadRemote:FireServer() end)
+
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if processed then return end
+	if input.KeyCode == Enum.KeyCode.One then
+		Sfx.play("ui_click", nil, 0.08)
+		slotRemote:FireServer("Tool")
+	elseif input.KeyCode == Enum.KeyCode.Two then
+		Sfx.play("ui_click", nil, 0.08)
+		slotRemote:FireServer("Weapon")
+	elseif input.KeyCode == Enum.KeyCode.R and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		reloadRemote:FireServer()
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		fireActiveWeapon()
+	end
+end)
+
+-- Shot FX (Muzzle Smoke + Flash + Iron Shot Trail + HitMarker)
+local function spawnShotBeam(origin: Vector3, endPos: Vector3, color: Color3)
+	local dist = (endPos - origin).Magnitude
+	if dist < 0.2 then return end
+	local beam = Instance.new("Part")
+	beam.Name = "FlintlockTrail"
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.Material = Enum.Material.Neon
+	beam.Color = color
+	beam.Size = Vector3.new(0.22, 0.22, dist)
+	beam.CFrame = CFrame.lookAt(origin:Lerp(endPos, 0.5), endPos)
+	beam.Parent = Workspace
+	TweenService:Create(beam, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Transparency = 1,
+		Size = Vector3.new(0.04, 0.04, dist),
+	}):Play()
+	task.delay(0.18, function() if beam.Parent then beam:Destroy() end end)
+end
+
+fxRemote.OnClientEvent:Connect(function(payload)
+	if type(payload) ~= "table" then return end
+	if payload.Action == "ReloadStart" then
+		isReloading = true
+		reloadStartAt = os.clock()
+		reloadDur = tonumber(payload.Duration) or 1.5
+		reloadBarBg.Visible = true
+		Sfx.play(tostring(payload.Sfx or "pistol_reload"), nil, 0.05)
+	elseif payload.Action == "ReloadDone" then
+		isReloading = false
+		reloadBarBg.Visible = false
+	elseif payload.Action == "Shot" then
+		local shooter = payload.Shooter
+		local model = if shooter then equippedWeaponModels[shooter] else nil
+		local origin = if typeof(payload.Origin) == "Vector3" then payload.Origin else Vector3.zero
+		if model then
+			local mAtt = model:FindFirstChild("MuzzleAttachment", true)
+			if mAtt and mAtt:IsA("Attachment") then
+				origin = mAtt.WorldPosition
+				local sm = mAtt:FindFirstChild("PowderSmoke")
+				if sm and sm:IsA("ParticleEmitter") then sm:Emit(14) end
+				local fl = mAtt:FindFirstChild("MuzzleFlash")
+				if fl and fl:IsA("ParticleEmitter") then fl:Emit(10) end
+			end
+		end
+		if typeof(payload.EndPos) == "Vector3" then
+			spawnShotBeam(origin, payload.EndPos, if typeof(payload.Color) == "Color3" then payload.Color else UITheme.Colors.GlossGold)
+		end
+		Sfx.play(tostring(payload.FireSfx or "pistol_fire"), nil, 0.06)
+		if payload.Hit and shooter == localPlayer then
+			Sfx.play(tostring(payload.HitSfx or "pistol_hit"), nil, 0.04)
+			hitMarkerToken += 1
+			local tok = hitMarkerToken
+			hitMarker.Visible = true
+			task.delay(0.28, function()
+				if hitMarkerToken == tok then hitMarker.Visible = false end
+			end)
+		end
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if isReloading then
+		local frac = math.clamp((os.clock() - reloadStartAt) / math.max(0.1, reloadDur), 0, 1)
+		reloadFill.Size = UDim2.fromScale(frac, 1)
+	end
+end)

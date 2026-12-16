@@ -112,19 +112,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 
-		-- Dynamic Sea-Legs Balance Lean (counter-tilt LowerTorso RootJoint smoothly!)
+		-- Dynamic Sea-Legs Balance Lean (strictly Motor6D.Transform — never throws read-only C0 error!)
 		local lowerTorso = char:FindFirstChild("LowerTorso")
-		local rootJoint = if lowerTorso then lowerTorso:FindFirstChild("Root") :: Motor6D? else nil
-		if rootJoint then
-			if cachedRootJoint ~= rootJoint then
-				cachedRootJoint = rootJoint
-				baseRootC0 = rootJoint.C0
-			end
+		local rootJoint = if lowerTorso then lowerTorso:FindFirstChildOfClass("Motor6D") else nil
+		if rootJoint and rootJoint:IsA("Motor6D") then
 			local targetLean = math.rad(math.clamp(-rollDeg * 0.35, -8, 8))
 			currentLeanRad += (targetLean - currentLeanRad) * math.min(1, dt * 7)
-			if baseRootC0 then
-				rootJoint.C0 = baseRootC0 * CFrame.Angles(0, 0, currentLeanRad)
-			end
+			pcall(function()
+				rootJoint.Transform = rootJoint.Transform * CFrame.Angles(0, 0, currentLeanRad)
+			end)
 		end
 	end
 end)

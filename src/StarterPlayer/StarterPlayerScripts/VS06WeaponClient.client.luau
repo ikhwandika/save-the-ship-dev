@@ -218,6 +218,7 @@ end
 -- Raycast Aim + Soft Aim-Assist toward Abyssal Kraken (Head/Tentacles) & Barnacle Crabs
 local function fireActiveWeapon()
 	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then return end
+	if localPlayer:GetAttribute("VS02_IsHelmsman") == true or localPlayer:GetAttribute("VS07_InLifeboat") == true then return end
 	local cam = Workspace.CurrentCamera
 	local char = localPlayer.Character
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
@@ -371,7 +372,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		reloadFill.Size = UDim2.fromScale(frac, 1)
 	end
 
-	local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon")
+	local isBlocked = (localPlayer:GetAttribute("VS02_IsHelmsman") == true) or (localPlayer:GetAttribute("VS07_InLifeboat") == true)
+	local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon") and not isBlocked
+	aimCrosshair.Visible = isWeapon
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil

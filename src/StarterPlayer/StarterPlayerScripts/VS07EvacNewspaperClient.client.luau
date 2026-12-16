@@ -6,6 +6,7 @@
 -- + Spinning Maritime Front-Page Newspaper ("THE HARBOR CHRONICLE").
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -218,6 +219,8 @@ local function startCutscene(mode: CutsceneMode, duration: number, lb: Model?)
 	table.clear(cutsceneEventsFired)
 	cam.CameraType = Enum.CameraType.Scriptable
 	if skipBtn then skipBtn.Visible = false end
+	if topPill then topPill.Visible = false end
+	ProximityPromptService.Enabled = false
 
 	if mode == "PONRIntro" then
 		setLetterbox(true, "ABANDON SHIP!", "HULL FLOODED 100% • REACH THE STERN LIFEBOAT!")
@@ -235,6 +238,8 @@ local function stopCutscene()
 	setLetterbox(false, nil, nil)
 	if skipBtn then skipBtn.Visible = false end
 	if seatedTrack and seatedTrack.IsPlaying then seatedTrack:Stop(0.15) end
+	if not inLifeboat then ProximityPromptService.Enabled = true end
+	if ponrActive and topPill then topPill.Visible = true end
 	if camMode == "None" then return end
 	camMode = "None"
 	camLifeboat = nil
@@ -329,6 +334,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 	local act = payload.Action
 	if act == "Reset" then
 		ponrActive = false; inLifeboat = false; shoutBtn.Visible = false; backdrop.Visible = false
+		ProximityPromptService.Enabled = true
 		stopSiren(); clearSinkingVFX(); stopCutscene()
 		if topPill then topPill.Visible = false end
 	elseif act == "PONRStart" then
@@ -343,6 +349,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 		Sfx.play("engine_explode", nil, 0.04); spawnExplosionFX(payload.Pos, 1.0); addTrauma(0.65)
 	elseif act == "BoardedLifeboat" then
 		inLifeboat = true; shoutBtn.Visible = true; Sfx.play("ui_perfect", nil, 0.06)
+		ProximityPromptService.Enabled = false
 		-- Play R15 Brace/Hold animation while seated in lifeboat!
 		local char = localPlayer.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil

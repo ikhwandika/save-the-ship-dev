@@ -99,7 +99,7 @@ local function releaseHelm()
 end
 
 local function canHoldHelm(player: Player): boolean
-	if _arrived then
+	if _arrived or Workspace:GetAttribute("VS07_PONRActive") == true then
 		return false
 	end
 	local character = player.Character
@@ -226,10 +226,17 @@ function NavigationService.Init(remotesFolder: Folder)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastInputAt[player] = nil
 		_lastAutoAt[player] = nil
+		_lastHornAt[player] = nil
 		if _helmsman == player then
 			releaseHelm()
 		end
 	end)
+end
+
+function NavigationService.ForceReleaseHelm()
+	if _helmsman then
+		releaseHelm()
+	end
 end
 
 -- Called every time the vessel is (re)built: wires the "Take the Helm" prompt onto the helm console collider.
@@ -414,7 +421,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		if helmsman then
 			-- 1. Manual Helm: full steering authority (works forward and reverse)
 			local speedFactor = math.clamp(math.abs(_speed) / 12, 0.35, 1.25)
-			yawRate = -_steer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag
+			yawRate = -_smoothSteer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag
 		elseif _autopilotLeft > 0 then
 			-- 2. Autopilot Trim (13s): follows lane centerline, does NOT dodge reefs
 			_autopilotLeft = math.max(0, _autopilotLeft - dt)

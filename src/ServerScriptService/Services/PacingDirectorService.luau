@@ -99,10 +99,20 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	local activeThreats = countActiveThreats(floodState, crisisState)
 	local intervalMult = if pCount <= 1 then _preset.CrisisIntervalSoloMult else _preset.CrisisIntervalCoopMult
 
-	-- ACT 1 (BAY: 0-17%) — Zero-Text-Wall Onboarding: 1 gentle breach at 6%
-	if progressPct >= 6 and not _onboardingDone then
+	-- ACT 1 (BAY: 0-17%) — Zero-Text-Wall Onboarding: 1 gentle breach at 10% with clear alert
+	if progressPct >= 10 and not _onboardingDone then
 		_onboardingDone = true
 		HullFloodingService.SpawnBreach()
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Crabs",
+				Text = "HULL LEAK BELOW DECK! PRESS [F] AUTO & PATCH!",
+				Duration = 4.2,
+			})
+		end
 		return
 	end
 

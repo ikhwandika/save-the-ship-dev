@@ -359,10 +359,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 	-- Crystal-Clear Captain Ship-Status Diagnostic Banner (answers WHY ship is slow/stopped!)
 	local engFailed = latestSnap and latestSnap.EngineFailed == true
 	local waterPct = if latestSnap then (tonumber(latestSnap.WaterLevel) or 0) else 0
+	local activeBreaches = if latestSnap then (tonumber(latestSnap.ActiveBreaches) or 0) else 0
 	local krakenFactor = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0
 	local reefWarn = tonumber(workspace:GetAttribute("VS08_ReefWarnDir")) or 0
 
-	if engFailed then
+	if waterPct >= 75 then
+		diagPill.Visible = true
+		diagPill.BackgroundColor3 = Color3.fromRGB(224, 34, 34)
+		diagLbl.Text = string.format("🚨 FLOODING CRITICAL (%d%%)! PRESS [F] AUTO & PATCH!", math.floor(waterPct))
+	elseif engFailed then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(204, 44, 38)
 		diagLbl.Text = "⚠ ENGINE BROKEN! SPEED -85% — CREW REPAIR BOILER!"
@@ -382,10 +387,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 62, 28)
 		diagLbl.Text = string.format("🔥 BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", math.floor(heat))
-	elseif waterPct >= 65 then
+	elseif activeBreaches > 0 and waterPct >= 15 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(36, 112, 198)
-		diagLbl.Text = string.format("🌊 HEAVY FLOODING (%d%%)! HULL DRAG — PUMP & PATCH!", math.floor(waterPct))
+		diagLbl.Text = string.format("⚠ HULL LEAK BELOW (%d%% WATER)! PRESS [F] AUTO & PATCH!", math.floor(waterPct))
 	elseif math.abs(throttleFrac) < 0.05 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(186, 134, 24)

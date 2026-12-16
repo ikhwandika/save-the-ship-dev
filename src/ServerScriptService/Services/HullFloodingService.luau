@@ -398,9 +398,10 @@ end
 function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Player) -> ()): FloodState
 	local activeBreaches = countActiveBreaches()
 
-	-- Stage 1: Inflow from open breaches
+	-- Stage 1: Inflow from open breaches (fair Solo 0.55x scaling so 1p Captains have time to engage Autopilot & patch!)
 	if activeBreaches > 0 then
-		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * dt
+		local soloMult = if #Players:GetPlayers() <= 1 then 0.55 else 1.0
+		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * soloMult * dt
 	end
 
 	-- Stage 2: Active Bilge Pump drainage

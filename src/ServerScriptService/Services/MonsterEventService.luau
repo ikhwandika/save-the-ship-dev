@@ -13,6 +13,7 @@ local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
+local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
 
 local MonsterEventService = {}
@@ -451,12 +452,14 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 
 	-- 1. Check Shared Boss Kraken HP
 	if _boss and not _boss.Sinking and _boss.Id == mid then
+		RoundAwardTracker.RecordMonsterHit(shooter)
 		_boss.HP -= dmg
 		_boss.HitFlashUntil = os.clock() + 0.14
 		if _boss.HP <= 0 then
 			_boss.HP = 0
 			_boss.Sinking = true
 			_boss.SinkProgress = 0
+			RoundAwardTracker.RecordKrakenSlain()
 			local prevBounty = tonumber(workspace:GetAttribute("VS06_BossBountyTotal")) or 0
 			workspace:SetAttribute("VS06_BossBountyTotal", prevBounty + 250)
 			broadcastBossState(nil)
@@ -482,6 +485,7 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 	-- 2. Check Barnacle Crab Raiders
 	for idx, c in ipairs(_crabs) do
 		if c.Id == mid then
+			RoundAwardTracker.RecordMonsterHit(shooter)
 			c.HP -= dmg
 			local hrp = shooter.Character and shooter.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp and _hullRoot then

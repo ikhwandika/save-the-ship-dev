@@ -1,0 +1,838 @@
+--!strict
+-- LifeboatPONRService (VS-07): Atomic PONR (25s 3-Stage Blockbuster Sinking),
+-- Blender SharedLifeboat (6 seats, Anti-Grief Auto-Launch, Swim-to-Lifeboat 4s window,
+-- Seated Whistle/Flare [Q]), Physical Golden Captain's Chest (Heavy Carry + Drop-on-Ragdoll Relay),
+-- Harbor Arrival Win settlement, & Co-op Ready-Vote (12s auto-start).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+
+local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
+local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
+
+local LifeboatPONRService = {}
+
+local PONR_DURATION_SEC = 25.0
+local LIFEBOAT_LOCAL_CF = CFrame.new(18, ShipConfig.DeckUpperY, 44) * CFrame.Angles(0, math.rad(-90), 0)
+local CHEST_SPAWN_LOCAL = Vector3.new(0, ShipConfig.DeckUpperY, -18)
+local SEAT_OFFSETS = {
+	Vector3.new(-1.4, 2.3, -3.2),
+	Vector3.new( 1.4, 2.3, -3.2),
+	Vector3.new(-1.4, 2.3,  0.0),
+	Vector3.new( 1.4, 2.3,  0.0),
+	Vector3.new(-1.4, 2.3,  3.2),
+	Vector3.new( 1.4, 2.3,  3.2),
+}
+
+local _vessel: Model? = nil
+local _hullRoot: BasePart? = nil
+local _evacRemote: RemoteEvent? = nil
+local _shoutRemote: RemoteEvent? = nil
+local _readyRemote: RemoteEvent? = nil
+local _onRestartCb: (() -> ())? = nil
+local _onStopThreatsCb: (() -> ())? = nil
+
+local _state: "IDLE" | "PONR_EVAC" | "LAUNCHING" | "SETTLED" = "IDLE"
+local _roundId = 0
+local _roundTxId = ""
+local _ponrTimer = 0
+local _ponrIntroHold = 0
+local _launchTargetDuration = 8.2
+local _pendingWinOutcome = false
+local _peakWaterPct = 0
+local _lastSalvageScore = 0
+
+local _lifeboat: Model? = nil
+local _lifeboatDockWeld: WeldConstraint? = nil
+local _lifeboatHeartbeat: RBXScriptConnection? = nil
+local _seatWelds: { [Player]: WeldConstraint } = {}
+local _chestSeatWeld: WeldConstraint? = nil
+local _lifeboatPrompt: ProximityPrompt? = nil
+local _lifeboatCounterLbl: TextLabel? = nil
+local _boarded: { [Player]: number } = {} -- player -> seat index 1..6
+local _launchElapsed = 0
+local _launchStartCF = CFrame.identity
+local _launchSide = 1
+
+local _chestModel: Model? = nil
+local _chestPrompt: ProximityPrompt? = nil
+local _chestCarrier: Player? = nil
+local _chestVisualCarry: Model? = nil
+local _chestLocalPos = CHEST_SPAWN_LOCAL
+local _chestVelocityLocal = Vector3.zero
+local _chestSecured = false
+local _chestLost = false
+
+local _blastsFired = { false, false, false }
+local _readyPlayers: { [Player]: boolean } = {}
+local _autoRestartAt = 0
+local _lastShoutAt: { [Player]: number } = {}
+
+local function getVS07Asset(name: string): Model?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local vs07 = assets and assets:FindFirstChild("VS07")
+	local m = vs07 and vs07:FindFirstChild(name)
+	if m and m:IsA("Model") then return m end
+	return nil
+end
+
+local function getActiveFolder(): Folder
+	local f = Workspace:FindFirstChild("VS07_ActiveEvac")
+	if f and f:IsA("Folder") then return f end
+	local nf = Instance.new("Folder")
+	nf.Name = "VS07_ActiveEvac"
+	nf.Parent = Workspace
+	return nf
+end
+
+local function countBoarded(): number
+	local n = 0
+	for p, _ in pairs(_boarded) do
+		if p.Parent == Players then n += 1 end
+	end
+	return n
+end
+
+local function updateLifeboatCounter()
+	if _lifeboatCounterLbl then
+		local total = math.max(1, #Players:GetPlayers())
+		_lifeboatCounterLbl.Text = string.format("LIFEBOAT • %d / %d ABOARD", countBoarded(), total)
+	end
+end
+
+local function clearCarryVisual()
+	if _chestVisualCarry and _chestVisualCarry.Parent then
+		_chestVisualCarry:Destroy()
+	end
+	_chestVisualCarry = nil
+end
+
+local function restorePlayerSpeed(player: Player)
+	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if hum then
+		hum.WalkSpeed = 16
+		hum.JumpPower = 50
+	end
+	player:SetAttribute("VS07_CarryingChest", false)
+end
+
+local function dropChestFromCarrier(player: Player, impulseLocal: Vector3?)
+	if _chestCarrier ~= player then return end
+	_chestCarrier = nil
+	clearCarryVisual()
+	restorePlayerSpeed(player)
+	RoundAwardTracker.RecordChestDropped(player)
+
+	local root = _hullRoot
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and hrp then
+		local lp = root.CFrame:PointToObjectSpace(hrp.Position)
+		_chestLocalPos = Vector3.new(math.clamp(lp.X, -22, 22), ShipConfig.DeckUpperY, math.clamp(lp.Z, -48, 48))
+		_chestVelocityLocal = impulseLocal or Vector3.new(10, 0, 4)
+	end
+	if _chestModel then
+		for _, d in ipairs(_chestModel:GetDescendants()) do
+			if d:IsA("BasePart") and d.Name ~= "PivotRoot" then d.Transparency = 0 end
+		end
+	end
+	if _chestPrompt then _chestPrompt.Enabled = true end
+	if _evacRemote then
+		_evacRemote:FireAllClients({
+			Action = "ChestEvent",
+			Text = player.DisplayName .. " DROPPED THE GOLDEN CHEST!",
+		})
+	end
+end
+
+local function attachChestToCarrier(player: Player)
+	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local torso = if char then (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")) :: BasePart? else nil
+	if not (char and hum and torso) then return end
+
+	_chestCarrier = player
+	player:SetAttribute("VS07_CarryingChest", true)
+	hum.WalkSpeed = 12.8 -- -20% heavy carry speed!
+	hum.JumpPower = 42
+
+	-- Hide deck chest while carried
+	if _chestModel then
+		for _, d in ipairs(_chestModel:GetDescendants()) do
+			if d:IsA("BasePart") then d.Transparency = 1 end
+		end
+	end
+	if _chestPrompt then _chestPrompt.Enabled = false end
+
+	-- Attach physical scaled chest in front of player's hands
+	clearCarryVisual()
+	local tpl = getVS07Asset("CaptainsGoldenChest")
+	if tpl then
+		local carry = tpl:Clone()
+		carry.Name = "VS07_CarriedChest"
+		local rp = carry.PrimaryPart or carry:FindFirstChildWhichIsA("BasePart")
+		if rp then
+			for _, d in ipairs(carry:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Anchored = false
+					d.CanCollide = false
+					d.CanQuery = false
+					d.Massless = true
+				end
+			end
+			carry:PivotTo(torso.CFrame * CFrame.new(0, -0.35, -1.75))
+			for _, d in ipairs(carry:GetDescendants()) do
+				if d:IsA("BasePart") and d ~= rp then
+					local w = Instance.new("WeldConstraint")
+					w.Part0 = rp
+					w.Part1 = d
+					w.Parent = d
+				end
+			end
+			local handWeld = Instance.new("WeldConstraint")
+			handWeld.Part0 = torso
+			handWeld.Part1 = rp
+			handWeld.Parent = rp
+			carry.Parent = char
+			_chestVisualCarry = carry
+		else
+			carry:Destroy()
+		end
+	end
+
+	if _evacRemote then
+		_evacRemote:FireAllClients({
+			Action = "ChestEvent",
+			Text = player.DisplayName .. " GRABBED THE CAPTAIN'S GOLDEN CHEST (+150)!",
+		})
+	end
+end
+
+local function boardPlayer(player: Player)
+	if _boarded[player] then return end
+	if _state ~= "PONR_EVAC" and _state ~= "LAUNCHING" then return end
+	local used: { [number]: boolean } = {}
+	for _, idx in pairs(_boarded) do used[idx] = true end
+	local seatIdx = 1
+	for i = 1, 6 do
+		if not used[i] then seatIdx = i; break end
+	end
+	_boarded[player] = seatIdx
+	player:SetAttribute("VS07_InLifeboat", true)
+	ShipPhysicsRagdollService.RecoverRagdoll(player)
+
+	-- Secure Captain's Golden Chest inside the lifeboat (welded to PivotRoot so 0 jitter!)
+	if _chestCarrier == player then
+		_chestCarrier = nil
+		_chestSecured = true
+		clearCarryVisual()
+		restorePlayerSpeed(player)
+		RoundAwardTracker.RecordChestSaved(player)
+		local lbRoot = _lifeboat and _lifeboat.PrimaryPart
+		if _chestModel and lbRoot then
+			local chRoot = _chestModel.PrimaryPart or _chestModel:FindFirstChildWhichIsA("BasePart")
+			if chRoot then
+				for _, d in ipairs(_chestModel:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Anchored = false
+						d.CanCollide = false
+						d.Massless = true
+						if d.Name ~= "PivotRoot" then d.Transparency = 0 end
+					end
+				end
+				_chestModel:PivotTo(lbRoot.CFrame * CFrame.new(0, 1.0, 0))
+				for _, d in ipairs(_chestModel:GetDescendants()) do
+					if d:IsA("BasePart") and d ~= chRoot then
+						local w = Instance.new("WeldConstraint")
+						w.Part0 = chRoot
+						w.Part1 = d
+						w.Parent = d
+					end
+				end
+				local cw = Instance.new("WeldConstraint")
+				cw.Name = "VS07_ChestSeatWeld"
+				cw.Part0 = lbRoot
+				cw.Part1 = chRoot
+				cw.Parent = chRoot
+				_chestSeatWeld = cw
+			end
+		end
+		if _evacRemote then
+			_evacRemote:FireAllClients({
+				Action = "ChestEvent",
+				Text = "GOLDEN CHEST SECURED IN LIFEBOAT! +150 SALVAGE!",
+			})
+		end
+	end
+
+	-- Weld seated player cleanly to Lifeboat PivotRoot (0 jitter at 60+ FPS!)
+	local lbRoot = _lifeboat and _lifeboat.PrimaryPart
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if lbRoot and hrp and hum then
+		if _seatWelds[player] then _seatWelds[player]:Destroy() end
+		hum.Sit = true
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.CFrame = lbRoot.CFrame * CFrame.new(SEAT_OFFSETS[seatIdx])
+		local sw = Instance.new("WeldConstraint")
+		sw.Name = "VS07_SeatWeld"
+		sw.Part0 = lbRoot
+		sw.Part1 = hrp
+		sw.Parent = hrp
+		_seatWelds[player] = sw
+	end
+
+	updateLifeboatCounter()
+	if _evacRemote then
+		_evacRemote:FireClient(player, { Action = "BoardedLifeboat", Seat = seatIdx })
+	end
+
+	-- Anti-Grief Auto-Launch: if 100% of active crew are aboard, launch after 1.0s dramatic beat!
+	local totalPlayers = math.max(1, #Players:GetPlayers())
+	if _state == "PONR_EVAC" and countBoarded() >= totalPlayers then
+		_ponrTimer = math.min(_ponrTimer, 1.0)
+	end
+end
+
+local function spawnLifeboatAndChest()
+	local root = _hullRoot
+	if not root then return end
+	local folder = getActiveFolder()
+	folder:ClearAllChildren()
+
+	-- 1. SharedLifeboat on open stern deck (welded natively to HullRoot for 60 FPS zero-jitter!)
+	local lbTpl = getVS07Asset("SharedLifeboat")
+	if lbTpl then
+		local lb = lbTpl:Clone()
+		lb.Name = "ActiveSharedLifeboat"
+		lb.Parent = folder
+		lb:PivotTo(root.CFrame * LIFEBOAT_LOCAL_CF)
+		_lifeboat = lb
+
+		local rp = lb.PrimaryPart or lb:FindFirstChildWhichIsA("BasePart")
+		if rp then
+			for _, d in ipairs(lb:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Anchored = false
+					d.CanCollide = false
+					d.Massless = true
+				end
+			end
+			for _, d in ipairs(lb:GetDescendants()) do
+				if d:IsA("BasePart") and d ~= rp then
+					local w = Instance.new("WeldConstraint")
+					w.Part0 = rp
+					w.Part1 = d
+					w.Parent = d
+				end
+			end
+			local dockWeld = Instance.new("WeldConstraint")
+			dockWeld.Name = "VS07_LifeboatDockWeld"
+			dockWeld.Part0 = root
+			dockWeld.Part1 = rp
+			dockWeld.Parent = rp
+			_lifeboatDockWeld = dockWeld
+			local pr = Instance.new("ProximityPrompt")
+			pr.Name = "BoardLifeboatPrompt"
+			pr.ActionText = "BOARD LIFEBOAT"
+			pr.ObjectText = "Shared Rescue Boat"
+			pr.KeyboardKeyCode = Enum.KeyCode.E
+			pr.HoldDuration = 0
+			pr.MaxActivationDistance = 16
+			pr.RequiresLineOfSight = false
+			pr.Parent = rp
+			pr.Triggered:Connect(function(p: Player)
+				boardPlayer(p)
+			end)
+			_lifeboatPrompt = pr
+
+			local bb = Instance.new("BillboardGui")
+			bb.Name = "LifeboatBeacon"
+			bb.Size = UDim2.fromOffset(220, 44)
+			bb.StudsOffset = Vector3.new(0, 7.5, 0)
+			bb.AlwaysOnTop = true
+			bb.MaxDistance = 260
+			bb.Parent = rp
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.FredokaOne
+			lbl.TextSize = 20
+			lbl.TextColor3 = Color3.fromRGB(255, 206, 56)
+			lbl.Text = "LIFEBOAT • 0 / 1 ABOARD"
+			lbl.Parent = bb
+			local st = Instance.new("UIStroke")
+			st.Thickness = 3
+			st.Color = Color3.fromRGB(18, 18, 18)
+			st.Parent = lbl
+			_lifeboatCounterLbl = lbl
+			updateLifeboatCounter()
+		end
+	end
+
+	-- 2. Captain's Golden Chest near Bridge (Risk-Reward!)
+	local chTpl = getVS07Asset("CaptainsGoldenChest")
+	if chTpl then
+		local ch = chTpl:Clone()
+		ch.Name = "ActiveGoldenChest"
+		ch.Parent = folder
+		_chestLocalPos = CHEST_SPAWN_LOCAL
+		_chestVelocityLocal = Vector3.zero
+		ch:PivotTo(root.CFrame * CFrame.new(_chestLocalPos))
+		_chestModel = ch
+
+		local rp = ch.PrimaryPart or ch:FindFirstChildWhichIsA("BasePart")
+		if rp then
+			local pr = Instance.new("ProximityPrompt")
+			pr.Name = "GrabChestPrompt"
+			pr.ActionText = "GRAB GOLDEN CHEST (+150)"
+			pr.ObjectText = "Captain's Treasure"
+			pr.KeyboardKeyCode = Enum.KeyCode.E
+			pr.HoldDuration = 0
+			pr.MaxActivationDistance = 12
+			pr.RequiresLineOfSight = false
+			pr.Parent = rp
+			pr.Triggered:Connect(function(p: Player)
+				if _state == "PONR_EVAC" and not _chestCarrier and not _chestSecured and not _chestLost and not _boarded[p] then
+					attachChestToCarrier(p)
+				end
+			end)
+			_chestPrompt = pr
+
+			local bb = Instance.new("BillboardGui")
+			bb.Size = UDim2.fromOffset(190, 34)
+			bb.StudsOffset = Vector3.new(0, 4.2, 0)
+			bb.AlwaysOnTop = true
+			bb.MaxDistance = 140
+			bb.Parent = rp
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.FredokaOne
+			lbl.TextSize = 16
+			lbl.TextColor3 = Color3.fromRGB(255, 224, 72)
+			lbl.Text = "CAPTAIN'S CHEST (+150)"
+			lbl.Parent = bb
+			local st = Instance.new("UIStroke")
+			st.Thickness = 2.5
+			st.Color = Color3.fromRGB(18, 18, 18)
+			st.Parent = lbl
+		end
+	end
+end
+
+local function broadcastReadyState()
+	if not _evacRemote then return end
+	local readyCount = 0
+	for p, isR in pairs(_readyPlayers) do
+		if isR and p.Parent == Players then readyCount += 1 end
+	end
+	local total = math.max(1, #Players:GetPlayers())
+	local timeLeft = math.max(0, math.ceil(_autoRestartAt - os.clock()))
+	_evacRemote:FireAllClients({
+		Action = "ReadyUpdate",
+		ReadyCount = readyCount,
+		TotalCrew = total,
+		AutoStartLeft = timeLeft,
+	})
+end
+
+local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LOST")
+	if _state == "SETTLED" then return end
+	_state = "SETTLED"
+	table.clear(_readyPlayers)
+
+	local survived: { Player } = {}
+	if outcome == "HARBOR_ARRIVAL" then
+		survived = Players:GetPlayers()
+	else
+		for p, _ in pairs(_boarded) do
+			if p.Parent == Players then table.insert(survived, p) end
+		end
+	end
+
+	local bossBounty = tonumber(workspace:GetAttribute("VS06_BossBountyTotal")) or 0
+	local chestBonus = if _chestSecured then 150 else 0
+	local summary = RoundAwardTracker.BuildSummary(
+		_roundTxId,
+		_roundId,
+		outcome,
+		survived,
+		_lastSalvageScore,
+		bossBounty,
+		chestBonus,
+		_peakWaterPct
+	)
+
+	-- Co-op auto-start in 12s (Solo waits cleanly for Sail Again click or auto-start)
+	_autoRestartAt = if #Players:GetPlayers() > 1 then (os.clock() + 12.0) else 0
+
+	if _evacRemote then
+		_evacRemote:FireAllClients({
+			Action = "ShowNewspaper",
+			Summary = summary,
+			IsCoop = #Players:GetPlayers() > 1,
+		})
+	end
+end
+
+function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), onStopThreats: () -> ())
+	_onRestartCb = onRestart
+	_onStopThreatsCb = onStopThreats
+
+	local function getRemote(name: string): RemoteEvent
+		local existing = remotesFolder:FindFirstChild(name)
+		if existing and existing:IsA("RemoteEvent") then return existing end
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = remotesFolder
+		return r
+	end
+
+	_evacRemote = getRemote("VS07_EvacNewspaper")
+	_shoutRemote = getRemote("VS07_LifeboatShout")
+	_readyRemote = getRemote("VS07_SailAgainReady")
+	local devRemote = getRemote("VS07_RequestTestOutcome")
+	local skipRemote = getRemote("VS07_SkipCutscene")
+
+	skipRemote.OnServerEvent:Connect(function(_player: Player)
+		if _state ~= "LAUNCHING" then return end
+		if _launchElapsed < 1.8 then return end
+		if #Players:GetPlayers() <= 1 then
+			if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
+			if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end
+			if _pendingWinOutcome then
+				settleRound("HARBOR_ARRIVAL")
+			else
+				settleRound(if countBoarded() > 0 then "PARTIAL_SAVE" else "SHIP_LOST")
+			end
+		end
+	end)
+
+	-- Seated player [Q] "SHOUT HURRY!" whistle + flare beacon
+	_shoutRemote.OnServerEvent:Connect(function(player: Player)
+		if not _boarded[player] or (_state ~= "PONR_EVAC" and _state ~= "LAUNCHING") then return end
+		local now = os.clock()
+		if (now - (_lastShoutAt[player] or 0)) < 2.2 then return end
+		_lastShoutAt[player] = now
+		if _evacRemote and _lifeboat and _lifeboat.PrimaryPart then
+			_evacRemote:FireAllClients({
+				Action = "LifeboatShout",
+				Sender = player.DisplayName,
+				Pos = _lifeboat.PrimaryPart.Position,
+			})
+		end
+	end)
+
+	-- SAIL AGAIN! (Instant in Solo, Ready-Vote + 12s auto-start in Co-op)
+	_readyRemote.OnServerEvent:Connect(function(player: Player)
+		if _state ~= "SETTLED" then return end
+		local total = math.max(1, #Players:GetPlayers())
+		if total <= 1 then
+			if _onRestartCb then _onRestartCb() end
+			return
+		end
+		_readyPlayers[player] = true
+		local readyCount = 0
+		for p, r in pairs(_readyPlayers) do
+			if r and p.Parent == Players then readyCount += 1 end
+		end
+		broadcastReadyState()
+		if readyCount >= total and _onRestartCb then
+			_onRestartCb()
+		end
+	end)
+
+	-- DEV QA buttons: ForcePONR & ForceWin
+	devRemote.OnServerEvent:Connect(function(_player: Player, kind: any)
+		if kind == "ForcePONR" then
+			LifeboatPONRService.TriggerPONR()
+		elseif kind == "ForceWin" then
+			LifeboatPONRService.TriggerHarborArrival()
+		end
+	end)
+end
+
+function LifeboatPONRService.AttachVessel(vessel: Model)
+	_vessel = vessel
+	_hullRoot = vessel.PrimaryPart
+end
+
+function LifeboatPONRService.Reset(roundId: number)
+	_state = "IDLE"
+	_roundId = roundId
+	_roundTxId = string.format("RND_%d_%d", roundId, math.floor(os.clock() * 100))
+	_ponrTimer = 0
+	_ponrIntroHold = 0
+	_pendingWinOutcome = false
+	_peakWaterPct = 0
+	_lastSalvageScore = 0
+	_launchElapsed = 0
+	_chestCarrier = nil
+	_chestSecured = false
+	_chestLost = false
+	_blastsFired = { false, false, false }
+	_autoRestartAt = 0
+	if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
+	if _lifeboatDockWeld then _lifeboatDockWeld:Destroy(); _lifeboatDockWeld = nil end
+	if _chestSeatWeld then _chestSeatWeld:Destroy(); _chestSeatWeld = nil end
+	for _, w in pairs(_seatWelds) do
+		if w and w.Parent then w:Destroy() end
+	end
+	table.clear(_seatWelds)
+	table.clear(_boarded)
+	table.clear(_readyPlayers)
+	table.clear(_lastShoutAt)
+	clearCarryVisual()
+
+	local folder = Workspace:FindFirstChild("VS07_ActiveEvac")
+	if folder then folder:ClearAllChildren() end
+	_lifeboat = nil
+	_lifeboatPrompt = nil
+	_lifeboatCounterLbl = nil
+	_chestModel = nil
+	_chestPrompt = nil
+
+	workspace:SetAttribute("VS07_SinkRollDeg", 0)
+	workspace:SetAttribute("VS07_SinkPitchDeg", 0)
+	workspace:SetAttribute("VS07_SinkDepthStuds", 0)
+	workspace:SetAttribute("VS07_PONRActive", false)
+	workspace:SetAttribute("VS06_BossBountyTotal", 0)
+
+	for _, p in ipairs(Players:GetPlayers()) do
+		p:SetAttribute("VS07_InLifeboat", false)
+		local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.Sit = false end
+		restorePlayerSpeed(p)
+	end
+
+	RoundAwardTracker.Reset()
+	if _evacRemote then
+		_evacRemote:FireAllClients({ Action = "Reset" })
+	end
+end
+
+function LifeboatPONRService.IsActive(): boolean
+	return _state ~= "IDLE"
+end
+
+function LifeboatPONRService.TriggerPONR(): boolean
+	if _state ~= "IDLE" then return false end
+	_state = "PONR_EVAC"
+	_ponrTimer = PONR_DURATION_SEC
+	_ponrIntroHold = 2.2 -- Hold 25s escape countdown during 2.2s PONR Alert Shot so crew loses 0s!
+	_blastsFired = { false, false, false }
+	workspace:SetAttribute("VS07_PONRActive", true)
+	if _onStopThreatsCb then _onStopThreatsCb() end
+
+	spawnLifeboatAndChest()
+	if _evacRemote then
+		_evacRemote:FireAllClients({
+			Action = "PONRStart",
+			Duration = PONR_DURATION_SEC,
+			IntroDuration = 2.2,
+			Lifeboat = _lifeboat,
+			RoundTxId = _roundTxId,
+		})
+	end
+	return true
+end
+
+function LifeboatPONRService.TriggerHarborArrival(): boolean
+	if _state ~= "IDLE" then return false end
+	_state = "LAUNCHING"
+	_pendingWinOutcome = true
+	_launchElapsed = 0
+	_launchTargetDuration = 7.0
+	if _onStopThreatsCb then _onStopThreatsCb() end
+	if _evacRemote then
+		_evacRemote:FireAllClients({
+			Action = "HarborWinCinematic",
+			Duration = 7.0,
+		})
+	end
+	return true
+end
+
+function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: number, arrived: boolean)
+	_peakWaterPct = math.max(_peakWaterPct, waterLevel)
+	_lastSalvageScore = math.max(_lastSalvageScore, salvageScore)
+
+	if _state == "IDLE" then
+		if arrived then
+			LifeboatPONRService.TriggerHarborArrival()
+		elseif waterLevel >= 100 then
+			LifeboatPONRService.TriggerPONR()
+		end
+		return
+	end
+
+	local root = _hullRoot
+	if _state == "PONR_EVAC" and root then
+		if _ponrIntroHold > 0 then
+			_ponrIntroHold = math.max(0, _ponrIntroHold - dt)
+			workspace:SetAttribute("VS07_SinkRollDeg", 8.0 * (1 - _ponrIntroHold / 2.2))
+			return
+		end
+		_ponrTimer = math.max(0, _ponrTimer - dt)
+		local prog = math.clamp(1 - (_ponrTimer / PONR_DURATION_SEC), 0, 1)
+
+		-- 3-Stage Escalating Ship Death Physics
+		local sinkRoll = 28.0 * (prog ^ 1.35)
+		local sinkPitch = -14.0 * (prog ^ 1.5)
+		local sinkDepth = 20.0 * (prog ^ 1.8)
+		workspace:SetAttribute("VS07_SinkRollDeg", sinkRoll)
+		workspace:SetAttribute("VS07_SinkPitchDeg", sinkPitch)
+		workspace:SetAttribute("VS07_SinkDepthStuds", sinkDepth)
+
+		-- Stage 2 Staggered Boiler Blasts (at 15.5s, 11.5s, 7.5s left)
+		local blastTimes = { 15.5, 11.5, 7.5 }
+		for i, bt in ipairs(blastTimes) do
+			if not _blastsFired[i] and _ponrTimer <= bt then
+				_blastsFired[i] = true
+				local blastWorld = root.CFrame:PointToWorldSpace(Vector3.new(math.random(-10, 10), ShipConfig.DeckUpperY + 2, 10 + i * 8))
+				if _evacRemote then
+					_evacRemote:FireAllClients({ Action = "BoilerBlast", Pos = blastWorld, Stage = i })
+				end
+				-- Small radial knockback on unboarded players near blast
+				for _, p in ipairs(Players:GetPlayers()) do
+					if not _boarded[p] then
+						local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+						if hrp and (hrp.Position - blastWorld).Magnitude <= 22 then
+							ShipPhysicsRagdollService.TriggerRagdoll(p, 1.5, Vector3.new(18, 16, -10))
+						end
+					end
+				end
+			end
+		end
+
+		-- Smart Emergency Escape Assist: gentle buoyancy boost for anyone in Lower Deck!
+		for _, p in ipairs(Players:GetPlayers()) do
+			if not _boarded[p] then
+				local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if hrp then
+					local lp = root.CFrame:PointToObjectSpace(hrp.Position)
+					if lp.Y < 9.0 then
+						-- Help swimmer rise smoothly up toward open stairs
+						hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, math.max(hrp.AssemblyLinearVelocity.Y, 14), hrp.AssemblyLinearVelocity.Z)
+					end
+				end
+			end
+		end
+
+		-- Drop Captain's Golden Chest if carrier ragdolls or falls overboard!
+		if _chestCarrier then
+			local c = _chestCarrier
+			local hrp = c.Character and c.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if ShipPhysicsRagdollService.IsRagdolled(c) then
+				dropChestFromCarrier(c, Vector3.new(12, 0, 5))
+			elseif not hrp or hrp.Position.Y < ShipConfig.OceanY - 1.5 then
+				dropChestFromCarrier(c, Vector3.new(25, 0, 0))
+				_chestLost = true
+				if _chestPrompt then _chestPrompt.Enabled = false end
+			end
+		elseif _chestModel and not _chestSecured and not _chestLost then
+			-- Slide loose chest downhill along the 28-degree tilted deck!
+			local tiltAccelX = math.sin(math.rad(sinkRoll)) * 18.0
+			_chestVelocityLocal = Vector3.new(
+				(_chestVelocityLocal.X + tiltAccelX * dt) * math.max(0, 1 - dt * 1.4),
+				0,
+				_chestVelocityLocal.Z * math.max(0, 1 - dt * 1.8)
+			)
+			_chestLocalPos += _chestVelocityLocal * dt
+			if math.abs(_chestLocalPos.X) > 28 then
+				-- Chest slid overboard!
+				_chestLost = true
+				if _chestPrompt then _chestPrompt.Enabled = false end
+				if _chestModel then _chestModel:Destroy(); _chestModel = nil end
+				if _evacRemote then
+					_evacRemote:FireAllClients({ Action = "ChestEvent", Text = "THE GOLDEN CHEST SLID OVERBOARD!" })
+				end
+			else
+				_chestModel:PivotTo(root.CFrame * CFrame.new(_chestLocalPos))
+			end
+		end
+
+		-- SharedLifeboat & seated players ride natively on WeldConstraint (0 jitter at 60+ FPS!)
+		if _ponrTimer <= 0 then
+			-- LAUNCH SHARED LIFEBOAT (Detach ship weld & drive silky 60 Hz Heartbeat trajectory!)
+			_state = "LAUNCHING"
+			_launchElapsed = 0
+			_launchStartCF = if (_lifeboat and _lifeboat.PrimaryPart) then _lifeboat.PrimaryPart.CFrame else (root.CFrame * LIFEBOAT_LOCAL_CF)
+			_launchSide = 1
+			if _lifeboatDockWeld then
+				_lifeboatDockWeld:Destroy()
+				_lifeboatDockWeld = nil
+			end
+			local hasSurvivors = countBoarded() > 0
+			_pendingWinOutcome = false
+			_launchTargetDuration = if hasSurvivors then 8.2 else 7.0
+			if lbRoot then
+				lbRoot.Anchored = true
+				local awayDir = root.CFrame.RightVector * _launchSide
+				local startPos = _launchStartCF.Position
+				if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect() end
+				_lifeboatHeartbeat = RunService.Heartbeat:Connect(function(hdt: number)
+					if _state ~= "LAUNCHING" or not lbRoot.Parent then
+						if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
+						return
+					end
+					_launchElapsed += hdt
+					local dropT = math.clamp(_launchElapsed / 0.72, 0, 1)
+					local rowT = math.clamp((_launchElapsed - 0.65) / (_launchTargetDuration - 0.65), 0, 1)
+					local curY = startPos.Y * (1 - dropT ^ 2) + (ShipConfig.OceanY + 0.55) * (dropT ^ 2) + math.sin(_launchElapsed * 3.4) * 0.25 * dropT
+					local curPos = Vector3.new(startPos.X, curY, startPos.Z) + awayDir * (rowT * 96)
+					local rollBob = math.sin(_launchElapsed * 2.8) * math.rad(3.0) * dropT
+					lbRoot.CFrame = CFrame.lookAt(curPos, curPos + awayDir) * CFrame.Angles(0, 0, rollBob)
+				end)
+			end
+			if _lifeboatPrompt then
+				_lifeboatPrompt.ActionText = "CLIMB ABOARD (SWIM RESCUE!)"
+				_lifeboatPrompt.MaxActivationDistance = 20
+			end
+			if _evacRemote then
+				_evacRemote:FireAllClients({
+					Action = "LifeboatLaunch",
+					HasSurvivors = hasSurvivors,
+					Lifeboat = _lifeboat,
+					Duration = _launchTargetDuration,
+				})
+			end
+		end
+
+	elseif _state == "LAUNCHING" and root then
+		if _pendingWinOutcome then
+			_launchElapsed += dt
+			if _launchElapsed >= _launchTargetDuration then
+				settleRound("HARBOR_ARRIVAL")
+			end
+		else
+			-- Ship continues dramatic plunge while 60 Hz Heartbeat glides lifeboat away smoothly
+			workspace:SetAttribute("VS07_SinkDepthStuds", 20.0 + _launchElapsed * 3.6)
+			workspace:SetAttribute("VS07_SinkRollDeg", math.min(44, 28.0 + _launchElapsed * 2.2))
+			if _launchElapsed >= _launchTargetDuration then
+				if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
+				if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end
+				local outcome: "PARTIAL_SAVE" | "SHIP_LOST" = if countBoarded() > 0 then "PARTIAL_SAVE" else "SHIP_LOST"
+				settleRound(outcome)
+			end
+		end
+
+	elseif _state == "SETTLED" then
+		-- Co-op 12s auto-start countdown
+		if _autoRestartAt > 0 then
+			broadcastReadyState()
+			if os.clock() >= _autoRestartAt and _onRestartCb then
+				_autoRestartAt = 0
+				_onRestartCb()
+			end
+		end
+	end
+end
+
+return LifeboatPONRService

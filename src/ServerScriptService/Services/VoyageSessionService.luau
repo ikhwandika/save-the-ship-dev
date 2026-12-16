@@ -20,6 +20,7 @@ local WeaponCombatService = require(script.Parent:WaitForChild("WeaponCombatServ
 local MonsterEventService = require(script.Parent:WaitForChild("MonsterEventService"))
 local DisasterEventService = require(script.Parent:WaitForChild("DisasterEventService"))
 local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
+local LifeboatPONRService = require(script.Parent:WaitForChild("LifeboatPONRService"))
 
 local VoyageSessionService = {}
 
@@ -74,6 +75,12 @@ local function ensureRemotes()
 	DisasterEventService.Init(_remotesFolder)
 	PacingDirectorService.Init(_remotesFolder)
 	WeaponCombatService.SetHitHandler(MonsterEventService.ApplyShotDamage)
+	LifeboatPONRService.Init(_remotesFolder, function()
+		VoyageSessionService.ResetRound()
+	end, function()
+		MonsterEventService.Reset()
+		DisasterEventService.Reset()
+	end)
 end
 
 local function isRateLimited(player: Player): boolean
@@ -141,6 +148,8 @@ function VoyageSessionService.StartRound()
 	DisasterEventService.AttachVessel(vessel)
 	DisasterEventService.Reset()
 	PacingDirectorService.Reset()
+	LifeboatPONRService.AttachVessel(vessel)
+	LifeboatPONRService.Reset(_roundId)
 	ShipPhysicsRagdollService.ResetShipTransform()
 
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -151,30 +160,34 @@ function VoyageSessionService.StartRound()
 	end
 
 	ShipPhysicsRagdollService.StartSimulation(trove, function(snap)
+		local dt = 1 / ShipConfig.SimTickHz
 		if snap.Arrived and _phase == "VOYAGE" then
 			_phase = "ARRIVED"
 		end
-		PacingDirectorService.Step(
-			1 / ShipConfig.SimTickHz,
-			snap.ProgressPct or 0,
-			snap.Arrived == true,
-			{
-				WaterLevel = snap.WaterLevel or 0,
-				ActiveBreaches = snap.ActiveBreaches or 0,
-				PumpActive = snap.PumpActive == true,
-				PumpTimeLeft = 0,
-				FloodCritical = snap.FloodCritical == true,
-				ListBias = 0,
-			},
-			{
-				EngineFailed = snap.EngineFailed == true,
-				ElectricalFailed = snap.ElectricalFailed == true,
-				ActiveFires = snap.ActiveFires or 0,
-				FireAtPump = false,
-				PowerOnline = not (snap.ElectricalFailed == true),
-				EngineFactor = if snap.EngineFailed then 0.15 else 1.0,
-			}
-		)
+		LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, snap.Arrived == true)
+		if not LifeboatPONRService.IsActive() then
+			PacingDirectorService.Step(
+				dt,
+				snap.ProgressPct or 0,
+				snap.Arrived == true,
+				{
+					WaterLevel = snap.WaterLevel or 0,
+					ActiveBreaches = snap.ActiveBreaches or 0,
+					PumpActive = snap.PumpActive == true,
+					PumpTimeLeft = 0,
+					FloodCritical = snap.FloodCritical == true,
+					ListBias = 0,
+				},
+				{
+					EngineFailed = snap.EngineFailed == true,
+					ElectricalFailed = snap.ElectricalFailed == true,
+					ActiveFires = snap.ActiveFires or 0,
+					FireAtPump = false,
+					PowerOnline = not (snap.ElectricalFailed == true),
+					EngineFactor = if snap.EngineFailed then 0.15 else 1.0,
+				}
+			)
+		end
 		_stateRemote:FireAllClients({
 			RoundId = _roundId,
 			Phase = _phase,

@@ -26,8 +26,15 @@ local cachedAnimator: Animator? = nil
 local spraySound: Sound? = nil
 local lastSprayTick = 0
 local lastPulseAt = 0
+local lastElecZapAt = 0
 local mouseHeld = false
 local wasSpraying = false
+local activeLoopTrack: AnimationTrack? = nil
+local activeLoopKind = ""
+local baseFov = 70
+local fireRingGui: BillboardGui? = nil
+local fireRingFill: Frame? = nil
+local fireRingLbl: TextLabel? = nil
 
 -- Cached local tool VFX/attachments (avoids FindFirstChild(..., true) in RenderStepped)
 local localFoamEmitter: ParticleEmitter? = nil
@@ -237,6 +244,34 @@ local function setSprayVfx(active: boolean)
 	end
 end
 
+localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
+	local kind = localPlayer:GetAttribute("VS05_RepairLoop")
+	local k = if type(kind) == "string" then kind else ""
+	if k == activeLoopKind then
+		return
+	end
+	if activeLoopTrack and activeLoopTrack.IsPlaying then
+		activeLoopTrack:Stop(0.12)
+	end
+	activeLoopTrack = nil
+	activeLoopKind = k
+	if k == "" then
+		return
+	end
+	local animName = if k == "Patch"
+		then "Anim_Hammer_Swing"
+		elseif k == "Engine" or k == "Electrical" or k == "Pump" then "Anim_Wrench_Crank"
+		else ""
+	if animName ~= "" then
+		local tr = getLocalTrack(animName)
+		if tr then
+			tr.Looped = true
+			tr:Play(0.1, 1, if k == "Patch" then 0.85 else 1.05)
+			activeLoopTrack = tr
+		end
+	end
+end)
+
 localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	local pulse = localPlayer:GetAttribute("VS05_ToolPulse")
 	if type(pulse) ~= "string" or pulse == "" then
@@ -244,6 +279,18 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	end
 	local parts = string.split(pulse, "|")
 	local kind = parts[1]
+
+	if kind == "Miss" then
+		local sub = parts[2] or ""
+		if sub == "Electrical" then
+			Sfx.play("breaker_flip", nil, 0.14)
+		elseif sub == "Patch" then
+			Sfx.play("bucket_splash", nil, 0.12)
+		else
+			Sfx.play("wrench_ratchet", nil, 0.14)
+		end
+		return
+	end
 
 	if kind == "Complete" then
 		local sub = parts[2] or ""
@@ -348,12 +395,122 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 	end
 end)
 
-RunService.RenderStepped:Connect(function()
+local function updateFire3DRing(active: boolean, char: Model?)
+	if not active or not char then
+		if fireRingGui then
+			fireRingGui.Enabled = false
+		end
+		return
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp then
+		return
+	end
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	local colliders = vessel and vessel:FindFirstChild("Colliders")
+	local bestPart: BasePart? = nil
+	local bestDist = 24
+	if colliders then
+		for _, name in ipairs({ "Col_EngineBoiler", "Col_ElectricalPanel", "Col_BilgePump" }) do
+			local p = colliders:FindFirstChild(name)
+			if p and p:IsA("BasePart") then
+				local flame = p:FindFirstChild("FireFlame")
+				if flame and flame:IsA("ParticleEmitter") and flame.Enabled then
+					local d = (hrp.Position - p.Position).Magnitude
+					if d < bestDist then
+						bestDist = d
+						bestPart = p
+					end
+				end
+			end
+		end
+	end
+	if not bestPart then
+		if fireRingGui then
+			fireRingGui.Enabled = false
+		end
+		return
+	end
+	if not fireRingGui or not fireRingGui.Parent then
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "VS05_FireProgress3DRing"
+		bb.Size = UDim2.fromOffset(118, 36)
+		bb.StudsOffset = Vector3.new(0, 5.2, 0)
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 40
+		local bg = Instance.new("Frame")
+		bg.Size = UDim2.fromScale(1, 1)
+		bg.BackgroundColor3 = Color3.fromRGB(16, 26, 42)
+		bg.BackgroundTransparency = 0.15
+		bg.BorderSizePixel = 0
+		bg.Parent = bb
+		Instance.new("UICorner", bg).CornerRadius = UDim.new(0, 10)
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromRGB(255, 168, 52)
+		st.Thickness = 2
+		st.Parent = bg
+		local fill = Instance.new("Frame")
+		fill.Size = UDim2.fromScale(0, 1)
+		fill.BackgroundColor3 = Color3.fromRGB(56, 214, 142)
+		fill.BorderSizePixel = 0
+		fill.Parent = bg
+		Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 10)
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.TextSize = 13
+		lbl.TextColor3 = Color3.new(1, 1, 1)
+		lbl.Text = "FOAM 0%"
+		lbl.ZIndex = 2
+		lbl.Parent = bg
+		fireRingGui = bb
+		fireRingFill = fill
+		fireRingLbl = lbl
+	end
+	if fireRingGui then
+		fireRingGui.Adornee = bestPart
+		fireRingGui.Parent = bestPart
+		fireRingGui.Enabled = true
+	end
+	local pct = tonumber(bestPart:GetAttribute("VS05_FireProgress")) or 0
+	if fireRingFill then
+		fireRingFill.Size = UDim2.fromScale(math.clamp(pct / 100, 0, 1), 1)
+	end
+	if fireRingLbl then
+		fireRingLbl.Text = string.format("FOAM %d%%", math.floor(pct))
+	end
+end
+
+RunService.RenderStepped:Connect(function(dt: number)
 	local char = localPlayer.Character
 	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
 	local isSpraying = (char ~= nil) and (tool == "Extinguisher")
 		and (localPlayer:GetAttribute("VS05_Spraying") == true)
 		and (char:GetAttribute("VS01_Ragdolled") ~= true)
+
+	-- Systemic Combo #1: Electrified Bilge Water light slapstick zap
+	if char and Workspace:GetAttribute("VS05_ElectrifiedWater") == true then
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hum and hrp and hum:GetState() == Enum.HumanoidStateType.Swimming then
+			local now = os.clock()
+			if now - lastElecZapAt >= 2.4 then
+				lastElecZapAt = now
+				Sfx.play("breaker_flip", nil, 0.15)
+				hrp.AssemblyLinearVelocity += Vector3.new(0, 18, 0)
+			end
+		end
+	end
+
+	-- Smooth Over-the-Shoulder FOV zoom when spraying Extinguisher
+	local cam = Workspace.CurrentCamera
+	if cam and cam.CameraType == Enum.CameraType.Custom then
+		local targetFov = if isSpraying then 58 else baseFov
+		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
+			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 8)
+		end
+	end
 
 	if not isSpraying and not wasSpraying then
 		return
@@ -361,6 +518,7 @@ RunService.RenderStepped:Connect(function()
 
 	wasSpraying = isSpraying
 	setSprayVfx(isSpraying)
+	updateFire3DRing(isSpraying, char)
 
 	if isSpraying then
 		local now = os.clock()

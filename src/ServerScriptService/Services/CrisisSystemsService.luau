@@ -27,24 +27,31 @@ type FireStation = {
 	Prompt: ProximityPrompt,
 	Flame: ParticleEmitter,
 	Smoke: ParticleEmitter,
+	Steam: ParticleEmitter,
+	Light: PointLight,
 	Sign: BillboardGui,
 	SignLabel: TextLabel,
 	Burning: boolean,
 	SprayProgress: number,
+	BurnAge: number,
 }
 
 local _engineFailed = false
 local _electricalFailed = false
 local _lightingDimmed = false
+local _stepClock = 0
 local _lastTestAt: { [Player]: number } = {}
 local _lastSprayAt: { [Player]: number } = {}
 
 local _enginePrompt: ProximityPrompt? = nil
 local _engineSmoke: ParticleEmitter? = nil
+local _engineSteam: ParticleEmitter? = nil
+local _engineHeatLight: PointLight? = nil
 local _engineSign: BillboardGui? = nil
 
 local _elecPrompt: ProximityPrompt? = nil
 local _elecSparks: ParticleEmitter? = nil
+local _elecStrobeLight: PointLight? = nil
 local _elecSign: BillboardGui? = nil
 
 local _fireStations: { [string]: FireStation } = {}
@@ -85,6 +92,12 @@ local function syncVisuals()
 	if _engineSmoke then
 		_engineSmoke.Enabled = _engineFailed
 	end
+	if _engineSteam then
+		_engineSteam.Enabled = _engineFailed
+	end
+	if _engineHeatLight then
+		_engineHeatLight.Enabled = _engineFailed
+	end
 	if _engineSign then
 		_engineSign.Enabled = _engineFailed and not fireEngine
 	end
@@ -95,6 +108,9 @@ local function syncVisuals()
 	if _elecSparks then
 		_elecSparks.Enabled = _electricalFailed
 	end
+	if _elecStrobeLight then
+		_elecStrobeLight.Enabled = _electricalFailed
+	end
 	if _elecSign then
 		_elecSign.Enabled = _electricalFailed and not fireElec
 	end
@@ -103,7 +119,21 @@ local function syncVisuals()
 		st.Prompt.Enabled = st.Burning
 		st.Flame.Enabled = st.Burning
 		st.Smoke.Enabled = st.Burning
+		st.Light.Enabled = st.Burning
 		st.Sign.Enabled = st.Burning
+		if st.Burning then
+			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
+			st.Flame.Rate = math.floor(38 * remain)
+			st.Flame.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 2.5 * remain),
+				NumberSequenceKeypoint.new(1, 0.7 * remain),
+			})
+			st.Light.Brightness = 3.2 * remain
+			st.Part:SetAttribute("VS05_FireProgress", st.SprayProgress)
+		else
+			st.BurnAge = 0
+			st.Part:SetAttribute("VS05_FireProgress", 0)
+		end
 	end
 
 	if _electricalFailed and not _lightingDimmed then
@@ -172,14 +202,18 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 			end
 		end
 		if best then
-			best.SprayProgress += 20
+			best.SprayProgress = math.min(100, best.SprayProgress + 20)
+			best.Steam:Emit(14)
 			if best.SprayProgress >= 100 then
 				best.Burning = false
 				best.SprayProgress = 0
+				best.BurnAge = 0
 				best.SignLabel.Text = "! FIRE"
+				best.Steam:Emit(38)
 				syncVisuals()
 			else
 				best.SignLabel.Text = string.format("! FIRE (%d%%)", best.SprayProgress)
+				syncVisuals()
 			end
 		end
 	end)
@@ -194,9 +228,12 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 	table.clear(_fireStations)
 	_enginePrompt = nil
 	_engineSmoke = nil
+	_engineSteam = nil
+	_engineHeatLight = nil
 	_engineSign = nil
 	_elecPrompt = nil
 	_elecSparks = nil
+	_elecStrobeLight = nil
 	_elecSign = nil
 
 	local colliders = vessel:FindFirstChild("Colliders")
@@ -209,9 +246,9 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 	local pumpPart = colliders:FindFirstChild("Col_BilgePump")
 
 	local staleNames = {
-		EngineRepairPrompt = true, EngineSmoke = true,
-		ElectricalRepairPrompt = true, ElectricalSparks = true,
-		ExtinguishPrompt = true, FireFlame = true, FireSmoke = true,
+		EngineRepairPrompt = true, EngineSmoke = true, EngineSteamJet = true, EngineHeatLight = true,
+		ElectricalRepairPrompt = true, ElectricalSparks = true, EmergencyStrobeLight = true,
+		ExtinguishPrompt = true, FireFlame = true, FireSmoke = true, FireSteamBurst = true, FireLight = true,
 	}
 	for _, part in ipairs({ enginePart, elecPart, pumpPart }) do
 		if part then
@@ -256,6 +293,29 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		smoke.Enabled = false
 		smoke.Parent = enginePart
 		_engineSmoke = smoke
+
+		local steam = Instance.new("ParticleEmitter")
+		steam.Name = "EngineSteamJet"
+		steam.Color = ColorSequence.new(Color3.fromRGB(245, 250, 255))
+		steam.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 2.8) })
+		steam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		steam.Lifetime = NumberRange.new(0.45, 0.8)
+		steam.Rate = 28
+		steam.Speed = NumberRange.new(12, 18)
+		steam.SpreadAngle = Vector2.new(18, 18)
+		steam.Enabled = false
+		steam.Parent = enginePart
+		_engineSteam = steam
+
+		local heatLight = Instance.new("PointLight")
+		heatLight.Name = "EngineHeatLight"
+		heatLight.Color = Color3.fromRGB(255, 86, 36)
+		heatLight.Brightness = 3.2
+		heatLight.Range = 22
+		heatLight.Enabled = false
+		heatLight.Parent = enginePart
+		_engineHeatLight = heatLight
+
 		_engineSign = makeBillboard(enginePart, "! ENGINE", Color3.fromRGB(255, 168, 62), 6.5)
 	end
 
@@ -284,15 +344,25 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 
 		local sparks = Instance.new("ParticleEmitter")
 		sparks.Name = "ElectricalSparks"
-		sparks.Color = ColorSequence.new(Color3.fromRGB(255, 224, 92))
-		sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.2) })
-		sparks.Lifetime = NumberRange.new(0.25, 0.5)
-		sparks.Rate = 26
-		sparks.Speed = NumberRange.new(6, 12)
+		sparks.Color = ColorSequence.new(Color3.fromRGB(110, 224, 255), Color3.fromRGB(255, 232, 110))
+		sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(1, 0.2) })
+		sparks.Lifetime = NumberRange.new(0.22, 0.45)
+		sparks.Rate = 34
+		sparks.Speed = NumberRange.new(8, 15)
 		sparks.SpreadAngle = Vector2.new(180, 180)
 		sparks.Enabled = false
 		sparks.Parent = elecPart
 		_elecSparks = sparks
+
+		local strobe = Instance.new("PointLight")
+		strobe.Name = "EmergencyStrobeLight"
+		strobe.Color = Color3.fromRGB(255, 42, 42)
+		strobe.Brightness = 3.5
+		strobe.Range = 36
+		strobe.Enabled = false
+		strobe.Parent = elecPart
+		_elecStrobeLight = strobe
+
 		_elecSign = makeBillboard(elecPart, "! POWER", Color3.fromRGB(255, 218, 72), 5.5)
 	end
 
@@ -335,6 +405,25 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			smoke.Enabled = false
 			smoke.Parent = part
 
+			local steamBurst = Instance.new("ParticleEmitter")
+			steamBurst.Name = "FireSteamBurst"
+			steamBurst.Color = ColorSequence.new(Color3.fromRGB(240, 248, 255))
+			steamBurst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 3.6) })
+			steamBurst.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+			steamBurst.Lifetime = NumberRange.new(0.5, 0.9)
+			steamBurst.Rate = 0
+			steamBurst.Speed = NumberRange.new(6, 12)
+			steamBurst.SpreadAngle = Vector2.new(75, 75)
+			steamBurst.Parent = part
+
+			local fireLight = Instance.new("PointLight")
+			fireLight.Name = "FireLight"
+			fireLight.Color = Color3.fromRGB(255, 138, 42)
+			fireLight.Brightness = 3.2
+			fireLight.Range = 24
+			fireLight.Enabled = false
+			fireLight.Parent = part
+
 			local sign = makeBillboard(part, "! FIRE", Color3.fromRGB(255, 88, 56), 8.0)
 			local signLbl = sign:FindFirstChildOfClass("TextLabel") :: TextLabel
 
@@ -344,16 +433,21 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 				Prompt = prompt,
 				Flame = flame,
 				Smoke = smoke,
+				Steam = steamBurst,
+				Light = fireLight,
 				Sign = sign,
 				SignLabel = signLbl,
 				Burning = false,
 				SprayProgress = 0,
+				BurnAge = 0,
 			}
 			local fireSid = "Fire_" .. target.Key
 			MiniGameService.RegisterStation(fireSid, "Fire", part, function()
 				station.Burning = false
 				station.SprayProgress = 0
+				station.BurnAge = 0
 				station.SignLabel.Text = "! FIRE"
+				station.Steam:Emit(38)
 				syncVisuals()
 			end)
 			prompt.Triggered:Connect(function(player: Player)
@@ -373,8 +467,11 @@ function CrisisSystemsService.Reset()
 	_electricalFailed = false
 	for _, st in pairs(_fireStations) do
 		st.Burning = false
+		st.SprayProgress = 0
+		st.BurnAge = 0
 	end
 	_lightingDimmed = false
+	workspace:SetAttribute("VS05_ElectrifiedWater", false)
 	ShipBuilderService.ApplyMaritimeLighting()
 	syncVisuals()
 end
@@ -412,11 +509,29 @@ function CrisisSystemsService.TriggerCrisis(kind: string): boolean
 end
 
 function CrisisSystemsService.Step(waterLevel: number): CrisisState
+	_stepClock += 0.1
+
+	-- Pulse Emergency Red Strobe (safe <= 2.5 Hz) & Engine Heat Glow
+	if _electricalFailed and _elecStrobeLight then
+		_elecStrobeLight.Brightness = 1.2 + 2.6 * (0.5 + 0.5 * math.sin(_stepClock * 12))
+	end
+	if _engineFailed and _engineHeatLight then
+		_engineHeatLight.Brightness = 2.0 + 1.6 * (0.5 + 0.5 * math.sin(_stepClock * 16))
+	end
+
+	-- Systemic Combo #1: Electrical Outage + Water >= 40% => Electrified Bilge Water
+	local electrified = _electricalFailed and waterLevel >= 40
+	if workspace:GetAttribute("VS05_ElectrifiedWater") ~= electrified then
+		workspace:SetAttribute("VS05_ElectrifiedWater", electrified)
+	end
+
 	if waterLevel >= 60 then
 		local extinguished = false
 		for _, st in pairs(_fireStations) do
 			if st.Burning then
 				st.Burning = false
+				st.SprayProgress = 0
+				st.BurnAge = 0
 				MiniGameService.ClearStation("Fire_" .. st.Key)
 				extinguished = true
 			end
@@ -426,11 +541,30 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 		end
 	end
 
+	-- Systemic Combo #2: Unextinguished fire flickers & spreads to another station after 28s
+	local spreadTriggered = false
 	local fireCount = 0
 	for _, st in pairs(_fireStations) do
 		if st.Burning then
 			fireCount += 1
+			st.BurnAge += 0.1
+			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
+			st.Light.Brightness = (2.4 + 1.2 * math.sin(_stepClock * 22 + fireCount)) * remain
+			if st.BurnAge >= 28 and not spreadTriggered then
+				for _, other in pairs(_fireStations) do
+					if not other.Burning then
+						other.Burning = true
+						other.BurnAge = 0
+						st.BurnAge = 12
+						spreadTriggered = true
+						break
+					end
+				end
+			end
 		end
+	end
+	if spreadTriggered then
+		syncVisuals()
 	end
 
 	return {

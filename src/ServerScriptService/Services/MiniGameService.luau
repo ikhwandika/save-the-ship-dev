@@ -59,16 +59,19 @@ local function isPlayerValidForStation(player: Player, station: StationEntry): b
 end
 
 local function computeGain(kind: StationKind, quality: string): number
+	if quality == "Tick" then
+		return 18
+	end
 	if kind == "Patch" then
-		return 34
+		return if quality == "Good" then 34 else 18
 	elseif kind == "Engine" then
-		return if quality == "Good" then 46 else 18
+		return if quality == "Good" then 24 else 14
 	elseif kind == "Electrical" then
 		return 34
 	elseif kind == "Fire" then
 		return 32
 	elseif kind == "Pump" then
-		return 34
+		return if quality == "Good" then 22 else 12
 	end
 	return 34
 end
@@ -98,7 +101,7 @@ function MiniGameService.Init(remotesFolder: Folder)
 			sendState(player, { Action = "Close" })
 			return
 		end
-		if action ~= "Hit" then
+		if action ~= "Hit" and action ~= "Miss" then
 			return
 		end
 
@@ -122,7 +125,24 @@ function MiniGameService.Init(remotesFolder: Folder)
 			return
 		end
 
-		local q = if quality == "Good" then "Good" else "Normal"
+		if action == "Miss" then
+			local penalty = if quality == "Overheat" then 14 else 8
+			station.Progress = math.max(0, station.Progress - penalty)
+			for p, activeSid in pairs(_playerStation) do
+				if activeSid == sid then
+					sendState(p, {
+						Action = "Update",
+						StationId = sid,
+						Progress = station.Progress,
+						Miss = true,
+						Severe = (quality == "Overheat"),
+					})
+				end
+			end
+			return
+		end
+
+		local q = if quality == "Good" then "Good" elseif quality == "Tick" then "Tick" else "Normal"
 		station.Progress = math.clamp(station.Progress + computeGain(station.Kind, q), 0, 100)
 
 		if station.Progress >= 100 then
@@ -179,6 +199,7 @@ function MiniGameService.OpenForPlayer(player: Player, stationId: string)
 		StationId = stationId,
 		Kind = station.Kind,
 		Progress = station.Progress,
+		StationPart = station.Part,
 	})
 end
 

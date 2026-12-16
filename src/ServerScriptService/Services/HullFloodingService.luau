@@ -26,6 +26,8 @@ type BreachEntry = {
 	Part: BasePart,
 	Prompt: ProximityPrompt,
 	Emitter: ParticleEmitter?,
+	Jet: ParticleEmitter?,
+	Plank: BasePart?,
 	Sign: BillboardGui?,
 	Active: boolean,
 }
@@ -61,12 +63,18 @@ local function countActiveBreaches(): number
 	return n
 end
 
-local function setBreachVisual(entry: BreachEntry, active: boolean)
+local function setBreachVisual(entry: BreachEntry, active: boolean, showPlank: boolean?)
 	entry.Active = active
-	entry.Part.Transparency = if active then 0.1 else 1
+	entry.Part.Transparency = if active then 0.08 else 1
 	entry.Prompt.Enabled = active
 	if entry.Emitter then
 		entry.Emitter.Enabled = active
+	end
+	if entry.Jet then
+		entry.Jet.Enabled = active
+	end
+	if entry.Plank then
+		entry.Plank.Transparency = if (not active and showPlank == true) then 0 else 1
 	end
 	if entry.Sign then
 		entry.Sign.Enabled = active
@@ -196,7 +204,10 @@ function HullFloodingService.AttachVessel(vessel: Model)
 		for _, child in ipairs(breachFolder:GetChildren()) do
 			if child:IsA("BasePart") then
 				for _, old in ipairs(child:GetChildren()) do
-					if old:IsA("ProximityPrompt") and old.Name == "PatchPrompt" then
+					if (old:IsA("ProximityPrompt") and old.Name == "PatchPrompt")
+						or old.Name == "LeakJet"
+						or old.Name == "PatchPlank"
+					then
 						old:Destroy()
 					end
 				end
@@ -211,16 +222,50 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				prompt.Enabled = false
 				prompt.Parent = child
 
+				-- Pressurized inward water jet stream
+				local jet = Instance.new("ParticleEmitter")
+				jet.Name = "LeakJet"
+				jet.Color = ColorSequence.new(Color3.fromRGB(215, 244, 255), Color3.fromRGB(64, 178, 245))
+				jet.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1.35) })
+				jet.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 0.9) })
+				jet.Lifetime = NumberRange.new(0.35, 0.65)
+				jet.Rate = 42
+				jet.Speed = NumberRange.new(14, 22)
+				jet.SpreadAngle = Vector2.new(14, 14)
+				jet.Acceleration = Vector3.new(0, -24, 0)
+				jet.EmissionDirection = Enum.NormalId.Front
+				jet.Enabled = false
+				jet.Parent = child
+
+				-- Physical 3D wooden patch plank nailed over the breach when sealed
+				local plank = Instance.new("Part")
+				plank.Name = "PatchPlank"
+				plank.Size = Vector3.new(3.4, 0.95, 0.28)
+				plank.Color = Color3.fromRGB(168, 114, 62)
+				plank.Material = Enum.Material.WoodPlanks
+				plank.CanCollide = false
+				plank.CanQuery = false
+				plank.Massless = true
+				plank.Transparency = 1
+				plank.CFrame = child.CFrame * CFrame.new(0, 0, -0.25) * CFrame.Angles(0, 0, math.rad(6))
+				plank.Parent = child
+				local pw = Instance.new("WeldConstraint")
+				pw.Part0 = child
+				pw.Part1 = plank
+				pw.Parent = plank
+
 				local entry: BreachEntry = {
 					Part = child,
 					Prompt = prompt,
 					Emitter = child:FindFirstChild("LeakSpray") :: ParticleEmitter?,
+					Jet = jet,
+					Plank = plank,
 					Sign = child:FindFirstChild("LeakSign") :: BillboardGui?,
 					Active = false,
 				}
 				local sid = "Patch_" .. child.Name
 				MiniGameService.RegisterStation(sid, "Patch", child, function()
-					setBreachVisual(entry, false)
+					setBreachVisual(entry, false, true)
 				end)
 				prompt.Triggered:Connect(function(player: Player)
 					if entry.Active then

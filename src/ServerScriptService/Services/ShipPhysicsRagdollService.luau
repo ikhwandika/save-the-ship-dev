@@ -300,32 +300,39 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			end)
 			_lastWaterLevel = flood.WaterLevel
 
-			-- 10x Dynamic Ship Physics: Compound Zone Waves + Flood Draft/List + Steering Heel + Reef Impact Jolt
+			-- 10x Dynamic Ship Physics: Compound Zone Waves + Storm Swell + Weighty Banking Heel + Throttle Bow-Pitch
 			local zoneMult = if nav.LaneName == "RISKY"
 				then 1.75
 				elseif nav.LaneName == "SPRINT" then 1.55
 				elseif nav.LaneName == "S-CURVE" then 1.35
 				elseif nav.LaneName == "SAFE" then 1.25
 				else 1.0
+			local krakenActive = (tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0) < 0.99
+			local stormMult = if krakenActive then 1.55 else 1.0
+			local waveMult = zoneMult * stormMult
 
-			local rollWaveDeg = ShipConfig.MaxRollDeg * zoneMult * (
+			local rollWaveDeg = ShipConfig.MaxRollDeg * waveMult * (
 				0.72 * math.sin((_simTime / ShipConfig.WaveRollPeriod) * math.pi * 2)
 				+ 0.28 * math.sin((_simTime / (ShipConfig.WaveRollPeriod * 0.53)) * math.pi * 2 + 1.1)
 			)
-			local pitchWaveDeg = ShipConfig.MaxPitchDeg * zoneMult * (
+			local pitchWaveDeg = ShipConfig.MaxPitchDeg * waveMult * (
 				0.75 * math.sin((_simTime / ShipConfig.WavePitchPeriod) * math.pi * 2)
 				+ 0.25 * math.sin((_simTime / (ShipConfig.WavePitchPeriod * 0.61)) * math.pi * 2 + 0.7)
 			)
-			local heaveY = ShipConfig.WaveHeaveAmp * zoneMult * (
+			local heaveY = ShipConfig.WaveHeaveAmp * waveMult * (
 				0.75 * math.sin((_simTime / 3.8) * math.pi * 2)
 				+ 0.25 * math.sin((_simTime / 2.1) * math.pi * 2 + 0.5)
 			)
 
 			local alpha = math.clamp(dt * 3.0, 0, 1)
 			_currentListDeg += (flood.ListBias * 7.5 - _currentListDeg) * alpha
-			local targetHeel = nav.SteerInput * 4.5 * math.clamp(math.abs(nav.Speed) / 14, 0, 1)
+			-- Weighty Banking Heel (±7.5 deg at FULL/OVERDRIVE speed!)
+			local targetHeel = nav.SteerInput * 7.5 * math.clamp(math.abs(nav.Speed) / 15, 0, 1.25)
 			_currentHeelDeg += (targetHeel - _currentHeelDeg) * alpha
 
+			-- Throttle Bow-Pitch (+2.6 deg lift at OVERDRIVE/FULL, -2.2 deg dip on STOP/REV brake!)
+			local thrFrac = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
+			local targetThrottlePitch = if thrFrac > 0.8 then (thrFrac - 0.5) * 3.2 elseif thrFrac < 0.05 then -2.2 else 0.4
 			local decay = math.exp(-dt * 2.8)
 			_joltPitchDeg *= decay
 			_joltRollDeg *= decay
@@ -336,7 +343,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			local sinkPitch = tonumber(workspace:GetAttribute("VS07_SinkPitchDeg")) or 0
 			local sinkDepth = tonumber(workspace:GetAttribute("VS07_SinkDepthStuds")) or 0
 			local totalRollDeg = rollWaveDeg + _currentListDeg + _currentHeelDeg + _joltRollDeg + krakenList + waveRoll + sinkRoll
-			local totalPitchDeg = pitchWaveDeg + _joltPitchDeg + sinkPitch
+			local totalPitchDeg = pitchWaveDeg + _joltPitchDeg + targetThrottlePitch + sinkPitch
 			_currentRollDeg = totalRollDeg
 			_currentPitchDeg = totalPitchDeg
 
@@ -346,7 +353,45 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			if _bowSpray then
 				_bowSpray.Enabled = nav.Speed > 2
-				_bowSpray.Rate = math.max(0, nav.Speed) * 2.6
+				_bowSpray.Rate = math.max(0, nav.Speed) * 3.2
+			end
+			-- Dynamic V-Shaped Stern Ocean Wake & Reverse Foam
+			local hRoot = getHullRoot()
+			if hRoot then
+				local wakeP = hRoot:FindFirstChild("VS08_WakePort") :: ParticleEmitter?
+				local wakeS = hRoot:FindFirstChild("VS08_WakeStarboard") :: ParticleEmitter?
+				local revFoam = hRoot:FindFirstChild("VS08_ReverseFoam") :: ParticleEmitter?
+				if not wakeP then
+					local function makeWake(name: string, attPos: Vector3, spread: Vector2): ParticleEmitter
+						local att = Instance.new("Attachment")
+						att.Name = name .. "_Att"
+						att.Position = attPos
+						att.Parent = hRoot
+						local pe = Instance.new("ParticleEmitter")
+						pe.Name = name
+						pe.Color = ColorSequence.new(Color3.fromRGB(225, 244, 255), Color3.fromRGB(145, 200, 230))
+						pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.2), NumberSequenceKeypoint.new(1, 9.5) })
+						pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+						pe.Lifetime = NumberRange.new(1.4, 2.4)
+						pe.Speed = NumberRange.new(4, 12)
+						pe.SpreadAngle = spread
+						pe.EmissionDirection = Enum.NormalId.Back
+						pe.Rate = 0
+						pe.Parent = att
+						return pe
+					end
+					wakeP = makeWake("VS08_WakePort", Vector3.new(-16, -4.5, 66), Vector2.new(18, 8))
+					wakeS = makeWake("VS08_WakeStarboard", Vector3.new(16, -4.5, 66), Vector2.new(18, 8))
+					revFoam = makeWake("VS08_ReverseFoam", Vector3.new(0, -4.2, 68), Vector2.new(55, 22))
+				end
+				if wakeP and wakeS then
+					local fwdRate = if nav.Speed > 2 then nav.Speed * 2.4 else 0
+					wakeP.Rate = fwdRate
+					wakeS.Rate = fwdRate
+				end
+				if revFoam then
+					revFoam.Rate = if nav.Speed < -0.5 then math.abs(nav.Speed) * 9.5 else 0
+				end
 			end
 			if _sternWake then
 				_sternWake.Enabled = math.abs(nav.Speed) > 1

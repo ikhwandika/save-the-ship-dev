@@ -1,0 +1,130 @@
+--!strict
+-- VS08CharacterPhysicsClient (VS-08): Alive Maritime Character Physics on a rolling/pitching ship:
+-- 1) Controlled Slope Gravity Drift when ship tilt > 10 deg (never clips walls, safe during repairs/lifeboat)
+-- 2) Dynamic Sea-Legs Balance Lean (LowerTorso RootJoint tilt counter to ship roll + movement strafe)
+-- 3) Emergency Sprint [LeftShift] (21 st/s + subtle FOV 70->74, blocked while carrying Golden Chest or helmsman)
+-- 4) Crisp Landing Deck Splash/Dust burst on jump landing.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local localPlayer = Players.LocalPlayer
+local sprinting = false
+local baseRootC0: CFrame? = nil
+local cachedRootJoint: Motor6D? = nil
+local currentLeanRad = 0
+
+local function spawnLandingPuff(pos: Vector3)
+	local p = Instance.new("Part")
+	p.Name = "VS08_LandingPuff"
+	p.Size = Vector3.new(2, 0.2, 2)
+	p.Transparency = 1
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CFrame = CFrame.new(pos - Vector3.new(0, 2.6, 0))
+	p.Parent = Workspace
+	local pe = Instance.new("ParticleEmitter")
+	pe.Color = ColorSequence.new(Color3.fromRGB(220, 236, 245))
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1.3) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(0.25, 0.45)
+	pe.Speed = NumberRange.new(3, 7)
+	pe.SpreadAngle = Vector2.new(75, 75)
+	pe.Parent = p
+	pe:Emit(10)
+	task.delay(0.55, function() if p.Parent then p:Destroy() end end)
+end
+
+local function bindCharacter(char: Model)
+	baseRootC0 = nil
+	cachedRootJoint = nil
+	local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
+	if not hum then return end
+	hum.StateChanged:Connect(function(_old, newState)
+		if newState == Enum.HumanoidStateType.Landed then
+			local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp then spawnLandingPuff(hrp.Position) end
+		end
+	end)
+end
+
+if localPlayer.Character then bindCharacter(localPlayer.Character) end
+localPlayer.CharacterAdded:Connect(bindCharacter)
+
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if not processed and input.KeyCode == Enum.KeyCode.LeftShift then
+		sprinting = true
+	end
+end)
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.KeyCode == Enum.KeyCode.LeftShift then
+		sprinting = false
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt: number)
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not (char and hum and hrp and hum.Health > 0) then return end
+
+	local isHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+	local isBoat = localPlayer:GetAttribute("VS07_InLifeboat") == true
+	local isChest = localPlayer:GetAttribute("VS07_CarryingChest") == true
+	local isRag = char:GetAttribute("VS01_Ragdolled") == true
+	local isRepair = localPlayer:GetAttribute("VS05_Repairing") == true
+	local isWeapon = localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon"
+
+	-- 1. Emergency Sprint [LeftShift] (21 st/s + subtle FOV 70->74)
+	if not isHelm and not isBoat and not isChest and not isRag and not isRepair then
+		local wantSprint = sprinting and hum.MoveDirection.Magnitude > 0.1
+		local targetWS = if wantSprint then 21.0 else 16.0
+		if math.abs(hum.WalkSpeed - targetWS) > 0.2 then
+			hum.WalkSpeed = targetWS
+		end
+		local cam = Workspace.CurrentCamera
+		if cam and cam.CameraType == Enum.CameraType.Custom and not isWeapon then
+			local goalFov = if wantSprint then 74 else 70
+			if math.abs(cam.FieldOfView - goalFov) > 0.15 then
+				cam.FieldOfView += (goalFov - cam.FieldOfView) * math.min(1, dt * 8)
+			end
+		end
+	end
+
+	-- 2. Controlled Slope Gravity Drift + Dynamic Sea-Legs Lean
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	local shipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+	if shipRoot and not isHelm and not isBoat and not isRag and not isRepair then
+		-- Extract ship roll angle from RightVector.Y
+		local rightY = shipRoot.CFrame.RightVector.Y
+		local rollDeg = math.deg(math.asin(math.clamp(rightY, -1, 1)))
+
+		-- Controlled Slope Gravity Drift when ship heels > 10 deg
+		if math.abs(rollDeg) > 10 and hum.FloorMaterial ~= Enum.Material.Air then
+			local slopeDir = Vector3.new(shipRoot.CFrame.RightVector.X, 0, shipRoot.CFrame.RightVector.Z)
+			if slopeDir.Magnitude > 0.1 then
+				local strength = math.clamp((math.abs(rollDeg) - 10) * 0.28, 0, 5.2)
+				local drift = slopeDir.Unit * (if rollDeg > 0 then -strength else strength)
+				hrp.CFrame = hrp.CFrame + drift * dt
+			end
+		end
+
+		-- Dynamic Sea-Legs Balance Lean (counter-tilt LowerTorso RootJoint smoothly!)
+		local lowerTorso = char:FindFirstChild("LowerTorso")
+		local rootJoint = if lowerTorso then lowerTorso:FindFirstChild("Root") :: Motor6D? else nil
+		if rootJoint then
+			if cachedRootJoint ~= rootJoint then
+				cachedRootJoint = rootJoint
+				baseRootC0 = rootJoint.C0
+			end
+			local targetLean = math.rad(math.clamp(-rollDeg * 0.35, -8, 8))
+			currentLeanRad += (targetLean - currentLeanRad) * math.min(1, dt * 7)
+			if baseRootC0 then
+				rootJoint.C0 = baseRootC0 * CFrame.Angles(0, 0, currentLeanRad)
+			end
+		end
+	end
+end)

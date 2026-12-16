@@ -328,7 +328,9 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			_joltPitchDeg *= decay
 			_joltRollDeg *= decay
 
-			local totalRollDeg = rollWaveDeg + _currentListDeg + _currentHeelDeg + _joltRollDeg
+			local krakenList = tonumber(workspace:GetAttribute("VS06_KrakenListBias")) or 0
+			local waveRoll = tonumber(workspace:GetAttribute("VS06_WaveRollBias")) or 0
+			local totalRollDeg = rollWaveDeg + _currentListDeg + _currentHeelDeg + _joltRollDeg + krakenList + waveRoll
 			local totalPitchDeg = pitchWaveDeg + _joltPitchDeg
 			_currentRollDeg = totalRollDeg
 			_currentPitchDeg = totalPitchDeg

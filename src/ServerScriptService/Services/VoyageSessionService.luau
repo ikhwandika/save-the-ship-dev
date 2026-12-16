@@ -16,6 +16,10 @@ local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsSe
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 local QuickCalloutService = require(script.Parent:WaitForChild("QuickCalloutService"))
+local WeaponCombatService = require(script.Parent:WaitForChild("WeaponCombatService"))
+local MonsterEventService = require(script.Parent:WaitForChild("MonsterEventService"))
+local DisasterEventService = require(script.Parent:WaitForChild("DisasterEventService"))
+local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
 
 local VoyageSessionService = {}
 
@@ -65,6 +69,11 @@ local function ensureRemotes()
 	ToolRoleService.Init(_remotesFolder)
 	MiniGameService.Init(_remotesFolder)
 	QuickCalloutService.Init(_remotesFolder)
+	WeaponCombatService.Init(_remotesFolder)
+	MonsterEventService.Init(_remotesFolder)
+	DisasterEventService.Init(_remotesFolder)
+	PacingDirectorService.Init(_remotesFolder)
+	WeaponCombatService.SetHitHandler(MonsterEventService.ApplyShotDamage)
 end
 
 local function isRateLimited(player: Player): boolean
@@ -126,6 +135,12 @@ function VoyageSessionService.StartRound()
 	ToolRoleService.AttachVessel(vessel)
 	ToolRoleService.Reset()
 	MiniGameService.Reset()
+	WeaponCombatService.Reset()
+	MonsterEventService.AttachVessel(vessel)
+	MonsterEventService.Reset()
+	DisasterEventService.AttachVessel(vessel)
+	DisasterEventService.Reset()
+	PacingDirectorService.Reset()
 	ShipPhysicsRagdollService.ResetShipTransform()
 
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -139,6 +154,27 @@ function VoyageSessionService.StartRound()
 		if snap.Arrived and _phase == "VOYAGE" then
 			_phase = "ARRIVED"
 		end
+		PacingDirectorService.Step(
+			1 / ShipConfig.SimTickHz,
+			snap.ProgressPct or 0,
+			snap.Arrived == true,
+			{
+				WaterLevel = snap.WaterLevel or 0,
+				ActiveBreaches = snap.ActiveBreaches or 0,
+				PumpActive = snap.PumpActive == true,
+				PumpTimeLeft = 0,
+				FloodCritical = snap.FloodCritical == true,
+				ListBias = 0,
+			},
+			{
+				EngineFailed = snap.EngineFailed == true,
+				ElectricalFailed = snap.ElectricalFailed == true,
+				ActiveFires = snap.ActiveFires or 0,
+				FireAtPump = false,
+				PowerOnline = not (snap.ElectricalFailed == true),
+				EngineFactor = if snap.EngineFailed then 0.15 else 1.0,
+			}
+		)
 		_stateRemote:FireAllClients({
 			RoundId = _roundId,
 			Phase = _phase,

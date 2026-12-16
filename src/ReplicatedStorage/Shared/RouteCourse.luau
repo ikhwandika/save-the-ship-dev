@@ -82,6 +82,7 @@ RouteCourse.Reefs = {
 } :: { ReefDef }
 
 RouteCourse.SalvageCrates = {
+	{ Id = "Salvage_Bay1", X = 18, Z = -480, Points = 75 },
 	{ Id = "Salvage_SC1", X = 135, Z = -1120, Points = 100 },
 	{ Id = "Salvage_SC2", X = -125, Z = -1680, Points = 100 },
 	{ Id = "Salvage_Risky1", X = -125, Z = -2320, Points = 150 },

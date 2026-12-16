@@ -1,0 +1,705 @@
+--!strict
+-- MonsterEventService (VS-06 Overhaul): Dark Abyssal Multi-Phase Kraken Boss (Head + 2 Tentacles,
+-- Shared Boss HP Bar, Telegraphed Tentacle Slams, Phase 2 Enrage + Ink Cloud + Crab Minions)
+-- & Barnacle Crab Raiders staged accurately on open ship decks (0 cabin clipping, 0 under-deck spawn).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+
+local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
+local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
+local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
+
+local MonsterEventService = {}
+
+-- Exact ship-local Y for the upper wooden deck surface (ShipBuilderService Tier 1 Main Deck top = +13.5 local)
+local UPPER_DECK_LOCAL_Y = ShipConfig.DeckUpperY -- +13.5 studs above hullRoot
+
+type TentacleState = {
+	Model: Model,
+	BaseLocal: CFrame,
+	SlamTargetLocal: Vector3,
+	SlamState: "Idle" | "Telegraph" | "Impact",
+	SlamElapsed: number,
+	ZAnchor: number,
+}
+
+type KrakenBossState = {
+	Id: string,
+	Side: number, -- -1 port, +1 starboard
+	HeadModel: Model,
+	HeadBaseLocal: CFrame,
+	Tentacles: { TentacleState },
+	HP: number,
+	MaxHP: number,
+	Phase: number, -- 1 = Tentacle Siege, 2 = Abyssal Enrage
+	RiseProgress: number,
+	Sinking: boolean,
+	SinkProgress: number,
+	SlamCooldown: number,
+	NextTentacleIdx: number,
+	InkCooldown: number,
+	InkEmitterPart: BasePart?,
+	HitFlashUntil: number,
+}
+
+type CrabEntry = {
+	Id: string,
+	Model: Model,
+	RootPart: BasePart,
+	LocalPos: Vector3,
+	Yaw: number,
+	HP: number,
+	MaxHP: number,
+	Age: number,
+	LastBumpAt: number,
+}
+
+local _vessel: Model? = nil
+local _hullRoot: BasePart? = nil
+local _alertRemote: RemoteEvent? = nil
+local _boss: KrakenBossState? = nil
+local _crabs: { CrabEntry } = {}
+local _nextId = 0
+
+local function getMonsterFolder(): Folder
+	local f = Workspace:FindFirstChild("VS06_ActiveMonsters")
+	if f and f:IsA("Folder") then
+		return f
+	end
+	local nf = Instance.new("Folder")
+	nf.Name = "VS06_ActiveMonsters"
+	nf.Parent = Workspace
+	return nf
+end
+
+local function getVS06Asset(name: string): Model?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local vs06 = assets and assets:FindFirstChild("VS06")
+	local m = vs06 and vs06:FindFirstChild(name)
+	if m and m:IsA("Model") then
+		return m
+	end
+	return nil
+end
+
+local function tagModelMonsterId(model: Model, id: string)
+	model:SetAttribute("VS06_MonsterId", id)
+	for _, desc in ipairs(model:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc:SetAttribute("VS06_MonsterId", id)
+			desc.CanQuery = true
+		end
+	end
+end
+
+local function makeCrabBillboard(parent: BasePart, title: string): TextLabel
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "MonsterHP"
+	bb.Size = UDim2.fromOffset(118, 28)
+	bb.StudsOffset = Vector3.new(0, 3.2, 0)
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 95
+	bb.Parent = parent
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.FredokaOne
+	lbl.TextSize = 15
+	lbl.TextColor3 = Color3.fromRGB(255, 178, 72)
+	lbl.Text = title
+	lbl.Parent = bb
+	local st = Instance.new("UIStroke")
+	st.Color = Color3.fromRGB(16, 16, 20)
+	st.Thickness = 2.5
+	st.Parent = lbl
+	return lbl
+end
+
+local function attachAbyssalHighlightAndLights(model: Model, isHead: boolean)
+	local hl = Instance.new("Highlight")
+	hl.Name = "AbyssalRim"
+	hl.FillColor = if isHead then Color3.fromRGB(38, 18, 28) else Color3.fromRGB(22, 42, 56)
+	hl.FillTransparency = 0.82
+	hl.OutlineColor = if isHead then Color3.fromRGB(255, 88, 52) else Color3.fromRGB(110, 195, 225)
+	hl.OutlineTransparency = 0.30
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = model
+
+	local rp = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
+	if rp then
+		local rim = Instance.new("PointLight")
+		rim.Name = "AbyssalRimLight"
+		rim.Color = if isHead then Color3.fromRGB(255, 110, 75) else Color3.fromRGB(95, 185, 215)
+		rim.Brightness = if isHead then 3.2 else 2.2
+		rim.Range = if isHead then 44 else 32
+		rim.Parent = rp
+	end
+end
+
+local function attachWaterSplash(parent: BasePart, rate: number)
+	local p = Instance.new("ParticleEmitter")
+	p.Name = "AbyssalWaterCollar"
+	p.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 215, 228)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(30, 52, 68)),
+	})
+	p.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 2.8),
+		NumberSequenceKeypoint.new(0.6, 5.2),
+		NumberSequenceKeypoint.new(1, 7.5),
+	})
+	p.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	p.Lifetime = NumberRange.new(0.7, 1.3)
+	p.Speed = NumberRange.new(6, 14)
+	p.SpreadAngle = Vector2.new(55, 55)
+	p.Rate = rate
+	p.Parent = parent
+end
+
+local function broadcastBossState(b: KrakenBossState?)
+	if not _alertRemote then
+		return
+	end
+	if not b or b.Sinking then
+		_alertRemote:FireAllClients({
+			Action = "BossState",
+			Active = false,
+		})
+	else
+		_alertRemote:FireAllClients({
+			Action = "BossState",
+			Active = true,
+			Name = "THE ABYSSAL KRAKEN",
+			Phase = b.Phase,
+			HP = math.max(0, math.ceil(b.HP)),
+			MaxHP = b.MaxHP,
+		})
+	end
+end
+
+function MonsterEventService.Init(remotesFolder: Folder)
+	local existing = remotesFolder:FindFirstChild("VS06_DisasterAlert")
+	if existing and existing:IsA("RemoteEvent") then
+		_alertRemote = existing
+	else
+		local r = Instance.new("RemoteEvent")
+		r.Name = "VS06_DisasterAlert"
+		r.Parent = remotesFolder
+		_alertRemote = r
+	end
+end
+
+function MonsterEventService.AttachVessel(vessel: Model)
+	_vessel = vessel
+	_hullRoot = vessel.PrimaryPart
+end
+
+function MonsterEventService.Reset()
+	if _boss then
+		if _boss.HeadModel.Parent then
+			_boss.HeadModel:Destroy()
+		end
+		for _, t in ipairs(_boss.Tentacles) do
+			if t.Model.Parent then
+				t.Model:Destroy()
+			end
+		end
+		if _boss.InkEmitterPart and _boss.InkEmitterPart.Parent then
+			_boss.InkEmitterPart:Destroy()
+		end
+		_boss = nil
+	end
+	for _, c in ipairs(_crabs) do
+		if c.Model.Parent then
+			c.Model:Destroy()
+		end
+	end
+	table.clear(_crabs)
+	broadcastBossState(nil)
+	if _alertRemote then
+		_alertRemote:FireAllClients({ Action = "Weather", Mode = "Clear" })
+	end
+	workspace:SetAttribute("VS06_KrakenSpeedFactor", 1.0)
+	workspace:SetAttribute("VS06_KrakenListBias", 0.0)
+end
+
+function MonsterEventService.GetActiveCounts(): (number, number)
+	local kCount = if (_boss and not _boss.Sinking) then 1 else 0
+	return kCount, #_crabs
+end
+
+function MonsterEventService.GetSpeedFactor(): number
+	if _boss and not _boss.Sinking then
+		return if _boss.Phase >= 2 then 0.45 else 0.62
+	end
+	return 1.0
+end
+
+function MonsterEventService.GetListBias(): number
+	if _boss and not _boss.Sinking then
+		return _boss.Side * (if _boss.Phase >= 2 then 5.2 else 3.5)
+	end
+	return 0.0
+end
+
+function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPreset): boolean
+	local root = _hullRoot
+	if not root then
+		return false
+	end
+	if _boss and not _boss.Sinking then
+		return false
+	end
+
+	local headTpl = getVS06Asset("AbyssalKrakenHead")
+	local tentTpl = getVS06Asset("AbyssalKrakenTentacle")
+	if not (headTpl and tentTpl) then
+		warn("[MonsterEventService] Missing ReplicatedStorage.Assets.VS06 Kraken meshes!")
+		return false
+	end
+
+	local folder = getMonsterFolder()
+	_nextId += 1
+	local id = "AbyssalKraken_" .. tostring(_nextId)
+	local side = if math.random() < 0.5 then -1 else 1
+	-- Blender -Y becomes Roblox +Z front. To face inward toward the ship (X=0):
+	-- From starboard (+X), face -X => rotY = -90 deg. From port (-X), face +X => rotY = +90 deg.
+	local faceInwardYaw = if side > 0 then math.rad(-90) else math.rad(90)
+
+	local head = headTpl:Clone()
+	head.Name = id .. "_Head"
+	tagModelMonsterId(head, id)
+	attachAbyssalHighlightAndLights(head, true)
+	head.Parent = folder
+	if head.PrimaryPart then
+		attachWaterSplash(head.PrimaryPart, 26)
+	end
+
+	-- Stage Head beside the OPEN BOW DECK (Z = -26, X = ±35, Y = +8.5) so it TOWERS over the +13.5 main deck
+	-- with glowing crimson eyes at local Y ~ +18.5 (staring straight over the railing at the player!)
+	local headBase = CFrame.new(side * 35, 8.5, -26) * CFrame.Angles(0, faceInwardYaw, 0)
+	head:PivotTo(root.CFrame * headBase * CFrame.new(0, -24, 0))
+
+	-- Stage 2 Tentacles flanking the open bow & stern railings (Z = -44 & Z = +28)
+	local tentacles: { TentacleState } = {}
+	for _, zAnchor in ipairs({ -44, 28 }) do
+		local tent = tentTpl:Clone()
+		tent.Name = id .. "_Tentacle_" .. tostring(zAnchor)
+		tagModelMonsterId(tent, id)
+		attachAbyssalHighlightAndLights(tent, false)
+		tent.Parent = folder
+		if tent.PrimaryPart then
+			attachWaterSplash(tent.PrimaryPart, 16)
+		end
+		local baseLocal = CFrame.new(side * 28.5, 4.5, zAnchor) * CFrame.Angles(0, faceInwardYaw, 0)
+		tent:PivotTo(root.CFrame * baseLocal * CFrame.new(0, -24, 0))
+		table.insert(tentacles, {
+			Model = tent,
+			BaseLocal = baseLocal,
+			SlamTargetLocal = Vector3.new(side * 12, UPPER_DECK_LOCAL_Y, zAnchor),
+			SlamState = "Idle",
+			SlamElapsed = 0,
+			ZAnchor = zAnchor,
+		})
+	end
+
+	local pCount = math.max(1, #Players:GetPlayers())
+	local totalHP = math.max(12, DifficultyConfig.GetKrakenHP(preset, pCount) * 2)
+
+	_boss = {
+		Id = id,
+		Side = side,
+		HeadModel = head,
+		HeadBaseLocal = headBase,
+		Tentacles = tentacles,
+		HP = totalHP,
+		MaxHP = totalHP,
+		Phase = 1,
+		RiseProgress = 0,
+		Sinking = false,
+		SinkProgress = 0,
+		SlamCooldown = 3.8,
+		NextTentacleIdx = 1,
+		InkCooldown = 4.0,
+		InkEmitterPart = nil,
+		HitFlashUntil = 0,
+	}
+
+	broadcastBossState(_boss)
+	if _alertRemote then
+		_alertRemote:FireAllClients({ Action = "Weather", Mode = "AbyssalBoss" })
+		_alertRemote:FireAllClients({
+			Action = "Banner",
+			Kind = "Kraken",
+			Text = "THE ABYSSAL KRAKEN RISES! FIRE [2]!",
+			Duration = 4.2,
+		})
+	end
+	return true
+end
+
+function MonsterEventService.SpawnCrabs(preset: DifficultyConfig.DifficultyPreset, overrideCount: number?): boolean
+	local root = _hullRoot
+	if not root then
+		return false
+	end
+	local pCount = math.max(1, #Players:GetPlayers())
+	local count = overrideCount or DifficultyConfig.GetCrabWaveSize(preset, pCount)
+	if #_crabs >= count + 3 then
+		return false
+	end
+
+	local template = getVS06Asset("AbyssalBarnacleCrab")
+	if not template then
+		warn("[MonsterEventService] Missing ReplicatedStorage.Assets.VS06.AbyssalBarnacleCrab!")
+		return false
+	end
+
+	local folder = getMonsterFolder()
+	for i = 1, count do
+		local clone = template:Clone()
+		_nextId += 1
+		local id = "AbyssalCrab_" .. tostring(_nextId)
+		clone.Name = id
+		tagModelMonsterId(clone, id)
+		clone.Parent = folder
+
+		local rp = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
+		if rp then
+			local hp = if preset.Name == "Storm" then 3 else 2
+			makeCrabBillboard(rp, string.format("CRAB %d/%d", hp, hp))
+			-- Spawn cleanly ON TOP of open bow or stern wooden deck (never under deck, never inside midship cabin!)
+			local useBow = (i % 2 == 1)
+			local zPos = if useBow then math.random(-46, -28) else math.random(28, 46)
+			local xPos = (if math.random() < 0.5 then -1 else 1) * math.random(10, 20)
+			local localPos = Vector3.new(xPos, UPPER_DECK_LOCAL_Y, zPos)
+			clone:PivotTo(root.CFrame * CFrame.new(localPos))
+			table.insert(_crabs, {
+				Id = id,
+				Model = clone,
+				RootPart = rp,
+				LocalPos = localPos,
+				Yaw = 0,
+				HP = hp,
+				MaxHP = hp,
+				Age = 0,
+				LastBumpAt = 0,
+			})
+		else
+			clone:Destroy()
+		end
+	end
+
+	if _alertRemote and not overrideCount then
+		_alertRemote:FireAllClients({
+			Action = "Banner",
+			Kind = "Crabs",
+			Text = "ABYSSAL CRABS ON DECK! SHOOT [2]!",
+			Duration = 3.5,
+		})
+	end
+	return true
+end
+
+local function triggerBossPhase2(b: KrakenBossState, preset: DifficultyConfig.DifficultyPreset)
+	b.Phase = 2
+	-- Flare Kraken eyes intense blood-crimson
+	for _, desc in ipairs(b.HeadModel:GetDescendants()) do
+		if desc:IsA("BasePart") and desc.Name:find("Eye") then
+			desc.Color = Color3.fromRGB(255, 22, 18)
+			local pl = desc:FindFirstChildOfClass("PointLight")
+			if pl then
+				pl.Color = Color3.fromRGB(255, 20, 15)
+				pl.Brightness = 5.5
+				pl.Range = 40
+			end
+		end
+	end
+	broadcastBossState(b)
+	if _alertRemote then
+		_alertRemote:FireAllClients({ Action = "Weather", Mode = "AbyssalEnrage" })
+		_alertRemote:FireAllClients({
+			Action = "Banner",
+			Kind = "Kraken",
+			Text = "PHASE 2: ABYSSAL ENRAGE! INK & CRABS!",
+			Duration = 4.0,
+		})
+		_alertRemote:FireAllClients({ Action = "InkCloud", Duration = 5.5 })
+	end
+	-- Fling 2 Barnacle Crab Raiders onto the open deck
+	MonsterEventService.SpawnCrabs(preset, 2)
+end
+
+function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instance, _hitPos: Vector3, dmg: number, _knockback: number): boolean
+	local mid = targetPart:GetAttribute("VS06_MonsterId")
+	if type(mid) ~= "string" then
+		local parentModel = targetPart:FindFirstAncestorOfClass("Model")
+		mid = if parentModel then parentModel:GetAttribute("VS06_MonsterId") else nil
+	end
+	if type(mid) ~= "string" then
+		return false
+	end
+
+	-- 1. Check Shared Boss Kraken HP
+	if _boss and not _boss.Sinking and _boss.Id == mid then
+		_boss.HP -= dmg
+		_boss.HitFlashUntil = os.clock() + 0.14
+		if _boss.HP <= 0 then
+			_boss.HP = 0
+			_boss.Sinking = true
+			_boss.SinkProgress = 0
+			local prevBounty = tonumber(workspace:GetAttribute("VS06_BossBountyTotal")) or 0
+			workspace:SetAttribute("VS06_BossBountyTotal", prevBounty + 250)
+			broadcastBossState(nil)
+			if _alertRemote then
+				_alertRemote:FireAllClients({ Action = "Weather", Mode = "Clear" })
+				_alertRemote:FireAllClients({
+					Action = "Banner",
+					Kind = "Clear",
+					Text = "ABYSSAL KRAKEN SLAIN! +250 BOUNTY!",
+					Duration = 4.0,
+				})
+			end
+		else
+			if _boss.Phase == 1 and _boss.HP <= _boss.MaxHP * 0.5 then
+				triggerBossPhase2(_boss, DifficultyConfig.GetPreset("Normal"))
+			else
+				broadcastBossState(_boss)
+			end
+		end
+		return true
+	end
+
+	-- 2. Check Barnacle Crab Raiders
+	for idx, c in ipairs(_crabs) do
+		if c.Id == mid then
+			c.HP -= dmg
+			local hrp = shooter.Character and shooter.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp and _hullRoot then
+				local away = (c.RootPart.Position - hrp.Position)
+				local flat = Vector3.new(away.X, 0, away.Z)
+				if flat.Magnitude > 0.1 then
+					local localPush = _hullRoot.CFrame:VectorToObjectSpace(flat.Unit * 5.0)
+					c.LocalPos += Vector3.new(localPush.X, 0, localPush.Z)
+				end
+			end
+			local hpGui = c.RootPart:FindFirstChild("MonsterHP")
+			local lbl = hpGui and hpGui:FindFirstChildOfClass("TextLabel")
+			if lbl then
+				lbl.Text = string.format("CRAB %d/%d", math.max(0, math.ceil(c.HP)), c.MaxHP)
+			end
+			if c.HP <= 0 then
+				c.Model:Destroy()
+				table.remove(_crabs, idx)
+			end
+			return true
+		end
+	end
+
+	return false
+end
+
+function MonsterEventService.Step(dt: number, preset: DifficultyConfig.DifficultyPreset)
+	local root = _hullRoot
+	if not root then
+		return
+	end
+	local now = os.clock()
+
+	-- 1. Step The Abyssal Kraken Boss
+	local b = _boss
+	if b then
+		if b.Sinking then
+			b.SinkProgress += dt / 2.2
+			local sinkY = -b.SinkProgress * 28
+			local thrash = math.sin(now * 14) * 0.14
+			if b.HeadModel.Parent then
+				b.HeadModel:PivotTo(root.CFrame * b.HeadBaseLocal * CFrame.new(0, sinkY, 0) * CFrame.Angles(thrash, 0, thrash))
+			end
+			for _, t in ipairs(b.Tentacles) do
+				if t.Model.Parent then
+					t.Model:PivotTo(root.CFrame * t.BaseLocal * CFrame.new(0, sinkY, 0) * CFrame.Angles(-thrash, 0, thrash))
+				end
+			end
+			if b.SinkProgress >= 1.0 then
+				if b.HeadModel.Parent then b.HeadModel:Destroy() end
+				for _, t in ipairs(b.Tentacles) do
+					if t.Model.Parent then t.Model:Destroy() end
+				end
+				_boss = nil
+			end
+		else
+			-- Smooth rise from abyssal ocean
+			if b.RiseProgress < 1 then
+				b.RiseProgress = math.min(1, b.RiseProgress + dt / 1.8)
+			end
+			local easeRise = 1 - (1 - b.RiseProgress) ^ 3
+			local riseY = (1 - easeRise) * -24
+			local phaseAmp = if b.Phase >= 2 then 1.45 else 1.0
+			local hitRecoil = if now < b.HitFlashUntil then -1.2 else 0
+
+			-- Animate Head bobbing & menacing tilt in ocean
+			local headBob = math.sin(now * 1.8 * phaseAmp) * 1.4
+			local headTilt = math.sin(now * 1.1) * 0.08
+			if b.HeadModel.Parent then
+				b.HeadModel:PivotTo(
+					root.CFrame
+						* b.HeadBaseLocal
+						* CFrame.new(0, riseY + headBob, hitRecoil)
+						* CFrame.Angles(headTilt, math.sin(now * 0.7) * 0.1, 0)
+				)
+			end
+
+			-- Alternate Telegraphed Tentacle Slams once risen
+			if b.RiseProgress >= 1 then
+				b.SlamCooldown -= dt
+				if b.SlamCooldown <= 0 then
+					local tIdx = b.NextTentacleIdx
+					b.NextTentacleIdx = (b.NextTentacleIdx % #b.Tentacles) + 1
+					local t = b.Tentacles[tIdx]
+					if t and t.SlamState == "Idle" then
+						t.SlamState = "Telegraph"
+						t.SlamElapsed = 0
+						local targetWorld = root.CFrame:PointToWorldSpace(t.SlamTargetLocal)
+						if _alertRemote then
+							_alertRemote:FireAllClients({
+								Action = "KrakenSlamTelegraph",
+								Pos = targetWorld,
+								Radius = 15,
+								Duration = 2.2,
+							})
+						end
+					end
+					b.SlamCooldown = if b.Phase >= 2 then math.max(3.6, preset.KrakenSlamIntervalSec * 0.72) else preset.KrakenSlamIntervalSec
+				end
+
+				-- Periodic Ink Cloud in Phase 2
+				if b.Phase >= 2 then
+					b.InkCooldown -= dt
+					if b.InkCooldown <= 0 then
+						b.InkCooldown = 12.0
+						if _alertRemote then
+							_alertRemote:FireAllClients({ Action = "InkCloud", Duration = 5.0 })
+						end
+					end
+				end
+			end
+
+			-- Animate Tentacles (Idle sway -> Telegraph rear-up -> Whip Slam Impact)
+			for idx, t in ipairs(b.Tentacles) do
+				if t.Model.Parent then
+					local phaseOff = idx * 1.7
+					local pitch = math.sin(now * 2.0 * phaseAmp + phaseOff) * 0.10
+					local extraY = 0
+					if t.SlamState == "Telegraph" then
+						t.SlamElapsed += dt
+						local k = math.clamp(t.SlamElapsed / 2.2, 0, 1)
+						extraY = k * 7.5
+						pitch = -k * 0.42 -- rear menacingly backwards!
+						if t.SlamElapsed >= 2.2 then
+							t.SlamState = "Impact"
+							t.SlamElapsed = 0
+							local targetWorld = root.CFrame:PointToWorldSpace(t.SlamTargetLocal)
+							if _alertRemote then
+								_alertRemote:FireAllClients({ Action = "KrakenSlamImpact", Pos = targetWorld })
+							end
+							-- Ragdoll unbraced players caught in the open-deck Slam zone
+							for _, p in ipairs(Players:GetPlayers()) do
+								local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+								if hrp and p:GetAttribute("VS06_Bracing") ~= true then
+									if (hrp.Position - targetWorld).Magnitude <= 17 then
+										ShipPhysicsRagdollService.TriggerRagdoll(p, 1.8, Vector3.new(-b.Side * 38, 22, 0))
+									end
+								end
+							end
+							if math.random() < 0.55 then
+								HullFloodingService.SpawnBreach()
+							else
+								CrisisSystemsService.TriggerCrisis("Engine")
+							end
+						end
+					elseif t.SlamState == "Impact" then
+						t.SlamElapsed += dt
+						local k = math.clamp(t.SlamElapsed / 0.85, 0, 1)
+						-- Whip forward onto deck then recover
+						pitch = (1 - k) * 0.65
+						extraY = (1 - k) * -2.5
+						if t.SlamElapsed >= 0.85 then
+							t.SlamState = "Idle"
+							t.SlamElapsed = 0
+						end
+					end
+
+					t.Model:PivotTo(
+						root.CFrame
+							* t.BaseLocal
+							* CFrame.new(0, riseY + extraY, 0)
+							* CFrame.Angles(pitch, 0, math.sin(now * 2.4 + phaseOff) * 0.08)
+					)
+				end
+			end
+		end
+	end
+
+	-- 2. Step Abyssal Barnacle Crabs on open upper deck
+	for _, c in ipairs(_crabs) do
+		if c.Model.Parent then
+			c.Age += dt
+			local targetLocal = Vector3.new(0, UPPER_DECK_LOCAL_Y, if c.LocalPos.Z < 0 then -34 else 34)
+			local bestDist = 999
+			for _, p in ipairs(Players:GetPlayers()) do
+				local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if hrp and p.Character and p.Character:GetAttribute("VS01_Ragdolled") ~= true then
+					local lpLocal = root.CFrame:PointToObjectSpace(hrp.Position)
+					if math.abs(lpLocal.Y - UPPER_DECK_LOCAL_Y) < 9 then
+						local d = (Vector3.new(lpLocal.X, 0, lpLocal.Z) - Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z)).Magnitude
+						if d < bestDist then
+							bestDist = d
+							targetLocal = Vector3.new(lpLocal.X, UPPER_DECK_LOCAL_Y, lpLocal.Z)
+						end
+						if d <= 5.2 and (now - c.LastBumpAt) >= 4.5 then
+							c.LastBumpAt = now
+							ShipPhysicsRagdollService.TriggerRagdoll(p, 1.5, Vector3.new(math.random(-22, 22), 18, math.random(-22, 22)))
+						end
+					end
+				end
+			end
+
+			local delta = Vector3.new(targetLocal.X - c.LocalPos.X, 0, targetLocal.Z - c.LocalPos.Z)
+			if delta.Magnitude > 1.5 then
+				local step = delta.Unit * math.min(delta.Magnitude, 8.2 * dt)
+				local nx = math.clamp(c.LocalPos.X + step.X, -22, 22)
+				local nz = math.clamp(c.LocalPos.Z + step.Z, -52, 52)
+				c.LocalPos = Vector3.new(nx, UPPER_DECK_LOCAL_Y, nz)
+				-- Blender -Y becomes Roblox +Z front -> face toward movement direction
+				c.Yaw = math.atan2(delta.X, delta.Z)
+			end
+			local skitterBob = math.abs(math.sin(now * 13)) * 0.28
+			local skitterRoll = math.sin(now * 13) * 0.10
+			c.Model:PivotTo(
+				root.CFrame
+					* CFrame.new(c.LocalPos + Vector3.new(0, skitterBob, 0))
+					* CFrame.Angles(0, c.Yaw, skitterRoll)
+			)
+
+			if c.Age >= preset.CrabSabotageSec then
+				c.Age = 0
+				CrisisSystemsService.TriggerCrisis("Electrical")
+			end
+		end
+	end
+
+	workspace:SetAttribute("VS06_KrakenSpeedFactor", MonsterEventService.GetSpeedFactor())
+	workspace:SetAttribute("VS06_KrakenListBias", MonsterEventService.GetListBias())
+end
+
+return MonsterEventService

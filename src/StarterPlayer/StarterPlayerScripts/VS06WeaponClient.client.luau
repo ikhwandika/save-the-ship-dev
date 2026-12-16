@@ -1,0 +1,423 @@
+--!strict
+-- VS06WeaponClient (VS-06): Permanent 2-Slot Custom Equipment ([1] Tool | [2] Flintlock Pistol),
+-- StarterGui.VS05_ToolHUD binding, Raycast Aim + Soft Aim-Assist, 6-round Mag + Auto-Reload UI,
+-- Flintlock 3D weld + PowderSmoke/MuzzleFlash + Shot Trail + HitMarker.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Sfx = require(Shared:WaitForChild("Sfx"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
+local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local slotRemote = remotes:WaitForChild("VS06_SetSlot") :: RemoteEvent
+local fireRemote = remotes:WaitForChild("VS06_WeaponFire") :: RemoteEvent
+local reloadRemote = remotes:WaitForChild("VS06_WeaponReload") :: RemoteEvent
+local fxRemote = remotes:WaitForChild("VS06_WeaponFX") :: RemoteEvent
+local toolsFolder = ReplicatedStorage:WaitForChild("Tools")
+local animsFolder = ReplicatedStorage:WaitForChild("Animations")
+
+local cachedAnimator: Animator? = nil
+local cachedTracks: { [string]: AnimationTrack } = {}
+
+local function getWeaponTrack(animName: string, priority: Enum.AnimationPriority): AnimationTrack?
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
+	if not anim then return nil end
+	if cachedAnimator ~= anim then
+		cachedAnimator = anim
+		table.clear(cachedTracks)
+	end
+	if cachedTracks[animName] then
+		return cachedTracks[animName]
+	end
+	local obj = animsFolder:FindFirstChild(animName)
+	if not (obj and obj:IsA("Animation")) then return nil end
+	local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
+	if ok and tr then
+		tr.Priority = priority
+		cachedTracks[animName] = tr
+		return tr
+	end
+	return nil
+end
+
+-- Bind directly to StarterGui instances
+local toolGui = playerGui:WaitForChild("VS05_ToolHUD", 15) :: ScreenGui
+local dock1 = toolGui:WaitForChild("ActiveToolBar") :: Frame
+local slot1Click = dock1:WaitForChild("SlotClickBtn") :: TextButton
+local dock1Stroke = dock1:FindFirstChildOfClass("UIStroke")
+
+local slot2 = toolGui:WaitForChild("WeaponSlotCard") :: TextButton
+local slot2Stroke = slot2:FindFirstChildOfClass("UIStroke")
+local slot2Face = slot2:WaitForChild("Face") :: Frame
+local weaponNameLbl = slot2Face:WaitForChild("WeaponName") :: TextLabel
+local ammoLbl = slot2Face:WaitForChild("AmmoLabel") :: TextLabel
+local reloadBarBg = slot2Face:WaitForChild("ReloadBarBg") :: Frame
+local reloadFill = reloadBarBg:WaitForChild("Fill") :: Frame
+
+local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
+local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
+local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
+
+local disGui = playerGui:WaitForChild("VS06_DisasterHUD", 15) :: ScreenGui
+local hitMarker = disGui:WaitForChild("HitMarker") :: TextLabel
+local aimCrosshair = disGui:WaitForChild("AimCrosshair") :: Frame
+local aimDot = aimCrosshair:WaitForChild("Dot") :: Frame
+local aimRing = aimCrosshair:WaitForChild("Ring") :: Frame
+local aimRingStroke = aimRing:WaitForChild("RingStroke") :: UIStroke
+
+local equippedWeaponModels: { [Player]: Model } = {}
+local reloadStartAt = 0
+local reloadDur = 1.5
+local isReloading = false
+local isAdsHeld = false
+local hitMarkerToken = 0
+
+local function bindStudPress(btn: TextButton)
+	local face = btn:FindFirstChild("Face")
+	if not (face and face:IsA("Frame")) then return end
+	btn.MouseButton1Down:Connect(function()
+		TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, 5) }):Play()
+	end)
+	local function rel()
+		TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	end
+	btn.MouseButton1Up:Connect(rel)
+	btn.MouseLeave:Connect(rel)
+end
+bindStudPress(fireBtn)
+bindStudPress(reloadBtn)
+
+local function clearWeaponModel(p: Player)
+	local old = equippedWeaponModels[p]
+	if old then
+		old:Destroy()
+		equippedWeaponModels[p] = nil
+	end
+end
+
+local function syncWeaponModel(p: Player)
+	clearWeaponModel(p)
+	local slot = p:GetAttribute("VS06_ActiveSlot")
+	local char = p.Character
+	if not char then return end
+
+	-- Toggle visibility of Slot [1] 3D tool so hands never hold two items at once
+	for _, child in ipairs(char:GetChildren()) do
+		if child:IsA("Model") and string.sub(child.Name, 1, 15) == "Equipped3DTool_" then
+			for _, bp in ipairs(child:GetDescendants()) do
+				if bp:IsA("BasePart") then
+					bp.LocalTransparencyModifier = if slot == "Weapon" then 1 else 0
+				end
+			end
+		end
+	end
+
+	if slot ~= "Weapon" then
+		if p == localPlayer then
+			local aimTr = cachedTracks["Anim_Pistol_Aim"]
+			if aimTr and aimTr.IsPlaying then aimTr:Stop(0.12) end
+		end
+		return
+	end
+	if p == localPlayer then
+		local aimTr = getWeaponTrack("Anim_Pistol_Aim", Enum.AnimationPriority.Action)
+		if aimTr and not aimTr.IsPlaying then
+			aimTr.Looped = true
+			aimTr:Play(0.12)
+		end
+	end
+	local gripPart = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
+	local wId = tostring(p:GetAttribute("VS06_WeaponId") or WeaponRegistry.DefaultWeaponId)
+	local template = toolsFolder:FindFirstChild(wId) or toolsFolder:FindFirstChild("FlintlockPistol")
+	if not (gripPart and template and template:IsA("Model") and template.PrimaryPart) then return end
+
+	local clone = template:Clone()
+	clone.Name = "Equipped3DWeapon_" .. wId
+	local handle = clone.PrimaryPart :: BasePart
+	-- RightHand local -Y points forward when Anim_Pistol_Aim raises arm -84 deg;
+	-- -90 deg X maps Flintlock barrel (-Z) -> hand forward (-Y) and barrel top (+Y) -> world UP!
+	clone:PivotTo(gripPart.CFrame * CFrame.new(0, -0.14, -0.04) * CFrame.Angles(math.rad(-90), 0, 0))
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = gripPart
+	weld.Part1 = handle
+	weld.Parent = handle
+	clone.Parent = char
+	equippedWeaponModels[p] = clone
+end
+
+local function hookPlayer(p: Player)
+	p:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function() syncWeaponModel(p) end)
+	p:GetAttributeChangedSignal("VS06_WeaponId"):Connect(function() syncWeaponModel(p) end)
+	p.CharacterAdded:Connect(function()
+		task.defer(syncWeaponModel, p)
+	end)
+	if p.Character then syncWeaponModel(p) end
+end
+for _, p in ipairs(Players:GetPlayers()) do hookPlayer(p) end
+Players.PlayerAdded:Connect(hookPlayer)
+Players.PlayerRemoving:Connect(clearWeaponModel)
+
+local function refreshWeaponUI()
+	local slot = localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool"
+	local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
+	local ammo = tonumber(localPlayer:GetAttribute("VS06_Ammo")) or wDef.MagSize
+	local reloading = localPlayer:GetAttribute("VS06_Reloading") == true
+
+	weaponNameLbl.Text = wDef.DisplayName
+	ammoLbl.Text = if reloading then "RELOADING..." else string.format("%d / %d", ammo, wDef.MagSize)
+	ammoLbl.TextColor3 = if reloading then UITheme.Colors.GlossGold elseif ammo == 0 then UITheme.Colors.GlossRed else UITheme.Colors.White
+
+	local isWeapon = (slot == "Weapon")
+	weaponZone.Visible = isWeapon
+	aimCrosshair.Visible = isWeapon
+	if not isWeapon then
+		isAdsHeld = false
+	end
+	if dock1Stroke then
+		dock1Stroke.Color = if not isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+		dock1Stroke.Thickness = if not isWeapon then 4.5 else 4
+	end
+	if slot2Stroke then
+		slot2Stroke.Color = if isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+		slot2Stroke.Thickness = if isWeapon then 4.5 else 4
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshWeaponUI)
+localPlayer:GetAttributeChangedSignal("VS06_Ammo"):Connect(refreshWeaponUI)
+localPlayer:GetAttributeChangedSignal("VS06_Reloading"):Connect(refreshWeaponUI)
+refreshWeaponUI()
+
+-- Resolve primary shootable BasePart on any Dark Abyssal Blender monster model
+local function getMonsterAimPart(m: Instance): BasePart?
+	local named = m:FindFirstChild("Kraken_Mantle")
+		or m:FindFirstChild("Tentacle_Body")
+		or m:FindFirstChild("Crab_Carapace")
+		or m:FindFirstChild("Weakpoint")
+		or m:FindFirstChild("Shell")
+	if named and named:IsA("BasePart") then
+		return named
+	end
+	if m:IsA("Model") and m.PrimaryPart then
+		return m.PrimaryPart
+	end
+	return m:FindFirstChildWhichIsA("BasePart")
+end
+
+-- Raycast Aim + Soft Aim-Assist toward Abyssal Kraken (Head/Tentacles) & Barnacle Crabs
+local function fireActiveWeapon()
+	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then return end
+	local cam = Workspace.CurrentCamera
+	local char = localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not (cam and char and hrp) then return end
+
+	local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
+	local camPos = cam.CFrame.Position
+	local camDir = cam.CFrame.LookVector
+
+	-- Direct center-screen raycast against active monsters first
+	local bestTarget: BasePart? = nil
+	local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+	if mFolder then
+		local rParams = RaycastParams.new()
+		rParams.FilterType = Enum.RaycastFilterType.Include
+		rParams.FilterDescendantsInstances = { mFolder }
+		local hit = Workspace:Raycast(camPos, camDir * wDef.RangeStuds, rParams)
+		if hit and hit.Instance:IsA("BasePart") then
+			bestTarget = hit.Instance
+		end
+	end
+
+	-- Fallback Soft Aim-Assist cone
+	if not bestTarget and mFolder then
+		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
+		for _, m in ipairs(mFolder:GetChildren()) do
+			local targetPart = getMonsterAimPart(m)
+			if targetPart then
+				local toT = targetPart.Position - camPos
+				local dist = toT.Magnitude
+				if dist <= wDef.RangeStuds and dist > 0.5 then
+					local cosAng = camDir:Dot(toT.Unit)
+					if cosAng > bestCos then
+						bestCos = cosAng
+						bestTarget = targetPart
+					end
+				end
+			end
+		end
+	end
+
+	local aimPos = if bestTarget then bestTarget.Position else (camPos + camDir * wDef.RangeStuds)
+	fireRemote:FireServer(aimPos, bestTarget)
+end
+
+slot1Click.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.08)
+	slotRemote:FireServer("Tool")
+end)
+slot2.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.08)
+	slotRemote:FireServer("Weapon")
+end)
+fireBtn.Activated:Connect(fireActiveWeapon)
+reloadBtn.Activated:Connect(function() reloadRemote:FireServer() end)
+
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if processed then return end
+	if input.KeyCode == Enum.KeyCode.One then
+		Sfx.play("ui_click", nil, 0.08)
+		slotRemote:FireServer("Tool")
+	elseif input.KeyCode == Enum.KeyCode.Two then
+		Sfx.play("ui_click", nil, 0.08)
+		slotRemote:FireServer("Weapon")
+	elseif input.KeyCode == Enum.KeyCode.R and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		reloadRemote:FireServer()
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		fireActiveWeapon()
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		isAdsHeld = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		isAdsHeld = false
+	end
+end)
+
+-- Shot FX (Muzzle Smoke + Flash + Iron Shot Trail + HitMarker)
+local function spawnShotBeam(origin: Vector3, endPos: Vector3, color: Color3)
+	local dist = (endPos - origin).Magnitude
+	if dist < 0.2 then return end
+	local beam = Instance.new("Part")
+	beam.Name = "FlintlockTrail"
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.Material = Enum.Material.Neon
+	beam.Color = color
+	beam.Size = Vector3.new(0.22, 0.22, dist)
+	beam.CFrame = CFrame.lookAt(origin:Lerp(endPos, 0.5), endPos)
+	beam.Parent = Workspace
+	TweenService:Create(beam, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Transparency = 1,
+		Size = Vector3.new(0.04, 0.04, dist),
+	}):Play()
+	task.delay(0.18, function() if beam.Parent then beam:Destroy() end end)
+end
+
+fxRemote.OnClientEvent:Connect(function(payload)
+	if type(payload) ~= "table" then return end
+	if payload.Action == "ReloadStart" then
+		isReloading = true
+		reloadStartAt = os.clock()
+		reloadDur = tonumber(payload.Duration) or 1.5
+		reloadBarBg.Visible = true
+		Sfx.play(tostring(payload.Sfx or "pistol_reload"), nil, 0.05)
+	elseif payload.Action == "ReloadDone" then
+		isReloading = false
+		reloadBarBg.Visible = false
+	elseif payload.Action == "Shot" then
+		local shooter = payload.Shooter
+		local model = if shooter then equippedWeaponModels[shooter] else nil
+		local origin = if typeof(payload.Origin) == "Vector3" then payload.Origin else Vector3.zero
+		if model then
+			local mAtt = model:FindFirstChild("MuzzleAttachment", true)
+			if mAtt and mAtt:IsA("Attachment") then
+				origin = mAtt.WorldPosition
+				local sm = mAtt:FindFirstChild("PowderSmoke")
+				if sm and sm:IsA("ParticleEmitter") then sm:Emit(14) end
+				local fl = mAtt:FindFirstChild("MuzzleFlash")
+				if fl and fl:IsA("ParticleEmitter") then fl:Emit(10) end
+			end
+		end
+		if typeof(payload.EndPos) == "Vector3" then
+			spawnShotBeam(origin, payload.EndPos, if typeof(payload.Color) == "Color3" then payload.Color else UITheme.Colors.GlossGold)
+		end
+		if shooter == localPlayer then
+			local fireTr = getWeaponTrack("Anim_Pistol_Fire", Enum.AnimationPriority.Action2)
+			if fireTr then
+				fireTr:Play(0.04, 1, 1.15)
+			end
+		end
+		Sfx.play(tostring(payload.FireSfx or "pistol_fire"), nil, 0.06)
+		if payload.Hit and shooter == localPlayer then
+			Sfx.play(tostring(payload.HitSfx or "pistol_hit"), nil, 0.04)
+			hitMarkerToken += 1
+			local tok = hitMarkerToken
+			hitMarker.Visible = true
+			task.delay(0.28, function()
+				if hitMarkerToken == tok then hitMarker.Visible = false end
+			end)
+		end
+	end
+end)
+
+RunService.RenderStepped:Connect(function(dt: number)
+	if isReloading then
+		local frac = math.clamp((os.clock() - reloadStartAt) / math.max(0.1, reloadDur), 0, 1)
+		reloadFill.Size = UDim2.fromScale(frac, 1)
+	end
+
+	local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon")
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	local cam = Workspace.CurrentCamera
+
+	-- Smooth Over-the-Shoulder Aim Camera (Humanoid.CameraOffset + FOV zoom)
+	if hum then
+		local targetOff = if isWeapon then Vector3.new(1.85, 0.55, 0) else Vector3.zero
+		if (hum.CameraOffset - targetOff).Magnitude > 0.01 then
+			hum.CameraOffset = hum.CameraOffset:Lerp(targetOff, math.min(1, dt * 10))
+		end
+	end
+	if cam and cam.CameraType == Enum.CameraType.Custom and localPlayer:GetAttribute("VS05_Spraying") ~= true then
+		local targetFov = if not isWeapon then 70 elseif isAdsHeld then 52 else 60
+		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
+			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 10)
+		end
+	end
+
+	-- Face avatar smoothly toward camera aim & tint crosshair GOLD when Soft Aim-Assist locks a monster
+	if isWeapon and cam and hrp and char and char:GetAttribute("VS01_Ragdolled") ~= true then
+		local look = cam.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude > 0.1 then
+			local goalRoot = CFrame.lookAt(hrp.Position, hrp.Position + flat.Unit)
+			hrp.CFrame = hrp.CFrame:Lerp(goalRoot, math.min(1, dt * 14))
+		end
+
+		local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
+		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
+		local locked = false
+		local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		if mFolder then
+			for _, m in ipairs(mFolder:GetChildren()) do
+				local tp = getMonsterAimPart(m)
+				if tp then
+					local toT = tp.Position - cam.CFrame.Position
+					if toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos then
+						locked = true
+						break
+					end
+				end
+			end
+		end
+		local c = if locked then UITheme.Colors.GlossGold else UITheme.Colors.White
+		aimDot.BackgroundColor3 = c
+		aimRingStroke.Color = c
+	end
+end)

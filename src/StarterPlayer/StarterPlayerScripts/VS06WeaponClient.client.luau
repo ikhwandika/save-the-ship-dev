@@ -199,7 +199,23 @@ localPlayer:GetAttributeChangedSignal("VS06_Ammo"):Connect(refreshWeaponUI)
 localPlayer:GetAttributeChangedSignal("VS06_Reloading"):Connect(refreshWeaponUI)
 refreshWeaponUI()
 
--- Raycast Aim + Soft Aim-Assist toward Kraken Weakpoints & Giant Crabs
+-- Resolve primary shootable BasePart on any Dark Abyssal Blender monster model
+local function getMonsterAimPart(m: Instance): BasePart?
+	local named = m:FindFirstChild("Kraken_Mantle")
+		or m:FindFirstChild("Tentacle_Body")
+		or m:FindFirstChild("Crab_Carapace")
+		or m:FindFirstChild("Weakpoint")
+		or m:FindFirstChild("Shell")
+	if named and named:IsA("BasePart") then
+		return named
+	end
+	if m:IsA("Model") and m.PrimaryPart then
+		return m.PrimaryPart
+	end
+	return m:FindFirstChildWhichIsA("BasePart")
+end
+
+-- Raycast Aim + Soft Aim-Assist toward Abyssal Kraken (Head/Tentacles) & Barnacle Crabs
 local function fireActiveWeapon()
 	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then return end
 	local cam = Workspace.CurrentCamera
@@ -211,13 +227,24 @@ local function fireActiveWeapon()
 	local camPos = cam.CFrame.Position
 	local camDir = cam.CFrame.LookVector
 
-	-- Soft Aim-Assist: scan active monsters within forgiving cone
+	-- Direct center-screen raycast against active monsters first
 	local bestTarget: BasePart? = nil
-	local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
 	local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
 	if mFolder then
+		local rParams = RaycastParams.new()
+		rParams.FilterType = Enum.RaycastFilterType.Include
+		rParams.FilterDescendantsInstances = { mFolder }
+		local hit = Workspace:Raycast(camPos, camDir * wDef.RangeStuds, rParams)
+		if hit and hit.Instance:IsA("BasePart") then
+			bestTarget = hit.Instance
+		end
+	end
+
+	-- Fallback Soft Aim-Assist cone
+	if not bestTarget and mFolder then
+		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
 		for _, m in ipairs(mFolder:GetChildren()) do
-			local targetPart = (m:FindFirstChild("Weakpoint") or m:FindFirstChild("Shell")) :: BasePart?
+			local targetPart = getMonsterAimPart(m)
 			if targetPart then
 				local toT = targetPart.Position - camPos
 				local dist = toT.Magnitude
@@ -379,7 +406,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
 		if mFolder then
 			for _, m in ipairs(mFolder:GetChildren()) do
-				local tp = (m:FindFirstChild("Weakpoint") or m:FindFirstChild("Shell")) :: BasePart?
+				local tp = getMonsterAimPart(m)
 				if tp then
 					local toT = tp.Position - cam.CFrame.Position
 					if toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos then

@@ -121,6 +121,27 @@ local function makeCrabBillboard(parent: BasePart, title: string): TextLabel
 	return lbl
 end
 
+local function attachAbyssalHighlightAndLights(model: Model, isHead: boolean)
+	local hl = Instance.new("Highlight")
+	hl.Name = "AbyssalRim"
+	hl.FillColor = if isHead then Color3.fromRGB(38, 18, 28) else Color3.fromRGB(22, 42, 56)
+	hl.FillTransparency = 0.82
+	hl.OutlineColor = if isHead then Color3.fromRGB(255, 88, 52) else Color3.fromRGB(110, 195, 225)
+	hl.OutlineTransparency = 0.30
+	hl.DepthMode = Enum.HighlightDepthMode.Occluded
+	hl.Parent = model
+
+	local rp = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart")
+	if rp then
+		local rim = Instance.new("PointLight")
+		rim.Name = "AbyssalRimLight"
+		rim.Color = if isHead then Color3.fromRGB(255, 110, 75) else Color3.fromRGB(95, 185, 215)
+		rim.Brightness = if isHead then 3.2 else 2.2
+		rim.Range = if isHead then 44 else 32
+		rim.Parent = rp
+	end
+end
+
 local function attachWaterSplash(parent: BasePart, rate: number)
 	local p = Instance.new("ParticleEmitter")
 	p.Name = "AbyssalWaterCollar"
@@ -257,26 +278,29 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 	local head = headTpl:Clone()
 	head.Name = id .. "_Head"
 	tagModelMonsterId(head, id)
+	attachAbyssalHighlightAndLights(head, true)
 	head.Parent = folder
 	if head.PrimaryPart then
 		attachWaterSplash(head.PrimaryPart, 26)
 	end
 
-	-- Stage Head cleanly in open ocean outside beam (HalfX = 30 -> X = ±44, 0 clipping!)
-	local headBase = CFrame.new(side * 44, -6.0, 0) * CFrame.Angles(0, faceInwardYaw, 0)
+	-- Stage Head beside the OPEN BOW DECK (Z = -26, X = ±35, Y = +3.5) so it TOWERS over the railing
+	-- with glowing crimson eyes right above deck eye level (0 midship cabin blocking!)
+	local headBase = CFrame.new(side * 35, 3.5, -26) * CFrame.Angles(0, faceInwardYaw, 0)
 	head:PivotTo(root.CFrame * headBase * CFrame.new(0, -24, 0))
 
-	-- Stage 2 Tentacles on OPEN bow & stern railings (Z = -36 & Z = +36, far outside white cabin Z=-18..+18)
+	-- Stage 2 Tentacles flanking the open bow & stern railings (Z = -44 & Z = +28)
 	local tentacles: { TentacleState } = {}
-	for _, zAnchor in ipairs({ -36, 36 }) do
+	for _, zAnchor in ipairs({ -44, 28 }) do
 		local tent = tentTpl:Clone()
 		tent.Name = id .. "_Tentacle_" .. tostring(zAnchor)
 		tagModelMonsterId(tent, id)
+		attachAbyssalHighlightAndLights(tent, false)
 		tent.Parent = folder
 		if tent.PrimaryPart then
 			attachWaterSplash(tent.PrimaryPart, 16)
 		end
-		local baseLocal = CFrame.new(side * 30.5, -5.5, zAnchor) * CFrame.Angles(0, faceInwardYaw, 0)
+		local baseLocal = CFrame.new(side * 28.5, -0.5, zAnchor) * CFrame.Angles(0, faceInwardYaw, 0)
 		tent:PivotTo(root.CFrame * baseLocal * CFrame.new(0, -24, 0))
 		table.insert(tentacles, {
 			Model = tent,

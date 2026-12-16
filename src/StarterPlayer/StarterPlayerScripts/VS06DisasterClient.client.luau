@@ -92,6 +92,47 @@ local rainPart: Part? = nil
 local rainEmitter: ParticleEmitter? = nil
 local currentWeather = "Clear"
 
+-- Ship Emergency Deck Floodlights (auto-activated during Storm & Abyssal Boss so deck & Kraken pop!)
+local function setShipFloodlights(enabled: boolean)
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	if not (vessel and vessel:IsA("Model")) then return end
+	local old = vessel:FindFirstChild("VS06_ShipFloodlights")
+	if old then old:Destroy() end
+	if not enabled then return end
+	local root = vessel.PrimaryPart
+	if not root then return end
+
+	local folder = Instance.new("Folder")
+	folder.Name = "VS06_ShipFloodlights"
+	folder.Parent = vessel
+
+	local mounts = {
+		{ Pos = Vector3.new(0, 26, -24), Color = Color3.fromRGB(255, 226, 170), Range = 78, Bright = 3.2 },
+		{ Pos = Vector3.new(-24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 68, Bright = 2.8 },
+		{ Pos = Vector3.new(24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 68, Bright = 2.8 },
+		{ Pos = Vector3.new(0, 24, 28), Color = Color3.fromRGB(255, 218, 160), Range = 72, Bright = 2.6 },
+	}
+	for i, m in ipairs(mounts) do
+		local lamp = Instance.new("Part")
+		lamp.Name = "FloodLamp_" .. tostring(i)
+		lamp.Size = Vector3.new(1.2, 1.2, 1.2)
+		lamp.Transparency = 1
+		lamp.Anchored = true
+		lamp.CanCollide = false
+		lamp.CanQuery = false
+		lamp.CFrame = root.CFrame * CFrame.new(m.Pos)
+		lamp:SetAttribute("LocalOffset", m.Pos)
+		lamp.Parent = folder
+
+		local pl = Instance.new("PointLight")
+		pl.Color = m.Color
+		pl.Range = m.Range
+		pl.Brightness = m.Bright
+		pl.Shadows = false
+		pl.Parent = lamp
+	end
+end
+
 local function ensureRain(): ParticleEmitter
 	if rainPart and rainPart.Parent and rainEmitter then
 		return rainEmitter
@@ -131,72 +172,76 @@ local function setWeatherMode(mode: string)
 	local rain = ensureRain()
 
 	if mode == "Storm" then
+		setShipFloodlights(true)
 		TweenService:Create(Lighting, ti, {
-			Brightness = 1.45,
-			ClockTime = 17.15,
-			Ambient = Color3.fromRGB(64, 82, 98),
-			OutdoorAmbient = Color3.fromRGB(82, 104, 124),
+			Brightness = 1.65,
+			ClockTime = 16.95,
+			Ambient = Color3.fromRGB(76, 96, 114),
+			OutdoorAmbient = Color3.fromRGB(98, 122, 142),
 		}):Play()
 		TweenService:Create(atmosphere, ti, {
-			Density = 0.38,
-			Haze = 2.4,
-			Color = Color3.fromRGB(62, 82, 98),
-			Decay = Color3.fromRGB(28, 42, 54),
+			Density = 0.28,
+			Haze = 1.8,
+			Color = Color3.fromRGB(76, 98, 116),
+			Decay = Color3.fromRGB(36, 52, 66),
 		}):Play()
 		if colorCorr then
 			TweenService:Create(colorCorr, ti, {
-				Saturation = -0.22,
-				Contrast = 0.10,
-				Brightness = -0.02,
-				TintColor = Color3.fromRGB(215, 232, 246),
+				Saturation = -0.18,
+				Contrast = 0.08,
+				Brightness = 0.0,
+				TintColor = Color3.fromRGB(220, 236, 248),
 			}):Play()
 		end
 		rain.Rate = 220
 	elseif mode == "AbyssalBoss" then
+		setShipFloodlights(true)
 		TweenService:Create(Lighting, ti, {
-			Brightness = 1.28,
-			ClockTime = 17.28,
-			Ambient = Color3.fromRGB(56, 74, 92),
-			OutdoorAmbient = Color3.fromRGB(72, 94, 114),
+			Brightness = 1.50,
+			ClockTime = 17.05,
+			Ambient = Color3.fromRGB(70, 90, 108),
+			OutdoorAmbient = Color3.fromRGB(92, 114, 136),
 		}):Play()
 		TweenService:Create(atmosphere, ti, {
-			Density = 0.43,
-			Haze = 2.8,
-			Color = Color3.fromRGB(50, 70, 88),
-			Decay = Color3.fromRGB(22, 34, 46),
-		}):Play()
-		if colorCorr then
-			TweenService:Create(colorCorr, ti, {
-				Saturation = -0.28,
-				Contrast = 0.14,
-				Brightness = -0.04,
-				TintColor = Color3.fromRGB(198, 222, 240),
-			}):Play()
-		end
-		rain.Rate = 260
-	elseif mode == "AbyssalEnrage" then
-		TweenService:Create(Lighting, ti, {
-			Brightness = 1.15,
-			ClockTime = 17.42,
-			Ambient = Color3.fromRGB(68, 48, 56),
-			OutdoorAmbient = Color3.fromRGB(86, 62, 70),
-		}):Play()
-		TweenService:Create(atmosphere, ti, {
-			Density = 0.46,
-			Haze = 3.2,
-			Color = Color3.fromRGB(66, 44, 54),
-			Decay = Color3.fromRGB(32, 18, 24),
+			Density = 0.30,
+			Haze = 2.0,
+			Color = Color3.fromRGB(64, 86, 106),
+			Decay = Color3.fromRGB(28, 42, 56),
 		}):Play()
 		if colorCorr then
 			TweenService:Create(colorCorr, ti, {
 				Saturation = -0.22,
-				Contrast = 0.18,
-				Brightness = -0.05,
-				TintColor = Color3.fromRGB(238, 198, 204),
+				Contrast = 0.12,
+				Brightness = -0.02,
+				TintColor = Color3.fromRGB(208, 230, 246),
+			}):Play()
+		end
+		rain.Rate = 260
+	elseif mode == "AbyssalEnrage" then
+		setShipFloodlights(true)
+		TweenService:Create(Lighting, ti, {
+			Brightness = 1.38,
+			ClockTime = 17.15,
+			Ambient = Color3.fromRGB(82, 62, 70),
+			OutdoorAmbient = Color3.fromRGB(102, 78, 86),
+		}):Play()
+		TweenService:Create(atmosphere, ti, {
+			Density = 0.34,
+			Haze = 2.4,
+			Color = Color3.fromRGB(78, 54, 64),
+			Decay = Color3.fromRGB(38, 22, 28),
+		}):Play()
+		if colorCorr then
+			TweenService:Create(colorCorr, ti, {
+				Saturation = -0.18,
+				Contrast = 0.15,
+				Brightness = -0.02,
+				TintColor = Color3.fromRGB(242, 206, 212),
 			}):Play()
 		end
 		rain.Rate = 320
 	else
+		setShipFloodlights(false)
 		TweenService:Create(Lighting, ti, origLighting):Play()
 		TweenService:Create(atmosphere, ti, origAtmos):Play()
 		if colorCorr then
@@ -627,6 +672,21 @@ RunService.RenderStepped:Connect(function()
 			-- Wave curls toward +Z in Roblox (Blender -Y). Rotate so curl faces the ship!
 			local yaw = if waveSide > 0 then math.rad(90) else math.rad(-90)
 			waveModel:PivotTo(root.CFrame * CFrame.new(xOff, -8.5, 0) * CFrame.Angles(0, yaw, 0))
+		end
+	end
+
+	-- Keep Ship Emergency Floodlights locked to the moving vessel
+	if vessel and root then
+		local floods = vessel:FindFirstChild("VS06_ShipFloodlights")
+		if floods then
+			for _, lamp in ipairs(floods:GetChildren()) do
+				if lamp:IsA("BasePart") then
+					local off = lamp:GetAttribute("LocalOffset")
+					if typeof(off) == "Vector3" then
+						lamp.CFrame = root.CFrame * CFrame.new(off)
+					end
+				end
+			end
 		end
 	end
 

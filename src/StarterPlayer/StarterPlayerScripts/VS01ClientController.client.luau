@@ -24,6 +24,7 @@ local ragdollStateRemote = remotes:WaitForChild("VS01_RagdollStateChanged") :: R
 local resetRemote = remotes:WaitForChild("VS01_RequestResetRound") :: RemoteEvent
 local leakRemote = remotes:WaitForChild("VS03_RequestTestLeak") :: RemoteEvent
 local crisisRemote = remotes:WaitForChild("VS04_RequestTestCrisis") :: RemoteEvent
+local eventRemote = remotes:WaitForChild("VS06_RequestTestEvent") :: RemoteEvent
 
 -- Replaceable Character Scope (roblox-characters pattern)
 local generation = 0
@@ -332,6 +333,10 @@ local leakBtn = drawerBody:WaitForChild("LeakBtn") :: TextButton
 local engBtn = drawerBody:WaitForChild("Crisis_Engine") :: TextButton
 local pwrBtn = drawerBody:WaitForChild("Crisis_Electrical") :: TextButton
 local fireBtn = drawerBody:WaitForChild("Crisis_Fire") :: TextButton
+local krakenBtn = drawerBody:FindFirstChild("Event_Kraken") :: TextButton?
+local crabsBtn = drawerBody:FindFirstChild("Event_Crabs") :: TextButton?
+local lightBtn = drawerBody:FindFirstChild("Event_Lightning") :: TextButton?
+local waveBtn = drawerBody:FindFirstChild("Event_RogueWave") :: TextButton?
 
 devPill.Activated:Connect(function()
 	Sfx.play("ui_click", nil, 0.08)
@@ -347,6 +352,10 @@ leakBtn.Activated:Connect(function() leakRemote:FireServer() end)
 engBtn.Activated:Connect(function() crisisRemote:FireServer("Engine") end)
 pwrBtn.Activated:Connect(function() crisisRemote:FireServer("Electrical") end)
 fireBtn.Activated:Connect(function() crisisRemote:FireServer("Fire") end)
+if krakenBtn then krakenBtn.Activated:Connect(function() eventRemote:FireServer("Kraken") end) end
+if crabsBtn then crabsBtn.Activated:Connect(function() eventRemote:FireServer("Crabs") end) end
+if lightBtn then lightBtn.Activated:Connect(function() eventRemote:FireServer("Lightning") end) end
+if waveBtn then waveBtn.Activated:Connect(function() eventRemote:FireServer("RogueWave") end) end
 
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then

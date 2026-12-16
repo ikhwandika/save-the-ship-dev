@@ -501,7 +501,7 @@ local function setRailGlow(enabled: boolean)
 			rail.Anchored = true
 			rail.CanCollide = false
 			rail.CanQuery = false
-			rail.CFrame = root.CFrame * CFrame.new(sideX, 9.6, zPos)
+			rail.CFrame = root.CFrame * CFrame.new(sideX, 16.8, zPos)
 			rail.Parent = folder
 		end
 	end
@@ -700,7 +700,7 @@ RunService.RenderStepped:Connect(function()
 					i += 1
 					local child = glow:GetChildren()[i]
 					if child and child:IsA("BasePart") then
-						child.CFrame = root.CFrame * CFrame.new(sideX, 9.6, zPos)
+						child.CFrame = root.CFrame * CFrame.new(sideX, 16.8, zPos)
 					end
 				end
 			end

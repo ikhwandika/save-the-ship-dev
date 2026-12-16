@@ -17,8 +17,8 @@ local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysic
 
 local MonsterEventService = {}
 
--- Exact ship-local Y for the upper wooden deck surface (DeckUpperY=13.5, hullRoot StartCFrame.Y=7.0)
-local UPPER_DECK_LOCAL_Y = ShipConfig.DeckUpperY - 7.0 -- +6.5 studs above hullRoot
+-- Exact ship-local Y for the upper wooden deck surface (ShipBuilderService Tier 1 Main Deck top = +13.5 local)
+local UPPER_DECK_LOCAL_Y = ShipConfig.DeckUpperY -- +13.5 studs above hullRoot
 
 type TentacleState = {
 	Model: Model,
@@ -284,9 +284,9 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 		attachWaterSplash(head.PrimaryPart, 26)
 	end
 
-	-- Stage Head beside the OPEN BOW DECK (Z = -26, X = ±35, Y = +3.5) so it TOWERS over the railing
-	-- with glowing crimson eyes right above deck eye level (0 midship cabin blocking!)
-	local headBase = CFrame.new(side * 35, 3.5, -26) * CFrame.Angles(0, faceInwardYaw, 0)
+	-- Stage Head beside the OPEN BOW DECK (Z = -26, X = ±35, Y = +8.5) so it TOWERS over the +13.5 main deck
+	-- with glowing crimson eyes at local Y ~ +18.5 (staring straight over the railing at the player!)
+	local headBase = CFrame.new(side * 35, 8.5, -26) * CFrame.Angles(0, faceInwardYaw, 0)
 	head:PivotTo(root.CFrame * headBase * CFrame.new(0, -24, 0))
 
 	-- Stage 2 Tentacles flanking the open bow & stern railings (Z = -44 & Z = +28)
@@ -300,7 +300,7 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 		if tent.PrimaryPart then
 			attachWaterSplash(tent.PrimaryPart, 16)
 		end
-		local baseLocal = CFrame.new(side * 28.5, -0.5, zAnchor) * CFrame.Angles(0, faceInwardYaw, 0)
+		local baseLocal = CFrame.new(side * 28.5, 4.5, zAnchor) * CFrame.Angles(0, faceInwardYaw, 0)
 		tent:PivotTo(root.CFrame * baseLocal * CFrame.new(0, -24, 0))
 		table.insert(tentacles, {
 			Model = tent,

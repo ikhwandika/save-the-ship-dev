@@ -16,7 +16,7 @@ local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysic
 
 local DisasterEventService = {}
 
-local UPPER_DECK_LOCAL_Y = ShipConfig.DeckUpperY - 7.0 -- +6.5 studs above hullRoot
+local UPPER_DECK_LOCAL_Y = ShipConfig.DeckUpperY -- +13.5 studs above hullRoot (exact Main Deck top)
 
 local _hullRoot: BasePart? = nil
 local _alertRemote: RemoteEvent? = nil

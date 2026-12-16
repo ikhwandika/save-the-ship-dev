@@ -292,6 +292,21 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 			localImpactEmitter:Emit(14)
 		end
 		Sfx.play("breaker_flip", nil, 0.08)
+	elseif kind == "Pump" then
+		local tr = getLocalTrack("Anim_Wrench_Crank")
+		if tr then
+			tr:Play(0.08, 1, 1.1)
+		end
+		Sfx.play("wrench_ratchet", nil, 0.08)
+	elseif kind == "Fire" then
+		local tr = getLocalTrack("Anim_Extinguisher_Spray")
+		if tr then
+			tr:Play(0.06, 1, 1.1)
+		end
+		if localFoamEmitter then
+			localFoamEmitter:Emit(18)
+		end
+		Sfx.play("extinguisher_spray", nil, 0.08)
 	elseif kind == "Bucket" then
 		local tr = getLocalTrack("Anim_Bucket_Toss")
 		if tr then

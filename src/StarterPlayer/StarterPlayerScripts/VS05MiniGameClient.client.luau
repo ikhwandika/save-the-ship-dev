@@ -19,19 +19,8 @@ local stepRemote = remotes:WaitForChild("VS05_MiniGameStep") :: RemoteEvent
 
 local activeKind = ""
 local progress = 0
-
 local lastPulseAt = 0
-local function fireStep(q: string)
-	local now = os.clock()
-	if now - lastPulseAt >= 0.12 then
-		lastPulseAt = now
-		localPlayer:SetAttribute("VS05_ToolPulse", activeKind .. "|" .. tostring(now))
-	end
-	progress = math.min(98, progress + 14)
-	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
-	titleLabel.Text = string.format("%s  (%d%%)", string.upper(activeKind), math.floor(progress + 0.5))
-	stepRemote:FireServer("Hit", q)
-end
+local lastStepAt = 0
 local patchTargetSlot = 1
 local engineNeedle = 0.5
 local engineDir = 1
@@ -41,6 +30,7 @@ local pumpSide = 1 -- 1 = L, 2 = R
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "VS05_MiniGameHUD"
 screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 10
 screenGui.Enabled = false
 screenGui.Parent = playerGui
 UIManager.RegisterScreenGui(screenGui)
@@ -48,7 +38,7 @@ UIManager.RegisterScreenGui(screenGui)
 local mgModal = UITheme.CreateLightGlassModal("HUD_MiniGame", "REPAIR", 376, 182, UITheme.Colors.GlossOrange, UITheme.Colors.GlossOrangeBot)
 local panel = mgModal.Root
 panel.AnchorPoint = Vector2.new(0.5, 1)
-panel.Position = UDim2.new(0.5, 0, 1, -18)
+panel.Position = UDim2.new(0.5, 0, 1, -78)
 panel.Parent = screenGui
 
 local titleLabel = mgModal.HeaderTitle
@@ -88,6 +78,31 @@ workArea.Size = UDim2.new(1, -24, 0, 96)
 workArea.Position = UDim2.fromOffset(12, 64)
 workArea.BackgroundTransparency = 1
 workArea.Parent = mgModal.Body
+
+local function estimateGain(kind: string, q: string): number
+	if kind == "Engine" then
+		return if q == "Good" then 46 else 18
+	elseif kind == "Fire" then
+		return 32
+	end
+	return 34
+end
+
+local function fireStep(q: string)
+	local now = os.clock()
+	if now - lastStepAt < 0.07 then
+		return
+	end
+	lastStepAt = now
+	if now - lastPulseAt >= 0.12 then
+		lastPulseAt = now
+		localPlayer:SetAttribute("VS05_ToolPulse", activeKind .. "|" .. tostring(now))
+	end
+	progress = math.min(99, progress + estimateGain(activeKind, q))
+	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
+	titleLabel.Text = string.format("%s  (%d%%)", string.upper(activeKind), math.floor(progress + 0.5))
+	stepRemote:FireServer("Hit", q)
+end
 
 local function clearWorkArea()
 	for _, child in ipairs(workArea:GetChildren()) do
@@ -191,7 +206,7 @@ local function buildModeUI(kind: string)
 	elseif kind == "Fire" then
 		local btn = makeActionBtn("SPRAY FOAM!", UDim2.new(1, 0, 0, 74), UDim2.fromOffset(0, 10), Color3.fromRGB(218, 78, 52))
 		btn.Activated:Connect(function()
-			stepRemote:FireServer("Hit", "Good")
+			fireStep("Good")
 		end)
 	elseif kind == "Pump" then
 		pumpSide = 1
@@ -207,14 +222,14 @@ local function buildModeUI(kind: string)
 			if pumpSide == 1 then
 				pumpSide = 2
 				refreshPump()
-				stepRemote:FireServer("Hit", "Good")
+				fireStep("Good")
 			end
 		end)
 		btnR.Activated:Connect(function()
 			if pumpSide == 2 then
 				pumpSide = 1
 				refreshPump()
-				stepRemote:FireServer("Hit", "Good")
+				fireStep("Good")
 			end
 		end)
 		refreshPump()
@@ -236,13 +251,14 @@ end
 local needToastGui = Instance.new("ScreenGui")
 needToastGui.Name = "VS05_NeedToolToastHUD"
 needToastGui.ResetOnSpawn = false
+needToastGui.DisplayOrder = 15
 needToastGui.Parent = playerGui
 
 local needToast = Instance.new("TextLabel")
 needToast.Name = "NeedToolToast"
 needToast.Size = UDim2.fromOffset(360, 36)
 needToast.AnchorPoint = Vector2.new(0.5, 1)
-needToast.Position = UDim2.new(0.5, 0, 1, -24)
+needToast.Position = UDim2.new(0.5, 0, 1, -78)
 needToast.BackgroundColor3 = Color3.fromRGB(168, 52, 46)
 needToast.BackgroundTransparency = 0.08
 needToast.TextColor3 = Color3.new(1, 1, 1)

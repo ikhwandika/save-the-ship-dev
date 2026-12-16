@@ -605,18 +605,11 @@ local function updateRepairCamera(dt: number)
 		return
 	end
 
-	local targetPos = activeStationPart.Position
-	local flatDir = Vector3.new(targetPos.X - hrp.Position.X, 0, targetPos.Z - hrp.Position.Z)
-	if flatDir.Magnitude < 0.2 then
-		return
-	end
-	local unitDir = flatDir.Unit
-	local rightSide = unitDir:Cross(Vector3.yAxis)
-	if rightSide.Magnitude < 0.01 then
-		rightSide = Vector3.xAxis
-	else
-		rightSide = rightSide.Unit
-	end
+	-- Focus on avatar's hands/tool right in front of them (guaranteed open air, never inside big colliders!)
+	local headOrigin = hrp.Position + Vector3.new(0, 1.3, 0)
+	local lookFwd = hrp.CFrame.LookVector
+	local rightSide = hrp.CFrame.RightVector
+	local focusPoint = hrp.Position + lookFwd * 1.35 + Vector3.new(0, 0.9, 0)
 
 	-- Exclude character + flood water volumes from camera wall occlusion
 	local exclude: { Instance } = { char }
@@ -627,15 +620,14 @@ local function updateRepairCamera(dt: number)
 	end
 	camRayParams.FilterDescendantsInstances = exclude
 
-	local focus = hrp.Position:Lerp(targetPos, 0.42) + Vector3.new(0, 0.8, 0)
-	local idealDist = 7.4
+	-- Keep camera below ship deck ceiling (+0.7 above headOrigin) and close enough to show hands + tool + object
 	local function measureSide(sign: number): (Vector3, number)
-		local desired = focus + rightSide * (idealDist * sign) + Vector3.new(0, 1.8, 0) - unitDir * 1.4
-		local delta = desired - focus
-		local hit = Workspace:Raycast(focus, delta, camRayParams)
+		local desired = headOrigin + rightSide * (4.8 * sign) - lookFwd * 2.2 + Vector3.new(0, 0.7, 0)
+		local delta = desired - headOrigin
+		local hit = Workspace:Raycast(headOrigin, delta, camRayParams)
 		if hit then
-			local safeDist = math.max(2.6, hit.Distance - 0.85)
-			return focus + delta.Unit * safeDist, safeDist
+			local safeDist = math.max(2.2, hit.Distance - 0.65)
+			return headOrigin + delta.Unit * safeDist, safeDist
 		end
 		return desired, delta.Magnitude
 	end
@@ -643,25 +635,30 @@ local function updateRepairCamera(dt: number)
 	local posR, distR = measureSide(1)
 	local posL, distL = measureSide(-1)
 	local camPos = if distR >= distL then posR else posL
-	local goalCF = CFrame.lookAt(camPos, focus)
+	local goalCF = CFrame.lookAt(camPos, focusPoint)
 
 	if trauma > 0 then
 		local s = trauma * trauma
-		goalCF *= CFrame.new(math.sin(shakeClock * 1.7) * 0.36 * s, math.cos(shakeClock * 2.3) * 0.28 * s, 0)
-			* CFrame.Angles(0, 0, math.sin(shakeClock * 1.3) * 0.04 * s)
+		goalCF *= CFrame.new(math.sin(shakeClock * 1.7) * 0.30 * s, math.cos(shakeClock * 2.3) * 0.24 * s, 0)
+			* CFrame.Angles(0, 0, math.sin(shakeClock * 1.3) * 0.035 * s)
 	end
 
 	cam.CameraType = Enum.CameraType.Scriptable
-	camBlend = math.min(1, camBlend + dt * 6.5)
-	cam.CFrame = cam.CFrame:Lerp(goalCF, math.min(1, dt * 12 + (1 - camBlend) * 0.15))
+	if camBlend < 1 then
+		camBlend = math.min(1, camBlend + dt * 4.5)
+		cam.CFrame = cam.CFrame:Lerp(goalCF, camBlend)
+	else
+		-- 1:1 ship-space tracking after entry blend (zero world-space lag on moving ship!)
+		cam.CFrame = goalCF
+	end
 
-	-- Project 3D repair midpoint to screen for Diegetic Floating Widget (clamped safely)
-	local vp, onScreen = cam:WorldToViewportPoint(targetPos + Vector3.new(0, 1.4, 0))
+	-- Project avatar's work point to screen for Diegetic Floating Widget (clamped cleanly away from avatar)
+	local vp, onScreen = cam:WorldToViewportPoint(focusPoint + Vector3.new(0, 0.6, 0))
 	local vpSize = cam.ViewportSize
 	if vpSize.X > 0 and vpSize.Y > 0 then
-		local sx = if onScreen then math.clamp(vp.X / vpSize.X + 0.14, 0.30, 0.74) else 0.64
-		local sy = if onScreen then math.clamp(vp.Y / vpSize.Y - 0.04, 0.24, 0.56) else 0.42
-		floatShell.Position = floatShell.Position:Lerp(UDim2.fromScale(sx, sy), math.min(1, dt * 10))
+		local sx = if onScreen then math.clamp(vp.X / vpSize.X + 0.20, 0.56, 0.78) else 0.68
+		local sy = if onScreen then math.clamp(vp.Y / vpSize.Y - 0.06, 0.24, 0.50) else 0.38
+		floatShell.Position = floatShell.Position:Lerp(UDim2.fromScale(sx, sy), math.min(1, dt * 12))
 	end
 end
 
@@ -770,12 +767,13 @@ stateRemote.OnClientEvent:Connect(function(payload)
 			hum.AutoRotate = false
 		end
 		if hrp and activeStationPart then
+			-- Keep player's EXACT current standing position (never teleport inside big colliders!),
+			-- only rotate them cleanly to face the station and lock relative to the moving ship.
 			local stPos = activeStationPart.Position
-			local away = Vector3.new(hrp.Position.X - stPos.X, 0, hrp.Position.Z - stPos.Z)
-			local dir = if away.Magnitude > 0.2 then away.Unit else Vector3.new(0, 0, 1)
-			local standDist = math.clamp(away.Magnitude, 3.2, 4.6)
-			local standWorld = Vector3.new(stPos.X + dir.X * standDist, hrp.Position.Y, stPos.Z + dir.Z * standDist)
-			local facingCF = CFrame.lookAt(standWorld, Vector3.new(stPos.X, hrp.Position.Y, stPos.Z))
+			local lookTarget = Vector3.new(stPos.X, hrp.Position.Y, stPos.Z)
+			local facingCF = if (lookTarget - hrp.Position).Magnitude > 0.2
+				then CFrame.lookAt(hrp.Position, lookTarget)
+				else hrp.CFrame
 			repairLocalCF = activeStationPart.CFrame:ToObjectSpace(facingCF)
 		else
 			repairLocalCF = nil

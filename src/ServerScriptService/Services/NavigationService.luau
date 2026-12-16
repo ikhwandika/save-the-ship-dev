@@ -63,6 +63,7 @@ local _reefCooldowns: { [string]: number } = {}
 local _salvageCount = 0
 local _salvageScore = 0
 local _collectedSalvage: { [string]: boolean } = {}
+local _detonatedMines: { [string]: boolean } = {}
 local _arrived = false
 
 local function maxThrottle(): number
@@ -335,6 +336,7 @@ function NavigationService.Reset()
 	_salvageCount = 0
 	_salvageScore = 0
 	table.clear(_collectedSalvage)
+	table.clear(_detonatedMines)
 	_arrived = false
 	workspace:SetAttribute("VS08_ThrottleFrac", _throttle)
 	workspace:SetAttribute("VS08_BoilerHeat", 0)
@@ -352,6 +354,66 @@ end
 
 function NavigationService.GetSpeed(): number
 	return _speed
+end
+
+local function hideMineVisual(mineId: string)
+	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local mines = if ocean then ocean:FindFirstChild("SeaMines") else nil
+	local model = if mines then mines:FindFirstChild(mineId) else nil
+	if model then
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Transparency = 1
+				desc.CanQuery = false
+			elseif desc:IsA("BillboardGui") then
+				desc.Enabled = false
+			end
+		end
+	end
+end
+
+function NavigationService.DetonateSeaMine(mineId: string, shotByPlayer: boolean, shooter: Player?): boolean
+	if _detonatedMines[mineId] then
+		return false
+	end
+	local mineDef: RouteCourse.SeaMineDef? = nil
+	for _, m in ipairs(RouteCourse.SeaMines) do
+		if m.Id == mineId then
+			mineDef = m
+			break
+		end
+	end
+	if not mineDef then
+		return false
+	end
+	_detonatedMines[mineId] = true
+	hideMineVisual(mineId)
+	local blastPos = Vector3.new(mineDef.X, ShipConfig.OceanY + 3, mineDef.Z)
+	local rem = ReplicatedStorage:FindFirstChild("Remotes")
+	local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+	if shotByPlayer then
+		_salvageScore += mineDef.BonusPoints
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({ Action = "SeaMineBlast", Pos = blastPos, Safe = true })
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Clear",
+				Text = string.format("%s CLEARED SEA MINE! (+%d GOLD)", if shooter then shooter.DisplayName else "CREW", mineDef.BonusPoints),
+				Duration = 2.8,
+			})
+		end
+	else
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({ Action = "SeaMineBlast", Pos = blastPos, Safe = false })
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Kraken",
+				Text = "SEA MINE HIT THE HULL! PATCH THE BREACH!",
+				Duration = 3.5,
+			})
+		end
+	end
+	return true
 end
 
 function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: number?): NavState
@@ -507,6 +569,23 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 			if hitAnyReef then
 				break
+			end
+		end
+
+		-- Shootable Naval Sea Mines hull collision (Act 3 Risky Lane)
+		for _, mine in ipairs(RouteCourse.SeaMines) do
+			if not _detonatedMines[mine.Id] then
+				local dx = _x - mine.X
+				local dz = _z - mine.Z
+				local hitR = mine.Radius + 28
+				if (dx * dx + dz * dz) <= hitR * hitR then
+					NavigationService.DetonateSeaMine(mine.Id, false, nil)
+					_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
+					_reefHits += 1
+					justHitReef = true
+					reefHitSide = if dx >= 0 then 1 else -1
+					break
+				end
 			end
 		end
 

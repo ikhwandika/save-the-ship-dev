@@ -97,7 +97,50 @@ function ShipBuilderService.ResetSalvageVisuals()
 	end
 end
 
+function ShipBuilderService.ResetSeaMines()
+	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local mines = if ocean then ocean:FindFirstChild("SeaMines") else nil
+	if not mines then
+		return
+	end
+	for _, model in ipairs(mines:GetChildren()) do
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") and desc.Name ~= "PivotRoot" then
+				desc.Transparency = 0
+				desc.CanQuery = true
+			elseif desc:IsA("BillboardGui") then
+				desc.Enabled = true
+			end
+		end
+	end
+end
+
+local function getMapKitAsset(name: string): Model?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local kit = assets and assets:FindFirstChild("MapKit")
+	local m = kit and kit:FindFirstChild(name)
+	return if m and m:IsA("Model") then m else nil
+end
+
 local function makeBuoy(parent: Folder, name: string, x: number, z: number, color: Color3)
+	local tpl = getMapKitAsset("NauticalBuoy")
+	if tpl then
+		local c = tpl:Clone()
+		c.Name = name
+		for _, d in ipairs(c:GetDescendants()) do
+			if d:IsA("BasePart") and d.Name ~= "PivotRoot" then
+				if d.Name == "Buoy_FloatBase" or string.find(d.Name, "Buoy_Strut", 1, true) then
+					d.Color = color
+				elseif d.Name == "Buoy_Beacon" then
+					d.Color = color
+					d.Material = Enum.Material.Neon
+				end
+			end
+		end
+		c:PivotTo(CFrame.new(x, ShipConfig.OceanY - 0.6, z))
+		c.Parent = parent
+		return
+	end
 	local buoy = Instance.new("Part")
 	buoy.Name = name
 	buoy.Size = Vector3.new(10, 4, 4)
@@ -109,19 +152,6 @@ local function makeBuoy(parent: Folder, name: string, x: number, z: number, colo
 	buoy.CanQuery = false
 	buoy.Anchored = true
 	buoy.Parent = parent
-
-	createPart({
-		Name = name .. "_Foam",
-		Size = Vector3.new(7, 0.3, 7),
-		CFrame = CFrame.new(x, ShipConfig.OceanY + 0.1, z),
-		Color = Color3.fromRGB(235, 248, 255),
-		Transparency = 0.35,
-		CanCollide = false,
-		CanQuery = false,
-		Anchored = true,
-		Massless = false,
-		Parent = parent,
-	})
 end
 
 function ShipBuilderService.BuildOceanReference(): Folder
@@ -168,7 +198,10 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		end
 	end
 
-	-- Fork signpost at Z = -1960
+	local hasMaritimeWorld = Workspace:FindFirstChild("MaritimeWorld") ~= nil
+
+	-- Fork signpost at Z = -1960 (only if MaritimeWorld isn't providing the giant upgraded Fork Sign!)
+	if not hasMaritimeWorld then
 	local signBoard = createPart({
 		Name = "ForkSign",
 		Size = Vector3.new(44, 10, 2),
@@ -195,38 +228,91 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	signLbl.TextScaled = true
 	signLbl.Text = "◀ RISKY (+SALVAGE)   |   SAFE DETOUR ▶"
 	signLbl.Parent = signGui
+	end
 
-	-- Stylized Reefs & Fork Island
+	-- Stylized Blender Reefs (skip placeholder ForkIsland boxes when MaritimeWorld provides sculpted Fork Cliff!)
 	local reefsFolder = Instance.new("Folder")
 	reefsFolder.Name = "Reefs"
 	reefsFolder.Parent = folder
-	for _, reef in ipairs(RouteCourse.Reefs) do
+	local reefTpl = getMapKitAsset("StylizedReefRock")
+	for idx, reef in ipairs(RouteCourse.Reefs) do
 		local isIsland = reef.Kind == "Island"
-		local rock = createPart({
-			Name = reef.Id,
-			Size = Vector3.new(reef.Radius * 2, reef.Height, reef.Radius * 2),
-			CFrame = CFrame.new(reef.X, ShipConfig.OceanY + reef.Height * 0.35, reef.Z),
-			Color = if isIsland then Color3.fromRGB(76, 138, 86) else Color3.fromRGB(92, 104, 118),
-			Material = Enum.Material.Slate,
-			Transparency = 0,
-			CanCollide = false,
-			CanQuery = false,
-			Anchored = true,
-			Massless = false,
-			Parent = reefsFolder,
-		})
-		createPart({
-			Name = reef.Id .. "_Foam",
-			Size = Vector3.new(reef.Radius * 2.35, 0.35, reef.Radius * 2.35),
-			CFrame = CFrame.new(reef.X, ShipConfig.OceanY + 0.15, reef.Z),
-			Color = Color3.fromRGB(230, 248, 255),
-			Transparency = 0.25,
-			CanCollide = false,
-			CanQuery = false,
-			Anchored = true,
-			Massless = false,
-			Parent = rock,
-		})
+		if isIsland and hasMaritimeWorld then
+			continue
+		end
+		if not isIsland and reefTpl then
+			local c = reefTpl:Clone()
+			c.Name = reef.Id
+			local sc = math.clamp(reef.Radius / 13.5, 0.85, 1.45)
+			c:ScaleTo(sc)
+			c:PivotTo(CFrame.new(reef.X, ShipConfig.OceanY - 0.3, reef.Z) * CFrame.Angles(0, math.rad(idx * 53), 0))
+			c.Parent = reefsFolder
+		else
+			local rock = createPart({
+				Name = reef.Id,
+				Size = Vector3.new(reef.Radius * 2, reef.Height, reef.Radius * 2),
+				CFrame = CFrame.new(reef.X, ShipConfig.OceanY + reef.Height * 0.35, reef.Z),
+				Color = if isIsland then Color3.fromRGB(76, 138, 86) else Color3.fromRGB(92, 104, 118),
+				Material = Enum.Material.Slate,
+				Transparency = 0,
+				CanCollide = false,
+				CanQuery = false,
+				Anchored = true,
+				Massless = false,
+				Parent = reefsFolder,
+			})
+			createPart({
+				Name = reef.Id .. "_Foam",
+				Size = Vector3.new(reef.Radius * 2.35, 0.35, reef.Radius * 2.35),
+				CFrame = CFrame.new(reef.X, ShipConfig.OceanY + 0.15, reef.Z),
+				Color = Color3.fromRGB(230, 248, 255),
+				Transparency = 0.25,
+				CanCollide = false,
+				CanQuery = false,
+				Anchored = true,
+				Massless = false,
+				Parent = rock,
+			})
+		end
+	end
+
+	-- Shootable Naval Sea Mines in Act 3 Risky Lane (Blender MapKit)
+	local minesFolder = Instance.new("Folder")
+	minesFolder.Name = "SeaMines"
+	minesFolder.Parent = folder
+	local mineTpl = getMapKitAsset("NavalSeaMine")
+	for _, mine in ipairs(RouteCourse.SeaMines) do
+		if mineTpl then
+			local mc = mineTpl:Clone()
+			mc.Name = mine.Id
+			mc:SetAttribute("VS08_SeaMineId", mine.Id)
+			mc:ScaleTo(1.25)
+			for _, d in ipairs(mc:GetDescendants()) do
+				if d:IsA("BasePart") and d.Name ~= "PivotRoot" then
+					d:SetAttribute("VS08_SeaMineId", mine.Id)
+					d.CanQuery = true
+				end
+			end
+			mc:PivotTo(CFrame.new(mine.X, ShipConfig.OceanY - 1.2, mine.Z))
+			mc.Parent = minesFolder
+			local rp = mc.PrimaryPart or mc:FindFirstChildWhichIsA("BasePart")
+			if rp then
+				local bb = Instance.new("BillboardGui")
+				bb.Size = UDim2.fromOffset(104, 24)
+				bb.StudsOffset = Vector3.new(0, 11, 0)
+				bb.MaxDistance = 240
+				bb.Parent = rp
+				local ml = Instance.new("TextLabel")
+				ml.Size = UDim2.fromScale(1, 1)
+				ml.BackgroundTransparency = 1
+				ml.Font = Enum.Font.FredokaOne
+				ml.TextScaled = true
+				ml.TextColor3 = Color3.fromRGB(255, 86, 76)
+				ml.TextStrokeTransparency = 0.2
+				ml.Text = "MINE [SHOOT!]"
+				ml.Parent = bb
+			end
+		end
 	end
 
 	-- Floating Salvage Crates
@@ -277,7 +363,8 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		bLbl.Parent = bb
 	end
 
-	-- Harbor Arrival Gate at Z = -RouteLength
+	-- Harbor Arrival Gate at Z = -RouteLength (skip primitive boxes when MaritimeWorld provides Welcome Arch!)
+	if not hasMaritimeWorld then
 	local gateZ = -RouteCourse.RouteLength
 	local gateFolder = Instance.new("Folder")
 	gateFolder.Name = "ArrivalGate"
@@ -336,6 +423,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	archLbl.TextScaled = true
 	archLbl.Text = "HARBOR ARRIVAL"
 	archLbl.Parent = archGui
+	end
 
 	return folder
 end

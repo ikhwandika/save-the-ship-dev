@@ -200,13 +200,14 @@ local function syncVisuals()
 		end
 	end
 
+	-- Lighting dimming during Power Outage is handled client-side by the Unified Atmosphere Controller
+	-- via Workspace attribute VS04_PowerOutage (zero conflict with 4-Act Biome & Kraken lighting!).
 	if _electricalFailed and not _lightingDimmed then
 		_lightingDimmed = true
-		Lighting.Brightness = 0.55
-		Lighting.Ambient = Color3.fromRGB(26, 34, 48)
+		workspace:SetAttribute("VS04_PowerOutage", true)
 	elseif not _electricalFailed and _lightingDimmed then
 		_lightingDimmed = false
-		ShipBuilderService.ApplyMaritimeLighting()
+		workspace:SetAttribute("VS04_PowerOutage", false)
 	end
 end
 

@@ -18,6 +18,14 @@ export type SalvageDef = {
 	Points: number,
 }
 
+export type SeaMineDef = {
+	Id: string,
+	X: number,
+	Z: number,
+	Radius: number,
+	BonusPoints: number,
+}
+
 local RouteCourse = {}
 
 RouteCourse.RouteLength = 4800
@@ -92,5 +100,14 @@ RouteCourse.SalvageCrates = {
 	{ Id = "Salvage_Safe1", X = 210, Z = -2950, Points = 100 },
 	{ Id = "Salvage_Sprint1", X = 0, Z = -4220, Points = 100 },
 } :: { SalvageDef }
+
+-- Shootable Naval Sea Mines in Act 3 Risky Lane (steer around OR shoot with Flintlock for +50!)
+RouteCourse.SeaMines = {
+	{ Id = "SeaMine_R1", X = -112, Z = -2380, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R2", X = -134, Z = -2680, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R3", X = -96,  Z = -2960, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R4", X = -128, Z = -3240, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R5", X = -104, Z = -3490, Radius = 11, BonusPoints = 50 },
+} :: { SeaMineDef }
 
 return table.freeze(RouteCourse)

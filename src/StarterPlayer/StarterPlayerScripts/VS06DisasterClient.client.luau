@@ -165,96 +165,162 @@ local function ensureRain(): ParticleEmitter
 	return e
 end
 
+-- UNIFIED ATMOSPHERE CONTROLLER (Phase B — Zero Lighting Conflict, Zero Sudden Night Jump!)
+-- Priority Stack: Layer 1 Base Biome (Act 1..4) -> Layer 2 Weather/Kraken Abyssal Eclipse -> Layer 3 Power Outage.
+-- ClockTime ONLY flows smoothly with Act 1->4; Kraken/Storm thickens clouds & switches ON Ship Floodlights!
+local BIOME_PROFILES = {
+	[1] = { -- Act 1: Sunlit Departure Port (0..-800)
+		ClockTime = 10.5,
+		Brightness = 1.45,
+		Ambient = Color3.fromRGB(74, 92, 112),
+		OutdoorAmbient = Color3.fromRGB(96, 118, 140),
+		Density = 0.24, Haze = 1.0,
+		AtmosColor = Color3.fromRGB(186, 218, 242),
+		AtmosDecay = Color3.fromRGB(98, 126, 152),
+		Sat = 0.04, Contrast = 0.02, Tint = Color3.fromRGB(255, 255, 255),
+		OceanColor = Color3.fromRGB(22, 132, 178),
+	},
+	[2] = { -- Act 2: Shipwreck Strait (-800..-2000)
+		ClockTime = 15.8,
+		Brightness = 1.32,
+		Ambient = Color3.fromRGB(64, 80, 98),
+		OutdoorAmbient = Color3.fromRGB(84, 102, 120),
+		Density = 0.34, Haze = 1.6,
+		AtmosColor = Color3.fromRGB(122, 148, 168),
+		AtmosDecay = Color3.fromRGB(58, 76, 92),
+		Sat = -0.10, Contrast = 0.05, Tint = Color3.fromRGB(234, 242, 250),
+		OceanColor = Color3.fromRGB(16, 86, 114),
+	},
+	[3] = { -- Act 3: Abyssal Sea-Stack Fork (-2000..-3800)
+		ClockTime = 17.6,
+		Brightness = 1.25,
+		Ambient = Color3.fromRGB(58, 70, 92),
+		OutdoorAmbient = Color3.fromRGB(78, 92, 116),
+		Density = 0.40, Haze = 2.0,
+		AtmosColor = Color3.fromRGB(96, 92, 124),
+		AtmosDecay = Color3.fromRGB(48, 42, 68),
+		Sat = -0.14, Contrast = 0.08, Tint = Color3.fromRGB(232, 224, 246),
+		OceanColor = Color3.fromRGB(11, 52, 86),
+	},
+	[4] = { -- Act 4: Grand Lighthouse Harbor (-3800..-4800)
+		ClockTime = 18.2,
+		Brightness = 1.38,
+		Ambient = Color3.fromRGB(82, 76, 86),
+		OutdoorAmbient = Color3.fromRGB(108, 96, 102),
+		Density = 0.30, Haze = 1.4,
+		AtmosColor = Color3.fromRGB(196, 152, 118),
+		AtmosDecay = Color3.fromRGB(88, 62, 54),
+		Sat = 0.06, Contrast = 0.06, Tint = Color3.fromRGB(255, 240, 222),
+		OceanColor = Color3.fromRGB(18, 78, 122),
+	},
+}
+
+local currentAct = 1
+local powerOutageActive = false
+
+local function clampAmbientFloor(c: Color3): Color3
+	return Color3.new(math.max(c.R, 38 / 255), math.max(c.G, 48 / 255), math.max(c.B, 66 / 255))
+end
+
+local function applyUnifiedAtmosphere(tweenSec: number?)
+	local b = BIOME_PROFILES[currentAct] or BIOME_PROFILES[1]
+	local mode = currentWeather
+	local ti = TweenInfo.new(tweenSec or 3.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+	local rain = ensureRain()
+
+	-- Layer 1: Base Biome
+	local bright = b.Brightness
+	local amb = b.Ambient
+	local outAmb = b.OutdoorAmbient
+	local dens = b.Density
+	local haze = b.Haze
+	local aCol = b.AtmosColor
+	local aDec = b.AtmosDecay
+	local sat = b.Sat
+	local cont = b.Contrast
+	local tint = b.Tint
+	local rainRate = 0
+	local floodOn = false
+
+	-- Layer 2: Weather / Boss Overlay (NO ClockTime jump — thickens clouds & activates Floodlights!)
+	if mode == "Storm" then
+		floodOn = true
+		bright *= 0.86
+		dens = math.min(0.46, dens + 0.08)
+		haze = math.min(2.4, haze + 0.7)
+		aCol = aCol:Lerp(Color3.fromRGB(72, 94, 114), 0.65)
+		aDec = aDec:Lerp(Color3.fromRGB(34, 48, 64), 0.65)
+		sat -= 0.14; cont += 0.06
+		tint = tint:Lerp(Color3.fromRGB(214, 232, 248), 0.55)
+		rainRate = 220
+	elseif mode == "AbyssalBoss" then
+		floodOn = true
+		bright *= 0.80
+		dens = math.min(0.48, dens + 0.10)
+		haze = math.min(2.6, haze + 0.9)
+		aCol = aCol:Lerp(Color3.fromRGB(58, 78, 102), 0.72)
+		aDec = aDec:Lerp(Color3.fromRGB(26, 38, 54), 0.72)
+		sat -= 0.18; cont += 0.10
+		tint = tint:Lerp(Color3.fromRGB(204, 226, 246), 0.60)
+		rainRate = 260
+	elseif mode == "AbyssalEnrage" then
+		floodOn = true
+		bright *= 0.76
+		dens = math.min(0.50, dens + 0.12)
+		haze = math.min(2.8, haze + 1.1)
+		aCol = aCol:Lerp(Color3.fromRGB(82, 54, 66), 0.75)
+		aDec = aDec:Lerp(Color3.fromRGB(38, 22, 30), 0.75)
+		sat -= 0.16; cont += 0.12
+		tint = tint:Lerp(Color3.fromRGB(242, 206, 212), 0.60)
+		rainRate = 320
+	end
+
+	-- Layer 3: Local Crisis (Power Outage) — clamped above mobile visibility floor!
+	if powerOutageActive then
+		bright = math.max(0.75, bright - 0.25)
+		amb = amb:Lerp(Color3.fromRGB(38, 48, 66), 0.45)
+	end
+
+	setShipFloodlights(floodOn)
+	TweenService:Create(Lighting, ti, {
+		ClockTime = b.ClockTime,
+		Brightness = bright,
+		Ambient = clampAmbientFloor(amb),
+		OutdoorAmbient = clampAmbientFloor(outAmb),
+	}):Play()
+	TweenService:Create(atmosphere, ti, {
+		Density = dens,
+		Haze = haze,
+		Color = aCol,
+		Decay = aDec,
+	}):Play()
+	if colorCorr then
+		TweenService:Create(colorCorr, ti, {
+			Saturation = sat,
+			Contrast = cont,
+			Brightness = 0,
+			TintColor = tint,
+		}):Play()
+	end
+	local oceanFolder = Workspace:FindFirstChild("OceanReference")
+	local oceanPlane = oceanFolder and oceanFolder:FindFirstChild("OceanPlane")
+	if oceanPlane and oceanPlane:IsA("BasePart") then
+		TweenService:Create(oceanPlane, ti, { Color = b.OceanColor }):Play()
+	end
+	rain.Rate = rainRate
+end
+
 local function setWeatherMode(mode: string)
 	if currentWeather == mode then return end
 	currentWeather = mode
-	local ti = TweenInfo.new(2.0, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-	local rain = ensureRain()
-
-	if mode == "Storm" then
-		setShipFloodlights(true)
-		TweenService:Create(Lighting, ti, {
-			Brightness = 1.65,
-			ClockTime = 16.95,
-			Ambient = Color3.fromRGB(76, 96, 114),
-			OutdoorAmbient = Color3.fromRGB(98, 122, 142),
-		}):Play()
-		TweenService:Create(atmosphere, ti, {
-			Density = 0.28,
-			Haze = 1.8,
-			Color = Color3.fromRGB(76, 98, 116),
-			Decay = Color3.fromRGB(36, 52, 66),
-		}):Play()
-		if colorCorr then
-			TweenService:Create(colorCorr, ti, {
-				Saturation = -0.18,
-				Contrast = 0.08,
-				Brightness = 0.0,
-				TintColor = Color3.fromRGB(220, 236, 248),
-			}):Play()
-		end
-		rain.Rate = 220
-	elseif mode == "AbyssalBoss" then
-		setShipFloodlights(true)
-		TweenService:Create(Lighting, ti, {
-			Brightness = 1.50,
-			ClockTime = 17.05,
-			Ambient = Color3.fromRGB(70, 90, 108),
-			OutdoorAmbient = Color3.fromRGB(92, 114, 136),
-		}):Play()
-		TweenService:Create(atmosphere, ti, {
-			Density = 0.30,
-			Haze = 2.0,
-			Color = Color3.fromRGB(64, 86, 106),
-			Decay = Color3.fromRGB(28, 42, 56),
-		}):Play()
-		if colorCorr then
-			TweenService:Create(colorCorr, ti, {
-				Saturation = -0.22,
-				Contrast = 0.12,
-				Brightness = -0.02,
-				TintColor = Color3.fromRGB(208, 230, 246),
-			}):Play()
-		end
-		rain.Rate = 260
-	elseif mode == "AbyssalEnrage" then
-		setShipFloodlights(true)
-		TweenService:Create(Lighting, ti, {
-			Brightness = 1.38,
-			ClockTime = 17.15,
-			Ambient = Color3.fromRGB(82, 62, 70),
-			OutdoorAmbient = Color3.fromRGB(102, 78, 86),
-		}):Play()
-		TweenService:Create(atmosphere, ti, {
-			Density = 0.34,
-			Haze = 2.4,
-			Color = Color3.fromRGB(78, 54, 64),
-			Decay = Color3.fromRGB(38, 22, 28),
-		}):Play()
-		if colorCorr then
-			TweenService:Create(colorCorr, ti, {
-				Saturation = -0.18,
-				Contrast = 0.15,
-				Brightness = -0.02,
-				TintColor = Color3.fromRGB(242, 206, 212),
-			}):Play()
-		end
-		rain.Rate = 320
-	else
-		setShipFloodlights(false)
-		TweenService:Create(Lighting, ti, origLighting):Play()
-		TweenService:Create(atmosphere, ti, origAtmos):Play()
-		if colorCorr then
-			TweenService:Create(colorCorr, ti, {
-				Saturation = 0,
-				Contrast = 0,
-				Brightness = 0,
-				TintColor = Color3.fromRGB(255, 255, 255),
-			}):Play()
-		end
-		rain.Rate = 0
-	end
+	applyUnifiedAtmosphere(2.8)
 end
+
+Workspace:GetAttributeChangedSignal("VS04_PowerOutage"):Connect(function()
+	powerOutageActive = Workspace:GetAttribute("VS04_PowerOutage") == true
+	applyUnifiedAtmosphere(1.2)
+end)
+applyUnifiedAtmosphere(0.5)
 
 -- =====================================================================
 -- 2. COMPACT TOP ALERT PILL & CAMERA SHAKE
@@ -594,6 +660,28 @@ alertRemote.OnClientEvent:Connect(function(payload)
 			TweenService:Create(inkOverlay, TweenInfo.new(1.0), { BackgroundTransparency = 1 }):Play()
 		end)
 
+	elseif act == "SeaMineBlast" and typeof(payload.Pos) == "Vector3" then
+		Sfx.play("wave_crash", nil, 0.05)
+		triggerShake(0.45, if payload.Safe == true then 0.65 else 1.4)
+		local geyser = Instance.new("Part")
+		geyser.Size = Vector3.new(10, 4, 10)
+		geyser.CFrame = CFrame.new(payload.Pos)
+		geyser.Anchored = true; geyser.CanCollide = false; geyser.CanQuery = false; geyser.Transparency = 1
+		geyser.Parent = Workspace
+		local pe = Instance.new("ParticleEmitter")
+		pe.Color = ColorSequence.new(Color3.fromRGB(225, 245, 255), Color3.fromRGB(255, 165, 62))
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 6), NumberSequenceKeypoint.new(1, 16) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+		pe.Lifetime = NumberRange.new(0.6, 1.3)
+		pe.Speed = NumberRange.new(35, 68)
+		pe.SpreadAngle = Vector2.new(28, 28)
+		pe.Acceleration = Vector3.new(0, -48, 0)
+		pe.Parent = geyser
+		pe:Emit(48)
+		task.delay(2.2, function()
+			if geyser.Parent then geyser:Destroy() end
+		end)
+
 	elseif act == "ManOverboard" then
 		local dur = tonumber(payload.Duration) or 3.0
 		Sfx.play("wave_crash", nil, 0.05)
@@ -715,6 +803,31 @@ RunService.RenderStepped:Connect(function()
 						child.CFrame = root.CFrame * CFrame.new(sideX, 16.8, zPos)
 					end
 				end
+			end
+		end
+	end
+
+	-- Track 4-Act Maritime Biome from vessel Z + Rotate Grand Lighthouse Volumetric Beam 60 Hz!
+	if root then
+		local z = root.Position.Z
+		local nextAct = if z > -800 then 1 elseif z > -2000 then 2 elseif z > -3800 then 3 else 4
+		if nextAct ~= currentAct then
+			currentAct = nextAct
+			applyUnifiedAtmosphere(4.5)
+		end
+	end
+	local mw = Workspace:FindFirstChild("MaritimeWorld")
+	local act4 = mw and mw:FindFirstChild("Act4_LighthouseHarbor")
+	local lhLit = act4 and act4:FindFirstChild("Lighting")
+	local lhPivot = lhLit and lhLit:FindFirstChild("LighthouseBeamPivot")
+	if lhPivot and lhPivot:IsA("BasePart") then
+		local basePos = lhPivot.Position
+		local ang = now * 0.48
+		lhPivot.CFrame = CFrame.new(basePos) * CFrame.Angles(0, ang, 0)
+		for _, cone in ipairs(lhPivot:GetChildren()) do
+			if cone:IsA("BasePart") then
+				local dir = if cone.Name == "BeamCone_A" then -1 else 1
+				cone.CFrame = lhPivot.CFrame * CFrame.new(dir * 145, 0, 0)
 			end
 		end
 	end

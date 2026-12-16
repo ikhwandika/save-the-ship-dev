@@ -76,7 +76,17 @@ local function ensureRemotes()
 	PacingDirectorService.Init(_remotesFolder, function()
 		LifeboatPONRService.TriggerPONR()
 	end)
-	WeaponCombatService.SetHitHandler(MonsterEventService.ApplyShotDamage)
+	WeaponCombatService.SetHitHandler(function(shooter: Player, targetPart: Instance, hitPos: Vector3, dmg: number, knockback: number): boolean
+		local mineId = targetPart:GetAttribute("VS08_SeaMineId")
+		if type(mineId) ~= "string" then
+			local pm = targetPart:FindFirstAncestorOfClass("Model")
+			mineId = if pm then pm:GetAttribute("VS08_SeaMineId") else nil
+		end
+		if type(mineId) == "string" then
+			return NavigationService.DetonateSeaMine(mineId, true, shooter)
+		end
+		return MonsterEventService.ApplyShotDamage(shooter, targetPart, hitPos, dmg, knockback)
+	end)
 	LifeboatPONRService.Init(_remotesFolder, function()
 		VoyageSessionService.ResetRound()
 	end, function()
@@ -135,6 +145,7 @@ function VoyageSessionService.StartRound()
 
 	local vessel = ShipBuilderService.EnsureBuilt()
 	ShipBuilderService.ResetSalvageVisuals()
+	ShipBuilderService.ResetSeaMines()
 	ShipPhysicsRagdollService.AttachVessel(vessel)
 	NavigationService.AttachVessel(vessel)
 	NavigationService.Reset()

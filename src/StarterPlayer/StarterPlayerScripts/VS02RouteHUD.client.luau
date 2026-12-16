@@ -1,8 +1,6 @@
 --!strict
--- VS02RouteHUD (CR-05): Clean Floating-Icon Arcade HUD:
--- Top-Center slim glossy voyage bar + moving ship medallion,
--- Left-Center bare floating status medallions (Water, Salvage, conditional Fire/Leak/Power),
--- keeping Bottom-Left & Bottom-Right 100% clear.
+-- VS02RouteHUD (CR-07): Thin controller binding directly to physical StarterGui.VS02_RouteHUD
+-- (Chunky Stud Style — zero Instance.new("ScreenGui") in script).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,177 +17,30 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "VS02_RouteHUD"
-screenGui.ResetOnSpawn = false
-screenGui.Parent = playerGui
+local screenGui = playerGui:WaitForChild("VS02_RouteHUD", 15) :: ScreenGui
 UIManager.RegisterScreenGui(screenGui)
 
--- 1. Top-Center Floating Voyage Bar (HUD_VoyageCompass)
-local compass = Instance.new("Frame")
-compass.Name = "HUD_VoyageCompass"
-compass.Size = UDim2.fromOffset(440, 74)
-compass.AnchorPoint = Vector2.new(0.5, 0)
-compass.Position = UDim2.new(0.5, 0, 0, 14)
-compass.BackgroundTransparency = 1
-compass.Parent = screenGui
+local compass = screenGui:WaitForChild("HUD_VoyageCompass") :: Frame
+local zoneLabel = compass:FindFirstChild("ZonePercentLabel", true) :: TextLabel
+local track = compass:WaitForChild("ProgressBar") :: Frame
+local barFill = track:WaitForChild("Fill") :: Frame
+local shipMed = track:WaitForChild("ShipMedallion") :: Frame
 
-local plaque = Instance.new("Frame")
-plaque.Name = "ZonePlaque"
-plaque.Size = UDim2.fromOffset(210, 30)
-plaque.AnchorPoint = Vector2.new(0.5, 0)
-plaque.Position = UDim2.new(0.5, 0, 0, 0)
-plaque.BackgroundColor3 = UITheme.Colors.White
-plaque.BorderSizePixel = 0
-plaque.Parent = compass
-Instance.new("UICorner", plaque).CornerRadius = UDim.new(0, 12)
-UITheme.AddGradient(plaque, Color3.fromRGB(30, 87, 148), Color3.fromRGB(14, 45, 82), 90)
-UITheme.AddStroke(plaque, UITheme.Colors.GoldTrim, 2.2)
+local leftCol = screenGui:WaitForChild("HUD_LeftStatusIcons") :: Frame
+local waterRow = leftCol:WaitForChild("WaterBadge") :: Frame
+local waterVal = waterRow:WaitForChild("ValueLabel") :: TextLabel
+local salvRow = leftCol:WaitForChild("SalvageBadge") :: Frame
+local salvVal = salvRow:WaitForChild("ValueLabel") :: TextLabel
+local fireRow = leftCol:WaitForChild("FireAlertBadge") :: Frame
+local fireVal = fireRow:WaitForChild("ValueLabel") :: TextLabel
+local leakRow = leftCol:WaitForChild("LeakAlertBadge") :: Frame
+local leakVal = leakRow:WaitForChild("ValueLabel") :: TextLabel
+local powerRow = leftCol:WaitForChild("PowerAlertBadge") :: Frame
+local powerVal = powerRow:WaitForChild("ValueLabel") :: TextLabel
 
-local zoneLabel = UITheme.MakeOutlinedText(plaque, "BAY  •  0%", 13, UITheme.Colors.White)
-zoneLabel.Name = "ZonePercentLabel"
-zoneLabel.Size = UDim2.fromScale(1, 1)
-
-local track = Instance.new("Frame")
-track.Name = "ProgressBar"
-track.Size = UDim2.fromOffset(392, 16)
-track.AnchorPoint = Vector2.new(0.5, 0)
-track.Position = UDim2.new(0.5, 0, 0, 38)
-track.BackgroundColor3 = UITheme.Colors.TrackNavy
-track.BorderSizePixel = 0
-track.Parent = compass
-Instance.new("UICorner", track).CornerRadius = UDim.new(0, 8)
-UITheme.AddStroke(track, UITheme.Colors.White, 2.5)
-
-local barFill = Instance.new("Frame")
-barFill.Name = "Fill"
-barFill.Size = UDim2.fromScale(0, 1)
-barFill.BackgroundColor3 = UITheme.Colors.White
-barFill.BorderSizePixel = 0
-barFill.Parent = track
-Instance.new("UICorner", barFill).CornerRadius = UDim.new(0, 8)
-UITheme.AddGradient(barFill, Color3.fromRGB(91, 240, 255), UITheme.Colors.SkyFillBot, 90)
-
-local shipMed = Instance.new("Frame")
-shipMed.Name = "ShipMedallion"
-shipMed.Size = UDim2.fromOffset(36, 36)
-shipMed.AnchorPoint = Vector2.new(0.5, 0.5)
-shipMed.Position = UDim2.new(0, 0, 0.5, 0)
-shipMed.BackgroundColor3 = UITheme.Colors.White
-shipMed.BorderSizePixel = 0
-shipMed.ZIndex = 4
-shipMed.Parent = track
-Instance.new("UICorner", shipMed).CornerRadius = UDim.new(0, 18)
-UITheme.AddGradient(shipMed, Color3.fromRGB(255, 230, 109), UITheme.Colors.GoldDark, 90)
-UITheme.AddStroke(shipMed, UITheme.Colors.White, 2.2)
-
-local shipIco = Instance.new("ImageLabel")
-shipIco.Name = "ICON_SLOT_Ship"
-shipIco.Size = UDim2.new(1, -6, 1, -6)
-shipIco.Position = UDim2.fromOffset(3, 3)
-shipIco.BackgroundTransparency = 1
-shipIco.ScaleType = Enum.ScaleType.Fit
-shipIco.Image = IconRegistry.ico_hud_ship
-shipIco.ZIndex = 5
-shipIco.Parent = shipMed
-
--- 2. Left-Center Bare Floating Status Medallions (HUD_LeftStatusIcons — Zero Box!)
-local leftCol = Instance.new("Frame")
-leftCol.Name = "HUD_LeftStatusIcons"
-leftCol.Size = UDim2.fromOffset(180, 270)
-leftCol.AnchorPoint = Vector2.new(0, 0.5)
-leftCol.Position = UDim2.new(0, 22, 0.5, -24)
-leftCol.BackgroundTransparency = 1
-leftCol.Parent = screenGui
-
-local listLayout = Instance.new("UIListLayout")
-listLayout.FillDirection = Enum.FillDirection.Vertical
-listLayout.Padding = UDim.new(0, 12)
-listLayout.SortOrder = Enum.SortOrder.LayoutOrder
-listLayout.Parent = leftCol
-
-local waterRow, waterVal = UITheme.MakeFloatingMedallion(
-	"WaterBadge",
-	IconRegistry.ico_hud_water,
-	Color3.fromRGB(76, 235, 255),
-	Color3.fromRGB(12, 140, 224),
-	UITheme.Colors.White,
-	50
-)
-waterRow.LayoutOrder = 1
-waterRow.Parent = leftCol
-waterVal.Text = "0%"
-
-local salvRow, salvVal = UITheme.MakeFloatingMedallion(
-	"SalvageBadge",
-	IconRegistry.ico_hud_salvage,
-	Color3.fromRGB(255, 230, 109),
-	Color3.fromRGB(245, 158, 11),
-	Color3.fromRGB(255, 230, 109),
-	50
-)
-salvRow.LayoutOrder = 2
-salvRow.Parent = leftCol
-salvVal.Text = "0"
-
-local fireRow, fireVal = UITheme.MakeFloatingMedallion(
-	"FireAlertBadge",
-	IconRegistry.ico_hud_fire,
-	Color3.fromRGB(255, 112, 82),
-	Color3.fromRGB(220, 38, 38),
-	Color3.fromRGB(255, 133, 133),
-	50
-)
-fireRow.LayoutOrder = 3
-fireRow.Visible = false
-fireRow.Parent = leftCol
-
-local leakRow, leakVal = UITheme.MakeFloatingMedallion(
-	"LeakAlertBadge",
-	IconRegistry.ico_hud_leak,
-	Color3.fromRGB(255, 186, 66),
-	Color3.fromRGB(234, 88, 12),
-	Color3.fromRGB(255, 192, 105),
-	50
-)
-leakRow.LayoutOrder = 4
-leakRow.Visible = false
-leakRow.Parent = leftCol
-
-local powerRow, powerVal = UITheme.MakeFloatingMedallion(
-	"PowerAlertBadge",
-	IconRegistry.ico_hud_power,
-	Color3.fromRGB(168, 85, 247),
-	Color3.fromRGB(109, 40, 217),
-	Color3.fromRGB(233, 213, 255),
-	50
-)
-powerRow.LayoutOrder = 5
-powerRow.Visible = false
-powerRow.Parent = leftCol
-powerVal.Text = "PWR OFF"
-
--- 3. Autopilot & Harbor Arrival Banners
-local autoBadge = UITheme.MakeOutlinedText(screenGui, "AUTO TRIM 13s", 14, Color3.fromRGB(110, 255, 196))
-autoBadge.Name = "AutopilotBadge"
-autoBadge.Size = UDim2.fromOffset(180, 26)
-autoBadge.AnchorPoint = Vector2.new(0.5, 0)
-autoBadge.Position = UDim2.new(0.5, 0, 0, 92)
-autoBadge.Visible = false
-
-local arrivalBanner = Instance.new("Frame")
-arrivalBanner.Name = "ArrivalBanner"
-arrivalBanner.Size = UDim2.fromOffset(420, 54)
-arrivalBanner.AnchorPoint = Vector2.new(0.5, 0)
-arrivalBanner.Position = UDim2.new(0.5, 0, 0, 96)
-arrivalBanner.BackgroundColor3 = UITheme.Colors.White
-arrivalBanner.Visible = false
-arrivalBanner.Parent = screenGui
-Instance.new("UICorner", arrivalBanner).CornerRadius = UDim.new(0, 16)
-UITheme.AddGradient(arrivalBanner, UITheme.Colors.GlossGreen, UITheme.Colors.GlossGreenBot, 90)
-UITheme.AddStroke(arrivalBanner, UITheme.Colors.White, 2.5)
-local arrivalLbl = UITheme.MakeOutlinedText(arrivalBanner, "HARBOR REACHED!", 17, UITheme.Colors.White)
-arrivalLbl.Size = UDim2.fromScale(1, 1)
+local autoBadge = screenGui:WaitForChild("AutopilotBadge") :: TextLabel
+local arrivalBanner = screenGui:WaitForChild("ArrivalBanner") :: Frame
+local arrivalLbl = arrivalBanner:FindFirstChild("ArrivalLabel", true) :: TextLabel
 
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then
@@ -223,7 +74,7 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	local leaks = snap.ActiveBreaches or 0
 	local critical = snap.FloodCritical == true
 	waterVal.Text = string.format("%d%%%s", water, if critical then " !" else "")
-	waterVal.TextColor3 = if critical then Color3.fromRGB(255, 133, 133) else UITheme.Colors.White
+	waterVal.TextColor3 = if critical then UITheme.Colors.GlossRed else UITheme.Colors.White
 
 	salvVal.Text = tostring(salvageCount)
 

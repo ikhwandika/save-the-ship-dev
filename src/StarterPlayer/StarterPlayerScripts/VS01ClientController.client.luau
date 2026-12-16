@@ -317,108 +317,36 @@ RunService.PreSimulation:Connect(function()
 	lastShipCF = currentCF
 end)
 
--- Minimal Mobile-Friendly VS-01 Debug HUD
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "VS01_DebugHUD"
-screenGui.ResetOnSpawn = false
-screenGui.Parent = playerGui
+-- Bind directly to physical StarterGui.VS01_DebugHUD (Chunky Stud Style)
+local screenGui = playerGui:WaitForChild("VS01_DebugHUD", 15) :: ScreenGui
 UIManager.RegisterScreenGui(screenGui)
 
--- Compact Top-Right [DEV] Pill (collapsed by default)
-local devPill = Instance.new("TextButton")
-devPill.Name = "HUD_DevDrawer"
-devPill.Size = UDim2.fromOffset(88, 36)
-devPill.Position = UDim2.new(1, -16, 0, 14)
-devPill.AnchorPoint = Vector2.new(1, 0)
-devPill.BackgroundColor3 = UITheme.Colors.White
-devPill.Text = ""
-devPill.AutoButtonColor = false
-devPill.BorderSizePixel = 0
-devPill.Parent = screenGui
-Instance.new("UICorner", devPill).CornerRadius = UDim.new(0, 18)
-UITheme.AddGradient(devPill, UITheme.Colors.White, UITheme.Colors.GlassBevel, 90)
-UITheme.AddStroke(devPill, UITheme.Colors.InkNavy, 2)
-
-local devIco = Instance.new("ImageLabel")
-devIco.Size = UDim2.fromOffset(22, 22)
-devIco.Position = UDim2.fromOffset(10, 7)
-devIco.BackgroundTransparency = 1
-devIco.ScaleType = Enum.ScaleType.Fit
-devIco.Image = IconRegistry.ico_hud_dev
-devIco.Parent = devPill
-
-local devLbl = Instance.new("TextLabel")
-devLbl.Size = UDim2.fromOffset(44, 36)
-devLbl.Position = UDim2.fromOffset(36, 0)
-devLbl.BackgroundTransparency = 1
-devLbl.Font = UITheme.Fonts.Display
-devLbl.TextSize = 13
-devLbl.TextColor3 = UITheme.Colors.InkNavy
-devLbl.Text = "DEV"
-devLbl.Parent = devPill
-
-local drawerModal = UITheme.CreateLightGlassModal("DrawerPanel", "DEV TOOLS", 252, 246)
-local panel = drawerModal.Root
-panel.Position = UDim2.new(1, -16, 0, 56)
-panel.AnchorPoint = Vector2.new(1, 0)
-panel.Visible = false
-panel.Parent = screenGui
+local devPill = screenGui:WaitForChild("HUD_DevDrawer") :: TextButton
+local panel = screenGui:WaitForChild("DrawerPanel") :: Frame
+local closeDrawerBtn = panel:WaitForChild("Btn_Close") :: TextButton
+local drawerBody = panel:FindFirstChild("InnerBody", true) :: Frame
+local statusLabel = drawerBody:WaitForChild("StatusLabel") :: TextLabel
+local ragdollBtn = drawerBody:WaitForChild("RagdollBtn") :: TextButton
+local resetBtn = drawerBody:WaitForChild("ResetBtn") :: TextButton
+local leakBtn = drawerBody:WaitForChild("LeakBtn") :: TextButton
+local engBtn = drawerBody:WaitForChild("Crisis_Engine") :: TextButton
+local pwrBtn = drawerBody:WaitForChild("Crisis_Electrical") :: TextButton
+local fireBtn = drawerBody:WaitForChild("Crisis_Fire") :: TextButton
 
 devPill.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.08)
 	panel.Visible = not panel.Visible
 end)
-drawerModal.CloseButton.Activated:Connect(function()
+closeDrawerBtn.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.08)
 	panel.Visible = false
 end)
-
-local statusLabel = Instance.new("TextLabel")
-statusLabel.Name = "StatusLabel"
-statusLabel.Size = UDim2.new(1, -16, 0, 80)
-statusLabel.Position = UDim2.fromOffset(8, 22)
-statusLabel.BackgroundTransparency = 1
-statusLabel.TextColor3 = UITheme.Colors.InkNavy
-statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-statusLabel.TextYAlignment = Enum.TextYAlignment.Top
-statusLabel.Font = UITheme.Fonts.Data
-statusLabel.TextSize = 12
-statusLabel.Text = "VS-01 S.S. MAYDAY\nConnecting..."
-statusLabel.Parent = drawerModal.Body
-
-local ragdollBtn = UITheme.MakeGlossyButton("RagdollBtn", "Ragdoll", "Orange", UDim2.fromOffset(108, 38), 12)
-ragdollBtn.Position = UDim2.fromOffset(8, 106)
-ragdollBtn.Parent = drawerModal.Body
-
-local resetBtn = UITheme.MakeGlossyButton("ResetBtn", "Reset", "Blue", UDim2.fromOffset(108, 38), 12)
-resetBtn.Position = UDim2.fromOffset(124, 106)
-resetBtn.Parent = drawerModal.Body
-
-local leakBtn = UITheme.MakeGlossyButton("LeakBtn", "Spawn Leak", "Red", UDim2.fromOffset(224, 36), 12)
-leakBtn.Position = UDim2.fromOffset(8, 150)
-leakBtn.Parent = drawerModal.Body
-
-ragdollBtn.Activated:Connect(function()
-	ragdollRemote:FireServer()
-end)
-
-resetBtn.Activated:Connect(function()
-	resetRemote:FireServer()
-end)
-
-leakBtn.Activated:Connect(function()
-	leakRemote:FireServer()
-end)
-
-local function makeCrisisBtn(text: string, x: number, kind: string, pal: UITheme.GlossyColor)
-	local b = UITheme.MakeGlossyButton("Crisis_" .. kind, text, pal, UDim2.fromOffset(70, 34), 11)
-	b.Position = UDim2.fromOffset(x, 194)
-	b.Parent = drawerModal.Body
-	b.Activated:Connect(function()
-		crisisRemote:FireServer(kind)
-	end)
-end
-makeCrisisBtn("Engine", 8, "Engine", "Orange")
-makeCrisisBtn("Power", 85, "Electrical", "Blue")
-makeCrisisBtn("Fire", 162, "Fire", "Red")
+ragdollBtn.Activated:Connect(function() ragdollRemote:FireServer() end)
+resetBtn.Activated:Connect(function() resetRemote:FireServer() end)
+leakBtn.Activated:Connect(function() leakRemote:FireServer() end)
+engBtn.Activated:Connect(function() crisisRemote:FireServer("Engine") end)
+pwrBtn.Activated:Connect(function() crisisRemote:FireServer("Electrical") end)
+fireBtn.Activated:Connect(function() crisisRemote:FireServer("Fire") end)
 
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then

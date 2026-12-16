@@ -6,6 +6,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -44,6 +45,10 @@ local _peakWaterPct = 0
 local _lastSalvageScore = 0
 
 local _lifeboat: Model? = nil
+local _lifeboatDockWeld: WeldConstraint? = nil
+local _lifeboatHeartbeat: RBXScriptConnection? = nil
+local _seatWelds: { [Player]: WeldConstraint } = {}
+local _chestSeatWeld: WeldConstraint? = nil
 local _lifeboatPrompt: ProximityPrompt? = nil
 local _lifeboatCounterLbl: TextLabel? = nil
 local _boarded: { [Player]: number } = {} -- player -> seat index 1..6
@@ -218,16 +223,40 @@ local function boardPlayer(player: Player)
 	player:SetAttribute("VS07_InLifeboat", true)
 	ShipPhysicsRagdollService.RecoverRagdoll(player)
 
-	-- Secure Captain's Golden Chest inside the lifeboat!
+	-- Secure Captain's Golden Chest inside the lifeboat (welded to PivotRoot so 0 jitter!)
 	if _chestCarrier == player then
 		_chestCarrier = nil
 		_chestSecured = true
 		clearCarryVisual()
 		restorePlayerSpeed(player)
 		RoundAwardTracker.RecordChestSaved(player)
-		if _chestModel then
-			for _, d in ipairs(_chestModel:GetDescendants()) do
-				if d:IsA("BasePart") and d.Name ~= "PivotRoot" then d.Transparency = 0 end
+		local lbRoot = _lifeboat and _lifeboat.PrimaryPart
+		if _chestModel and lbRoot then
+			local chRoot = _chestModel.PrimaryPart or _chestModel:FindFirstChildWhichIsA("BasePart")
+			if chRoot then
+				for _, d in ipairs(_chestModel:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Anchored = false
+						d.CanCollide = false
+						d.Massless = true
+						if d.Name ~= "PivotRoot" then d.Transparency = 0 end
+					end
+				end
+				_chestModel:PivotTo(lbRoot.CFrame * CFrame.new(0, 1.0, 0))
+				for _, d in ipairs(_chestModel:GetDescendants()) do
+					if d:IsA("BasePart") and d ~= chRoot then
+						local w = Instance.new("WeldConstraint")
+						w.Part0 = chRoot
+						w.Part1 = d
+						w.Parent = d
+					end
+				end
+				local cw = Instance.new("WeldConstraint")
+				cw.Name = "VS07_ChestSeatWeld"
+				cw.Part0 = lbRoot
+				cw.Part1 = chRoot
+				cw.Parent = chRoot
+				_chestSeatWeld = cw
 			end
 		end
 		if _evacRemote then
@@ -236,6 +265,23 @@ local function boardPlayer(player: Player)
 				Text = "GOLDEN CHEST SECURED IN LIFEBOAT! +150 SALVAGE!",
 			})
 		end
+	end
+
+	-- Weld seated player cleanly to Lifeboat PivotRoot (0 jitter at 60+ FPS!)
+	local lbRoot = _lifeboat and _lifeboat.PrimaryPart
+	local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if lbRoot and hrp and hum then
+		if _seatWelds[player] then _seatWelds[player]:Destroy() end
+		hum.Sit = true
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.CFrame = lbRoot.CFrame * CFrame.new(SEAT_OFFSETS[seatIdx])
+		local sw = Instance.new("WeldConstraint")
+		sw.Name = "VS07_SeatWeld"
+		sw.Part0 = lbRoot
+		sw.Part1 = hrp
+		sw.Parent = hrp
+		_seatWelds[player] = sw
 	end
 
 	updateLifeboatCounter()
@@ -256,7 +302,7 @@ local function spawnLifeboatAndChest()
 	local folder = getActiveFolder()
 	folder:ClearAllChildren()
 
-	-- 1. SharedLifeboat on open stern deck
+	-- 1. SharedLifeboat on open stern deck (welded natively to HullRoot for 60 FPS zero-jitter!)
 	local lbTpl = getVS07Asset("SharedLifeboat")
 	if lbTpl then
 		local lb = lbTpl:Clone()
@@ -267,6 +313,27 @@ local function spawnLifeboatAndChest()
 
 		local rp = lb.PrimaryPart or lb:FindFirstChildWhichIsA("BasePart")
 		if rp then
+			for _, d in ipairs(lb:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Anchored = false
+					d.CanCollide = false
+					d.Massless = true
+				end
+			end
+			for _, d in ipairs(lb:GetDescendants()) do
+				if d:IsA("BasePart") and d ~= rp then
+					local w = Instance.new("WeldConstraint")
+					w.Part0 = rp
+					w.Part1 = d
+					w.Parent = d
+				end
+			end
+			local dockWeld = Instance.new("WeldConstraint")
+			dockWeld.Name = "VS07_LifeboatDockWeld"
+			dockWeld.Part0 = root
+			dockWeld.Part1 = rp
+			dockWeld.Parent = rp
+			_lifeboatDockWeld = dockWeld
 			local pr = Instance.new("ProximityPrompt")
 			pr.Name = "BoardLifeboatPrompt"
 			pr.ActionText = "BOARD LIFEBOAT"
@@ -491,6 +558,13 @@ function LifeboatPONRService.Reset(roundId: number)
 	_chestLost = false
 	_blastsFired = { false, false, false }
 	_autoRestartAt = 0
+	if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
+	if _lifeboatDockWeld then _lifeboatDockWeld:Destroy(); _lifeboatDockWeld = nil end
+	if _chestSeatWeld then _chestSeatWeld:Destroy(); _chestSeatWeld = nil end
+	for _, w in pairs(_seatWelds) do
+		if w and w.Parent then w:Destroy() end
+	end
+	table.clear(_seatWelds)
 	table.clear(_boarded)
 	table.clear(_readyPlayers)
 	table.clear(_lastShoutAt)
@@ -512,6 +586,8 @@ function LifeboatPONRService.Reset(roundId: number)
 
 	for _, p in ipairs(Players:GetPlayers()) do
 		p:SetAttribute("VS07_InLifeboat", false)
+		local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.Sit = false end
 		restorePlayerSpeed(p)
 	end
 
@@ -657,30 +733,38 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 			end
 		end
 
-		-- Keep SharedLifeboat & Seated Players locked on stern davit until launch
-		if _lifeboat and _lifeboat.Parent then
-			local lbCF = root.CFrame * LIFEBOAT_LOCAL_CF
-			_lifeboat:PivotTo(lbCF)
-			if _chestSecured and _chestModel and _chestModel.Parent then
-				_chestModel:PivotTo(lbCF * CFrame.new(0, 1.0, 0))
-			end
-			for p, seatIdx in pairs(_boarded) do
-				local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-				local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-				if hrp and hum then
-					hum.Sit = true
-					hrp.AssemblyLinearVelocity = Vector3.zero
-					hrp.CFrame = lbCF * CFrame.new(SEAT_OFFSETS[seatIdx])
-				end
-			end
-		end
-
+		-- SharedLifeboat & seated players ride natively on WeldConstraint (0 jitter at 60+ FPS!)
 		if _ponrTimer <= 0 then
-			-- LAUNCH SHARED LIFEBOAT (Davit Drop!)
+			-- LAUNCH SHARED LIFEBOAT (Detach ship weld & drive silky 60 Hz Heartbeat trajectory!)
 			_state = "LAUNCHING"
 			_launchElapsed = 0
-			_launchStartCF = if _lifeboat then _lifeboat:GetPivot() else (root.CFrame * LIFEBOAT_LOCAL_CF)
+			_launchStartCF = if (_lifeboat and _lifeboat.PrimaryPart) then _lifeboat.PrimaryPart.CFrame else (root.CFrame * LIFEBOAT_LOCAL_CF)
 			_launchSide = 1
+			if _lifeboatDockWeld then
+				_lifeboatDockWeld:Destroy()
+				_lifeboatDockWeld = nil
+			end
+			local lbRoot = _lifeboat and _lifeboat.PrimaryPart
+			if lbRoot then
+				lbRoot.Anchored = true
+				local awayDir = root.CFrame.RightVector * _launchSide
+				local startPos = _launchStartCF.Position
+				if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect() end
+				_lifeboatHeartbeat = RunService.Heartbeat:Connect(function(hdt: number)
+					if _state ~= "LAUNCHING" or not lbRoot.Parent then
+						if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
+						return
+					end
+					_launchElapsed += hdt
+					local dropT = math.clamp(_launchElapsed / 0.65, 0, 1)
+					local rowT = math.clamp((_launchElapsed - 0.55) / 3.65, 0, 1)
+					-- Smooth ease-out drop + gentle ocean wave bob
+					local curY = startPos.Y * (1 - dropT ^ 2) + (ShipConfig.OceanY + 0.55) * (dropT ^ 2) + math.sin(_launchElapsed * 3.8) * 0.28 * dropT
+					local curPos = Vector3.new(startPos.X, curY, startPos.Z) + awayDir * (rowT * 68)
+					local rollBob = math.sin(_launchElapsed * 3.2) * math.rad(3.5) * dropT
+					lbRoot.CFrame = CFrame.lookAt(curPos, curPos + awayDir) * CFrame.Angles(0, 0, rollBob)
+				end)
+			end
 			if _lifeboatPrompt then
 				_lifeboatPrompt.ActionText = "CLIMB ABOARD (SWIM RESCUE!)"
 				_lifeboatPrompt.MaxActivationDistance = 20
@@ -697,36 +781,11 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 		end
 
 	elseif _state == "LAUNCHING" and root and _lifeboat and _lifeboat.Parent then
-		-- 4.2s Davit Drop Splash + Row Away while S.S. MAYDAY plunges!
-		_launchElapsed += dt
+		-- Ship continues plunging while 60 Hz Heartbeat glides the lifeboat away smoothly
 		workspace:SetAttribute("VS07_SinkDepthStuds", 20.0 + _launchElapsed * 5.0)
 		workspace:SetAttribute("VS07_SinkRollDeg", 28.0 + _launchElapsed * 2.5)
-
-		local t = math.clamp(_launchElapsed / 4.2, 0, 1)
-		-- First 0.6s: Davit Drop down to ocean surface Y=0.5; then row steadily away 68 studs!
-		local dropT = math.clamp(_launchElapsed / 0.65, 0, 1)
-		local rowT = math.clamp((_launchElapsed - 0.55) / 3.65, 0, 1)
-		local startPos = _launchStartCF.Position
-		local curY = startPos.Y * (1 - dropT ^ 2) + (ShipConfig.OceanY + 0.4) * (dropT ^ 2) + math.sin(_launchElapsed * 5) * 0.35 * dropT
-		local awayDir = root.CFrame.RightVector * _launchSide
-		local curPos = Vector3.new(startPos.X, curY, startPos.Z) + awayDir * (rowT * 68)
-		local lbCF = CFrame.lookAt(curPos, curPos + awayDir)
-		_lifeboat:PivotTo(lbCF)
-
-		if _chestSecured and _chestModel and _chestModel.Parent then
-			_chestModel:PivotTo(lbCF * CFrame.new(0, 1.0, 0))
-		end
-		for p, seatIdx in pairs(_boarded) do
-			local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-			local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-			if hrp and hum then
-				hum.Sit = true
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.CFrame = lbCF * CFrame.new(SEAT_OFFSETS[seatIdx])
-			end
-		end
-
 		if _launchElapsed >= 4.2 then
+			if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
 			if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end
 			local outcome: "PARTIAL_SAVE" | "SHIP_LOST" = if countBoarded() > 0 then "PARTIAL_SAVE" else "SHIP_LOST"
 			settleRound(outcome)

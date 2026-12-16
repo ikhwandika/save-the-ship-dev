@@ -41,6 +41,13 @@ local awardsGrid = paper:WaitForChild("AwardsGrid") :: Frame
 local sailBtn = paper:WaitForChild("Btn_SailAgain") :: TextButton
 local sailLbl = sailBtn:WaitForChild("Label") :: TextLabel
 
+-- Cinematic Letterbox Bars & Title Card
+local letterboxTop = newsGui:FindFirstChild("LetterboxTop") :: Frame?
+local letterboxBot = newsGui:FindFirstChild("LetterboxBottom") :: Frame?
+local cinTitleWrap = newsGui:FindFirstChild("CinematicTitle") :: Frame?
+local cinMainText = if cinTitleWrap then cinTitleWrap:FindFirstChild("MainText") :: TextLabel? else nil
+local cinSubText = if cinTitleWrap then cinTitleWrap:FindFirstChild("SubText") :: TextLabel? else nil
+
 -- Optional TopAlertPill from VS06_DisasterHUD for live PONR countdown
 local disGui = playerGui:FindFirstChild("VS06_DisasterHUD")
 local topPill = if disGui then disGui:FindFirstChild("TopAlertPill") :: Frame? else nil
@@ -259,6 +266,21 @@ local function spawnRescueFlare(pos: Vector3, isVictory: boolean)
 	end)
 end
 
+local function setLetterbox(active: boolean, title: string?, subtitle: string?)
+	local ti = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	if letterboxTop then
+		TweenService:Create(letterboxTop, ti, { Position = UDim2.new(0, 0, 0, if active then 0 else -90) }):Play()
+	end
+	if letterboxBot then
+		TweenService:Create(letterboxBot, ti, { Position = UDim2.new(0, 0, 1, if active then 0 else 90) }):Play()
+	end
+	if cinTitleWrap then
+		cinTitleWrap.Visible = active and (title ~= nil)
+		if cinMainText and title then cinMainText.Text = title end
+		if cinSubText and subtitle then cinSubText.Text = subtitle end
+	end
+end
+
 local function startCinematic(mode: "LifeboatEscape" | "HarborWin" | "ShipLost", lb: Model?)
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
@@ -270,15 +292,25 @@ local function startCinematic(mode: "LifeboatEscape" | "HarborWin" | "ShipLost",
 	camStartAt = os.clock()
 	camLifeboat = lb
 	cam.CameraType = Enum.CameraType.Scriptable
+	TweenService:Create(cam, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { FieldOfView = 58 }):Play()
+	if mode == "LifeboatEscape" then
+		setLetterbox(true, "ESCAPE FROM S.S. MAYDAY", "LIFEBOAT LAUNCHED • CREW ROWING TO SAFETY")
+	elseif mode == "HarborWin" then
+		setLetterbox(true, "SAFE HARBOR REACHED!", "S.S. MAYDAY RETURNS IN TRIUMPH")
+	else
+		setLetterbox(true, "LOST TO THE ABYSS", "S.S. MAYDAY SINKS BENEATH THE WAVES")
+	end
 end
 
 local function stopCinematic()
+	setLetterbox(false, nil, nil)
 	if camMode == "None" then return end
 	camMode = "None"
 	camLifeboat = nil
 	local cam = Workspace.CurrentCamera
 	if cam then
 		cam.CameraType = savedCamType
+		TweenService:Create(cam, TweenInfo.new(0.4, Enum.EasingStyle.Quad), { FieldOfView = 70 }):Play()
 	end
 end
 
@@ -464,6 +496,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 		startCinematic("HarborWin", nil)
 
 	elseif act == "ShowNewspaper" and type(payload.Summary) == "table" then
+		setLetterbox(false, nil, nil)
 		showSpinningNewspaper(payload.Summary, payload.IsCoop == true)
 
 	elseif act == "ReadyUpdate" then
@@ -530,14 +563,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local elapsed = now - camStartAt
 
 		if camMode == "LifeboatEscape" and camLifeboat and camLifeboat.Parent and root then
-			-- Hero Over-Shoulder Lifeboat Cam: Crew & Chest in foreground, burning/sinking S.S. MAYDAY in background!
-			local lbPos = camLifeboat:GetPivot().Position
-			local shipPos = root.Position + Vector3.new(0, 12, 0)
+			-- Hero Over-Shoulder Lifeboat Cam tracking live PrimaryPart at 60 Hz (0 jitter!)
+			local lbRoot = camLifeboat.PrimaryPart
+			local lbPos = if lbRoot then lbRoot.Position else camLifeboat:GetPivot().Position
+			local shipPos = root.Position + Vector3.new(0, 14, 0)
 			local fromShip = (lbPos - shipPos)
 			local flatDir = Vector3.new(fromShip.X, 0, fromShip.Z)
 			if flatDir.Magnitude < 1 then flatDir = root.CFrame.RightVector end
-			local camPos = lbPos + flatDir.Unit * 22 + Vector3.new(0, 8.5, 0)
-			goalCF = CFrame.lookAt(camPos, lbPos:Lerp(shipPos, 0.45))
+			local camPos = lbPos + flatDir.Unit * 21 + Vector3.new(0, 8.5, 0)
+			goalCF = CFrame.lookAt(camPos, lbPos:Lerp(shipPos, 0.42))
 
 		elseif camMode == "HarborWin" and root then
 			-- Triumphant Harbor Flyby Cam sweeping past the bow!

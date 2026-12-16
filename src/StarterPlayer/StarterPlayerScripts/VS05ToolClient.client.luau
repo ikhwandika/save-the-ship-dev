@@ -1,0 +1,179 @@
+--!strict
+-- VS05ToolClient (CR-07): Thin controller binding directly to physical StarterGui.VS05_ToolHUD
+-- (Chunky Stud Style ActiveToolBar + ToolRackModal — zero Instance.new("ScreenGui") in script).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local rackStateRemote = remotes:WaitForChild("VS05_ToolRackState") :: RemoteEvent
+local selectToolRemote = remotes:WaitForChild("VS05_SelectTool") :: RemoteEvent
+local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
+local bailRemote = remotes:WaitForChild("VS03_RequestBucketBail") :: RemoteEvent
+
+local screenGui = playerGui:WaitForChild("VS05_ToolHUD", 15) :: ScreenGui
+UIManager.RegisterScreenGui(screenGui)
+
+local dock = screenGui:WaitForChild("ActiveToolBar") :: Frame
+local dockFace = dock:WaitForChild("DockFace") :: Frame
+local activeIco = dockFace:WaitForChild("ICON_SLOT_Active") :: ImageLabel
+local activeName = dockFace:WaitForChild("NameLabel") :: TextLabel
+local actionBtn = dockFace:WaitForChild("ActionBtn") :: TextButton
+local actionLbl = actionBtn:FindFirstChild("Label", true) :: TextLabel
+
+local rackRoot = screenGui:WaitForChild("ToolRackModal") :: Frame
+local rackClose = rackRoot:WaitForChild("Btn_Close") :: TextButton
+local rackBody = rackRoot:FindFirstChild("InnerBody", true) :: Frame
+
+local function bindStudPress(btn: TextButton)
+	local face = btn:FindFirstChild("Face")
+	if not (face and face:IsA("Frame")) then
+		return
+	end
+	btn.MouseButton1Down:Connect(function()
+		Sfx.play("ui_click", nil, 0.08)
+		TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, 4) }):Play()
+	end)
+	local function rel()
+		TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	end
+	btn.MouseButton1Up:Connect(rel)
+	btn.MouseLeave:Connect(rel)
+end
+bindStudPress(actionBtn)
+bindStudPress(rackClose)
+
+local TOOL_BADGES: { [string]: string } = {
+	Hammer = "PATCH",
+	Wrench = "ENGINE",
+	Extinguisher = "FIRE",
+	Bucket = "BAIL",
+}
+
+local cardStrokes: { [string]: UIStroke } = {}
+local cardBadges: { [string]: TextLabel } = {}
+
+local function setModalVisible(open: boolean)
+	rackRoot.Visible = open
+	if open then
+		UIManager.NotifyModalOpened("ToolRack")
+	else
+		UIManager.NotifyModalClosed("ToolRack")
+	end
+end
+
+UIManager.RegisterModal("ToolRack", function()
+	rackRoot.Visible = false
+end)
+
+rackClose.Activated:Connect(function()
+	setModalVisible(false)
+end)
+
+for toolName, _ in pairs(TOOL_BADGES) do
+	local card = rackBody:FindFirstChild("Btn_" .. toolName)
+	if card and card:IsA("TextButton") then
+		bindStudPress(card)
+		local st = card:FindFirstChildOfClass("UIStroke")
+		if st then
+			cardStrokes[toolName] = st
+		end
+		local bdg = card:FindFirstChild("BadgeLabel", true)
+		if bdg and bdg:IsA("TextLabel") then
+			cardBadges[toolName] = bdg
+		end
+		card.Activated:Connect(function()
+			selectToolRemote:FireServer(toolName)
+			setModalVisible(false)
+		end)
+	end
+end
+
+local currentWater = 0
+local canBail = false
+
+local function refreshToolUI()
+	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
+	local name = if type(tool) == "string" and tool ~= "" then tool else ""
+	activeIco.Image = if name ~= "" then IconRegistry.GetToolIcon(name) else ""
+	activeName.Text = if name ~= "" then string.upper(name) else "NO TOOL"
+
+	for toolName, defaultBadge in pairs(TOOL_BADGES) do
+		local isEq = (toolName == name)
+		local st = cardStrokes[toolName]
+		local bdg = cardBadges[toolName]
+		if st then
+			st.Color = if isEq then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+			st.Thickness = if isEq then 4.5 else 3.5
+		end
+		if bdg then
+			bdg.Text = if isEq then "EQUIPPED" else defaultBadge
+		end
+	end
+
+	canBail = (name == "Bucket" and currentWater >= 10)
+	local isExtinguisher = (name == "Extinguisher")
+	actionBtn.Visible = canBail or isExtinguisher
+	if isExtinguisher then
+		actionLbl.Text = "SPRAY"
+	elseif canBail then
+		actionLbl.Text = "BAIL [F]"
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(refreshToolUI)
+stateRemote.OnClientEvent:Connect(function(snap)
+	if type(snap) == "table" then
+		local prevHasWater = currentWater >= 10
+		currentWater = math.clamp(snap.WaterLevel or 0, 0, 100)
+		if (currentWater >= 10) ~= prevHasWater then
+			refreshToolUI()
+		end
+	end
+end)
+refreshToolUI()
+
+actionBtn.MouseButton1Down:Connect(function()
+	if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
+		localPlayer:SetAttribute("VS05_Spraying", true)
+	end
+end)
+local function stopSprayBtn()
+	if localPlayer:GetAttribute("VS05_Spraying") == true then
+		localPlayer:SetAttribute("VS05_Spraying", false)
+	end
+end
+actionBtn.MouseButton1Up:Connect(stopSprayBtn)
+actionBtn.MouseLeave:Connect(stopSprayBtn)
+
+actionBtn.Activated:Connect(function()
+	if canBail then
+		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
+		bailRemote:FireServer()
+	end
+end)
+
+rackStateRemote.OnClientEvent:Connect(function(isOpen: unknown)
+	setModalVisible(isOpen == true)
+end)
+
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if input.KeyCode == Enum.KeyCode.Escape and rackRoot.Visible then
+		setModalVisible(false)
+		return
+	end
+	if not processed and canBail and input.KeyCode == Enum.KeyCode.F then
+		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
+		bailRemote:FireServer()
+	end
+end)

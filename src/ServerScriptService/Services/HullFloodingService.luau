@@ -8,6 +8,9 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
+local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
+local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 
 local HullFloodingService = {}
 
@@ -24,6 +27,9 @@ type BreachEntry = {
 	Part: BasePart,
 	Prompt: ProximityPrompt,
 	Emitter: ParticleEmitter?,
+	Jet: ParticleEmitter?,
+	JetSound: Sound?,
+	Plank: BasePart?,
 	Sign: BillboardGui?,
 	Active: boolean,
 }
@@ -59,12 +65,25 @@ local function countActiveBreaches(): number
 	return n
 end
 
-local function setBreachVisual(entry: BreachEntry, active: boolean)
+local function setBreachVisual(entry: BreachEntry, active: boolean, showPlank: boolean?)
 	entry.Active = active
-	entry.Part.Transparency = if active then 0.1 else 1
+	entry.Part.Transparency = if active then 0.08 else 1
 	entry.Prompt.Enabled = active
 	if entry.Emitter then
 		entry.Emitter.Enabled = active
+	end
+	if entry.Jet then
+		entry.Jet.Enabled = active
+	end
+	if entry.JetSound then
+		if active and not entry.JetSound.IsPlaying then
+			entry.JetSound:Play()
+		elseif not active and entry.JetSound.IsPlaying then
+			entry.JetSound:Stop()
+		end
+	end
+	if entry.Plank then
+		entry.Plank.Transparency = if (not active and showPlank == true) then 0 else 1
 	end
 	if entry.Sign then
 		entry.Sign.Enabled = active
@@ -100,8 +119,11 @@ function HullFloodingService.SetPumpBlocked(blocked: boolean, reason: string?)
 	end
 	_pumpBlocked = blocked
 	_pumpBlockReason = nextReason
-	if blocked and _pumpTimeLeft > 0 then
-		_pumpTimeLeft = 0
+	if blocked then
+		if _pumpTimeLeft > 0 then
+			_pumpTimeLeft = 0
+		end
+		MiniGameService.ClearStation("Pump_Bilge")
 	end
 	updatePumpVisuals()
 end
@@ -156,8 +178,11 @@ function HullFloodingService.Init(remotesFolder: Folder)
 		if now - (_lastBailAt[player] or 0) < ShipConfig.BucketBailCooldownSec then
 			return
 		end
+		if ToolRoleService.GetPlayerTool(player) ~= "Bucket" then
+			return
+		end
 		_lastBailAt[player] = now
-		_waterLevel = math.max(0, _waterLevel - ShipConfig.BucketBailAmount)
+		_waterLevel = math.max(0, _waterLevel - ShipConfig.BucketBailAmount * 2)
 		updateWaterVisual()
 	end)
 
@@ -187,31 +212,87 @@ function HullFloodingService.AttachVessel(vessel: Model)
 	if breachFolder then
 		for _, child in ipairs(breachFolder:GetChildren()) do
 			if child:IsA("BasePart") then
+				for _, old in ipairs(child:GetChildren()) do
+					if (old:IsA("ProximityPrompt") and old.Name == "PatchPrompt")
+						or old.Name == "LeakJet"
+						or old.Name == "LeakJetSound"
+						or old.Name == "PatchPlank"
+					then
+						old:Destroy()
+					end
+				end
 				local prompt = Instance.new("ProximityPrompt")
 				prompt.Name = "PatchPrompt"
 				prompt.KeyboardKeyCode = Enum.KeyCode.E
 				prompt.ActionText = "Patch Breach"
 				prompt.ObjectText = "Hull Leak"
-				prompt.HoldDuration = 1.6
-				prompt.MaxActivationDistance = 12
+				prompt.HoldDuration = 0.2
+				prompt.MaxActivationDistance = 16
 				prompt.RequiresLineOfSight = false
 				prompt.Enabled = false
 				prompt.Parent = child
+
+				-- Pressurized inward water jet stream
+				local jet = Instance.new("ParticleEmitter")
+				jet.Name = "LeakJet"
+				jet.Color = ColorSequence.new(Color3.fromRGB(215, 244, 255), Color3.fromRGB(64, 178, 245))
+				jet.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1.35) })
+				jet.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 0.9) })
+				jet.Lifetime = NumberRange.new(0.35, 0.65)
+				jet.Rate = 42
+				jet.Speed = NumberRange.new(14, 22)
+				jet.SpreadAngle = Vector2.new(14, 14)
+				jet.Acceleration = Vector3.new(0, -24, 0)
+				jet.EmissionDirection = Enum.NormalId.Front
+				jet.Enabled = false
+				jet.Parent = child
+
+				-- Physical 3D wooden patch plank nailed over the breach when sealed
+				local plank = Instance.new("Part")
+				plank.Name = "PatchPlank"
+				plank.Size = Vector3.new(3.4, 0.95, 0.28)
+				plank.Color = Color3.fromRGB(168, 114, 62)
+				plank.Material = Enum.Material.WoodPlanks
+				plank.CanCollide = false
+				plank.CanQuery = false
+				plank.Massless = true
+				plank.Transparency = 1
+				plank.CFrame = child.CFrame * CFrame.new(0, 0, -0.25) * CFrame.Angles(0, 0, math.rad(6))
+				plank.Parent = child
+				local pw = Instance.new("WeldConstraint")
+				pw.Part0 = child
+				pw.Part1 = plank
+				pw.Parent = plank
+
+				local jetSound = Instance.new("Sound")
+				jetSound.Name = "LeakJetSound"
+				local lkEntry = SoundBank["leak_jet"]
+				jetSound.SoundId = if lkEntry then ("rbxassetid://" .. tostring(lkEntry.id)) else ""
+				jetSound.Volume = if lkEntry then lkEntry.volume else 0.45
+				jetSound.Looped = true
+				jetSound.RollOffMode = Enum.RollOffMode.InverseTapered
+				jetSound.RollOffMinDistance = 5
+				jetSound.RollOffMaxDistance = 36
+				jetSound.Parent = child
 
 				local entry: BreachEntry = {
 					Part = child,
 					Prompt = prompt,
 					Emitter = child:FindFirstChild("LeakSpray") :: ParticleEmitter?,
+					Jet = jet,
+					JetSound = jetSound,
+					Plank = plank,
 					Sign = child:FindFirstChild("LeakSign") :: BillboardGui?,
 					Active = false,
 				}
+				local sid = "Patch_" .. child.Name
+				MiniGameService.RegisterStation(sid, "Patch", child, function()
+					setBreachVisual(entry, false, true)
+				end)
 				prompt.Triggered:Connect(function(player: Player)
-					local char = player.Character
-					local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-					if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
-						return
+					if entry.Active then
+						MiniGameService.OpenForPlayer(player, sid)
 					end
-					setBreachVisual(entry, false)
 				end)
 				table.insert(_breaches, entry)
 			end
@@ -237,24 +318,29 @@ function HullFloodingService.AttachVessel(vessel: Model)
 	local colliders = vessel:FindFirstChild("Colliders")
 	local pump = if colliders then colliders:FindFirstChild("Col_BilgePump") else nil
 	if pump and pump:IsA("BasePart") then
+		for _, old in ipairs(pump:GetChildren()) do
+			if old.Name == "PumpPrompt" or old.Name == "PumpStatusLight" then
+				old:Destroy()
+			end
+		end
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "PumpPrompt"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
 		prompt.ActionText = "Start Bilge Pump"
 		prompt.ObjectText = "Bilge Pump"
-		prompt.HoldDuration = 0.5
-		prompt.MaxActivationDistance = 12
+		prompt.HoldDuration = 0.2
+		prompt.MaxActivationDistance = 16
 		prompt.RequiresLineOfSight = false
 		prompt.Parent = pump
-		prompt.Triggered:Connect(function(player: Player)
-			local char = player.Character
-			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-			if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
-				return
-			end
+		MiniGameService.RegisterStation("Pump_Bilge", "Pump", pump, function()
 			if not _pumpBlocked and _pumpTimeLeft <= 0 then
 				_pumpTimeLeft = ShipConfig.PumpRunDurationSec
 				updatePumpVisuals()
+			end
+		end)
+		prompt.Triggered:Connect(function(player: Player)
+			if not _pumpBlocked and _pumpTimeLeft <= 0 then
+				MiniGameService.OpenForPlayer(player, "Pump_Bilge")
 			end
 		end)
 		_pumpPrompt = prompt

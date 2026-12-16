@@ -13,6 +13,9 @@ local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysic
 local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
+local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
+local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
+local QuickCalloutService = require(script.Parent:WaitForChild("QuickCalloutService"))
 
 local VoyageSessionService = {}
 
@@ -59,6 +62,9 @@ local function ensureRemotes()
 	NavigationService.Init(_remotesFolder)
 	HullFloodingService.Init(_remotesFolder)
 	CrisisSystemsService.Init(_remotesFolder)
+	ToolRoleService.Init(_remotesFolder)
+	MiniGameService.Init(_remotesFolder)
+	QuickCalloutService.Init(_remotesFolder)
 end
 
 local function isRateLimited(player: Player): boolean
@@ -117,6 +123,9 @@ function VoyageSessionService.StartRound()
 	HullFloodingService.Reset()
 	CrisisSystemsService.AttachVessel(vessel)
 	CrisisSystemsService.Reset()
+	ToolRoleService.AttachVessel(vessel)
+	ToolRoleService.Reset()
+	MiniGameService.Reset()
 	ShipPhysicsRagdollService.ResetShipTransform()
 
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -185,6 +194,7 @@ function VoyageSessionService.Init()
 	NavigationService.AttachVessel(vessel)
 	HullFloodingService.AttachVessel(vessel)
 	CrisisSystemsService.AttachVessel(vessel)
+	ToolRoleService.AttachVessel(vessel)
 
 	Players.PlayerAdded:Connect(bindPlayer)
 	Players.PlayerRemoving:Connect(function(player: Player)

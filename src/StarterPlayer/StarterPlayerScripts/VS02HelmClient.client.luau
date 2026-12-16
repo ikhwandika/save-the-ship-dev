@@ -1,11 +1,17 @@
 --!strict
--- VS02HelmClient: helm HUD + input (A/D or arrows steer, W/S or arrows change throttle, T = 13s Autopilot Trim, touch buttons).
--- Shown only while this player holds the helm (server sets attribute VS02_IsHelmsman). Server validates everything.
+-- VS02HelmClient (CR-07): Thin controller binding directly to physical StarterGui.VS02_HelmHUD
+-- (Chunky Stud Style — zero Instance.new("ScreenGui") in script).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -23,68 +29,36 @@ local buttonSteer = 0
 local sendClock = 0
 local lastLocalChange = 0
 
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "VS02_HelmHUD"
-screenGui.ResetOnSpawn = false
-screenGui.Enabled = false
-screenGui.Parent = playerGui
+local screenGui = playerGui:WaitForChild("VS02_HelmHUD", 15) :: ScreenGui
+UIManager.RegisterScreenGui(screenGui)
 
-local panel = Instance.new("Frame")
-panel.Size = UDim2.fromOffset(350, 176)
-panel.AnchorPoint = Vector2.new(0.5, 1)
-panel.Position = UDim2.new(0.5, 0, 1, -18)
-panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
-panel.BackgroundTransparency = 0.15
-panel.Parent = screenGui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 10)
-local stroke = Instance.new("UIStroke", panel)
-stroke.Color = Color3.fromRGB(82, 160, 235)
-stroke.Thickness = 1.5
+local helmRoot = screenGui:WaitForChild("HUD_Helm") :: Frame
+local helmBody = helmRoot:FindFirstChild("InnerBody", true) :: Frame
+local label = helmBody:WaitForChild("StatusLabel") :: TextLabel
+local leftBtn = helmBody:WaitForChild("Btn_Left") :: TextButton
+local rightBtn = helmBody:WaitForChild("Btn_Right") :: TextButton
+local slowerBtn = helmBody:WaitForChild("Btn_Slower") :: TextButton
+local fasterBtn = helmBody:WaitForChild("Btn_Faster") :: TextButton
+local autoBtn = helmBody:WaitForChild("AutopilotButton") :: TextButton
 
-local label = Instance.new("TextLabel")
-label.Size = UDim2.new(1, -16, 0, 44)
-label.Position = UDim2.fromOffset(8, 6)
-label.BackgroundTransparency = 1
-label.TextColor3 = Color3.fromRGB(240, 246, 255)
-label.Font = Enum.Font.GothamMedium
-label.TextSize = 14
-label.TextXAlignment = Enum.TextXAlignment.Left
-label.TextYAlignment = Enum.TextYAlignment.Top
-label.Text = "HELM"
-label.Parent = panel
-
-local function makeButton(text: string, x: number): TextButton
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.fromOffset(74, 52)
-	btn.Position = UDim2.fromOffset(x, 66)
-	btn.BackgroundColor3 = Color3.fromRGB(52, 128, 208)
-	btn.TextColor3 = Color3.new(1, 1, 1)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 22
-	btn.Text = text
-	btn.AutoButtonColor = true
-	btn.Parent = panel
-	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
-	return btn
+local function bindStudPress(btn: TextButton)
+	local face = btn:FindFirstChild("Face")
+	if not (face and face:IsA("Frame")) then
+		return
+	end
+	btn.MouseButton1Down:Connect(function()
+		Sfx.play("ui_click", nil, 0.08)
+		TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, 4) }):Play()
+	end)
+	local function rel()
+		TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	end
+	btn.MouseButton1Up:Connect(rel)
+	btn.MouseLeave:Connect(rel)
 end
-
-local leftBtn = makeButton("◀", 8)
-local rightBtn = makeButton("▶", 88)
-local slowerBtn = makeButton("▼", 188)
-local fasterBtn = makeButton("▲", 268)
-
-local autoBtn = Instance.new("TextButton")
-autoBtn.Name = "AutopilotButton"
-autoBtn.Size = UDim2.fromOffset(334, 38)
-autoBtn.Position = UDim2.fromOffset(8, 128)
-autoBtn.BackgroundColor3 = Color3.fromRGB(36, 152, 118)
-autoBtn.TextColor3 = Color3.new(1, 1, 1)
-autoBtn.Font = Enum.Font.GothamBold
-autoBtn.TextSize = 14
-autoBtn.Text = "AUTOPILOT TRIM 13s  [T]"
-autoBtn.AutoButtonColor = true
-autoBtn.Parent = panel
-Instance.new("UICorner", autoBtn).CornerRadius = UDim.new(0, 8)
+for _, b in ipairs({ leftBtn, rightBtn, slowerBtn, fasterBtn, autoBtn }) do
+	bindStudPress(b)
+end
 
 local function isHelmsman(): boolean
 	return localPlayer:GetAttribute("VS02_IsHelmsman") == true
@@ -175,28 +149,35 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	local half = math.max(1, snap.CorridorHalf or 120)
 	local edgePct = math.floor(math.abs(snap.Lateral or 0) / half * 100)
 	local warn = edgePct >= 80
-	label.TextColor3 = if warn then Color3.fromRGB(255, 120, 96) else Color3.fromRGB(240, 246, 255)
+	label.TextColor3 = if warn then UITheme.Colors.GlossRed else UITheme.Colors.White
 	label.Text = string.format(
 		"HELM  |  %s %d°  |  %s (%d/%d)\nSpeed %.0f st/s  |  Lane %s (%d%%)%s",
 		side, math.floor(math.abs(heading) + 0.5), THROTTLE_NAMES[throttle] or "?", throttle, MAX_THROTTLE,
-		snap.Speed or 0, tostring(snap.LaneName or "BAY"), edgePct, if warn then "  ⚠ EDGE" else ""
+		snap.Speed or 0, tostring(snap.LaneName or "BAY"), edgePct, if warn then "  ! EDGE" else ""
 	)
 end)
 
 local function refreshVisibility()
-	screenGui.Enabled = isHelmsman()
-	if not isHelmsman() then
-		keySteer = 0
-		buttonSteer = 0
-	else
+	local active = isHelmsman()
+	screenGui.Enabled = active
+	if active then
+		UIManager.NotifyModalOpened("Helm")
 		sendClock = 0
 		lastLocalChange = 0
+	else
+		UIManager.NotifyModalClosed("Helm")
+		keySteer = 0
+		buttonSteer = 0
 	end
 end
+UIManager.RegisterModal("Helm", function()
+	screenGui.Enabled = false
+	keySteer = 0
+	buttonSteer = 0
+end)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(refreshVisibility)
 refreshVisibility()
 
--- Heartbeat resend (10 Hz) keeps held steering alive on the server
 RunService.Heartbeat:Connect(function(dt: number)
 	if not isHelmsman() then
 		return

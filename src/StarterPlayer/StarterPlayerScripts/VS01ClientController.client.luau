@@ -10,6 +10,10 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -155,6 +159,7 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		return
 	end
 	if payload.Active then
+		Sfx.play("ragdoll_bonk", nil, 0.08)
 		exitSwim(humanoid, true)
 		floodMoveMode = "DRY"
 		lastShipCF = nil
@@ -239,7 +244,11 @@ RunService.PreSimulation:Connect(function()
 			enterSwim(humanoid, hrp)
 			local lv = swimVelocity
 			if lv then
-				local moveVec = humanoid.MoveDirection * 11
+				local mgGui = playerGui:FindFirstChild("VS05_MiniGameHUD")
+				if mgGui and mgGui:IsA("ScreenGui") and mgGui.Enabled then
+					lv.VectorVelocity = hullRoot.AssemblyLinearVelocity
+				else
+					local moveVec = humanoid.MoveDirection * 11
 				local vertVel = 0
 				if humanoid.Jump then
 					vertVel = 10
@@ -262,6 +271,7 @@ RunService.PreSimulation:Connect(function()
 				end
 				local shipVel = hullRoot.AssemblyLinearVelocity
 				lv.VectorVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
+				end
 			end
 			lastShipCF = hullRoot.CFrame
 			carryActive = false
@@ -307,91 +317,36 @@ RunService.PreSimulation:Connect(function()
 	lastShipCF = currentCF
 end)
 
--- Minimal Mobile-Friendly VS-01 Debug HUD
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "VS01_DebugHUD"
-screenGui.ResetOnSpawn = false
-screenGui.Parent = playerGui
+-- Bind directly to physical StarterGui.VS01_DebugHUD (Chunky Stud Style)
+local screenGui = playerGui:WaitForChild("VS01_DebugHUD", 15) :: ScreenGui
+UIManager.RegisterScreenGui(screenGui)
 
-local panel = Instance.new("Frame")
-panel.Name = "Panel"
-panel.Size = UDim2.fromOffset(244, 246)
-panel.Position = UDim2.new(1, -16, 0, 16)
-panel.AnchorPoint = Vector2.new(1, 0)
-panel.BackgroundColor3 = Color3.fromRGB(20, 28, 44)
-panel.BackgroundTransparency = 0.15
-panel.Parent = screenGui
+local devPill = screenGui:WaitForChild("HUD_DevDrawer") :: TextButton
+local panel = screenGui:WaitForChild("DrawerPanel") :: Frame
+local closeDrawerBtn = panel:WaitForChild("Btn_Close") :: TextButton
+local drawerBody = panel:FindFirstChild("InnerBody", true) :: Frame
+local statusLabel = drawerBody:WaitForChild("StatusLabel") :: TextLabel
+local ragdollBtn = drawerBody:WaitForChild("RagdollBtn") :: TextButton
+local resetBtn = drawerBody:WaitForChild("ResetBtn") :: TextButton
+local leakBtn = drawerBody:WaitForChild("LeakBtn") :: TextButton
+local engBtn = drawerBody:WaitForChild("Crisis_Engine") :: TextButton
+local pwrBtn = drawerBody:WaitForChild("Crisis_Electrical") :: TextButton
+local fireBtn = drawerBody:WaitForChild("Crisis_Fire") :: TextButton
 
-local corner = Instance.new("UICorner")
-corner.CornerRadius = UDim.new(0, 10)
-corner.Parent = panel
-
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(82, 160, 235)
-stroke.Thickness = 1.5
-stroke.Parent = panel
-
-local statusLabel = Instance.new("TextLabel")
-statusLabel.Name = "StatusLabel"
-statusLabel.Size = UDim2.new(1, -16, 0, 96)
-statusLabel.Position = UDim2.fromOffset(8, 8)
-statusLabel.BackgroundTransparency = 1
-statusLabel.TextColor3 = Color3.fromRGB(240, 246, 255)
-statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-statusLabel.TextYAlignment = Enum.TextYAlignment.Top
-statusLabel.Font = Enum.Font.GothamMedium
-statusLabel.TextSize = 13
-statusLabel.Text = "VS-01 S.S. MAYDAY\nConnecting..."
-statusLabel.Parent = panel
-
-local function makeButton(name: string, text: string, posX: number, color: Color3): TextButton
-	local btn = Instance.new("TextButton")
-	btn.Name = name
-	btn.Size = UDim2.fromOffset(108, 40)
-	btn.Position = UDim2.fromOffset(posX, 112)
-	btn.BackgroundColor3 = color
-	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-	btn.Font = Enum.Font.GothamBold
-	btn.TextSize = 12
-	btn.Text = text
-	btn.Parent = panel
-
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, 8)
-	c.Parent = btn
-	return btn
-end
-
-local ragdollBtn = makeButton("RagdollBtn", "Test Ragdoll", 8, Color3.fromRGB(224, 112, 48))
-local resetBtn = makeButton("ResetBtn", "Reset Round", 128, Color3.fromRGB(52, 128, 208))
-local leakBtn = makeButton("LeakBtn", "Spawn Leak", 8, Color3.fromRGB(186, 68, 68))
-leakBtn.Size = UDim2.fromOffset(228, 36)
-leakBtn.Position = UDim2.fromOffset(8, 160)
-
-ragdollBtn.Activated:Connect(function()
-	ragdollRemote:FireServer()
+devPill.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.08)
+	panel.Visible = not panel.Visible
 end)
-
-resetBtn.Activated:Connect(function()
-	resetRemote:FireServer()
+closeDrawerBtn.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.08)
+	panel.Visible = false
 end)
-
-leakBtn.Activated:Connect(function()
-	leakRemote:FireServer()
-end)
-
-local function makeCrisisBtn(text: string, x: number, kind: string, color: Color3)
-	local b = makeButton("Crisis_" .. kind, text, x, color)
-	b.Size = UDim2.fromOffset(72, 32)
-	b.Position = UDim2.fromOffset(x, 204)
-	b.TextSize = 11
-	b.Activated:Connect(function()
-		crisisRemote:FireServer(kind)
-	end)
-end
-makeCrisisBtn("Engine", 8, "Engine", Color3.fromRGB(196, 128, 42))
-makeCrisisBtn("Power", 86, "Electrical", Color3.fromRGB(186, 162, 42))
-makeCrisisBtn("Fire", 164, "Fire", Color3.fromRGB(204, 72, 48))
+ragdollBtn.Activated:Connect(function() ragdollRemote:FireServer() end)
+resetBtn.Activated:Connect(function() resetRemote:FireServer() end)
+leakBtn.Activated:Connect(function() leakRemote:FireServer() end)
+engBtn.Activated:Connect(function() crisisRemote:FireServer("Engine") end)
+pwrBtn.Activated:Connect(function() crisisRemote:FireServer("Electrical") end)
+fireBtn.Activated:Connect(function() crisisRemote:FireServer("Fire") end)
 
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then

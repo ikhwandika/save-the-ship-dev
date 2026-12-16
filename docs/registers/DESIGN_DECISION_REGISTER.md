@@ -20,7 +20,7 @@
 | `GDI-L1-Q07` | Perlakuan mode Solo (1p) | A: Multiplayer-Only; B: Scaling Saja; C: Scaling + Bantuan Otomasi Terbatas | **C — Solo Viable via Scaling + Bantuan Otomasi Terbatas** | Kapal ukuran 1–6p tetap adil & nyaman dimainkan pemain solo baru | Pemain solo mendapat ritme insiden lebih ringan + auto-assist terbatas | Server mendeteksi jumlah kru aktif untuk aktivasi assist | Solo terlalu mudah atau terlalu sulit (`RSK-07`) | `LOCKED` | 2026-12-15 |
 | `GDI-L1-Q08` | Durasi & struktur sesi | A: 3–5 mnt; B: 6–8 mnt; C: 10–15 mnt | **B/C — Normal Mode 6–8 menit (`4.800 stud`, CR disetujui Owner); 10–15 menit -> Post-VS Long/Hard Mode** | Menjaga tempo padat tanpa *dead air* & menekan *drop-off* mobile di ronde Normal | 4-Act pacing dipadatkan ke 6–8 menit | `RouteLength = 4800` | Quit rate di tengah sesi pada mobile (`RSK-08`) | `LOCKED` | 2026-12-15 |
 | `GDI-L1-Q09` | Ritme ketegangan (cadence) | A: Wave / Peaks & Recovery; B: Steady Linear; C: Purely Random | **A — Wave / Escalating Peaks & Recovery Windows** | Mencegah kelelahan selama 10–15 menit dan memberi jendela pemulihan | Ada fase tenang, puncak krisis, pemulihan, hingga klimaks akhir | Pacing Director mengelola state gelombang | Fase tenang terasa kosong jika pacing kurang pas | `LOCKED` | 2026-12-15 |
-| `GDI-L1-Q10` | Pembagian peran kru | A: Role-Free; B: Soft Specialization (Tool-Based); C: Hard Class Lock | **B — Soft Specialization / Tool-Based Roles** | Semua bisa tugas dasar; membawa alat memberi efisiensi & aksi slapstick tanpa soft-lock | Mendorong estafet/pembagian alat secara organik, bebas tukar | Sistem alat aktif + modifier kecepatan/aksi | Griefing menimbun alat dicegah di `L3-Q07` | `LOCKED` | 2026-12-15 |
+| `GDI-L1-Q10` | Pembagian peran kru | A: Role-Free; B: Soft Specialization (Tool-Based); C: Hard Class Lock | **B+ — Required Matching Tool per Crisis (CR disetujui Owner, bebas tukar di rak alat)** | Alat wajib sesuai krisis (`Hammer`, `Wrench`, `Extinguisher`, `Bucket`) agar peran & rak alat benar-benar krusial tanpa *hard class lock* | Mendorong pembagian alat & koordinasi kru secara nyata | Sistem alat aktif + validasi server di `MiniGameService`/`HullFloodingService` | Griefing menimbun alat dicegah di `L3-Q07` (rak *auto-respawn*) | `LOCKED` | 2026-12-15 |
 | `GDI-L1-Q11` | Pilar utama replayability | A: Dynamic Incident Stories; B: Route/Ship Unlocks; C: Mastery/High-Score | **A — Dynamic Incident Combinations & Unpredictable Stories** | Variasi kombinasi bencana & momen slapstick membuat tiap ronde unik | Fokus pada variasi interaksi krisis & kejadian dinamis | Pacing Director butuh variasi pola insiden | Kejadian terasa berulang jika variasi awal sedikit | `LOCKED` | 2026-12-15 |
 | `GDI-L1-Q12` | Arah visual & keterbacaan | A: Stylized Cartoon-Arcade; B: Semi-Realistic; C: Chunky Low-Poly | **A — Stylized / Vibrant Cartoon-Arcade** | Warna cerah, siluet tegas, animasi/VFX ekspresif cocok untuk slapstick & layar HP | Bahaya kontras terhadap latar dan karakter ekspresif | Anggaran shader/VFX mengikuti mode PC-First + Low-Settings | Risiko kehilangan keterbacaan di mobile Low (`RSK-06`) | `LOCKED` | 2026-12-15 |
 
@@ -87,3 +87,42 @@
 | `GDI-L5-Q06` | Ritme LiveOps & update | A: Bi-Weekly Modular + Monthly Events + Seasonal Major; B: Weekly; C: Sporadic | **A — Bi-Weekly Modular Drops + Monthly Limited-Time Events + Seasonal Major Updates (2–3 bulan)** | Menjaga sinyal algoritma update Roblox tetap tinggi tanpa burnout tim dev | Update ringan tiap 2 minggu, event tematik bulanan, rute/kapal/season baru tiap 2–3 bulan | Arsitektur modular (`L3-Q09`) wajib mendukung penambahan bencana/item data-driven | Disiplin kalender & regresi QA tiap update | `LOCKED` | 2026-12-15 |
 | `GDI-L5-Q07` | Strategi komunitas & kreator | A: Full Discord/Creator Loop; B: Roblox Group & Code Redeem saja; C: Minimal | **B — Roblox Group & Code Redeem saja** | Operasional paling ringan sambil tetap menangkap bonus retensi grup & kode promo | Hadiah gabung Roblox Group + tombol Redeem Code di Lobby | Cek `IsInGroup` + DataStore redeemed codes (pasca-VS) | Kanal umpan balik eksternal lebih terbatas | `LOCKED` | 2026-12-15 |
 | `GDI-L5-Q08` | Analytics & LiveOps telemetry | A: Full `AnalyticsService` Instrumentation; B: Default Creator Hub saja | **A — Full Roblox `AnalyticsService` Instrumentation** | Keputusan balancing, onboarding, & LiveOps berbasis data nyata di Creator Hub | Melacak onboarding funnel, rasio menang/evakuasi, quit rate per menit, FPS/crash device, ekonomi | Event `AnalyticsService` di transisi lobby, teleport, mini-game pertama, & akhir ronde | Kebersihan skema event agar tidak melebihi batas kuota | `LOCKED` | 2026-12-15 |
+
+---
+
+## Change Request `CR-02` — Polish-As-You-Go, Maritime Cartoon Hybrid UI/UX & Hybrid Tactile 3D Tools (`2026-12-15`)
+
+| Decision ID | Topik | Keputusan Owner | Alasan & Konsekuensi | Status | Tanggal Persetujuan |
+|---|---|---|---|---|---|
+| `CR-02-A` | Aturan *Polish-As-You-Go* pada Roadmap | **Polish UI/UX `VS-01`..`VS-05` + Upgrade Aksi 3D Tool/Animasi/VFX/SFX `VS-05` sebelum `VS-06`** | Tiap fitur wajib dipoles maksimal saat dikerjakan; `VS-08` difokuskan untuk Global Integration Polish (3-Tier Shake/Hit-Stop), Mobile Low-Settings, Accessibility, & `AnalyticsService` | `APPROVED` | 2026-12-15 |
+| `CR-02-B` | UI/UX Art Direction | **Maritime Cartoon Hybrid** (`NavyDeep #132238`, `BrassGold #E6B44C`, `WarmParchment #FAF1D8`, tombol chunky 3D) | Menyelaraskan HUD dengan visual kapal *Stylized Cartoon-Arcade* & End-Screen Koran Laut (`VS-07`); terdokumentasi di [`UI_UX_STYLE_GUIDE.md`](../design/UI_UX_STYLE_GUIDE.md) | `APPROVED` | 2026-12-15 |
+| `CR-02-C` | Tata Letak HUD & Pemisahan Debug | **Minimalist Nautical HUD + Tombol Lipat `[DEV]`** | Atas-Tengah = Kompas Rute & Bar Banjir/Krisis; Bawah-Kiri = Callout Wheel; Bawah-Tengah = Slot Active Tool + Aksi; Bawah-Kanan = kosong untuk Jump mobile; semua kontrol QA/Debug dipindah ke drawer `[DEV]` | `APPROVED` | 2026-12-15 |
+| `CR-02-D` | Pendekatan Aksi Perbaikan & 3D Tool | **Hybrid Taktil per Krisis** dengan 4 3D Tool di tangan, animasi `Motor6D`, VFX & SFX | Extinguisher (aim+hold semprot busa ke api + 3D ring), Bucket (ciduk & buang air fisik), Hammer (ayun paku papan berirama), Wrench (panel Breaker Listrik / Torque Crank Mesin), Bilge Pump (putar katup) | `APPROVED` | 2026-12-15 |
+| `CR-02-E` | Alur Produksi UI/UX & 3D Tool | **Style Guide + Preview Visual dulu**, lalu bangun 4 3D Tool stylized multi-part di Studio + animasi/VFX/SFX | Mencegah rework visual sebelum eksekusi di Studio | `APPROVED` | 2026-12-15 |
+
+---
+
+## Change Request `CR-03` — Official Non-Generic Production Pipeline & HUD Cleanup (`2026-12-15`)
+
+| Decision ID | Topik | Keputusan Owner | Alasan & Konsekuensi | Status | Tanggal Persetujuan |
+|---|---|---|---|---|---|
+| `CR-03-A` | Penghapusan Quick-Callout Bar (`LEAK`/`FIRE`/`HELP`/`BRACE`) | **Hapus Quick-Callout Bar; gunakan chat bawaan Roblox** | Menjaga HUD bawah-kiri tetap bersih dan menghindari tombol berlebihan di layar mobile | `APPROVED` | 2026-12-15 |
+| `CR-03-B` | Official Non-Generic Production Pipeline | **UI:** Figma + Roblox UI Kits → FigBloxUI / UILint / RoImport / RbxUIConnect → Luau QA; **3D Model, VFX & Animasi:** Blender; **SFX:** `/roblox-sfx` | Menjamin standar visual, animasi, VFX, dan audio non-generik lintas fase; terdokumentasi di [`PRODUCTION_PIPELINE.md`](../governance/PRODUCTION_PIPELINE.md) | `APPROVED` | 2026-12-15 |
+
+---
+
+## Change Request `CR-04` — Sleek Tactical-Maritime UI/UX Pivot & Figma Design System (`2026-12-16`)
+
+| Decision ID | Topik | Keputusan Owner | Alasan & Konsekuensi | Status | Tanggal Persetujuan |
+|---|---|---|---|---|---|
+| `CR-04-A` | Pivot Visual UI/UX ke **Sleek Tactical-Maritime** | **Ganti *Maritime Cartoon Hybrid* menjadi *Sleek Tactical-Maritime*** (HUD mengambang 90% lapang, panel gelap semi-transparan bersudut *chamfered* 45°, garis tipis `1.5px` Gold/Cyan, CTA cerah selektif) | Menyesuaikan selera visual Owner dari 3 referensi UI + *Steal an Egg* agar lebih bersih, tajam, dan tidak berkesan kotak kartun gemuk; terdokumentasi di [`UI_UX_STYLE_GUIDE.md`](../design/UI_UX_STYLE_GUIDE.md) & [`FIGMA_DESIGN_SYSTEM_RULES.md`](../design/FIGMA_DESIGN_SYSTEM_RULES.md) | `APPROVED` | 2026-12-16 |
+
+---
+
+## Change Request `CR-05` — Clean Floating-Icon Arcade UI/UX (`2026-12-16`)
+
+| Decision ID | Topik | Keputusan Owner | Alasan & Konsekuensi | Status | Tanggal Persetujuan |
+|---|---|---|---|---|---|
+| `CR-05-A` | Arah Visual Utama UI/UX | **Clean Floating-Icon Arcade (*Steal an Egg* + Ref 1)** — HUD mengambang tanpa kotak + modal *Bright Frosted/Ocean Light-Glass* dengan tombol 3D glossy | Menghindari kesan UI kotak gelap generik; menjaga layar pelayaran bersih sekaligus membuat modal cerah, empuk, dan ramah HP | `APPROVED` | 2026-12-16 |
+| `CR-05-B` | Susunan HUD Utama | **Floating Minimalist Strip** (bar progres ramping atas-tengah + ikon kapal bergerak) + **Ikon Status Kiri Mengambang** (`Water %`, `Salvage`, ikon `Fire`/`Leak` muncul hanya saat aktif) | Memberikan keterbacaan instan tanpa menutup pandangan ke kapal | `APPROVED` | 2026-12-16 |
+| `CR-05-C` | Aset Ikon | **Slot Ikon Siap Ganti (`ICON_SLOT`)** untuk paket ikon Roblox/itch.io pilihan Owner | Memisahkan tata letak & style sistem dari pemilihan aset ikon final oleh Owner | `APPROVED` | 2026-12-16 |

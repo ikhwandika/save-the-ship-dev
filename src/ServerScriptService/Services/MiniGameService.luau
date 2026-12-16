@@ -59,21 +59,24 @@ local function isPlayerValidForStation(player: Player, station: StationEntry): b
 end
 
 local function computeGain(kind: StationKind, quality: string): number
-	if quality == "Tick" then
-		return 18
+	if quality == "Perfect" then
+		if kind == "Patch" or kind == "Electrical" then
+			return 28
+		end
+		return 24
+	elseif quality == "Tick" then
+		return 13
+	elseif quality == "TurboTick" then
+		return 20
 	end
-	if kind == "Patch" then
-		return if quality == "Good" then 34 else 18
-	elseif kind == "Engine" then
-		return if quality == "Good" then 24 else 14
-	elseif kind == "Electrical" then
-		return 34
+	if kind == "Patch" or kind == "Electrical" then
+		return if quality == "Good" then 20 else 12
+	elseif kind == "Engine" or kind == "Pump" then
+		return if quality == "Good" then 18 else 10
 	elseif kind == "Fire" then
-		return 32
-	elseif kind == "Pump" then
-		return if quality == "Good" then 22 else 12
+		return 25
 	end
-	return 34
+	return 20
 end
 
 function MiniGameService.Init(remotesFolder: Folder)
@@ -142,7 +145,12 @@ function MiniGameService.Init(remotesFolder: Folder)
 			return
 		end
 
-		local q = if quality == "Good" then "Good" elseif quality == "Tick" then "Tick" else "Normal"
+		local q = if quality == "Perfect"
+			then "Perfect"
+			elseif quality == "Good" then "Good"
+			elseif quality == "TurboTick" then "TurboTick"
+			elseif quality == "Tick" then "Tick"
+			else "Normal"
 		station.Progress = math.clamp(station.Progress + computeGain(station.Kind, q), 0, 100)
 
 		if station.Progress >= 100 then

@@ -41,6 +41,9 @@ local _state: "IDLE" | "PONR_EVAC" | "LAUNCHING" | "SETTLED" = "IDLE"
 local _roundId = 0
 local _roundTxId = ""
 local _ponrTimer = 0
+local _ponrIntroHold = 0
+local _launchTargetDuration = 8.2
+local _pendingWinOutcome = false
 local _peakWaterPct = 0
 local _lastSalvageScore = 0
 
@@ -495,6 +498,21 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 	_shoutRemote = getRemote("VS07_LifeboatShout")
 	_readyRemote = getRemote("VS07_SailAgainReady")
 	local devRemote = getRemote("VS07_RequestTestOutcome")
+	local skipRemote = getRemote("VS07_SkipCutscene")
+
+	skipRemote.OnServerEvent:Connect(function(_player: Player)
+		if _state ~= "LAUNCHING" then return end
+		if _launchElapsed < 1.8 then return end
+		if #Players:GetPlayers() <= 1 then
+			if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
+			if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end
+			if _pendingWinOutcome then
+				settleRound("HARBOR_ARRIVAL")
+			else
+				settleRound(if countBoarded() > 0 then "PARTIAL_SAVE" else "SHIP_LOST")
+			end
+		end
+	end)
 
 	-- Seated player [Q] "SHOUT HURRY!" whistle + flare beacon
 	_shoutRemote.OnServerEvent:Connect(function(player: Player)
@@ -550,6 +568,8 @@ function LifeboatPONRService.Reset(roundId: number)
 	_roundId = roundId
 	_roundTxId = string.format("RND_%d_%d", roundId, math.floor(os.clock() * 100))
 	_ponrTimer = 0
+	_ponrIntroHold = 0
+	_pendingWinOutcome = false
 	_peakWaterPct = 0
 	_lastSalvageScore = 0
 	_launchElapsed = 0
@@ -605,6 +625,7 @@ function LifeboatPONRService.TriggerPONR(): boolean
 	if _state ~= "IDLE" then return false end
 	_state = "PONR_EVAC"
 	_ponrTimer = PONR_DURATION_SEC
+	_ponrIntroHold = 2.2 -- Hold 25s escape countdown during 2.2s PONR Alert Shot so crew loses 0s!
 	_blastsFired = { false, false, false }
 	workspace:SetAttribute("VS07_PONRActive", true)
 	if _onStopThreatsCb then _onStopThreatsCb() end
@@ -614,6 +635,8 @@ function LifeboatPONRService.TriggerPONR(): boolean
 		_evacRemote:FireAllClients({
 			Action = "PONRStart",
 			Duration = PONR_DURATION_SEC,
+			IntroDuration = 2.2,
+			Lifeboat = _lifeboat,
 			RoundTxId = _roundTxId,
 		})
 	end
@@ -622,20 +645,17 @@ end
 
 function LifeboatPONRService.TriggerHarborArrival(): boolean
 	if _state ~= "IDLE" then return false end
-	_state = "LAUNCHING" -- reuse cinematic phase for 3.2s Harbor Flyby!
+	_state = "LAUNCHING"
+	_pendingWinOutcome = true
 	_launchElapsed = 0
+	_launchTargetDuration = 7.0
 	if _onStopThreatsCb then _onStopThreatsCb() end
 	if _evacRemote then
 		_evacRemote:FireAllClients({
 			Action = "HarborWinCinematic",
-			Duration = 3.2,
+			Duration = 7.0,
 		})
 	end
-	task.delay(3.2, function()
-		if _state == "LAUNCHING" then
-			settleRound("HARBOR_ARRIVAL")
-		end
-	end)
 	return true
 end
 
@@ -654,6 +674,11 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 
 	local root = _hullRoot
 	if _state == "PONR_EVAC" and root then
+		if _ponrIntroHold > 0 then
+			_ponrIntroHold = math.max(0, _ponrIntroHold - dt)
+			workspace:SetAttribute("VS07_SinkRollDeg", 8.0 * (1 - _ponrIntroHold / 2.2))
+			return
+		end
 		_ponrTimer = math.max(0, _ponrTimer - dt)
 		local prog = math.clamp(1 - (_ponrTimer / PONR_DURATION_SEC), 0, 1)
 
@@ -744,7 +769,9 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 				_lifeboatDockWeld:Destroy()
 				_lifeboatDockWeld = nil
 			end
-			local lbRoot = _lifeboat and _lifeboat.PrimaryPart
+			local hasSurvivors = countBoarded() > 0
+			_pendingWinOutcome = false
+			_launchTargetDuration = if hasSurvivors then 8.2 else 7.0
 			if lbRoot then
 				lbRoot.Anchored = true
 				local awayDir = root.CFrame.RightVector * _launchSide
@@ -756,12 +783,11 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 						return
 					end
 					_launchElapsed += hdt
-					local dropT = math.clamp(_launchElapsed / 0.65, 0, 1)
-					local rowT = math.clamp((_launchElapsed - 0.55) / 3.65, 0, 1)
-					-- Smooth ease-out drop + gentle ocean wave bob
-					local curY = startPos.Y * (1 - dropT ^ 2) + (ShipConfig.OceanY + 0.55) * (dropT ^ 2) + math.sin(_launchElapsed * 3.8) * 0.28 * dropT
-					local curPos = Vector3.new(startPos.X, curY, startPos.Z) + awayDir * (rowT * 68)
-					local rollBob = math.sin(_launchElapsed * 3.2) * math.rad(3.5) * dropT
+					local dropT = math.clamp(_launchElapsed / 0.72, 0, 1)
+					local rowT = math.clamp((_launchElapsed - 0.65) / (_launchTargetDuration - 0.65), 0, 1)
+					local curY = startPos.Y * (1 - dropT ^ 2) + (ShipConfig.OceanY + 0.55) * (dropT ^ 2) + math.sin(_launchElapsed * 3.4) * 0.25 * dropT
+					local curPos = Vector3.new(startPos.X, curY, startPos.Z) + awayDir * (rowT * 96)
+					local rollBob = math.sin(_launchElapsed * 2.8) * math.rad(3.0) * dropT
 					lbRoot.CFrame = CFrame.lookAt(curPos, curPos + awayDir) * CFrame.Angles(0, 0, rollBob)
 				end)
 			end
@@ -769,26 +795,32 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 				_lifeboatPrompt.ActionText = "CLIMB ABOARD (SWIM RESCUE!)"
 				_lifeboatPrompt.MaxActivationDistance = 20
 			end
-			local hasSurvivors = countBoarded() > 0
 			if _evacRemote then
 				_evacRemote:FireAllClients({
 					Action = "LifeboatLaunch",
 					HasSurvivors = hasSurvivors,
 					Lifeboat = _lifeboat,
-					Duration = 4.2,
+					Duration = _launchTargetDuration,
 				})
 			end
 		end
 
-	elseif _state == "LAUNCHING" and root and _lifeboat and _lifeboat.Parent then
-		-- Ship continues plunging while 60 Hz Heartbeat glides the lifeboat away smoothly
-		workspace:SetAttribute("VS07_SinkDepthStuds", 20.0 + _launchElapsed * 5.0)
-		workspace:SetAttribute("VS07_SinkRollDeg", 28.0 + _launchElapsed * 2.5)
-		if _launchElapsed >= 4.2 then
-			if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
-			if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end
-			local outcome: "PARTIAL_SAVE" | "SHIP_LOST" = if countBoarded() > 0 then "PARTIAL_SAVE" else "SHIP_LOST"
-			settleRound(outcome)
+	elseif _state == "LAUNCHING" and root then
+		if _pendingWinOutcome then
+			_launchElapsed += dt
+			if _launchElapsed >= _launchTargetDuration then
+				settleRound("HARBOR_ARRIVAL")
+			end
+		else
+			-- Ship continues dramatic plunge while 60 Hz Heartbeat glides lifeboat away smoothly
+			workspace:SetAttribute("VS07_SinkDepthStuds", 20.0 + _launchElapsed * 3.6)
+			workspace:SetAttribute("VS07_SinkRollDeg", math.min(44, 28.0 + _launchElapsed * 2.2))
+			if _launchElapsed >= _launchTargetDuration then
+				if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
+				if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end
+				local outcome: "PARTIAL_SAVE" | "SHIP_LOST" = if countBoarded() > 0 then "PARTIAL_SAVE" else "SHIP_LOST"
+				settleRound(outcome)
+			end
 		end
 
 	elseif _state == "SETTLED" then

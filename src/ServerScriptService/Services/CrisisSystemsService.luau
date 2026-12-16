@@ -10,7 +10,23 @@ local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 
+local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
+
 local CrisisSystemsService = {}
+
+local function makeSpatialSound(parent: BasePart, name: string, role: string, maxDist: number?): Sound
+	local entry = SoundBank[role]
+	local s = Instance.new("Sound")
+	s.Name = name
+	s.SoundId = if entry then ("rbxassetid://" .. tostring(entry.id)) else ""
+	s.Volume = if entry then entry.volume else 0.5
+	s.Looped = if entry then entry.looped else false
+	s.RollOffMode = Enum.RollOffMode.InverseTapered
+	s.RollOffMinDistance = 6
+	s.RollOffMaxDistance = maxDist or 42
+	s.Parent = parent
+	return s
+end
 
 export type CrisisState = {
 	EngineFailed: boolean,
@@ -26,9 +42,12 @@ type FireStation = {
 	Part: BasePart,
 	Prompt: ProximityPrompt,
 	Flame: ParticleEmitter,
+	Core: ParticleEmitter,
+	Embers: ParticleEmitter,
 	Smoke: ParticleEmitter,
 	Steam: ParticleEmitter,
 	Light: PointLight,
+	RoarSound: Sound,
 	Sign: BillboardGui,
 	SignLabel: TextLabel,
 	Burning: boolean,
@@ -47,11 +66,15 @@ local _enginePrompt: ProximityPrompt? = nil
 local _engineSmoke: ParticleEmitter? = nil
 local _engineSteam: ParticleEmitter? = nil
 local _engineHeatLight: PointLight? = nil
+local _engineHumSound: Sound? = nil
+local _engineSputterSound: Sound? = nil
+local _engineExplodeSound: Sound? = nil
 local _engineSign: BillboardGui? = nil
 
 local _elecPrompt: ProximityPrompt? = nil
 local _elecSparks: ParticleEmitter? = nil
 local _elecStrobeLight: PointLight? = nil
+local _elecBuzzSound: Sound? = nil
 local _elecSign: BillboardGui? = nil
 
 local _fireStations: { [string]: FireStation } = {}
@@ -98,6 +121,20 @@ local function syncVisuals()
 	if _engineHeatLight then
 		_engineHeatLight.Enabled = _engineFailed
 	end
+	if _engineHumSound then
+		if not _engineFailed and not _engineHumSound.IsPlaying then
+			_engineHumSound:Play()
+		elseif _engineFailed and _engineHumSound.IsPlaying then
+			_engineHumSound:Stop()
+		end
+	end
+	if _engineSputterSound then
+		if _engineFailed and not _engineSputterSound.IsPlaying then
+			_engineSputterSound:Play()
+		elseif not _engineFailed and _engineSputterSound.IsPlaying then
+			_engineSputterSound:Stop()
+		end
+	end
 	if _engineSign then
 		_engineSign.Enabled = _engineFailed and not fireEngine
 	end
@@ -111,6 +148,13 @@ local function syncVisuals()
 	if _elecStrobeLight then
 		_elecStrobeLight.Enabled = _electricalFailed
 	end
+	if _elecBuzzSound then
+		if _electricalFailed and not _elecBuzzSound.IsPlaying then
+			_elecBuzzSound:Play()
+		elseif not _electricalFailed and _elecBuzzSound.IsPlaying then
+			_elecBuzzSound:Stop()
+		end
+	end
 	if _elecSign then
 		_elecSign.Enabled = _electricalFailed and not fireElec
 	end
@@ -118,20 +162,36 @@ local function syncVisuals()
 	for _, st in pairs(_fireStations) do
 		st.Prompt.Enabled = st.Burning
 		st.Flame.Enabled = st.Burning
+		st.Core.Enabled = st.Burning
+		st.Embers.Enabled = st.Burning
 		st.Smoke.Enabled = st.Burning
 		st.Light.Enabled = st.Burning
 		st.Sign.Enabled = st.Burning
 		if st.Burning then
 			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
-			st.Flame.Rate = math.floor(38 * remain)
+			st.Flame.Rate = math.floor(42 * remain)
 			st.Flame.Size = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 2.5 * remain),
-				NumberSequenceKeypoint.new(1, 0.7 * remain),
+				NumberSequenceKeypoint.new(0, 2.8 * remain),
+				NumberSequenceKeypoint.new(0.6, 2.0 * remain),
+				NumberSequenceKeypoint.new(1, 0.5 * remain),
 			})
-			st.Light.Brightness = 3.2 * remain
+			st.Core.Rate = math.floor(28 * remain)
+			st.Core.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1.8 * remain),
+				NumberSequenceKeypoint.new(1, 0.4 * remain),
+			})
+			st.Embers.Rate = math.floor(24 * remain)
+			st.Light.Brightness = 3.4 * remain
+			st.RoarSound.Volume = 0.52 * remain
+			if not st.RoarSound.IsPlaying then
+				st.RoarSound:Play()
+			end
 			st.Part:SetAttribute("VS05_FireProgress", st.SprayProgress)
 		else
 			st.BurnAge = 0
+			if st.RoarSound.IsPlaying then
+				st.RoarSound:Stop()
+			end
 			st.Part:SetAttribute("VS05_FireProgress", 0)
 		end
 	end
@@ -247,8 +307,10 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 
 	local staleNames = {
 		EngineRepairPrompt = true, EngineSmoke = true, EngineSteamJet = true, EngineHeatLight = true,
-		ElectricalRepairPrompt = true, ElectricalSparks = true, EmergencyStrobeLight = true,
-		ExtinguishPrompt = true, FireFlame = true, FireSmoke = true, FireSteamBurst = true, FireLight = true,
+		EngineHumSound = true, EngineSputterSound = true, EngineExplodeSound = true,
+		ElectricalRepairPrompt = true, ElectricalSparks = true, EmergencyStrobeLight = true, ElectricBuzzSound = true,
+		ExtinguishPrompt = true, FireFlame = true, FireCore = true, FireEmbers = true, FireSmoke = true,
+		FireSteamBurst = true, FireLight = true, FireRoarSound = true,
 	}
 	for _, part in ipairs({ enginePart, elecPart, pumpPart }) do
 		if part then
@@ -315,6 +377,9 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		heatLight.Enabled = false
 		heatLight.Parent = enginePart
 		_engineHeatLight = heatLight
+		_engineHumSound = makeSpatialSound(enginePart, "EngineHumSound", "engine_hum", 46)
+		_engineSputterSound = makeSpatialSound(enginePart, "EngineSputterSound", "engine_sputter", 46)
+		_engineExplodeSound = makeSpatialSound(enginePart, "EngineExplodeSound", "engine_explode", 65)
 
 		_engineSign = makeBillboard(enginePart, "! ENGINE", Color3.fromRGB(255, 168, 62), 6.5)
 	end
@@ -362,6 +427,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		strobe.Enabled = false
 		strobe.Parent = elecPart
 		_elecStrobeLight = strobe
+		_elecBuzzSound = makeSpatialSound(elecPart, "ElectricBuzzSound", "electric_buzz", 38)
 
 		_elecSign = makeBillboard(elecPart, "! POWER", Color3.fromRGB(255, 218, 72), 5.5)
 	end
@@ -385,30 +451,90 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			prompt.Enabled = false
 			prompt.Parent = part
 
+			-- 4-Layer Stylized Cartoon Fire VFX (Outer Flame + Incandescent Core + Embers + Billowing Smoke)
 			local flame = Instance.new("ParticleEmitter")
 			flame.Name = "FireFlame"
-			flame.Color = ColorSequence.new(Color3.fromRGB(255, 168, 46), Color3.fromRGB(235, 58, 32))
-			flame.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.2), NumberSequenceKeypoint.new(1, 0.6) })
-			flame.Lifetime = NumberRange.new(0.4, 0.75)
-			flame.Rate = 32
-			flame.Speed = NumberRange.new(5, 9)
+			flame.Texture = "rbxasset://textures/particles/fire_main.dds"
+			flame.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 155, 28)),
+				ColorSequenceKeypoint.new(0.55, Color3.fromRGB(238, 68, 22)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(165, 24, 14)),
+			})
+			flame.LightEmission = 0.85
+			flame.Squash = NumberSequence.new(-0.28)
+			flame.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 2.8),
+				NumberSequenceKeypoint.new(0.6, 2.0),
+				NumberSequenceKeypoint.new(1, 0.5),
+			})
+			flame.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.12),
+				NumberSequenceKeypoint.new(0.75, 0.25),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			flame.RotSpeed = NumberRange.new(-65, 65)
+			flame.Rotation = NumberRange.new(0, 360)
+			flame.Lifetime = NumberRange.new(0.45, 0.85)
+			flame.Rate = 42
+			flame.Speed = NumberRange.new(4, 8)
+			flame.SpreadAngle = Vector2.new(26, 26)
+			flame.Drag = 1.5
 			flame.Enabled = false
 			flame.Parent = part
 
+			local core = Instance.new("ParticleEmitter")
+			core.Name = "FireCore"
+			core.Texture = "rbxasset://textures/particles/fire_main.dds"
+			core.Color = ColorSequence.new(Color3.fromRGB(255, 250, 180), Color3.fromRGB(255, 198, 42))
+			core.LightEmission = 1
+			core.Squash = NumberSequence.new(-0.35)
+			core.ZOffset = 0.35
+			core.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.8), NumberSequenceKeypoint.new(1, 0.35) })
+			core.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
+			core.RotSpeed = NumberRange.new(-40, 40)
+			core.Lifetime = NumberRange.new(0.28, 0.52)
+			core.Rate = 28
+			core.Speed = NumberRange.new(3, 6)
+			core.SpreadAngle = Vector2.new(16, 16)
+			core.Enabled = false
+			core.Parent = part
+
+			local embers = Instance.new("ParticleEmitter")
+			embers.Name = "FireEmbers"
+			embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			embers.Color = ColorSequence.new(Color3.fromRGB(255, 232, 92), Color3.fromRGB(255, 92, 24))
+			embers.LightEmission = 1
+			embers.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.38), NumberSequenceKeypoint.new(1, 0.08) })
+			embers.Lifetime = NumberRange.new(0.7, 1.35)
+			embers.Rate = 24
+			embers.Speed = NumberRange.new(8, 15)
+			embers.SpreadAngle = Vector2.new(42, 42)
+			embers.Acceleration = Vector3.new(0, 6, 0)
+			embers.Enabled = false
+			embers.Parent = part
+
 			local smoke = Instance.new("ParticleEmitter")
 			smoke.Name = "FireSmoke"
-			smoke.Color = ColorSequence.new(Color3.fromRGB(48, 48, 52))
-			smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 4.0) })
-			smoke.Lifetime = NumberRange.new(0.9, 1.5)
-			smoke.Rate = 16
+			smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			smoke.Color = ColorSequence.new(Color3.fromRGB(42, 42, 46), Color3.fromRGB(22, 22, 26))
+			smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.8), NumberSequenceKeypoint.new(1, 4.6) })
+			smoke.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.35),
+				NumberSequenceKeypoint.new(0.7, 0.55),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			smoke.RotSpeed = NumberRange.new(-30, 30)
+			smoke.Lifetime = NumberRange.new(1.0, 1.8)
+			smoke.Rate = 18
 			smoke.Speed = NumberRange.new(4, 7)
 			smoke.Enabled = false
 			smoke.Parent = part
 
 			local steamBurst = Instance.new("ParticleEmitter")
 			steamBurst.Name = "FireSteamBurst"
+			steamBurst.Texture = "rbxasset://textures/particles/smoke_main.dds"
 			steamBurst.Color = ColorSequence.new(Color3.fromRGB(240, 248, 255))
-			steamBurst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 3.6) })
+			steamBurst.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(1, 4.0) })
 			steamBurst.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
 			steamBurst.Lifetime = NumberRange.new(0.5, 0.9)
 			steamBurst.Rate = 0
@@ -419,10 +545,12 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			local fireLight = Instance.new("PointLight")
 			fireLight.Name = "FireLight"
 			fireLight.Color = Color3.fromRGB(255, 138, 42)
-			fireLight.Brightness = 3.2
-			fireLight.Range = 24
+			fireLight.Brightness = 3.4
+			fireLight.Range = 26
 			fireLight.Enabled = false
 			fireLight.Parent = part
+
+			local roarSound = makeSpatialSound(part, "FireRoarSound", "fire_roar", 42)
 
 			local sign = makeBillboard(part, "! FIRE", Color3.fromRGB(255, 88, 56), 8.0)
 			local signLbl = sign:FindFirstChildOfClass("TextLabel") :: TextLabel
@@ -432,9 +560,12 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 				Part = part,
 				Prompt = prompt,
 				Flame = flame,
+				Core = core,
+				Embers = embers,
 				Smoke = smoke,
 				Steam = steamBurst,
 				Light = fireLight,
+				RoarSound = roarSound,
 				Sign = sign,
 				SignLabel = signLbl,
 				Burning = false,
@@ -482,6 +613,9 @@ function CrisisSystemsService.TriggerCrisis(kind: string): boolean
 			return false
 		end
 		_engineFailed = true
+		if _engineExplodeSound then
+			_engineExplodeSound:Play()
+		end
 		syncVisuals()
 		return true
 	elseif kind == "Electrical" then

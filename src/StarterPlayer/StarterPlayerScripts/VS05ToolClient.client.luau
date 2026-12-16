@@ -26,46 +26,52 @@ screenGui.ResetOnSpawn = false
 screenGui.Parent = playerGui
 UIManager.RegisterScreenGui(screenGui)
 
--- 1. Bottom-Center ActiveToolBar Dock
+-- 1. Bottom-Center ActiveToolBar Dock (Chunky Stud Style)
 local dock = Instance.new("Frame")
 dock.Name = "ActiveToolBar"
-dock.Size = UDim2.fromOffset(296, 52)
+dock.Size = UDim2.fromOffset(304, 58)
 dock.AnchorPoint = Vector2.new(0.5, 1)
-dock.Position = UDim2.new(0.5, 0, 1, -16)
-dock.BackgroundColor3 = UITheme.Colors.White
+dock.Position = UDim2.new(0.5, 0, 1, -14)
+dock.BackgroundColor3 = UITheme.Colors.PanelLip
 dock.BorderSizePixel = 0
 dock.Parent = screenGui
 Instance.new("UICorner", dock).CornerRadius = UDim.new(0, 16)
-UITheme.AddGradient(dock, UITheme.Colors.White, UITheme.Colors.GlassBevel, 90)
-UITheme.AddStroke(dock, UITheme.Colors.InkNavy, 2.2)
+UITheme.AddStroke(dock, UITheme.Colors.OutlineBlack, 4)
+
+local dockFace = Instance.new("Frame")
+dockFace.Size = UDim2.new(1, 0, 1, -5)
+dockFace.BackgroundColor3 = UITheme.Colors.PanelBody
+dockFace.BackgroundTransparency = 0.04
+dockFace.BorderSizePixel = 0
+dockFace.ClipsDescendants = true
+dockFace.Parent = dock
+Instance.new("UICorner", dockFace).CornerRadius = UDim.new(0, 14)
+UITheme.AddStudTile(dockFace, 24, 0.92)
 
 local activeIco = Instance.new("ImageLabel")
 activeIco.Name = "ICON_SLOT_Active"
-activeIco.Size = UDim2.fromOffset(38, 38)
-activeIco.Position = UDim2.fromOffset(8, 7)
-activeIco.BackgroundColor3 = UITheme.Colors.GlassTop
+activeIco.Size = UDim2.fromOffset(40, 40)
+activeIco.Position = UDim2.fromOffset(8, 6)
+activeIco.BackgroundColor3 = UITheme.Colors.TrackNavy
 activeIco.ScaleType = Enum.ScaleType.Fit
 activeIco.Image = ""
-activeIco.Parent = dock
+activeIco.ZIndex = 2
+activeIco.Parent = dockFace
 Instance.new("UICorner", activeIco).CornerRadius = UDim.new(0, 10)
-UITheme.AddStroke(activeIco, UITheme.Colors.OceanBlue, 1.5)
+UITheme.AddStroke(activeIco, UITheme.Colors.OutlineBlack, 2.5)
 
-local activeName = Instance.new("TextLabel")
+local activeName = UITheme.MakeOutlinedText(dockFace, "NO TOOL", 16, UITheme.Colors.White, 2.8)
 activeName.Name = "NameLabel"
-activeName.Size = UDim2.fromOffset(132, 38)
-activeName.Position = UDim2.fromOffset(52, 7)
-activeName.BackgroundTransparency = 1
-activeName.Font = UITheme.Fonts.Display
-activeName.TextSize = 13
+activeName.Size = UDim2.fromOffset(134, 40)
+activeName.Position = UDim2.fromOffset(56, 6)
 activeName.TextXAlignment = Enum.TextXAlignment.Left
-activeName.TextColor3 = UITheme.Colors.InkNavy
-activeName.Text = "NO TOOL"
-activeName.Parent = dock
+activeName.ZIndex = 2
 
-local actionBtn, actionLbl = UITheme.MakeGlossyButton("ActionBtn", "BAIL [F]", "Blue", UDim2.fromOffset(96, 36), 12)
-actionBtn.Position = UDim2.new(1, -104, 0.5, -18)
+local actionBtn, actionLbl = UITheme.MakeGlossyButton("ActionBtn", "BAIL [F]", "Blue", UDim2.fromOffset(98, 40), 14)
+actionBtn.Position = UDim2.new(1, -106, 0.5, -20)
 actionBtn.Visible = false
-actionBtn.Parent = dock
+actionBtn.ZIndex = 3
+actionBtn.Parent = dockFace
 
 -- 2. Bright Frosted / Ocean Light-Glass ToolRackModal
 local rackModal = UITheme.CreateLightGlassModal("ToolRackModal", "TOOL RACK", 476, 148)

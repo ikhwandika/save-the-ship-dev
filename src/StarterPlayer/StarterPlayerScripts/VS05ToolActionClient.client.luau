@@ -20,6 +20,18 @@ local directExtinguishRemote = remotes:WaitForChild("VS05_DirectExtinguish") :: 
 local localPlayer = Players.LocalPlayer
 task.spawn(Sfx.preload)
 
+-- Ambient Ocean Waves loop + Ship Fog Horn on departure / [H] key
+task.delay(0.8, function()
+	Sfx.play("ocean_waves")
+	Sfx.play("ship_horn")
+end)
+
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if not processed and input.KeyCode == Enum.KeyCode.H then
+		Sfx.play("ship_horn", nil, 0.04)
+	end
+end)
+
 local equippedModels: { [Player]: Model } = {}
 local cachedTracks: { [string]: AnimationTrack } = {}
 local cachedAnimator: Animator? = nil

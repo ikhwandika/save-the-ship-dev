@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 
@@ -27,6 +28,7 @@ type BreachEntry = {
 	Prompt: ProximityPrompt,
 	Emitter: ParticleEmitter?,
 	Jet: ParticleEmitter?,
+	JetSound: Sound?,
 	Plank: BasePart?,
 	Sign: BillboardGui?,
 	Active: boolean,
@@ -72,6 +74,13 @@ local function setBreachVisual(entry: BreachEntry, active: boolean, showPlank: b
 	end
 	if entry.Jet then
 		entry.Jet.Enabled = active
+	end
+	if entry.JetSound then
+		if active and not entry.JetSound.IsPlaying then
+			entry.JetSound:Play()
+		elseif not active and entry.JetSound.IsPlaying then
+			entry.JetSound:Stop()
+		end
 	end
 	if entry.Plank then
 		entry.Plank.Transparency = if (not active and showPlank == true) then 0 else 1
@@ -206,6 +215,7 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				for _, old in ipairs(child:GetChildren()) do
 					if (old:IsA("ProximityPrompt") and old.Name == "PatchPrompt")
 						or old.Name == "LeakJet"
+						or old.Name == "LeakJetSound"
 						or old.Name == "PatchPlank"
 					then
 						old:Destroy()
@@ -254,11 +264,23 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				pw.Part1 = plank
 				pw.Parent = plank
 
+				local jetSound = Instance.new("Sound")
+				jetSound.Name = "LeakJetSound"
+				local lkEntry = SoundBank["leak_jet"]
+				jetSound.SoundId = if lkEntry then ("rbxassetid://" .. tostring(lkEntry.id)) else ""
+				jetSound.Volume = if lkEntry then lkEntry.volume else 0.45
+				jetSound.Looped = true
+				jetSound.RollOffMode = Enum.RollOffMode.InverseTapered
+				jetSound.RollOffMinDistance = 5
+				jetSound.RollOffMaxDistance = 36
+				jetSound.Parent = child
+
 				local entry: BreachEntry = {
 					Part = child,
 					Prompt = prompt,
 					Emitter = child:FindFirstChild("LeakSpray") :: ParticleEmitter?,
 					Jet = jet,
+					JetSound = jetSound,
 					Plank = plank,
 					Sign = child:FindFirstChild("LeakSign") :: BillboardGui?,
 					Active = false,

@@ -1,17 +1,16 @@
 --!strict
--- VS05MiniGameClient (CR-06): Hybrid 3D-First Tactile Repair System.
--- Features: Side-Angle Repair Camera tween framing avatar hands + tool + 3D crisis object,
--- trauma^2 camera shake, 5 non-generic tactile mini-games (Shrinking-Ring Nail Slam,
--- Pressure Gauge Hold & Release, Live Voltage Breaker Flip, Valve Crank Momentum,
--- Over-the-Shoulder 3D Foam Sweep), and light slapstick miss hazards.
+-- VS05MiniGameClient (CR-07): Diegetic Floating Chunky Stud Mini-Games + Big Right-Thumb Action Button +
+-- PreSimulation Station Physics Lock (immune to flood current) + Dual-Side Wall-Occlusion Raycast Camera.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
@@ -24,12 +23,14 @@ local stepRemote = remotes:WaitForChild("VS05_MiniGameStep") :: RemoteEvent
 -- Active session state
 local activeKind = ""
 local activeStationPart: BasePart? = nil
+local repairLocalCF: CFrame? = nil
 local progress = 0
 local lastPulseAt = 0
 local lastStepAt = 0
 
 -- Camera & Game-Feel state
 local camActive = false
+local camBound = false
 local camBlend = 0
 local trauma = 0
 local shakeClock = 0
@@ -37,127 +38,126 @@ local prevAutoRotate = true
 local flashOverlayAlpha = 0
 local flashOverlayColor = Color3.fromRGB(255, 255, 255)
 
--- Per-mode runtime state
-local nailRingScale = 1.0 -- shrinks 1.0 -> 0.15
+-- Per-mode state
+local nailRingScale = 1.0
 local nailCount = 0
 
 local engineHold = false
-local engineHeat = 0.0
+local engineHeat = 0.08
 local engineTickAcc = 0.0
 local engineCooldownUntil = 0.0
-local engineOverheats = 0
 
 local elecIdx = 1
-local elecVolt = 0.5
+local elecVolt = 0.25
 local elecDir = 1
 
-local pumpRpm = 0.0
+local pumpRpm = 0.2
 local pumpTickAcc = 0.0
 local pumpWheelAngle = 0.0
 local pumpJamUntil = 0.0
 
--- UI References for RenderStepped updates
+-- UI refs
 local uiNailRing: Frame? = nil
 local uiNailStroke: UIStroke? = nil
 local uiNailCountLbl: TextLabel? = nil
 local uiEngineHeatFill: Frame? = nil
 local uiEngineHeatLbl: TextLabel? = nil
-local uiEngineBtn: TextButton? = nil
 local uiElecNeedle: Frame? = nil
 local uiPumpWheel: Frame? = nil
 local uiPumpRpmFill: Frame? = nil
 local uiPumpRpmLbl: TextLabel? = nil
 
--- Root ScreenGui (positioned cleanly on lower-right so center-left showcases avatar + 3D object)
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "VS05_MiniGameHUD"
-screenGui.ResetOnSpawn = false
-screenGui.DisplayOrder = 10
-screenGui.Enabled = false
-screenGui.Parent = playerGui
+-- Bind directly to StarterGui-authored ScreenGuis (no Instance.new("ScreenGui") in script!)
+local screenGui = playerGui:WaitForChild("VS05_MiniGameHUD") :: ScreenGui
 UIManager.RegisterScreenGui(screenGui)
 
--- Subtle full-screen slapstick flash (splash blue / steam white / zap cyan)
-local flashFrame = Instance.new("Frame")
-flashFrame.Name = "HazardFlash"
-flashFrame.Size = UDim2.fromScale(1, 1)
-flashFrame.BackgroundColor3 = Color3.new(1, 1, 1)
-flashFrame.BackgroundTransparency = 1
-flashFrame.BorderSizePixel = 0
-flashFrame.ZIndex = 0
-flashFrame.Parent = screenGui
+local flashFrame = screenGui:WaitForChild("HazardFlash") :: Frame
+local floatShell = screenGui:WaitForChild("DiegeticRepairWidget") :: Frame
+local floatBody = floatShell:WaitForChild("InnerBody") :: Frame
+local hdrStrip = floatBody:WaitForChild("HeaderStrip") :: Frame
+local titleLabel = hdrStrip:WaitForChild("HeaderTitle") :: TextLabel
+local barBg = floatBody:WaitForChild("ProgressBarBg") :: Frame
+local barFill = barBg:WaitForChild("ProgressBarFill") :: Frame
+local workArea = floatBody:WaitForChild("WorkArea") :: Frame
 
-local mgModal = UITheme.CreateLightGlassModal("HUD_MiniGame", "REPAIR", 330, 210, UITheme.Colors.GlossOrange, UITheme.Colors.GlossOrangeBot)
-local panel = mgModal.Root
-panel.AnchorPoint = Vector2.new(1, 1)
-panel.Position = UDim2.new(1, -24, 1, -82)
-panel.Parent = screenGui
+local actionContainer = screenGui:WaitForChild("ThumbActionZone") :: Frame
+local closeBtn = actionContainer:WaitForChild("Btn_CancelRepair") :: TextButton
+local bigActionBtn = actionContainer:WaitForChild("Btn_BigAction") :: TextButton
+local bigActionFace = bigActionBtn:WaitForChild("Face") :: Frame
+local bigActionLbl = bigActionFace:WaitForChild("Label") :: TextLabel
 
-local titleLabel = mgModal.HeaderTitle
-local closeBtn = mgModal.CloseButton
+-- Wire chunky 3D lip press animation on StarterGui buttons
+local function bindStudPress(btn: TextButton)
+	local face = btn:FindFirstChild("Face")
+	if not (face and face:IsA("Frame")) then
+		return
+	end
+	btn.MouseButton1Down:Connect(function()
+		Sfx.play("ui_click", nil, 0.08)
+		TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, 5) }):Play()
+	end)
+	local function rel()
+		TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	end
+	btn.MouseButton1Up:Connect(rel)
+	btn.MouseLeave:Connect(rel)
+end
+bindStudPress(closeBtn)
+bindStudPress(bigActionBtn)
 
-local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, -24, 0, 14)
-barBg.Position = UDim2.fromOffset(12, 22)
-barBg.BackgroundColor3 = UITheme.Colors.TrackNavy
-barBg.BorderSizePixel = 0
-barBg.Parent = mgModal.Body
-Instance.new("UICorner", barBg).CornerRadius = UDim.new(0, 7)
-UITheme.AddStroke(barBg, UITheme.Colors.White, 2)
+local function setBigButtonStyle(text: string, palette: UITheme.GlossyColor)
+	bigActionLbl.Text = text
+	local face = bigActionBtn:FindFirstChild("Face")
+	if face and face:IsA("Frame") then
+		local grad = face:FindFirstChildOfClass("UIGradient")
+		if palette == "Green" then
+			bigActionBtn.BackgroundColor3 = UITheme.Colors.GlossGreenDark
+			if grad then grad.Color = ColorSequence.new(UITheme.Colors.GlossGreen, UITheme.Colors.GlossGreenBot) end
+		elseif palette == "Orange" then
+			bigActionBtn.BackgroundColor3 = UITheme.Colors.GlossOrangeDark
+			if grad then grad.Color = ColorSequence.new(UITheme.Colors.GlossOrange, UITheme.Colors.GlossOrangeBot) end
+		elseif palette == "Blue" then
+			bigActionBtn.BackgroundColor3 = UITheme.Colors.GlossBlueDark
+			if grad then grad.Color = ColorSequence.new(UITheme.Colors.GlossBlue, UITheme.Colors.GlossBlueBot) end
+		elseif palette == "Gold" then
+			bigActionBtn.BackgroundColor3 = UITheme.Colors.GlossGoldDark
+			if grad then grad.Color = ColorSequence.new(UITheme.Colors.GlossGold, UITheme.Colors.GlossGoldBot) end
+		end
+	end
+end
 
-local barFill = Instance.new("Frame")
-barFill.Size = UDim2.fromScale(0, 1)
-barFill.BackgroundColor3 = UITheme.Colors.White
-barFill.BorderSizePixel = 0
-barFill.Parent = barBg
-Instance.new("UICorner", barFill).CornerRadius = UDim.new(0, 7)
-UITheme.AddGradient(barFill, UITheme.Colors.GlossGreen, UITheme.Colors.GlossGreenBot, 90)
+-- Floating Juicy Feedback Popup ("PERFECT! +34%", "OVERHEAT!", "ZAP!")
+local function spawnPopText(text: string, color: Color3)
+	local pop = UITheme.MakeOutlinedText(screenGui, text, 24, color, 3.5)
+	pop.Size = UDim2.fromOffset(260, 40)
+	pop.AnchorPoint = Vector2.new(0.5, 0.5)
+	pop.Position = floatShell.Position + UDim2.fromOffset(math.random(-24, 24), -82)
+	pop.ZIndex = 12
+	local sc = Instance.new("UIScale")
+	sc.Scale = 0.5
+	sc.Parent = pop
+	TweenService:Create(sc, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.12 }):Play()
+	TweenService:Create(pop, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = pop.Position + UDim2.fromOffset(0, -48),
+		TextTransparency = 1,
+	}):Play()
+	task.delay(0.78, function()
+		if pop.Parent then
+			pop:Destroy()
+		end
+	end)
+end
 
-local hintLabel = Instance.new("TextLabel")
-hintLabel.Size = UDim2.new(1, -24, 0, 18)
-hintLabel.Position = UDim2.fromOffset(12, 40)
-hintLabel.BackgroundTransparency = 1
-hintLabel.TextColor3 = UITheme.Colors.InkNavy
-hintLabel.Font = UITheme.Fonts.Data
-hintLabel.TextSize = 12
-hintLabel.TextXAlignment = Enum.TextXAlignment.Left
-hintLabel.Text = ""
-hintLabel.Parent = mgModal.Body
-
-local workArea = Instance.new("Frame")
-workArea.Name = "WorkArea"
-workArea.Size = UDim2.new(1, -24, 0, 128)
-workArea.Position = UDim2.fromOffset(12, 62)
-workArea.BackgroundTransparency = 1
-workArea.Parent = mgModal.Body
-
--- Toast GUI (Need Tool + Slapstick Miss Feedback)
-local needToastGui = Instance.new("ScreenGui")
-needToastGui.Name = "VS05_NeedToolToastHUD"
-needToastGui.ResetOnSpawn = false
-needToastGui.DisplayOrder = 15
-needToastGui.Parent = playerGui
-
-local needToast = Instance.new("TextLabel")
-needToast.Name = "NeedToolToast"
-needToast.Size = UDim2.fromOffset(360, 36)
-needToast.AnchorPoint = Vector2.new(0.5, 1)
-needToast.Position = UDim2.new(0.5, 0, 1, -82)
-needToast.BackgroundColor3 = Color3.fromRGB(168, 52, 46)
-needToast.BackgroundTransparency = 0.08
-needToast.TextColor3 = Color3.new(1, 1, 1)
-needToast.Font = Enum.Font.GothamBold
-needToast.TextSize = 14
-needToast.Visible = false
-needToast.Parent = needToastGui
-Instance.new("UICorner", needToast).CornerRadius = UDim.new(0, 10)
+-- Bind to StarterGui Toast GUI
+local needToastGui = playerGui:WaitForChild("VS05_NeedToolToastHUD") :: ScreenGui
+local needToast = needToastGui:WaitForChild("NeedToolToast") :: TextLabel
 local needToastToken = 0
 
 local function showToast(text: string, color: Color3?, duration: number?)
 	needToastToken += 1
 	local myToken = needToastToken
 	needToast.Text = text
-	needToast.BackgroundColor3 = color or Color3.fromRGB(168, 52, 46)
+	needToast.BackgroundColor3 = color or UITheme.Colors.GlossRedBot
 	needToast.Visible = true
 	task.delay(duration or 2.2, function()
 		if needToastToken == myToken then
@@ -172,7 +172,7 @@ end
 
 local function triggerFlash(color: Color3, alpha: number)
 	flashOverlayColor = color
-	flashOverlayAlpha = math.clamp(alpha, 0, 0.55)
+	flashOverlayAlpha = math.clamp(alpha, 0, 0.50)
 end
 
 local function estimateGain(kind: string, q: string): number
@@ -191,13 +191,7 @@ end
 
 local function refreshHeader()
 	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
-	titleLabel.Text = string.format("%s  (%d%%)", string.upper(activeKind), math.floor(progress + 0.5))
-	hintLabel.Text = if activeKind == "Patch"
-		then "Tap / SPACE when ring enters GOLD zone!"
-		elseif activeKind == "Engine" then "HOLD to crank — release before RED overheat!"
-		elseif activeKind == "Electrical" then "Flip breaker when voltage is in GREEN!"
-		elseif activeKind == "Pump" then "Tap rhythmically to hold RPM in GREEN!"
-		else ""
+	titleLabel.Text = string.format("%s  %d%%", string.upper(activeKind), math.floor(progress + 0.5))
 end
 
 local function fireStep(q: string)
@@ -210,9 +204,16 @@ local function fireStep(q: string)
 		lastPulseAt = now
 		localPlayer:SetAttribute("VS05_ToolPulse", activeKind .. "|" .. tostring(now))
 	end
-	addTrauma(if q == "Good" then 0.28 else 0.14)
-	progress = math.min(99, progress + estimateGain(activeKind, q))
+	addTrauma(if q == "Good" then 0.30 else 0.14)
+	local gain = estimateGain(activeKind, q)
+	progress = math.min(99, progress + gain)
 	refreshHeader()
+	if q == "Good" then
+		Sfx.play("ui_perfect", nil, 0.06)
+		spawnPopText(string.format("PERFECT! +%d%%", gain), UITheme.Colors.GlossGreen)
+	elseif q == "Tick" then
+		spawnPopText(string.format("+%d%%", gain), UITheme.Colors.GlossGold)
+	end
 	stepRemote:FireServer("Hit", q)
 end
 
@@ -225,16 +226,17 @@ local function fireMiss(reason: string, isSevere: boolean?)
 	addTrauma(if isSevere then 0.72 else 0.45)
 	if activeKind == "Patch" then
 		triggerFlash(Color3.fromRGB(80, 195, 255), 0.32)
-		showToast("SPLASH! Missed the nail!", Color3.fromRGB(36, 126, 206), 1.0)
+		spawnPopText("SPLASH! MISS!", UITheme.Colors.GlossBlue)
 	elseif activeKind == "Engine" then
-		triggerFlash(Color3.fromRGB(255, 235, 220), 0.42)
-		showToast("STEAM OVERHEAT! Release sooner!", Color3.fromRGB(214, 72, 42), 1.3)
+		triggerFlash(Color3.fromRGB(255, 235, 220), 0.44)
+		Sfx.play("engine_explode", nil, 0.05)
+		spawnPopText("STEAM OVERHEAT!", UITheme.Colors.GlossRed)
 	elseif activeKind == "Electrical" then
 		triggerFlash(Color3.fromRGB(96, 226, 255), 0.38)
-		showToast("ZAP! Wait for GREEN voltage!", Color3.fromRGB(48, 138, 226), 1.0)
+		spawnPopText("ZAP! WAIT GREEN!", UITheme.Colors.GlossBlue)
 	else
 		triggerFlash(Color3.fromRGB(255, 196, 86), 0.25)
-		showToast("VALVE JAMMED! Keep steady rhythm!", Color3.fromRGB(198, 124, 34), 1.0)
+		spawnPopText("JAMMED!", UITheme.Colors.GlossOrange)
 	end
 	localPlayer:SetAttribute("VS05_ToolPulse", "Miss|" .. activeKind .. "|" .. tostring(now))
 	progress = math.max(0, progress - (if isSevere then 14 else 8))
@@ -251,7 +253,6 @@ local function clearWorkArea()
 	uiNailCountLbl = nil
 	uiEngineHeatFill = nil
 	uiEngineHeatLbl = nil
-	uiEngineBtn = nil
 	uiElecNeedle = nil
 	uiPumpWheel = nil
 	uiPumpRpmFill = nil
@@ -267,80 +268,67 @@ local function buildModeUI(kind: string)
 	activeHoldChanged = nil
 
 	if kind == "Patch" then
-		-- 1. SHRINKING-RING NAIL SLAM
 		nailRingScale = 1.0
 		nailCount = 0
+		setBigButtonStyle("SLAM! [SPACE]", "Orange")
 
-		local targetBtn = Instance.new("TextButton")
-		targetBtn.Name = "NailTargetBtn"
-		targetBtn.Size = UDim2.fromOffset(120, 120)
-		targetBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-		targetBtn.Position = UDim2.new(0.32, 0, 0.5, 0)
-		targetBtn.BackgroundColor3 = UITheme.Colors.TrackNavy
-		targetBtn.Text = ""
-		targetBtn.AutoButtonColor = false
-		targetBtn.Parent = workArea
-		Instance.new("UICorner", targetBtn).CornerRadius = UDim.new(1, 0)
-		UITheme.AddStroke(targetBtn, UITheme.Colors.InkNavy, 3)
+		local targetPad = Instance.new("Frame")
+		targetPad.Size = UDim2.fromOffset(96, 96)
+		targetPad.AnchorPoint = Vector2.new(0.5, 0.5)
+		targetPad.Position = UDim2.new(0.28, 0, 0.5, 0)
+		targetPad.BackgroundColor3 = UITheme.Colors.TrackNavy
+		targetPad.BorderSizePixel = 0
+		targetPad.ZIndex = 4
+		targetPad.Parent = workArea
+		Instance.new("UICorner", targetPad).CornerRadius = UDim.new(1, 0)
+		UITheme.AddStroke(targetPad, UITheme.Colors.OutlineBlack, 3)
 
-		-- Gold sweet-spot ring (0.40..0.68 of 120px => ~64px)
 		local sweetRing = Instance.new("Frame")
-		sweetRing.Size = UDim2.fromOffset(66, 66)
+		sweetRing.Size = UDim2.fromOffset(54, 54)
 		sweetRing.AnchorPoint = Vector2.new(0.5, 0.5)
 		sweetRing.Position = UDim2.fromScale(0.5, 0.5)
-		sweetRing.BackgroundColor3 = Color3.fromRGB(255, 204, 48)
-		sweetRing.BackgroundTransparency = 0.65
+		sweetRing.BackgroundColor3 = UITheme.Colors.GlossGold
+		sweetRing.BackgroundTransparency = 0.58
 		sweetRing.BorderSizePixel = 0
-		sweetRing.Parent = targetBtn
+		sweetRing.ZIndex = 5
+		sweetRing.Parent = targetPad
 		Instance.new("UICorner", sweetRing).CornerRadius = UDim.new(1, 0)
-		UITheme.AddStroke(sweetRing, Color3.fromRGB(255, 214, 72), 3)
+		UITheme.AddStroke(sweetRing, UITheme.Colors.GlossGold, 3)
 
-		-- Center nail head
 		local nailHead = Instance.new("Frame")
-		nailHead.Size = UDim2.fromOffset(22, 22)
+		nailHead.Size = UDim2.fromOffset(18, 18)
 		nailHead.AnchorPoint = Vector2.new(0.5, 0.5)
 		nailHead.Position = UDim2.fromScale(0.5, 0.5)
-		nailHead.BackgroundColor3 = Color3.fromRGB(215, 224, 236)
+		nailHead.BackgroundColor3 = Color3.fromRGB(220, 230, 242)
 		nailHead.BorderSizePixel = 0
-		nailHead.Parent = targetBtn
+		nailHead.ZIndex = 6
+		nailHead.Parent = targetPad
 		Instance.new("UICorner", nailHead).CornerRadius = UDim.new(1, 0)
-		UITheme.AddStroke(nailHead, UITheme.Colors.InkNavy, 2)
+		UITheme.AddStroke(nailHead, UITheme.Colors.OutlineBlack, 2)
 
-		-- Shrinking rhythm ring
 		local shrink = Instance.new("Frame")
-		shrink.Name = "ShrinkRing"
 		shrink.Size = UDim2.fromScale(1, 1)
 		shrink.AnchorPoint = Vector2.new(0.5, 0.5)
 		shrink.Position = UDim2.fromScale(0.5, 0.5)
 		shrink.BackgroundTransparency = 1
-		shrink.BorderSizePixel = 0
-		shrink.Parent = targetBtn
+		shrink.ZIndex = 7
+		shrink.Parent = targetPad
 		Instance.new("UICorner", shrink).CornerRadius = UDim.new(1, 0)
-		local st = UITheme.AddStroke(shrink, Color3.fromRGB(255, 255, 255), 4)
+		local st = UITheme.AddStroke(shrink, UITheme.Colors.White, 4)
 		uiNailRing = shrink
 		uiNailStroke = st
 
-		local infoLbl = Instance.new("TextLabel")
-		infoLbl.Size = UDim2.new(0.48, 0, 0, 44)
-		infoLbl.Position = UDim2.new(0.52, 0, 0, 14)
-		infoLbl.BackgroundTransparency = 1
-		infoLbl.Font = UITheme.Fonts.Display
-		infoLbl.TextSize = 15
-		infoLbl.TextColor3 = UITheme.Colors.InkNavy
-		infoLbl.TextXAlignment = Enum.TextXAlignment.Left
-		infoLbl.Text = "NAILS: 0 / 3"
-		infoLbl.Parent = workArea
+		local infoLbl = UITheme.MakeOutlinedText(workArea, "NAILS\n0 / 3", 20, UITheme.Colors.GlossGold, 3)
+		infoLbl.Size = UDim2.new(0.46, 0, 0, 76)
+		infoLbl.Position = UDim2.new(0.52, 0, 0.5, -38)
+		infoLbl.ZIndex = 5
 		uiNailCountLbl = infoLbl
 
-		local slamBtn = UITheme.MakeGlossyButton("SlamBtn", "SLAM! [SPACE]", "Orange", UDim2.new(0.46, 0, 0, 48), 13)
-		slamBtn.Position = UDim2.new(0.52, 0, 0, 66)
-		slamBtn.Parent = workArea
-
 		local function doNailSlam()
-			if nailRingScale >= 0.34 and nailRingScale <= 0.72 then
+			if nailRingScale >= 0.34 and nailRingScale <= 0.74 then
 				nailCount += 1
 				if uiNailCountLbl then
-					uiNailCountLbl.Text = string.format("NAILS: %d / 3", math.min(3, nailCount))
+					uiNailCountLbl.Text = string.format("NAILS\n%d / 3", math.min(3, nailCount))
 				end
 				nailRingScale = 1.0
 				fireStep("Good")
@@ -349,117 +337,139 @@ local function buildModeUI(kind: string)
 				fireMiss("Slip", false)
 			end
 		end
-		targetBtn.Activated:Connect(doNailSlam)
-		slamBtn.Activated:Connect(doNailSlam)
 		activePrimaryAction = doNailSlam
 
 	elseif kind == "Engine" then
-		-- 2. PRESSURE GAUGE HOLD & RELEASE
 		engineHold = false
 		engineHeat = 0.1
 		engineTickAcc = 0
 		engineCooldownUntil = 0
-		engineOverheats = 0
+		setBigButtonStyle("HOLD WRENCH!", "Blue")
 
-		local gaugeLbl = Instance.new("TextLabel")
-		gaugeLbl.Size = UDim2.new(1, 0, 0, 18)
-		gaugeLbl.Position = UDim2.fromOffset(0, 2)
-		gaugeLbl.BackgroundTransparency = 1
-		gaugeLbl.Font = UITheme.Fonts.Display
-		gaugeLbl.TextSize = 12
-		gaugeLbl.TextColor3 = UITheme.Colors.InkNavy
-		gaugeLbl.TextXAlignment = Enum.TextXAlignment.Left
-		gaugeLbl.Text = "BOILER PRESSURE: SAFE"
-		gaugeLbl.Parent = workArea
+		local gaugeLbl = UITheme.MakeOutlinedText(workArea, "PRESSURE: SAFE", 15, UITheme.Colors.GlossGreen, 2.5)
+		gaugeLbl.Size = UDim2.new(1, 0, 0, 24)
+		gaugeLbl.Position = UDim2.fromOffset(0, 8)
+		gaugeLbl.ZIndex = 5
 		uiEngineHeatLbl = gaugeLbl
 
 		local gaugeBg = Instance.new("Frame")
-		gaugeBg.Size = UDim2.new(1, 0, 0, 28)
-		gaugeBg.Position = UDim2.fromOffset(0, 24)
+		gaugeBg.Size = UDim2.new(1, 0, 0, 34)
+		gaugeBg.Position = UDim2.fromOffset(0, 38)
 		gaugeBg.BackgroundColor3 = UITheme.Colors.TrackNavy
 		gaugeBg.BorderSizePixel = 0
+		gaugeBg.ZIndex = 4
 		gaugeBg.Parent = workArea
-		Instance.new("UICorner", gaugeBg).CornerRadius = UDim.new(0, 8)
-		UITheme.AddStroke(gaugeBg, UITheme.Colors.InkNavy, 2)
+		Instance.new("UICorner", gaugeBg).CornerRadius = UDim.new(0, 10)
+		UITheme.AddStroke(gaugeBg, UITheme.Colors.OutlineBlack, 3)
 
-		-- Red danger zone at right 24%
 		local dangerZone = Instance.new("Frame")
 		dangerZone.Size = UDim2.fromScale(0.24, 1)
 		dangerZone.Position = UDim2.fromScale(0.76, 0)
-		dangerZone.BackgroundColor3 = Color3.fromRGB(232, 62, 54)
-		dangerZone.BackgroundTransparency = 0.45
+		dangerZone.BackgroundColor3 = UITheme.Colors.GlossRedBot
+		dangerZone.BackgroundTransparency = 0.4
 		dangerZone.BorderSizePixel = 0
+		dangerZone.ZIndex = 5
 		dangerZone.Parent = gaugeBg
 		Instance.new("UICorner", dangerZone).CornerRadius = UDim.new(0, 8)
 
 		local heatFill = Instance.new("Frame")
 		heatFill.Size = UDim2.fromScale(0.1, 1)
-		heatFill.BackgroundColor3 = Color3.fromRGB(58, 206, 118)
+		heatFill.BackgroundColor3 = UITheme.Colors.GlossGreenBot
 		heatFill.BorderSizePixel = 0
+		heatFill.ZIndex = 6
 		heatFill.Parent = gaugeBg
 		Instance.new("UICorner", heatFill).CornerRadius = UDim.new(0, 8)
 		uiEngineHeatFill = heatFill
 
-		local holdBtn = UITheme.MakeGlossyButton("HoldWrenchBtn", "HOLD TO WRENCH [SPACE]", "Blue", UDim2.new(1, 0, 0, 56), 14)
-		holdBtn.Position = UDim2.fromOffset(0, 64)
-		holdBtn.Parent = workArea
-		uiEngineBtn = holdBtn
+		local tip = UITheme.MakeOutlinedText(workArea, "Release before RED zone!", 13, UITheme.Colors.MutedSlate, 2)
+		tip.Size = UDim2.new(1, 0, 0, 20)
+		tip.Position = UDim2.fromOffset(0, 78)
+		tip.ZIndex = 5
 
-		local function setHold(v: boolean)
+		activeHoldChanged = function(v: boolean)
 			engineHold = v
 		end
-		holdBtn.MouseButton1Down:Connect(function() setHold(true) end)
-		holdBtn.MouseButton1Up:Connect(function() setHold(false) end)
-		holdBtn.MouseLeave:Connect(function() setHold(false) end)
-		activeHoldChanged = setHold
 
 	elseif kind == "Electrical" then
-		-- 3. LIVE VOLTAGE BREAKER FLIP
 		elecIdx = 1
 		elecVolt = 0.2
 		elecDir = 1
+		setBigButtonStyle("FLIP! [SPACE]", "Gold")
 
 		local track = Instance.new("Frame")
 		track.Size = UDim2.new(1, 0, 0, 24)
 		track.Position = UDim2.fromOffset(0, 4)
 		track.BackgroundColor3 = UITheme.Colors.TrackNavy
 		track.BorderSizePixel = 0
+		track.ZIndex = 4
 		track.Parent = workArea
-		Instance.new("UICorner", track).CornerRadius = UDim.new(0, 7)
-		UITheme.AddStroke(track, UITheme.Colors.InkNavy, 2)
+		Instance.new("UICorner", track).CornerRadius = UDim.new(0, 8)
+		UITheme.AddStroke(track, UITheme.Colors.OutlineBlack, 2.8)
 
 		local safeZone = Instance.new("Frame")
-		safeZone.Size = UDim2.fromScale(0.32, 1)
-		safeZone.Position = UDim2.fromScale(0.34, 0)
-		safeZone.BackgroundColor3 = Color3.fromRGB(52, 206, 118)
+		safeZone.Size = UDim2.fromScale(0.34, 1)
+		safeZone.Position = UDim2.fromScale(0.33, 0)
+		safeZone.BackgroundColor3 = UITheme.Colors.GlossGreenBot
 		safeZone.BorderSizePixel = 0
+		safeZone.ZIndex = 5
 		safeZone.Parent = track
 
 		local needle = Instance.new("Frame")
-		needle.Size = UDim2.new(0, 8, 1, 6)
-		needle.Position = UDim2.new(0.2, -4, 0, -3)
-		needle.BackgroundColor3 = Color3.fromRGB(255, 232, 72)
+		needle.Size = UDim2.new(0, 10, 1, 6)
+		needle.Position = UDim2.new(0.2, -5, 0, -3)
+		needle.BackgroundColor3 = UITheme.Colors.GlossGold
 		needle.BorderSizePixel = 0
+		needle.ZIndex = 6
 		needle.Parent = track
-		Instance.new("UICorner", needle).CornerRadius = UDim.new(0, 3)
+		Instance.new("UICorner", needle).CornerRadius = UDim.new(0, 4)
+		UITheme.AddStroke(needle, UITheme.Colors.OutlineBlack, 2)
 		uiElecNeedle = needle
 
-		local switches: { { Btn: TextButton, Handle: Frame } } = {}
+		local switches: { { Box: Frame, Handle: Frame, Lbl: TextLabel } } = {}
 		local function refreshSwitches()
 			for i, sw in ipairs(switches) do
 				local done = i < elecIdx
 				local isCur = i == elecIdx
-				sw.Btn.BackgroundColor3 = if done
-					then Color3.fromRGB(46, 178, 102)
-					elseif isCur then Color3.fromRGB(246, 174, 38)
-					else Color3.fromRGB(48, 62, 86)
-				sw.Handle.Position = if done then UDim2.new(0.5, -24, 0, 8) else UDim2.new(0.5, -24, 1, -30)
-				sw.Btn.Text = if done then "ON" elseif isCur then "FLIP!" else "OFF"
+				sw.Box.BackgroundColor3 = if done
+					then UITheme.Colors.GlossGreenBot
+					elseif isCur then UITheme.Colors.GlossOrangeBot
+					else Color3.fromRGB(48, 56, 78)
+				sw.Handle.Position = if done then UDim2.new(0.5, -18, 0, 6) else UDim2.new(0.5, -18, 1, -24)
+				sw.Lbl.Text = if done then "ON" elseif isCur then "FLIP" else "OFF"
 			end
 		end
 
-		local function flipCurrent()
-			if elecVolt >= 0.32 and elecVolt <= 0.68 then
+		for i = 1, 3 do
+			local box = Instance.new("Frame")
+			box.Size = UDim2.fromOffset(68, 66)
+			box.Position = UDim2.fromOffset(8 + (i - 1) * 76, 36)
+			box.BackgroundColor3 = Color3.fromRGB(48, 56, 78)
+			box.BorderSizePixel = 0
+			box.ZIndex = 4
+			box.Parent = workArea
+			Instance.new("UICorner", box).CornerRadius = UDim.new(0, 12)
+			UITheme.AddStroke(box, UITheme.Colors.OutlineBlack, 3)
+
+			local handle = Instance.new("Frame")
+			handle.Size = UDim2.fromOffset(36, 18)
+			handle.Position = UDim2.new(0.5, -18, 1, -24)
+			handle.BackgroundColor3 = UITheme.Colors.White
+			handle.BorderSizePixel = 0
+			handle.ZIndex = 5
+			handle.Parent = box
+			Instance.new("UICorner", handle).CornerRadius = UDim.new(0, 6)
+			UITheme.AddStroke(handle, UITheme.Colors.OutlineBlack, 2)
+
+			local lbl = UITheme.MakeOutlinedText(box, "OFF", 13, UITheme.Colors.White, 2.4)
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.ZIndex = 6
+
+			table.insert(switches, { Box = box, Handle = handle, Lbl = lbl })
+		end
+		refreshSwitches()
+
+		activePrimaryAction = function()
+			if elecVolt >= 0.31 and elecVolt <= 0.69 then
 				elecIdx += 1
 				refreshSwitches()
 				fireStep("Good")
@@ -468,115 +478,79 @@ local function buildModeUI(kind: string)
 			end
 		end
 
-		for i = 1, 3 do
-			local swBtn = Instance.new("TextButton")
-			swBtn.Name = "Breaker_" .. tostring(i)
-			swBtn.Size = UDim2.fromOffset(92, 82)
-			swBtn.Position = UDim2.fromOffset((i - 1) * 106, 38)
-			swBtn.BackgroundColor3 = Color3.fromRGB(48, 62, 86)
-			swBtn.TextColor3 = Color3.new(1, 1, 1)
-			swBtn.Font = UITheme.Fonts.Display
-			swBtn.TextSize = 14
-			swBtn.Text = "OFF"
-			swBtn.Parent = workArea
-			Instance.new("UICorner", swBtn).CornerRadius = UDim.new(0, 12)
-			UITheme.AddStroke(swBtn, UITheme.Colors.InkNavy, 2)
-
-			local handle = Instance.new("Frame")
-			handle.Size = UDim2.fromOffset(48, 22)
-			handle.Position = UDim2.new(0.5, -24, 1, -30)
-			handle.BackgroundColor3 = Color3.fromRGB(242, 248, 255)
-			handle.BorderSizePixel = 0
-			handle.Parent = swBtn
-			Instance.new("UICorner", handle).CornerRadius = UDim.new(0, 6)
-
-			swBtn.Activated:Connect(function()
-				if i == elecIdx then
-					flipCurrent()
-				end
-			end)
-			table.insert(switches, { Btn = swBtn, Handle = handle })
-		end
-		refreshSwitches()
-		activePrimaryAction = flipCurrent
-
 	elseif kind == "Pump" then
-		-- 4. VALVE CRANK MOMENTUM
 		pumpRpm = 0.25
 		pumpTickAcc = 0
 		pumpWheelAngle = 0
 		pumpJamUntil = 0
+		setBigButtonStyle("CRANK! [SPACE]", "Green")
 
 		local wheel = Instance.new("Frame")
-		wheel.Name = "ValveWheel"
-		wheel.Size = UDim2.fromOffset(92, 92)
+		wheel.Size = UDim2.fromOffset(78, 78)
 		wheel.AnchorPoint = Vector2.new(0.5, 0.5)
-		wheel.Position = UDim2.fromOffset(56, 64)
-		wheel.BackgroundColor3 = Color3.fromRGB(224, 62, 54)
+		wheel.Position = UDim2.fromOffset(46, 54)
+		wheel.BackgroundColor3 = UITheme.Colors.GlossRedBot
 		wheel.BorderSizePixel = 0
+		wheel.ZIndex = 4
 		wheel.Parent = workArea
 		Instance.new("UICorner", wheel).CornerRadius = UDim.new(1, 0)
-		UITheme.AddStroke(wheel, UITheme.Colors.InkNavy, 3)
+		UITheme.AddStroke(wheel, UITheme.Colors.OutlineBlack, 3.5)
 
 		local spokeH = Instance.new("Frame")
-		spokeH.Size = UDim2.new(0.82, 0, 0, 12)
+		spokeH.Size = UDim2.new(0.82, 0, 0, 10)
 		spokeH.AnchorPoint = Vector2.new(0.5, 0.5)
 		spokeH.Position = UDim2.fromScale(0.5, 0.5)
-		spokeH.BackgroundColor3 = Color3.fromRGB(255, 226, 220)
+		spokeH.BackgroundColor3 = UITheme.Colors.White
 		spokeH.BorderSizePixel = 0
+		spokeH.ZIndex = 5
 		spokeH.Parent = wheel
 
 		local spokeV = Instance.new("Frame")
-		spokeV.Size = UDim2.new(0, 12, 0.82, 0)
+		spokeV.Size = UDim2.new(0, 10, 0.82, 0)
 		spokeV.AnchorPoint = Vector2.new(0.5, 0.5)
 		spokeV.Position = UDim2.fromScale(0.5, 0.5)
-		spokeV.BackgroundColor3 = Color3.fromRGB(255, 226, 220)
+		spokeV.BackgroundColor3 = UITheme.Colors.White
 		spokeV.BorderSizePixel = 0
+		spokeV.ZIndex = 5
 		spokeV.Parent = wheel
 		uiPumpWheel = wheel
 
-		local rpmLbl = Instance.new("TextLabel")
-		rpmLbl.Size = UDim2.new(0.58, 0, 0, 18)
-		rpmLbl.Position = UDim2.new(0.40, 0, 0, 6)
-		rpmLbl.BackgroundTransparency = 1
-		rpmLbl.Font = UITheme.Fonts.Display
-		rpmLbl.TextSize = 12
-		rpmLbl.TextColor3 = UITheme.Colors.InkNavy
+		local rpmLbl = UITheme.MakeOutlinedText(workArea, "RPM: TAP!", 15, UITheme.Colors.GlossGold, 2.5)
+		rpmLbl.Size = UDim2.new(0.56, 0, 0, 22)
+		rpmLbl.Position = UDim2.new(0.42, 0, 0, 14)
 		rpmLbl.TextXAlignment = Enum.TextXAlignment.Left
-		rpmLbl.Text = "RPM: LOW"
-		rpmLbl.Parent = workArea
+		rpmLbl.ZIndex = 5
 		uiPumpRpmLbl = rpmLbl
 
 		local rpmBg = Instance.new("Frame")
-		rpmBg.Size = UDim2.new(0.58, 0, 0, 24)
-		rpmBg.Position = UDim2.new(0.40, 0, 0, 28)
+		rpmBg.Size = UDim2.new(0.56, 0, 0, 28)
+		rpmBg.Position = UDim2.new(0.42, 0, 0, 44)
 		rpmBg.BackgroundColor3 = UITheme.Colors.TrackNavy
 		rpmBg.BorderSizePixel = 0
+		rpmBg.ZIndex = 4
 		rpmBg.Parent = workArea
-		Instance.new("UICorner", rpmBg).CornerRadius = UDim.new(0, 7)
-		UITheme.AddStroke(rpmBg, UITheme.Colors.InkNavy, 2)
+		Instance.new("UICorner", rpmBg).CornerRadius = UDim.new(0, 8)
+		UITheme.AddStroke(rpmBg, UITheme.Colors.OutlineBlack, 2.8)
 
 		local sweet = Instance.new("Frame")
 		sweet.Size = UDim2.fromScale(0.44, 1)
 		sweet.Position = UDim2.fromScale(0.44, 0)
-		sweet.BackgroundColor3 = Color3.fromRGB(52, 206, 118)
-		sweet.BackgroundTransparency = 0.55
+		sweet.BackgroundColor3 = UITheme.Colors.GlossGreenBot
+		sweet.BackgroundTransparency = 0.5
 		sweet.BorderSizePixel = 0
+		sweet.ZIndex = 5
 		sweet.Parent = rpmBg
 
 		local rpmFill = Instance.new("Frame")
 		rpmFill.Size = UDim2.fromScale(0.25, 1)
-		rpmFill.BackgroundColor3 = Color3.fromRGB(59, 164, 232)
+		rpmFill.BackgroundColor3 = UITheme.Colors.GlossBlueBot
 		rpmFill.BorderSizePixel = 0
+		rpmFill.ZIndex = 6
 		rpmFill.Parent = rpmBg
-		Instance.new("UICorner", rpmFill).CornerRadius = UDim.new(0, 7)
+		Instance.new("UICorner", rpmFill).CornerRadius = UDim.new(0, 8)
 		uiPumpRpmFill = rpmFill
 
-		local crankBtn = UITheme.MakeGlossyButton("CrankBtn", "CRANK! [SPACE]", "Blue", UDim2.new(0.58, 0, 0, 52), 13)
-		crankBtn.Position = UDim2.new(0.40, 0, 0, 64)
-		crankBtn.Parent = workArea
-
-		local function doCrank()
+		activePrimaryAction = function()
 			local now = os.clock()
 			if now < pumpJamUntil then
 				return
@@ -590,12 +564,112 @@ local function buildModeUI(kind: string)
 				fireMiss("Jam", false)
 			end
 		end
-		crankBtn.Activated:Connect(doCrank)
-		activePrimaryAction = doCrank
+	end
+end
+
+-- Big Chunky Action Button wiring (tap + hold modes)
+bigActionBtn.MouseButton1Down:Connect(function()
+	if not screenGui.Enabled then
+		return
+	end
+	if activeHoldChanged then
+		activeHoldChanged(true)
+	elseif activePrimaryAction then
+		activePrimaryAction()
+	end
+end)
+bigActionBtn.MouseButton1Up:Connect(function()
+	if activeHoldChanged then
+		activeHoldChanged(false)
+	end
+end)
+bigActionBtn.MouseLeave:Connect(function()
+	if activeHoldChanged then
+		activeHoldChanged(false)
+	end
+end)
+
+-- Dual-Side Wall-Occlusion Raycast Camera (bound at Camera + 1 per /roblox-camera)
+local camRayParams = RaycastParams.new()
+camRayParams.FilterType = Enum.RaycastFilterType.Exclude
+camRayParams.IgnoreWater = true
+
+local function updateRepairCamera(dt: number)
+	if not (camActive and activeStationPart and activeStationPart.Parent) then
+		return
+	end
+	local char = localPlayer.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	local cam = Workspace.CurrentCamera
+	if not (char and hrp and cam) then
+		return
+	end
+
+	local targetPos = activeStationPart.Position
+	local flatDir = Vector3.new(targetPos.X - hrp.Position.X, 0, targetPos.Z - hrp.Position.Z)
+	if flatDir.Magnitude < 0.2 then
+		return
+	end
+	local unitDir = flatDir.Unit
+	local rightSide = unitDir:Cross(Vector3.yAxis)
+	if rightSide.Magnitude < 0.01 then
+		rightSide = Vector3.xAxis
+	else
+		rightSide = rightSide.Unit
+	end
+
+	-- Exclude character + flood water volumes from camera wall occlusion
+	local exclude: { Instance } = { char }
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	local waterFolder = vessel and vessel:FindFirstChild("FloodWaterVolumes")
+	if waterFolder then
+		table.insert(exclude, waterFolder)
+	end
+	camRayParams.FilterDescendantsInstances = exclude
+
+	local focus = hrp.Position:Lerp(targetPos, 0.42) + Vector3.new(0, 0.8, 0)
+	local idealDist = 7.4
+	local function measureSide(sign: number): (Vector3, number)
+		local desired = focus + rightSide * (idealDist * sign) + Vector3.new(0, 1.8, 0) - unitDir * 1.4
+		local delta = desired - focus
+		local hit = Workspace:Raycast(focus, delta, camRayParams)
+		if hit then
+			local safeDist = math.max(2.6, hit.Distance - 0.85)
+			return focus + delta.Unit * safeDist, safeDist
+		end
+		return desired, delta.Magnitude
+	end
+
+	local posR, distR = measureSide(1)
+	local posL, distL = measureSide(-1)
+	local camPos = if distR >= distL then posR else posL
+	local goalCF = CFrame.lookAt(camPos, focus)
+
+	if trauma > 0 then
+		local s = trauma * trauma
+		goalCF *= CFrame.new(math.sin(shakeClock * 1.7) * 0.36 * s, math.cos(shakeClock * 2.3) * 0.28 * s, 0)
+			* CFrame.Angles(0, 0, math.sin(shakeClock * 1.3) * 0.04 * s)
+	end
+
+	cam.CameraType = Enum.CameraType.Scriptable
+	camBlend = math.min(1, camBlend + dt * 6.5)
+	cam.CFrame = cam.CFrame:Lerp(goalCF, math.min(1, dt * 12 + (1 - camBlend) * 0.15))
+
+	-- Project 3D repair midpoint to screen for Diegetic Floating Widget (clamped safely)
+	local vp, onScreen = cam:WorldToViewportPoint(targetPos + Vector3.new(0, 1.4, 0))
+	local vpSize = cam.ViewportSize
+	if vpSize.X > 0 and vpSize.Y > 0 then
+		local sx = if onScreen then math.clamp(vp.X / vpSize.X + 0.14, 0.30, 0.74) else 0.64
+		local sy = if onScreen then math.clamp(vp.Y / vpSize.Y - 0.04, 0.24, 0.56) else 0.42
+		floatShell.Position = floatShell.Position:Lerp(UDim2.fromScale(sx, sy), math.min(1, dt * 10))
 	end
 end
 
 local function stopSideCamera()
+	if camBound then
+		camBound = false
+		RunService:UnbindFromRenderStep("VS05_RepairCamera")
+	end
 	if not camActive then
 		return
 	end
@@ -618,6 +692,7 @@ local function closeOverlay(notifyServer: boolean)
 	engineHold = false
 	activeKind = ""
 	activeStationPart = nil
+	repairLocalCF = nil
 	activePrimaryAction = nil
 	activeHoldChanged = nil
 	clearWorkArea()
@@ -667,12 +742,11 @@ stateRemote.OnClientEvent:Connect(function(payload)
 		return
 	end
 	if payload.Action == "NeedTool" then
-		showToast(string.format("Need %s! Grab at Tool Rack (Lower Bow)", tostring(payload.RequiredTool or "Tool")), Color3.fromRGB(168, 52, 46), 2.4)
+		showToast(string.format("Need %s! Grab at Tool Rack (Lower Bow)", tostring(payload.RequiredTool or "Tool")), UITheme.Colors.GlossRedBot, 2.4)
 	elseif payload.Action == "Open" then
 		local kind = tostring(payload.Kind or "Patch")
-		-- 5. Fire uses Over-the-Shoulder 3D Foam Sweep (no 2D modal box!)
 		if kind == "Fire" then
-			showToast("AIM & HOLD [LMB / F / SPRAY] ON FIRE!", Color3.fromRGB(224, 92, 38), 2.2)
+			showToast("AIM & HOLD [LMB / F / SPRAY] ON FIRE!", UITheme.Colors.GlossOrangeBot, 2.2)
 			stepRemote:FireServer("Cancel")
 			return
 		end
@@ -687,21 +761,39 @@ stateRemote.OnClientEvent:Connect(function(payload)
 		screenGui.Enabled = true
 		UIManager.NotifyModalOpened("MiniGame")
 
-		-- Start attached tool/hand repair loop & side-angle camera
-		localPlayer:SetAttribute("VS05_RepairLoop", activeKind)
+		-- Compute ship-relative repair anchor (prevents flood drift & keeps avatar facing station)
 		local char = localPlayer.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 		if hum then
 			prevAutoRotate = hum.AutoRotate
 			hum.AutoRotate = false
 		end
+		if hrp and activeStationPart then
+			local stPos = activeStationPart.Position
+			local away = Vector3.new(hrp.Position.X - stPos.X, 0, hrp.Position.Z - stPos.Z)
+			local dir = if away.Magnitude > 0.2 then away.Unit else Vector3.new(0, 0, 1)
+			local standDist = math.clamp(away.Magnitude, 3.2, 4.6)
+			local standWorld = Vector3.new(stPos.X + dir.X * standDist, hrp.Position.Y, stPos.Z + dir.Z * standDist)
+			local facingCF = CFrame.lookAt(standWorld, Vector3.new(stPos.X, hrp.Position.Y, stPos.Z))
+			repairLocalCF = activeStationPart.CFrame:ToObjectSpace(facingCF)
+		else
+			repairLocalCF = nil
+		end
+
+		localPlayer:SetAttribute("VS05_RepairLoop", activeKind)
 		camActive = (activeStationPart ~= nil)
 		camBlend = 0
+		if camActive and not camBound then
+			camBound = true
+			RunService:BindToRenderStep("VS05_RepairCamera", Enum.RenderPriority.Camera.Value + 1, updateRepairCamera)
+		end
 	elseif payload.Action == "Update" then
 		progress = payload.Progress or progress
 		refreshHeader()
 	elseif payload.Action == "Complete" then
 		addTrauma(0.35)
+		Sfx.play("ui_perfect", nil, 0.04)
 		localPlayer:SetAttribute("VS05_ToolPulse", "Complete|" .. activeKind .. "|" .. tostring(os.clock()))
 		closeOverlay(false)
 	elseif payload.Action == "Close" then
@@ -709,8 +801,24 @@ stateRemote.OnClientEvent:Connect(function(payload)
 	end
 end)
 
+-- PreSimulation Station Physics Lock (100% immune to flood current & ship sway while repairing)
+RunService.PreSimulation:Connect(function()
+	if not (screenGui.Enabled and activeStationPart and activeStationPart.Parent and repairLocalCF) then
+		return
+	end
+	local char = localPlayer.Character
+	if not char or char:GetAttribute("VS01_Ragdolled") == true then
+		return
+	end
+	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hrp then
+		hrp.CFrame = activeStationPart.CFrame * repairLocalCF
+		hrp.AssemblyLinearVelocity = activeStationPart.AssemblyLinearVelocity
+		hrp.AssemblyAngularVelocity = Vector3.zero
+	end
+end)
+
 RunService.RenderStepped:Connect(function(dt: number)
-	-- Decay screen hazard flash
 	if flashOverlayAlpha > 0 then
 		flashOverlayAlpha = math.max(0, flashOverlayAlpha - dt * 1.6)
 		flashFrame.BackgroundColor3 = flashOverlayColor
@@ -719,7 +827,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 		flashFrame.BackgroundTransparency = 1
 	end
 
-	-- Decay camera trauma^2 shake
 	if trauma > 0 then
 		trauma = math.max(0, trauma - dt * 2.2)
 		shakeClock += dt * 34
@@ -735,44 +842,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 		return
 	end
 
-	-- Side-Angle Repair Camera + Avatar facing the 3D crisis object
-	if camActive and activeStationPart and activeStationPart.Parent and char then
-		local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local cam = Workspace.CurrentCamera
-		if hrp and cam then
-			local targetPos = activeStationPart.Position
-			local flatDir = Vector3.new(targetPos.X - hrp.Position.X, 0, targetPos.Z - hrp.Position.Z)
-			if flatDir.Magnitude > 0.25 then
-				local unitDir = flatDir.Unit
-				local desiredRoot = CFrame.lookAt(hrp.Position, hrp.Position + unitDir)
-				hrp.CFrame = hrp.CFrame:Lerp(desiredRoot, math.min(1, dt * 12))
-
-				local sideDir = unitDir:Cross(Vector3.yAxis)
-				if sideDir.Magnitude < 0.01 then
-					sideDir = Vector3.xAxis
-				else
-					sideDir = sideDir.Unit
-				end
-
-				local mid = hrp.Position:Lerp(targetPos, 0.42)
-				local camPos = mid + sideDir * 7.2 + Vector3.new(0, 2.0, 0) - unitDir * 1.4
-				local lookAt = mid + Vector3.new(0, 0.55, 0)
-				local goalCF = CFrame.lookAt(camPos, lookAt)
-
-				if trauma > 0 then
-					local s = trauma * trauma
-					goalCF *= CFrame.new(math.sin(shakeClock * 1.7) * 0.35 * s, math.cos(shakeClock * 2.3) * 0.28 * s, 0)
-						* CFrame.Angles(0, 0, math.sin(shakeClock * 1.3) * 0.04 * s)
-				end
-
-				cam.CameraType = Enum.CameraType.Scriptable
-				camBlend = math.min(1, camBlend + dt * 5.5)
-				cam.CFrame = cam.CFrame:Lerp(goalCF, math.min(1, dt * 10 + (1 - camBlend) * 0.15))
-			end
-		end
-	end
-
-	-- Per-mode simulation
 	if activeKind == "Patch" and uiNailRing then
 		nailRingScale -= dt * 0.72
 		if nailRingScale <= 0.16 then
@@ -780,8 +849,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 		uiNailRing.Size = UDim2.fromScale(nailRingScale, nailRingScale)
 		if uiNailStroke then
-			local inSweet = nailRingScale >= 0.34 and nailRingScale <= 0.72
-			uiNailStroke.Color = if inSweet then Color3.fromRGB(255, 220, 62) else Color3.fromRGB(255, 255, 255)
+			local inSweet = nailRingScale >= 0.34 and nailRingScale <= 0.74
+			uiNailStroke.Color = if inSweet then UITheme.Colors.GlossGold else UITheme.Colors.White
 		end
 
 	elseif activeKind == "Engine" and uiEngineHeatFill then
@@ -798,7 +867,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 				engineHold = false
 				engineHeat = 0.25
 				engineTickAcc = 0
-				engineOverheats += 1
 				engineCooldownUntil = now + 0.85
 				fireMiss("Overheat", true)
 			end
@@ -809,15 +877,16 @@ RunService.RenderStepped:Connect(function(dt: number)
 		uiEngineHeatFill.Size = UDim2.fromScale(engineHeat, 1)
 		local inDanger = engineHeat >= 0.76
 		uiEngineHeatFill.BackgroundColor3 = if cooling
-			then Color3.fromRGB(160, 175, 195)
-			elseif inDanger then Color3.fromRGB(238, 66, 54)
-			elseif engineHeat >= 0.55 then Color3.fromRGB(246, 178, 42)
-			else Color3.fromRGB(58, 206, 118)
+			then UITheme.Colors.MutedSlate
+			elseif inDanger then UITheme.Colors.GlossRedBot
+			elseif engineHeat >= 0.55 then UITheme.Colors.GlossOrangeBot
+			else UITheme.Colors.GlossGreenBot
 		if uiEngineHeatLbl then
 			uiEngineHeatLbl.Text = if cooling
 				then "COOLING STEAM..."
-				elseif inDanger then "DANGER! RELEASE NOW!"
-				else "BOILER PRESSURE: SAFE"
+				elseif inDanger then "DANGER! RELEASE!"
+				else "PRESSURE: SAFE"
+			uiEngineHeatLbl.TextColor3 = if inDanger then UITheme.Colors.GlossRed else UITheme.Colors.GlossGreen
 		end
 
 	elseif activeKind == "Electrical" and uiElecNeedle then
@@ -829,7 +898,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			elecVolt = 0.04
 			elecDir = 1
 		end
-		uiElecNeedle.Position = UDim2.new(elecVolt, -4, 0, -3)
+		uiElecNeedle.Position = UDim2.new(elecVolt, -5, 0, -3)
 
 	elseif activeKind == "Pump" and uiPumpRpmFill then
 		local now = os.clock()
@@ -842,14 +911,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 		uiPumpRpmFill.Size = UDim2.fromScale(math.clamp(pumpRpm, 0.05, 1), 1)
 		local inSweet = not jammed and pumpRpm >= 0.44 and pumpRpm <= 0.88
 		uiPumpRpmFill.BackgroundColor3 = if jammed
-			then Color3.fromRGB(232, 82, 54)
-			elseif inSweet then Color3.fromRGB(58, 206, 118)
-			else Color3.fromRGB(59, 164, 232)
+			then UITheme.Colors.GlossRedBot
+			elseif inSweet then UITheme.Colors.GlossGreenBot
+			else UITheme.Colors.GlossBlueBot
 		if uiPumpRpmLbl then
 			uiPumpRpmLbl.Text = if jammed
-				then "VALVE JAMMED!"
-				elseif inSweet then "RPM: PUMPING!"
-				else "RPM: KEEP TAPPING!"
+				then "JAMMED!"
+				elseif inSweet then "PUMPING!"
+				else "RPM: TAP!"
 		end
 		if inSweet then
 			pumpTickAcc += dt

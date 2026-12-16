@@ -74,6 +74,7 @@ local function updatePrompt()
 		return
 	end
 	local helmsman = _helmsman
+	prompt.Enabled = (helmsman == nil)
 	prompt.ActionText = if helmsman then "Leave the Helm" else "Take the Helm"
 	prompt.ObjectText = if helmsman then "Helm: " .. helmsman.DisplayName else "Ship's Wheel"
 end

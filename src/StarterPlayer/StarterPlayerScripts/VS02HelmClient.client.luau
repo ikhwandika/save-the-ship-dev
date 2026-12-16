@@ -26,6 +26,7 @@ local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 -- Bind directly to rebuilt physical StarterGui.VS02_HelmHUD
 local screenGui = playerGui:WaitForChild("VS02_HelmHUD", 15) :: ScreenGui
 local helmRoot = screenGui:WaitForChild("HUD_Helm") :: Frame
+local respScale = helmRoot:FindFirstChild("ResponsiveScale") :: UIScale?
 local headPill = helmRoot:WaitForChild("HeadingPill") :: Frame
 local headLbl = headPill:WaitForChild("HeadingText") :: TextLabel
 local diagPill = helmRoot:WaitForChild("CaptainDiagBanner") :: Frame
@@ -326,6 +327,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if not holding then return end
 
+	-- Responsive Viewport Scale so bottom 3 clusters NEVER overlap even on small phones / narrow Studio panes
+	if respScale and cam then
+		local vp = cam.ViewportSize
+		respScale.Scale = math.clamp(math.min(vp.X / 730, vp.Y / 430), 0.70, 1.0)
+	end
+
 	-- 4. Update Cockpit UI Readouts (Slider Knob, Boiler Heat, Rudder Bar, Heading Pill, Diagnostic Banner!)
 	local yFrac = math.clamp((1.3 - throttleFrac) / 2.3, 0, 1)
 	throttleKnob.Position = UDim2.fromScale(0.5, 0.08 + yFrac * 0.84)
@@ -395,8 +402,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local goalCF: CFrame
 		local targetFov: number
 		if camViewMode == "BowChase" then
-			local camPos = root.CFrame:PointToWorldSpace(Vector3.new(smoothSteer * 5, 38, 34))
-			local lookAt = root.CFrame:PointToWorldSpace(Vector3.new(smoothSteer * 18, 14, -85))
+			-- Positioned IN FRONT of the red-white smokestack (Z = -14) for 100% unobstructed bow & ocean view!
+			local camPos = root.CFrame:PointToWorldSpace(Vector3.new(smoothSteer * 5, 35, -14))
+			local lookAt = root.CFrame:PointToWorldSpace(Vector3.new(smoothSteer * 20, 12, -110))
 			goalCF = CFrame.lookAt(camPos, lookAt)
 			targetFov = 66 + math.clamp(speed / 22, 0, 1) * 8
 		else

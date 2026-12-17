@@ -1,8 +1,8 @@
 --!strict
 -- VS02HelmClient (VS-08 Feel Nahkoda): Split Ergonomic Ship Cockpit binding to physical
 -- StarterGui.VS02_HelmHUD, Continuous Draggable Engine Telegraph Lever + Boiler Heat Gauge,
--- Dual-View Captain Cam (Wide Bow Chase + [C] Bridge Cockpit), 60 Hz 3D Wheel & Telegraph
--- animation, Captain Ship-Status Diagnostic Pill, Reef Sonar Ping & Ship Horn [H] Steam Puff.
+-- 3-View Ship-Local Captain Cam (TacticalChase / BowCam / BridgeCockpit + Free-Look Peek),
+-- 60 Hz 3D Wheel & Telegraph animation, Captain Ship-Status Diagnostic Pill, Reef Sonar Ping & Horn.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -60,10 +60,28 @@ local sendClock = 0
 local lastZoneName = "CRUISE"
 local lastSonarPingAt = 0
 
-local camViewMode: "BowChase" | "BridgeCockpit" = "BowChase"
+type CamViewMode = "TacticalChase" | "BowCam" | "BridgeCockpit"
+local CAM_ORDER: { CamViewMode } = { "TacticalChase", "BowCam", "BridgeCockpit" }
+local CAM_LABELS: { [CamViewMode]: string } = {
+	TacticalChase = "CHASE [C]",
+	BowCam = "BOW [C]",
+	BridgeCockpit = "BRIDGE [C]",
+}
+
+local camViewIdx = 1
+local camViewMode: CamViewMode = CAM_ORDER[camViewIdx]
 local wasHelmsman = false
-local camCurrentCF = CFrame.identity
-local savedCamType: Enum.CameraType = Enum.CameraType.Custom
+local curLocalPos = Vector3.new(0, 62, 40)
+local curLocalLook = Vector3.new(0, 14, -95)
+local camLocalInit = false
+local avatarGhosted = false
+
+-- Free-Look Peek state (Right-Click / Touch drag to glance port/starboard, auto-recenter after 1.5s)
+local peeking = false
+local peekYaw = 0
+local peekPitch = 0
+local lastPeekAt = 0
+local lastPeekPos: Vector2? = nil
 
 local latestSnap: any = nil
 local animsFolder = ReplicatedStorage:WaitForChild("Animations")
@@ -170,21 +188,86 @@ end
 leftBtn.InputEnded:Connect(releaseSteer)
 rightBtn.InputEnded:Connect(releaseSteer)
 
+local function setAvatarGhosted(ghosted: boolean)
+	if avatarGhosted == ghosted then return end
+	avatarGhosted = ghosted
+	local char = localPlayer.Character
+	if not char then return end
+	local mod = if ghosted then 1 else 0
+	for _, desc in ipairs(char:GetDescendants()) do
+		if desc:IsA("BasePart") or desc:IsA("Decal") then
+			(desc :: any).LocalTransparencyModifier = mod
+		end
+	end
+end
+
+local function updateViewButtonLabel()
+	local lbl = viewBtn:FindFirstChild("Label", true)
+	if lbl and lbl:IsA("TextLabel") then
+		lbl.Text = CAM_LABELS[camViewMode] or "VIEW [C]"
+	end
+end
+
+local function cycleCamView()
+	camViewIdx = (camViewIdx % #CAM_ORDER) + 1
+	camViewMode = CAM_ORDER[camViewIdx]
+	peekYaw = 0
+	peekPitch = 0
+	updateViewButtonLabel()
+	setAvatarGhosted(isHelmsman() and camViewMode == "BridgeCockpit")
+end
+
+local function isCutsceneActive(): boolean
+	if workspace:GetAttribute("VS07_PONRActive") == true then return true end
+	if workspace:GetAttribute("VS07_WinActive") == true then return true end
+	if latestSnap and latestSnap.Phase == "Arrived" then return true end
+	return false
+end
+
+local function restoreDefaultCamera()
+	setAvatarGhosted(false)
+	peeking = false
+	peekYaw = 0
+	peekPitch = 0
+	lastPeekPos = nil
+	camLocalInit = false
+	local cam = Workspace.CurrentCamera
+	if cam and not isCutsceneActive() then
+		cam.CameraType = Enum.CameraType.Custom
+		local char = localPlayer.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if hum then
+			cam.CameraSubject = hum
+		end
+		TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { FieldOfView = 70 }):Play()
+	end
+end
+
+localPlayer.CharacterAdded:Connect(function()
+	avatarGhosted = false
+	if not isHelmsman() then
+		restoreDefaultCamera()
+	end
+end)
+
 -- Captain Action Strip
 autoBtn.Activated:Connect(function() if isHelmsman() then autopilotRemote:FireServer() end end)
 viewBtn.Activated:Connect(function()
-	camViewMode = if camViewMode == "BowChase" then "BridgeCockpit" else "BowChase"
-	local lbl = viewBtn:FindFirstChild("Label", true)
-	if lbl and lbl:IsA("TextLabel") then
-		lbl.Text = if camViewMode == "BowChase" then "VIEW [C]" else "COCKPIT"
-	end
+	if not isHelmsman() then return end
+	cycleCamView()
 end)
 hornBtn.Activated:Connect(function() if isHelmsman() then hornRemote:FireServer() end end)
 exitBtn.Activated:Connect(function() if isHelmsman() then leaveRemote:FireServer() end end)
 
--- Keyboard Controls (A/D steer, W/S smooth throttle, F autopilot, C camera view, H horn, X leave)
+-- Keyboard & Free-Look Peek Controls (A/D steer, W/S throttle, F anchor, C cycle 3 cams, H horn, X leave, RMB/Touch peek)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed or not isHelmsman() then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not draggingSlider) then
+		peeking = true
+		lastPeekPos = Vector2.new(input.Position.X, input.Position.Y)
+		lastPeekAt = os.clock()
+		return
+	end
 	if input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.Left then
 		keySteer = -1; sendHelmInput()
 	elseif input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.Right then
@@ -196,14 +279,32 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	elseif input.KeyCode == Enum.KeyCode.F then
 		autopilotRemote:FireServer()
 	elseif input.KeyCode == Enum.KeyCode.C then
-		camViewMode = if camViewMode == "BowChase" then "BridgeCockpit" else "BowChase"
+		Sfx.play("ui_click", nil, 0.08)
+		cycleCamView()
 	elseif input.KeyCode == Enum.KeyCode.H then
 		hornRemote:FireServer()
 	elseif input.KeyCode == Enum.KeyCode.X then
 		leaveRemote:FireServer()
 	end
 end)
+UserInputService.InputChanged:Connect(function(input: InputObject)
+	if not peeking or not isHelmsman() or draggingSlider then return end
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		local pos = Vector2.new(input.Position.X, input.Position.Y)
+		if lastPeekPos then
+			local delta = pos - lastPeekPos
+			peekYaw = math.clamp(peekYaw - delta.X * 0.0045, -math.rad(55), math.rad(55))
+			peekPitch = math.clamp(peekPitch - delta.Y * 0.0035, -math.rad(18), math.rad(22))
+			lastPeekAt = os.clock()
+		end
+		lastPeekPos = pos
+	end
+end)
 UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.Touch then
+		peeking = false
+		lastPeekPos = nil
+	end
 	if input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.Left then
 		if keySteer < 0 then keySteer = 0; sendHelmInput() end
 	elseif input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.Right then
@@ -264,10 +365,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if holding and not wasHelmsman then
 		wasHelmsman = true
 		throttleFrac = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
-		if cam then
-			savedCamType = cam.CameraType
-			camCurrentCF = cam.CFrame
+		updateViewButtonLabel()
+		if cam and root then
+			curLocalPos = root.CFrame:PointToObjectSpace(cam.CFrame.Position)
+			curLocalLook = root.CFrame:PointToObjectSpace(cam.CFrame.Position + cam.CFrame.LookVector * 60)
+			camLocalInit = true
+		else
+			camLocalInit = false
 		end
+		setAvatarGhosted(camViewMode == "BridgeCockpit")
 		-- Play R15 helm grip pose
 		local char = localPlayer.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
@@ -281,10 +387,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		wasHelmsman = false
 		keySteer = 0; buttonSteer = 0; keyThrottleDir = 0; draggingSlider = false
 		if helmTrack and helmTrack.IsPlaying then helmTrack:Stop(0.15) end
-		if cam and cam.CameraType == Enum.CameraType.Scriptable and workspace:GetAttribute("VS07_PONRActive") ~= true then
-			cam.CameraType = savedCamType
-			TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { FieldOfView = 70 }):Play()
-		end
+		restoreDefaultCamera()
 	end
 
 	-- 2. Smooth W/S Keyboard Throttle Glide & Periodic Send
@@ -366,7 +469,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if waterPct >= 75 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 34, 34)
-		diagLbl.Text = string.format("🚨 FLOODING CRITICAL (%d%%)! PRESS [F] AUTO & PATCH!", math.floor(waterPct))
+		diagLbl.Text = string.format("🚨 FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
 	elseif engFailed then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(204, 44, 38)
@@ -390,7 +493,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	elseif activeBreaches > 0 and waterPct >= 15 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(36, 112, 198)
-		diagLbl.Text = string.format("⚠ HULL LEAK BELOW (%d%% WATER)! PRESS [F] AUTO & PATCH!", math.floor(waterPct))
+		diagLbl.Text = string.format("⚠ HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
 	elseif math.abs(throttleFrac) < 0.05 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(186, 134, 24)
@@ -398,32 +501,73 @@ RunService.RenderStepped:Connect(function(dt: number)
 	elseif autoLeft > 0.1 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(30, 144, 178)
-		diagLbl.Text = string.format("🧭 AUTOPILOT HOLDING COURSE (%.0fs)", autoLeft)
+		diagLbl.Text = "⚓ ANCHOR DROPPED — SAFE TO REPAIR!"
 	else
 		diagPill.Visible = false
 	end
+end)
 
-	-- 5. Dual-View Captain Cam (1 - exp(-6 * dt) smoothing + Speed FOV 66->74!)
-	if cam and root and workspace:GetAttribute("VS07_PONRActive") ~= true then
-		cam.CameraType = Enum.CameraType.Scriptable
-		local smoothT = 1 - math.exp(-6.5 * dt)
-		local goalCF: CFrame
-		local targetFov: number
-		if camViewMode == "BowChase" then
-			-- Cleanly ABOVE Bridge roof beam (Y = 44, Z = -18) for 100% unobstructed bow & open ocean!
-			local camPos = root.CFrame:PointToWorldSpace(Vector3.new(smoothSteer * 5, 44, -18))
-			local lookAt = root.CFrame:PointToWorldSpace(Vector3.new(smoothSteer * 20, 12, -125))
-			goalCF = CFrame.lookAt(camPos, lookAt)
-			targetFov = 66 + math.clamp(speed / 22, 0, 1) * 8
-		else
-			-- Bridge Cockpit Over-Shoulder View looking over spinning 3D wheel & window
-			local camPos = root.CFrame:PointToWorldSpace(Vector3.new(0, 30.2, 12.2))
-			local lookAt = root.CFrame:PointToWorldSpace(Vector3.new(smoothSteer * 8, 25.5, -55))
-			goalCF = CFrame.lookAt(camPos, lookAt)
-			targetFov = 64 + math.clamp(speed / 22, 0, 1) * 5
-		end
-		camCurrentCF = camCurrentCF:Lerp(goalCF, smoothT)
-		cam.CFrame = camCurrentCF
-		cam.FieldOfView += (targetFov - cam.FieldOfView) * math.min(1, dt * 6)
+-- 5. Dedicated 3-View Ship-Local Captain Camera (Camera + 1 priority: zero speed lag, avatar ghosting, free-look peek!)
+RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+	if not isHelmsman() or isCutsceneActive() then
+		setAvatarGhosted(false)
+		return
 	end
+	local cam = Workspace.CurrentCamera
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+	if not (cam and root) then return end
+
+	cam.CameraType = Enum.CameraType.Scriptable
+	setAvatarGhosted(camViewMode == "BridgeCockpit")
+
+	local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
+	local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
+	local speedFrac = math.clamp(math.abs(speed) / 22, 0, 1)
+
+	local goalLocalPos: Vector3
+	local goalLocalLook: Vector3
+	local targetFov: number
+	if camViewMode == "TacticalChase" then
+		-- High Tactical Chase: cleanly above Mast (Y=48.7) & Smokestack (Y=44.3), shows full hull width + deck + reefs
+		goalLocalPos = Vector3.new(smoothSteer * 6, 62.0, 40.0)
+		goalLocalLook = Vector3.new(smoothSteer * 18, 14.0, -95.0)
+		targetFov = 68 + speedFrac * 7
+	elseif camViewMode == "BowCam" then
+		-- Clean Forward Bow-Cam: 5.4 studs ahead of wheelhouse roof (Z=-18.6), zero roof/mast clipping
+		goalLocalPos = Vector3.new(smoothSteer * 5, 39.0, -24.0)
+		goalLocalLook = Vector3.new(smoothSteer * 18, 14.0, -120.0)
+		targetFov = 66 + speedFrac * 8
+	else
+		-- Bridge Cockpit Over-Wheel: 2.8 studs behind 3D wheel (Z=-12.2), eye cleanly over binnacle inside BridgeGlass
+		goalLocalPos = Vector3.new(0, 32.2, -9.4)
+		goalLocalLook = Vector3.new(smoothSteer * 10, 26.8, -75.0)
+		targetFov = 68 + speedFrac * 5
+	end
+
+	if not camLocalInit then
+		curLocalPos = goalLocalPos
+		curLocalLook = goalLocalLook
+		camLocalInit = true
+	else
+		-- Interpolate in ship-local space: silky view switches with ZERO backward lag at high speed!
+		local smoothT = 1 - math.exp(-7.5 * dt)
+		curLocalPos = curLocalPos:Lerp(goalLocalPos, smoothT)
+		curLocalLook = curLocalLook:Lerp(goalLocalLook, smoothT)
+	end
+
+	-- Auto-recenter Free-Look Peek after 1.5s idle
+	if not peeking and (os.clock() - lastPeekAt) > 1.5 then
+		local recT = 1 - math.exp(-5.0 * dt)
+		peekYaw += (0 - peekYaw) * recT
+		peekPitch += (0 - peekPitch) * recT
+		if math.abs(peekYaw) < 0.001 then peekYaw = 0 end
+		if math.abs(peekPitch) < 0.001 then peekPitch = 0 end
+	end
+
+	local worldPos = root.CFrame:PointToWorldSpace(curLocalPos)
+	local worldLook = root.CFrame:PointToWorldSpace(curLocalLook)
+	local baseCF = CFrame.lookAt(worldPos, worldLook)
+	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
+	cam.FieldOfView += (targetFov - cam.FieldOfView) * math.min(1, dt * 6)
 end)

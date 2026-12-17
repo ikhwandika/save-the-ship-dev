@@ -42,6 +42,35 @@ local autoBadge = screenGui:WaitForChild("AutopilotBadge") :: TextLabel
 local arrivalBanner = screenGui:WaitForChild("ArrivalBanner") :: Frame
 local arrivalLbl = arrivalBanner:FindFirstChild("ArrivalLabel", true) :: TextLabel
 
+local stormPill = screenGui:FindFirstChild("StormTimerPill") :: Frame?
+local stormLabel = if stormPill then stormPill:FindFirstChild("TimerLabel") :: TextLabel? else nil
+local forecastLabel = if stormPill then stormPill:FindFirstChild("ForecastLabel") :: TextLabel? else nil
+
+local function refreshStormTimer()
+	if not (stormPill and stormLabel) then
+		return
+	end
+	local secLeft = math.max(0, math.floor((tonumber(workspace:GetAttribute("VS08_StormTimeLeft")) or 600) + 0.5))
+	local mins = math.floor(secLeft / 60)
+	local secs = secLeft % 60
+	stormLabel.Text = string.format("STORM %02d:%02d", mins, secs)
+	if secLeft <= 60 then
+		stormLabel.TextColor3 = Color3.fromRGB(255, 86, 86)
+	elseif secLeft <= 180 then
+		stormLabel.TextColor3 = Color3.fromRGB(255, 206, 72)
+	else
+		stormLabel.TextColor3 = UITheme.Colors.White
+	end
+	if forecastLabel then
+		local fc = tostring(workspace:GetAttribute("VS08_VoyageForecast") or "VOYAGE")
+		forecastLabel.Text = fc
+	end
+end
+
+workspace:GetAttributeChangedSignal("VS08_StormTimeLeft"):Connect(refreshStormTimer)
+workspace:GetAttributeChangedSignal("VS08_VoyageForecast"):Connect(refreshStormTimer)
+refreshStormTimer()
+
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then
 		return
@@ -52,11 +81,19 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	local salvageScore = snap.SalvageScore or 0
 	local autoLeft = snap.AutopilotLeft or 0
 
-	zoneLabel.Text = string.format("%s  •  %d%%", lane, pct)
+	if snap.Phase == "DOCKED" then
+		zoneLabel.Text = "DOCKED • READY TO CAST OFF"
+	else
+		zoneLabel.Text = string.format("%s  •  %d%%", lane, pct)
+	end
 	barFill.Size = UDim2.fromScale(pct / 100, 1)
 	shipMed.Position = UDim2.new(pct / 100, 0, 0.5, 0)
 
-	if autoLeft > 0.1 then
+	local anchorDown = workspace:GetAttribute("VS08_AnchorDropped") == true
+	if anchorDown then
+		autoBadge.Visible = true
+		autoBadge.Text = "ANCHOR DROPPED"
+	elseif autoLeft > 0.1 then
 		autoBadge.Visible = true
 		autoBadge.Text = string.format("AUTO TRIM %.0fs", math.ceil(autoLeft))
 	else
@@ -65,7 +102,9 @@ stateRemote.OnClientEvent:Connect(function(snap)
 
 	if snap.Phase == "ARRIVED" or snap.Arrived == true then
 		arrivalBanner.Visible = true
-		arrivalLbl.Text = string.format("HARBOR REACHED!  •  Salvage: %d (%d)", salvageCount, salvageScore)
+		local dockGrade = tostring(workspace:GetAttribute("VS08_DockingGrade") or "")
+		local gradeTag = if dockGrade == "SMOOTH" then "SMOOTH BERTH! (+200)" elseif dockGrade == "CRASH" then "CRASH DOCKED! (+50)" else "HARBOR REACHED!"
+		arrivalLbl.Text = string.format("%s  •  Salvage: %d (%d)", gradeTag, salvageCount, salvageScore)
 	else
 		arrivalBanner.Visible = false
 	end

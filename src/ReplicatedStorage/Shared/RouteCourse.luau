@@ -18,6 +18,14 @@ export type SalvageDef = {
 	Points: number,
 }
 
+export type SeaMineDef = {
+	Id: string,
+	X: number,
+	Z: number,
+	Radius: number,
+	BonusPoints: number,
+}
+
 local RouteCourse = {}
 
 RouteCourse.RouteLength = 4800
@@ -92,5 +100,24 @@ RouteCourse.SalvageCrates = {
 	{ Id = "Salvage_Safe1", X = 210, Z = -2950, Points = 100 },
 	{ Id = "Salvage_Sprint1", X = 0, Z = -4220, Points = 100 },
 } :: { SalvageDef }
+
+-- Shootable Naval Sea Mines in Act 3 Risky Lane (steer around OR shoot with Flintlock for +50!)
+RouteCourse.SeaMines = {
+	{ Id = "SeaMine_R1", X = -112, Z = -2380, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R2", X = -134, Z = -2680, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R3", X = -96,  Z = -2960, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R4", X = -128, Z = -3240, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R5", X = -104, Z = -3490, Radius = 11, BonusPoints = 50 },
+} :: { SeaMineDef }
+
+-- Shootable Floating Supply Barrels across Acts 1-3 (+40 Gold, -10% Water, -20% Boiler Heat)
+RouteCourse.SupplyBarrels = {
+	{ Id = "Barrel_Bay1",   X = 28,   Z = -320,  Radius = 10, BonusPoints = 40 },
+	{ Id = "Barrel_SC1",    X = -22,  Z = -960,  Radius = 10, BonusPoints = 40 },
+	{ Id = "Barrel_SC2",    X = 88,   Z = -1520, Radius = 10, BonusPoints = 40 },
+	{ Id = "Barrel_Fork1",  X = 12,   Z = -2020, Radius = 10, BonusPoints = 40 },
+	{ Id = "Barrel_Safe1",  X = 165,  Z = -2820, Radius = 10, BonusPoints = 40 },
+	{ Id = "Barrel_Risky1", X = -118, Z = -3390, Radius = 10, BonusPoints = 40 },
+} :: { SeaMineDef }
 
 return table.freeze(RouteCourse)

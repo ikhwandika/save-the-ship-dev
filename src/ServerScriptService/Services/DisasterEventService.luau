@@ -88,12 +88,20 @@ function DisasterEventService.IsWaveActive(): boolean
 	return _waveActive
 end
 
+function DisasterEventService.IsLightningActive(): boolean
+	return _lightningActive or _squallRemaining > 0
+end
+
+function DisasterEventService.IsAnyDisasterActive(): boolean
+	return _waveActive or _lightningActive or _squallRemaining > 0
+end
+
 function DisasterEventService.TriggerRogueWave(preset: DifficultyConfig.DifficultyPreset): boolean
 	if _waveActive then
 		return false
 	end
 	_waveActive = true
-	local cd = math.max(4.5, preset.RogueWaveTelegraphSec)
+	local cd = preset.RogueWaveTelegraphSec
 	_waveTimer = cd
 	_waveSide = if math.random() < 0.5 then -1 else 1
 	_weatherClearAt = 0

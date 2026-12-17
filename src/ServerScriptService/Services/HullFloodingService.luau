@@ -7,8 +7,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
-local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 
@@ -119,6 +121,8 @@ function HullFloodingService.SetPumpBlocked(blocked: boolean, reason: string?)
 	end
 	_pumpBlocked = blocked
 	_pumpBlockReason = nextReason
+	Workspace:SetAttribute("VS03_PumpBlocked", blocked)
+	Workspace:SetAttribute("VS03_PumpBlockReason", nextReason)
 	if blocked then
 		if _pumpTimeLeft > 0 then
 			_pumpTimeLeft = 0
@@ -128,10 +132,16 @@ function HullFloodingService.SetPumpBlocked(blocked: boolean, reason: string?)
 	updatePumpVisuals()
 end
 
+local _lastVisualWaterLevel = -1
+
 local function updateWaterVisual()
 	if #_waterVolumes == 0 then
 		return
 	end
+	if math.abs(_waterLevel - _lastVisualWaterLevel) < 0.25 then
+		return
+	end
+	_lastVisualWaterLevel = _waterLevel
 	if _waterLevel <= 0.5 then
 		for _, v in ipairs(_waterVolumes) do
 			if v.Part.Parent then
@@ -178,11 +188,12 @@ function HullFloodingService.Init(remotesFolder: Folder)
 		if now - (_lastBailAt[player] or 0) < ShipConfig.BucketBailCooldownSec then
 			return
 		end
+		_lastBailAt[player] = now
 		if ToolRoleService.GetPlayerTool(player) ~= "Bucket" then
 			return
 		end
-		_lastBailAt[player] = now
-		_waterLevel = math.max(0, _waterLevel - ShipConfig.BucketBailAmount * 2)
+		local bailAmt = ShipConfig.BucketBailAmount * 2
+		_waterLevel = math.max(0, _waterLevel - bailAmt)
 		updateWaterVisual()
 	end)
 
@@ -232,7 +243,6 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				prompt.Enabled = false
 				prompt.Parent = child
 
-				-- Pressurized inward water jet stream
 				local jet = Instance.new("ParticleEmitter")
 				jet.Name = "LeakJet"
 				jet.Color = ColorSequence.new(Color3.fromRGB(215, 244, 255), Color3.fromRGB(64, 178, 245))
@@ -247,7 +257,6 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				jet.Enabled = false
 				jet.Parent = child
 
-				-- Physical 3D wooden patch plank nailed over the breach when sealed
 				local plank = Instance.new("Part")
 				plank.Name = "PatchPlank"
 				plank.Size = Vector3.new(3.4, 0.95, 0.28)
@@ -288,6 +297,9 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				local sid = "Patch_" .. child.Name
 				MiniGameService.RegisterStation(sid, "Patch", child, function()
 					setBreachVisual(entry, false, true)
+					if Workspace:GetAttribute("VS08_OnboardingPatchDone") ~= true then
+						Workspace:SetAttribute("VS08_OnboardingPatchDone", true)
+					end
 				end)
 				prompt.Triggered:Connect(function(player: Player)
 					if entry.Active then
@@ -376,8 +388,17 @@ function HullFloodingService.Reset()
 	for _, entry in ipairs(_breaches) do
 		setBreachVisual(entry, false)
 	end
+	Workspace:SetAttribute("VS08_OnboardingPatchDone", false)
+	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
+	Workspace:SetAttribute("VS03_PumpBlocked", false)
+	Workspace:SetAttribute("VS03_PumpBlockReason", "")
 	updateWaterVisual()
 	updatePumpVisuals()
+end
+
+function HullFloodingService.DrainAmount(pct: number)
+	_waterLevel = math.max(0, _waterLevel - math.max(0, pct))
+	updateWaterVisual()
 end
 
 function HullFloodingService.SpawnBreach(): boolean
@@ -397,13 +418,16 @@ end
 
 function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Player) -> ()): FloodState
 	local activeBreaches = countActiveBreaches()
-
-	-- Stage 1: Inflow from open breaches
-	if activeBreaches > 0 then
-		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * dt
+	if Workspace:GetAttribute("VS03_ActiveBreachCount") ~= activeBreaches then
+		Workspace:SetAttribute("VS03_ActiveBreachCount", activeBreaches)
 	end
 
-	-- Stage 2: Active Bilge Pump drainage
+	if activeBreaches > 0 then
+		local preset = DifficultyConfig.GetActivePreset()
+		local inflowMult = DifficultyConfig.GetFloodInflowMult(preset, #Players:GetPlayers())
+		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * inflowMult * dt
+	end
+
 	if _pumpTimeLeft > 0 then
 		_pumpTimeLeft = math.max(0, _pumpTimeLeft - dt)
 		_waterLevel -= ShipConfig.PumpDrainPerSec * dt
@@ -417,7 +441,6 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 	_waterLevel = math.clamp(_waterLevel, 0, 100)
 	updateWaterVisual()
 
-	-- Wet-floor slip trigger on flooded lower deck
 	if _waterLevel >= ShipConfig.WetSlipMinWater and hullRoot then
 		local now = os.clock()
 		local forceSlip = RunService:IsStudio() and Workspace:GetAttribute("VS03_ForceSlip") == true
@@ -432,8 +455,8 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 				if char and hum and hrp and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true then
 					local localPos = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
 					local onLowerFloor = localPos.Y < 2.8
-					local walking = hum.MoveDirection.Magnitude > 0.5 and hum:GetState() ~= Enum.HumanoidStateType.Swimming
-					if forceSlip or (onLowerFloor and walking and (now - (_lastSlipAt[player] or 0) >= ShipConfig.WetSlipCooldownSec)) then
+					local sprinting = hum.MoveDirection.Magnitude > 0.5 and hum.WalkSpeed > 18 and hum:GetState() ~= Enum.HumanoidStateType.Swimming
+					if forceSlip or (onLowerFloor and sprinting and (now - (_lastSlipAt[player] or 0) >= ShipConfig.WetSlipCooldownSec)) then
 						if forceSlip or math.random() < (ShipConfig.WetSlipChancePerSec * dt) then
 							_lastSlipAt[player] = now
 							onSlip(player)

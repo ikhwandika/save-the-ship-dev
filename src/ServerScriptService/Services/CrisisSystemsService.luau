@@ -6,11 +6,13 @@ local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local ShipConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ShipConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 
-local SoundBank = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SoundBank"))
+local SoundBank = require(Shared:WaitForChild("SoundBank"))
 
 local CrisisSystemsService = {}
 
@@ -58,11 +60,15 @@ type FireStation = {
 local _engineFailed = false
 local _electricalFailed = false
 local _lightingDimmed = false
+local _highWaterCascadeAge = 0.0
+local _highWaterWarned = false
 local _stepClock = 0
 local _lastTestAt: { [Player]: number } = {}
 local _lastSprayAt: { [Player]: number } = {}
 
 local _enginePrompt: ProximityPrompt? = nil
+local _boilerVentPrompt: ProximityPrompt? = nil
+local _boilerVentCb: ((Player) -> ())? = nil
 local _engineSmoke: ParticleEmitter? = nil
 local _engineSteam: ParticleEmitter? = nil
 local _engineHeatLight: PointLight? = nil
@@ -87,10 +93,10 @@ end
 
 local function makeBillboard(parent: BasePart, text: string, color: Color3, yOffset: number): BillboardGui
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(108, 30)
+	bb.Size = UDim2.fromOffset(118, 32)
 	bb.StudsOffset = Vector3.new(0, yOffset, 0)
-	bb.AlwaysOnTop = false
-	bb.MaxDistance = 120
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 240
 	bb.Enabled = false
 	bb.Parent = parent
 	local lbl = Instance.new("TextLabel")
@@ -196,13 +202,14 @@ local function syncVisuals()
 		end
 	end
 
+	-- Lighting dimming during Power Outage is handled client-side by the Unified Atmosphere Controller
+	-- via Workspace attribute VS04_PowerOutage (zero conflict with 4-Act Biome & Kraken lighting!).
 	if _electricalFailed and not _lightingDimmed then
 		_lightingDimmed = true
-		Lighting.Brightness = 0.55
-		Lighting.Ambient = Color3.fromRGB(26, 34, 48)
+		workspace:SetAttribute("VS04_PowerOutage", true)
 	elseif not _electricalFailed and _lightingDimmed then
 		_lightingDimmed = false
-		ShipBuilderService.ApplyMaritimeLighting()
+		workspace:SetAttribute("VS04_PowerOutage", false)
 	end
 end
 
@@ -344,6 +351,23 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			end
 		end)
 		_enginePrompt = prompt
+
+		local ventPrompt = Instance.new("ProximityPrompt")
+		ventPrompt.Name = "BoilerVentPrompt"
+		ventPrompt.KeyboardKeyCode = Enum.KeyCode.F
+		ventPrompt.ActionText = "Vent Steam (-35% Heat)"
+		ventPrompt.ObjectText = "Boiler Vent Valve"
+		ventPrompt.HoldDuration = 0.15
+		ventPrompt.MaxActivationDistance = 16
+		ventPrompt.RequiresLineOfSight = false
+		ventPrompt.Enabled = false
+		ventPrompt.Parent = enginePart
+		ventPrompt.Triggered:Connect(function(player: Player)
+			if _boilerVentCb then
+				_boilerVentCb(player)
+			end
+		end)
+		_boilerVentPrompt = ventPrompt
 
 		local smoke = Instance.new("ParticleEmitter")
 		smoke.Name = "EngineSmoke"
@@ -602,6 +626,9 @@ function CrisisSystemsService.Reset()
 		st.BurnAge = 0
 	end
 	_lightingDimmed = false
+	_highWaterCascadeAge = 0.0
+	_highWaterWarned = false
+	workspace:SetAttribute("VS04_PowerOutage", false)
 	workspace:SetAttribute("VS05_ElectrifiedWater", false)
 	ShipBuilderService.ApplyMaritimeLighting()
 	syncVisuals()
@@ -642,8 +669,18 @@ function CrisisSystemsService.TriggerCrisis(kind: string): boolean
 	return false
 end
 
+function CrisisSystemsService.SetBoilerVentCallback(cb: (Player) -> ())
+	_boilerVentCb = cb
+end
+
 function CrisisSystemsService.Step(waterLevel: number): CrisisState
 	_stepClock += 0.1
+
+	if _boilerVentPrompt then
+		local heat = tonumber(workspace:GetAttribute("VS08_BoilerHeat")) or 0
+		local fireEng = _fireStations.Engine and _fireStations.Engine.Burning == true
+		_boilerVentPrompt.Enabled = (heat >= 25) and (not _engineFailed) and (not fireEng)
+	end
 
 	-- Pulse Emergency Red Strobe (safe <= 2.5 Hz) & Engine Heat Glow
 	if _electricalFailed and _elecStrobeLight then
@@ -651,6 +688,38 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 	end
 	if _engineFailed and _engineHeatLight then
 		_engineHeatLight.Brightness = 2.0 + 1.6 * (0.5 + 0.5 * math.sin(_stepClock * 16))
+	end
+
+	if workspace:GetAttribute("VS04_PowerOutage") ~= _electricalFailed then
+		workspace:SetAttribute("VS04_PowerOutage", _electricalFailed)
+	end
+
+	-- Shallow 1-Step Cascade: Water >= 75% (Normal) / 65% (Hard/Storm) -> warning -> Electrical Short-Circuit
+	local preset = DifficultyConfig.GetActivePreset()
+	local cascadeThreshold = if preset.Name == "Normal" then 75 else 65
+	if waterLevel >= cascadeThreshold and not _electricalFailed then
+		if not _highWaterWarned then
+			_highWaterWarned = true
+			local rem = ReplicatedStorage:FindFirstChild("Remotes")
+			local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+			if alertEv and alertEv:IsA("RemoteEvent") then
+				alertEv:FireAllClients({
+					Action = "Banner",
+					Kind = "Lightning",
+					Text = string.format("BILGE WATER NEARING BREAKER! PUMP NOW (%.0fs)!", preset.ShallowCascadeWarningSec),
+					Duration = 4.2,
+				})
+			end
+		end
+		_highWaterCascadeAge += 0.1
+		if _highWaterCascadeAge >= preset.ShallowCascadeWarningSec then
+			_highWaterCascadeAge = 0.0
+			_highWaterWarned = false
+			CrisisSystemsService.TriggerCrisis("Electrical")
+		end
+	else
+		_highWaterCascadeAge = 0.0
+		_highWaterWarned = false
 	end
 
 	-- Systemic Combo #1: Electrical Outage + Water >= 40% => Electrified Bilge Water
@@ -684,7 +753,7 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 			st.BurnAge += 0.1
 			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
 			st.Light.Brightness = (2.4 + 1.2 * math.sin(_stepClock * 22 + fireCount)) * remain
-			if st.BurnAge >= 28 and not spreadTriggered then
+			if preset.Name ~= "Normal" and st.BurnAge >= 28 and not spreadTriggered then
 				for _, other in pairs(_fireStations) do
 					if not other.Burning then
 						other.Burning = true

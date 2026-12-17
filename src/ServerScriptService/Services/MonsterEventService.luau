@@ -27,6 +27,7 @@ type TentacleState = {
 	SlamTargetLocal: Vector3,
 	SlamState: "Idle" | "Telegraph" | "Impact",
 	SlamElapsed: number,
+	SlamInterruptHits: number,
 	ZAnchor: number,
 }
 
@@ -309,12 +310,13 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 			SlamTargetLocal = Vector3.new(side * 12, UPPER_DECK_LOCAL_Y, zAnchor),
 			SlamState = "Idle",
 			SlamElapsed = 0,
+			SlamInterruptHits = 0,
 			ZAnchor = zAnchor,
 		})
 	end
 
 	local pCount = math.max(1, #Players:GetPlayers())
-	local totalHP = math.max(12, DifficultyConfig.GetKrakenHP(preset, pCount) * 2)
+	local totalHP = DifficultyConfig.GetKrakenTotalHP(preset, pCount)
 
 	_boss = {
 		Id = id,
@@ -436,8 +438,9 @@ local function triggerBossPhase2(b: KrakenBossState, preset: DifficultyConfig.Di
 		})
 		_alertRemote:FireAllClients({ Action = "InkCloud", Duration = 5.5 })
 	end
-	-- Fling 2 Barnacle Crab Raiders onto the open deck
-	MonsterEventService.SpawnCrabs(preset, 2)
+	-- Fling Barnacle Crab Raiders onto the open deck (1 Solo Normal / 2 Co-op from DifficultyConfig)
+	local pCount = math.max(1, #Players:GetPlayers())
+	MonsterEventService.SpawnCrabs(preset, DifficultyConfig.GetPhase2CrabCount(preset, pCount))
 end
 
 function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instance, _hitPos: Vector3, dmg: number, _knockback: number): boolean
@@ -473,8 +476,29 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 				})
 			end
 		else
+			-- Skill Counterplay: 2 shots during a tentacle's 2.2s rear-up telegraph INTERRUPT the slam!
+			for _, t in ipairs(_boss.Tentacles) do
+				if t.SlamState == "Telegraph" then
+					t.SlamInterruptHits += 1
+					if t.SlamInterruptHits >= 2 then
+						t.SlamState = "Idle"
+						t.SlamElapsed = 0
+						t.SlamInterruptHits = 0
+						_boss.HitFlashUntil = os.clock() + 0.35
+						if _alertRemote then
+							_alertRemote:FireAllClients({
+								Action = "Banner",
+								Kind = "Clear",
+								Text = "TENTACLE SLAM INTERRUPTED! NICE SHOT!",
+								Duration = 2.6,
+							})
+						end
+					end
+					break
+				end
+			end
 			if _boss.Phase == 1 and _boss.HP <= _boss.MaxHP * 0.5 then
-				triggerBossPhase2(_boss, DifficultyConfig.GetPreset("Normal"))
+				triggerBossPhase2(_boss, DifficultyConfig.GetActivePreset())
 			else
 				broadcastBossState(_boss)
 			end
@@ -573,6 +597,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 					if t and t.SlamState == "Idle" then
 						t.SlamState = "Telegraph"
 						t.SlamElapsed = 0
+						t.SlamInterruptHits = 0
 						local targetWorld = root.CFrame:PointToWorldSpace(t.SlamTargetLocal)
 						if _alertRemote then
 							_alertRemote:FireAllClients({

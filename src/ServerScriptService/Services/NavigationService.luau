@@ -9,8 +9,11 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
+local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
 
 local NavigationService = {}
 
@@ -33,6 +36,7 @@ export type NavState = {
 	JustHitReef: boolean,
 	ReefHitSide: number,
 	SteerInput: number,
+	Docked: boolean,
 	Arrived: boolean,
 }
 
@@ -40,11 +44,15 @@ local _x = 0
 local _z = 0
 local _yaw = 0
 local _speed = 0
-local _throttle: number = ShipConfig.DefaultThrottle
+local _throttle: number = 0.75 -- Continuous throttle frac: -1.0 (REV) .. 0 (STOP) .. 1.0 (CRUISE) .. 1.3 (OVERDRIVE)
+local _boilerHeat = 0 -- 0..100% Steam Pressure in OVERDRIVE
 local _steer = 0
+local _smoothSteer = 0
 local _helmsman: Player? = nil
 local _helmPart: BasePart? = nil
 local _prompt: ProximityPrompt? = nil
+local _hornRemote: RemoteEvent? = nil
+local _lastHornAt: { [Player]: number } = {}
 local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = nil
 local _lastInputAt: { [Player]: number } = {}
 local _lastAutoAt: { [Player]: number } = {}
@@ -57,6 +65,13 @@ local _reefCooldowns: { [string]: number } = {}
 local _salvageCount = 0
 local _salvageScore = 0
 local _collectedSalvage: { [string]: boolean } = {}
+local _detonatedMines: { [string]: boolean } = {}
+local _collectedBarrels: { [string]: boolean } = {}
+local _docked = true
+local _dockElapsed = 0
+local _anchorDropped = false
+local _castOffCb: (() -> ())? = nil
+local _lastVentAt = -100
 local _arrived = false
 
 local function maxThrottle(): number
@@ -69,6 +84,7 @@ local function updatePrompt()
 		return
 	end
 	local helmsman = _helmsman
+	prompt.Enabled = (helmsman == nil)
 	prompt.ActionText = if helmsman then "Leave the Helm" else "Take the Helm"
 	prompt.ObjectText = if helmsman then "Helm: " .. helmsman.DisplayName else "Ship's Wheel"
 end
@@ -93,7 +109,7 @@ local function releaseHelm()
 end
 
 local function canHoldHelm(player: Player): boolean
-	if _arrived then
+	if _arrived or Workspace:GetAttribute("VS07_PONRActive") == true then
 		return false
 	end
 	local character = player.Character
@@ -164,6 +180,8 @@ function NavigationService.Init(remotesFolder: Folder)
 
 	local helmRemote = ensureRemote("VS02_HelmInput")
 	local autoRemote = ensureRemote("VS02_ToggleAutopilot")
+	local leaveRemote = ensureRemote("VS08_LeaveHelm")
+	_hornRemote = ensureRemote("VS08_ShipHorn")
 
 	helmRemote.OnServerEvent:Connect(function(player: Player, steer: any, throttle: any)
 		if player ~= _helmsman or _arrived then
@@ -181,11 +199,33 @@ function NavigationService.Init(remotesFolder: Folder)
 		end
 		_lastInputAt[player] = now
 		_steer = math.clamp(steer, -1, 1)
-		_throttle = math.clamp(math.floor(throttle + 0.5), 0, maxThrottle())
+		_throttle = math.clamp(throttle, -1.0, 1.3)
+		if _anchorDropped and math.abs(_throttle) > 0.06 then
+			_anchorDropped = false
+			workspace:SetAttribute("VS08_AnchorDropped", false)
+		end
 	end)
 
+	leaveRemote.OnServerEvent:Connect(function(player: Player)
+		if player == _helmsman then
+			releaseHelm()
+		end
+	end)
+
+	if _hornRemote then
+		_hornRemote.OnServerEvent:Connect(function(player: Player)
+			if player ~= _helmsman then return end
+			local now = os.clock()
+			if now - (_lastHornAt[player] or 0) < 2.5 then return end
+			_lastHornAt[player] = now
+			if _hornRemote then
+				_hornRemote:FireAllClients({ Sender = player.DisplayName })
+			end
+		end)
+	end
+
 	autoRemote.OnServerEvent:Connect(function(player: Player)
-		if player ~= _helmsman or _arrived then
+		if player ~= _helmsman or _arrived or _docked then
 			return
 		end
 		local now = os.clock()
@@ -193,17 +233,38 @@ function NavigationService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastAutoAt[player] = now
-		_autopilotLeft = ShipConfig.AutopilotDurationSec
+		-- [F] DROP ANCHOR: Immediate safe emergency stop (0 st/s, 100% reef-safe while repairing; Storm Timer keeps ticking!)
+		_anchorDropped = true
+		_throttle = 0
+		_autopilotLeft = 0
+		workspace:SetAttribute("VS08_AnchorDropped", true)
 		releaseHelm()
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Clear",
+				Text = "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!",
+				Duration = 3.2,
+			})
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastInputAt[player] = nil
 		_lastAutoAt[player] = nil
+		_lastHornAt[player] = nil
 		if _helmsman == player then
 			releaseHelm()
 		end
 	end)
+end
+
+function NavigationService.ForceReleaseHelm()
+	if _helmsman then
+		releaseHelm()
+	end
 end
 
 -- Called every time the vessel is (re)built: wires the "Take the Helm" prompt onto the helm console collider.
@@ -226,6 +287,60 @@ function NavigationService.AttachVessel(vessel: Model)
 	prompt.Triggered:Connect(onPromptTriggered)
 	_prompt = prompt
 	updatePrompt()
+
+	-- Mount Sculpted Blender BridgeShipWheel & EngineTelegraph directly on Bridge Console (welded to HullRoot!)
+	local root = vessel.PrimaryPart
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local vs08 = assets and assets:FindFirstChild("VS08")
+	if root and vs08 then
+		local oldProps = vessel:FindFirstChild("VS08_BridgeProps")
+		if oldProps then oldProps:Destroy() end
+		local pFolder = Instance.new("Folder")
+		pFolder.Name = "VS08_BridgeProps"
+		pFolder.Parent = vessel
+
+		local function mountProp(tplName: string, offsetCF: CFrame, motorPartName: string)
+			local tpl = vs08:FindFirstChild(tplName)
+			if not (tpl and tpl:IsA("Model")) then return end
+			local clone = tpl:Clone()
+			clone.Name = tplName
+			clone.Parent = pFolder
+			clone:PivotTo(helm.CFrame * offsetCF)
+			local rp = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
+			if not rp then return end
+			for _, d in ipairs(clone:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Anchored = false
+					d.CanCollide = false
+					d.Massless = true
+				end
+			end
+			for _, d in ipairs(clone:GetDescendants()) do
+				if d:IsA("BasePart") and d ~= rp then
+					if d.Name == motorPartName then
+						local m = Instance.new("Motor6D")
+						m.Name = "RotorMotor"
+						m.Part0 = rp
+						m.Part1 = d
+						m.C0 = rp.CFrame:ToObjectSpace(d.CFrame)
+						m.Parent = d
+					else
+						local w = Instance.new("WeldConstraint")
+						w.Part0 = rp
+						w.Part1 = d
+						w.Parent = d
+					end
+				end
+			end
+			local rootW = Instance.new("WeldConstraint")
+			rootW.Part0 = root
+			rootW.Part1 = rp
+			rootW.Parent = rp
+		end
+
+		mountProp("BridgeShipWheel", CFrame.new(0, -1.6, 0.2) * CFrame.Angles(0, math.rad(180), 0), "Wheel_Rotor")
+		mountProp("EngineTelegraph", CFrame.new(3.0, -1.6, 0.2) * CFrame.Angles(0, math.rad(180), 0), "Telegraph_Lever")
+	end
 end
 
 function NavigationService.Reset()
@@ -233,9 +348,11 @@ function NavigationService.Reset()
 	_x = 0
 	_z = 0
 	_yaw = 0
-	_throttle = ShipConfig.DefaultThrottle
-	_speed = ShipConfig.ThrottleSpeeds[_throttle + 1]
+	_throttle = 0.0
+	_boilerHeat = 0
+	_speed = 0
 	_steer = 0
+	_smoothSteer = 0
 	_autopilotLeft = 0
 	_driftPhase = 0
 	_reefHits = 0
@@ -244,7 +361,21 @@ function NavigationService.Reset()
 	_salvageCount = 0
 	_salvageScore = 0
 	table.clear(_collectedSalvage)
+	table.clear(_detonatedMines)
+	table.clear(_collectedBarrels)
+	_docked = true
+	_dockElapsed = 0
+	_anchorDropped = false
+	_lastVentAt = -100
 	_arrived = false
+	workspace:SetAttribute("VS08_VoyagePhase", "DOCKED")
+	workspace:SetAttribute("VS08_AnchorDropped", false)
+	workspace:SetAttribute("VS08_DockingGrade", "")
+	workspace:SetAttribute("VS08_ThrottleFrac", _throttle)
+	workspace:SetAttribute("VS08_BoilerHeat", 0)
+	workspace:SetAttribute("VS08_SmoothSteer", 0)
+	workspace:SetAttribute("VS08_ShipSpeed", _speed)
+	workspace:SetAttribute("VS08_ReefWarnDir", 0)
 end
 
 -- Server-only QA helper for testing Fork / Reef / Salvage / Arrival in Play Solo.
@@ -258,11 +389,179 @@ function NavigationService.GetSpeed(): number
 	return _speed
 end
 
+function NavigationService.SetCastOffCallback(cb: () -> ())
+	_castOffCb = cb
+end
+
+function NavigationService.IsDocked(): boolean
+	return _docked
+end
+
+function NavigationService.TriggerCastOff()
+	if not _docked then
+		return
+	end
+	_docked = false
+	_throttle = math.max(_throttle, 0.75)
+	_speed = math.max(_speed, 4.5)
+	workspace:SetAttribute("VS08_VoyagePhase", "VOYAGE")
+	if _hornRemote then
+		_hornRemote:FireAllClients({
+			Sender = if _helmsman then _helmsman.DisplayName else "PORT CONTROL",
+			CastOff = true,
+		})
+	end
+	if _castOffCb then
+		_castOffCb()
+	end
+end
+
+function NavigationService.VentBoilerHeat(player: Player?): boolean
+	local now = os.clock()
+	if _boilerHeat < 25 or (now - _lastVentAt) < 6.0 then
+		return false
+	end
+	_lastVentAt = now
+	_boilerHeat = math.max(0, _boilerHeat - 35)
+	workspace:SetAttribute("VS08_BoilerHeat", _boilerHeat)
+	local rem = ReplicatedStorage:FindFirstChild("Remotes")
+	local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+	if alertEv and alertEv:IsA("RemoteEvent") then
+		alertEv:FireAllClients({ Action = "BoilerVent" })
+		alertEv:FireAllClients({
+			Action = "Banner",
+			Kind = "Clear",
+			Text = string.format("%s VENTED BOILER STEAM! (-35%% HEAT)", if player then player.DisplayName else "CREW"),
+			Duration = 2.4,
+		})
+	end
+	return true
+end
+
+local function hideBarrelVisual(barrelId: string)
+	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local barrels = if ocean then ocean:FindFirstChild("SupplyBarrels") else nil
+	local model = if barrels then barrels:FindFirstChild(barrelId) else nil
+	if model then
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Transparency = 1
+				desc.CanQuery = false
+			elseif desc:IsA("BillboardGui") then
+				desc.Enabled = false
+			end
+		end
+	end
+end
+
+function NavigationService.CollectSupplyBarrel(barrelId: string, shotByPlayer: boolean, shooter: Player?): boolean
+	if _collectedBarrels[barrelId] then
+		return false
+	end
+	local def: RouteCourse.SeaMineDef? = nil
+	for _, b in ipairs(RouteCourse.SupplyBarrels) do
+		if b.Id == barrelId then
+			def = b
+			break
+		end
+	end
+	if not def then
+		return false
+	end
+	_collectedBarrels[barrelId] = true
+	hideBarrelVisual(barrelId)
+	_salvageScore += def.BonusPoints
+	_boilerHeat = math.max(0, _boilerHeat - 20)
+	HullFloodingService.DrainAmount(10)
+	local rem = ReplicatedStorage:FindFirstChild("Remotes")
+	local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+	if alertEv and alertEv:IsA("RemoteEvent") then
+		alertEv:FireAllClients({
+			Action = "SupplyBarrelBurst",
+			Pos = Vector3.new(def.X, ShipConfig.OceanY + 3, def.Z),
+		})
+		alertEv:FireAllClients({
+			Action = "Banner",
+			Kind = "Clear",
+			Text = string.format(
+				"%s SUPPLY BARREL! +%d GOLD • -10%% WATER!",
+				if shotByPlayer and shooter then shooter.DisplayName else "CREW",
+				def.BonusPoints
+			),
+			Duration = 2.8,
+		})
+	end
+	return true
+end
+
+local function hideMineVisual(mineId: string)
+	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local mines = if ocean then ocean:FindFirstChild("SeaMines") else nil
+	local model = if mines then mines:FindFirstChild(mineId) else nil
+	if model then
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Transparency = 1
+				desc.CanQuery = false
+			elseif desc:IsA("BillboardGui") then
+				desc.Enabled = false
+			end
+		end
+	end
+end
+
+function NavigationService.DetonateSeaMine(mineId: string, shotByPlayer: boolean, shooter: Player?): boolean
+	if _detonatedMines[mineId] then
+		return false
+	end
+	local mineDef: RouteCourse.SeaMineDef? = nil
+	for _, m in ipairs(RouteCourse.SeaMines) do
+		if m.Id == mineId then
+			mineDef = m
+			break
+		end
+	end
+	if not mineDef then
+		return false
+	end
+	_detonatedMines[mineId] = true
+	hideMineVisual(mineId)
+	local blastPos = Vector3.new(mineDef.X, ShipConfig.OceanY + 3, mineDef.Z)
+	local rem = ReplicatedStorage:FindFirstChild("Remotes")
+	local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+	if shotByPlayer then
+		_salvageScore += mineDef.BonusPoints
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({ Action = "SeaMineBlast", Pos = blastPos, Safe = true })
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Clear",
+				Text = string.format("%s CLEARED SEA MINE! (+%d GOLD)", if shooter then shooter.DisplayName else "CREW", mineDef.BonusPoints),
+				Duration = 2.8,
+			})
+		end
+	else
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({ Action = "SeaMineBlast", Pos = blastPos, Safe = false })
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Kraken",
+				Text = "SEA MINE HIT THE HULL! PATCH THE BREACH!",
+				Duration = 3.5,
+			})
+		end
+	end
+	return true
+end
+
 function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: number?): NavState
 	if RunService:IsStudio() then
 		local devPos = Workspace:GetAttribute("VS02_DevShipPos")
 		if typeof(devPos) == "Vector3" then
 			Workspace:SetAttribute("VS02_DevShipPos", nil)
+			if _docked then
+				NavigationService.TriggerCastOff()
+			end
 			_x = devPos.X
 			_z = math.clamp(devPos.Z, -RouteCourse.RouteLength, 0)
 			_yaw = 0
@@ -279,10 +578,66 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 	local justHitReef = false
 	local reefHitSide = 0
 
+	if _docked and not _arrived then
+		_dockElapsed += dt
+		local coopFallback = (#Players:GetPlayers() > 1) and (_dockElapsed >= 25.0)
+		if _throttle > 0.10 or coopFallback then
+			NavigationService.TriggerCastOff()
+		else
+			workspace:SetAttribute("VS08_ThrottleFrac", _throttle)
+			workspace:SetAttribute("VS08_BoilerHeat", _boilerHeat)
+			workspace:SetAttribute("VS08_SmoothSteer", _smoothSteer)
+			workspace:SetAttribute("VS08_ShipSpeed", 0)
+			return {
+				X = 0, Z = 0, Yaw = 0, Speed = 0, Throttle = _throttle,
+				Progress = 0, ProgressPct = 0, Lateral = 0, CorridorHalf = halfW,
+				Helmsman = if _helmsman then _helmsman.DisplayName else "",
+				AutopilotLeft = 0, LaneName = "PORT",
+				SalvageCount = _salvageCount, SalvageScore = _salvageScore, ReefHits = _reefHits,
+				JustHitReef = false, ReefHitSide = 0, SteerInput = 0,
+				Docked = true, Arrived = false,
+			}
+		end
+	end
+
 	if not _arrived then
+		-- Weighty Steering Momentum (smooth inertia toward helm steer input!)
+		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * 3.8, 0, 1)
+
+		-- Boiler Heat / Steam Pressure in OVERDRIVE (> 1.02)
+		local inOverdrive = (_throttle > 1.02) and ((engineFactor or 1) > 0.5)
+		if inOverdrive then
+			_boilerHeat = math.min(100, _boilerHeat + 14.5 * dt)
+			if _boilerHeat >= 100 then
+				-- Overheated! Trigger Engine Fault (+50% Fire) & step throttle down
+				_boilerHeat = 45
+				_throttle = 0.60
+				CrisisSystemsService.TriggerCrisis("Engine")
+				if math.random() < 0.5 then
+					CrisisSystemsService.TriggerCrisis("Fire")
+				end
+			end
+		else
+			_boilerHeat = math.max(0, _boilerHeat - 12.0 * dt)
+		end
+
+		-- Continuous Target Speed: -1.0 (-9 st/s REV) .. 0 (STOP) .. 1.0 (16.5 st/s CRUISE) .. 1.3 (22.5 st/s OVERDRIVE!)
+		local baseTarget: number
+		if _throttle < -0.04 then
+			baseTarget = _throttle * 9.0
+		elseif _throttle <= 0.04 then
+			baseTarget = 0
+		elseif _throttle <= 1.0 then
+			baseTarget = _throttle * 16.5
+		else
+			baseTarget = 16.5 + (_throttle - 1.0) * 20.0
+		end
+
 		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * 0.35
-		local targetSpeed: number = ShipConfig.ThrottleSpeeds[_throttle + 1] * waterDrag * (engineFactor or 1)
-		local accel = ShipConfig.NavAccel * dt
+		local krakenDrag = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0
+		local targetSpeed = if _anchorDropped then 0 else (baseTarget * waterDrag * (engineFactor or 1) * krakenDrag)
+		local isBraking = _anchorDropped or ((targetSpeed < _speed) and (_throttle < 0.05))
+		local accel = (if _anchorDropped then ShipConfig.NavAccel * 3.8 elseif isBraking then ShipConfig.NavAccel * 1.9 else ShipConfig.NavAccel) * dt
 		if _speed < targetSpeed then
 			_speed = math.min(targetSpeed, _speed + accel)
 		else
@@ -290,10 +645,12 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		end
 
 		local yawRate = 0
-		if helmsman then
+		if _anchorDropped then
+			yawRate = 0
+		elseif helmsman then
 			-- 1. Manual Helm: full steering authority (works forward and reverse)
 			local speedFactor = math.clamp(math.abs(_speed) / 12, 0.35, 1.25)
-			yawRate = -_steer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag
+			yawRate = -_smoothSteer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag
 		elseif _autopilotLeft > 0 then
 			-- 2. Autopilot Trim (13s): follows lane centerline, does NOT dodge reefs
 			_autopilotLeft = math.max(0, _autopilotLeft - dt)
@@ -380,6 +737,35 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
+		-- Shootable Naval Sea Mines hull collision (Act 3 Risky Lane)
+		for _, mine in ipairs(RouteCourse.SeaMines) do
+			if not _detonatedMines[mine.Id] then
+				local dx = _x - mine.X
+				local dz = _z - mine.Z
+				local hitR = mine.Radius + 28
+				if (dx * dx + dz * dz) <= hitR * hitR then
+					NavigationService.DetonateSeaMine(mine.Id, false, nil)
+					_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
+					_reefHits += 1
+					justHitReef = true
+					reefHitSide = if dx >= 0 then 1 else -1
+					break
+				end
+			end
+		end
+
+		-- Shootable Floating Supply Barrels hull graze / pickup
+		for _, barrel in ipairs(RouteCourse.SupplyBarrels) do
+			if not _collectedBarrels[barrel.Id] then
+				local dx = _x - barrel.X
+				local dz = _z - barrel.Z
+				local hitR = barrel.Radius + 28
+				if (dx * dx + dz * dz) <= hitR * hitR then
+					NavigationService.CollectSupplyBarrel(barrel.Id, false, nil)
+				end
+			end
+		end
+
 		-- Floating Salvage pickup
 		for _, crate in ipairs(RouteCourse.SalvageCrates) do
 			if not _collectedSalvage[crate.Id] then
@@ -394,16 +780,51 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Arrival Gate
+		-- Reef Sonar Scanner (< 95 studs ahead of bow) for Captain Warning
+		local reefWarnDir = 0
+		local closestAhead = 95
+		for _, reef in ipairs(RouteCourse.Reefs) do
+			local dzAhead = _z - reef.Z -- positive when reef is ahead (-Z)
+			if dzAhead > 18 and dzAhead < closestAhead then
+				local dxSide = reef.X - _x
+				if math.abs(dxSide) < (reef.Radius + 28) then
+					closestAhead = dzAhead
+					-- If reef is on left (dxSide <= 0), warn -1 (steer right); if right, warn +1 (steer left)
+					reefWarnDir = if dxSide <= 0 then -1 else 1
+				end
+			end
+		end
+		workspace:SetAttribute("VS08_ReefWarnDir", reefWarnDir)
+
+		-- Arrival Gate (Smooth Berth <= 9 st/s -> +200 | Slapstick Crash Dock > 9 st/s -> +50)
 		if -_z >= RouteCourse.RouteLength then
+			local arrivalSpeed = math.abs(_speed)
+			local isSmooth = arrivalSpeed <= 9.0
+			local dockBonus = if isSmooth then 200 else 50
+			local dockGrade = if isSmooth then "SMOOTH" else "CRASH"
+			_salvageScore += dockBonus
+			workspace:SetAttribute("VS08_DockingGrade", dockGrade)
+			workspace:SetAttribute("VS08_VoyagePhase", "ARRIVED")
+
 			_z = -RouteCourse.RouteLength
 			_arrived = true
 			_speed = 0
-			_throttle = 1 -- STOP
+			_throttle = 0
 			_autopilotLeft = 0
 			releaseHelm()
+
+			local rem = ReplicatedStorage:FindFirstChild("Remotes")
+			local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+			if alertEv and alertEv:IsA("RemoteEvent") then
+				alertEv:FireAllClients({ Action = "DockingClimax", Grade = dockGrade, Bonus = dockBonus })
+			end
 		end
 	end
+
+	workspace:SetAttribute("VS08_ThrottleFrac", _throttle)
+	workspace:SetAttribute("VS08_BoilerHeat", _boilerHeat)
+	workspace:SetAttribute("VS08_SmoothSteer", _smoothSteer)
+	workspace:SetAttribute("VS08_ShipSpeed", _speed)
 
 	local progress = math.clamp(-_z, 0, RouteCourse.RouteLength)
 	return {
@@ -424,7 +845,8 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		ReefHits = _reefHits,
 		JustHitReef = justHitReef,
 		ReefHitSide = reefHitSide,
-		SteerInput = if _helmsman then _steer else 0,
+		SteerInput = if _helmsman then _smoothSteer else 0,
+		Docked = _docked,
 		Arrived = _arrived,
 	}
 end

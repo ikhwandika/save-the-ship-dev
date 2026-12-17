@@ -12,6 +12,7 @@ local NavigationService = require(script.Parent:WaitForChild("NavigationService"
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
+local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -39,9 +40,13 @@ local _joltRollDeg = 0
 local _lastWaterLevel = 0
 local _bowSpray: ParticleEmitter? = nil
 local _sternWake: ParticleEmitter? = nil
+local _wakePort: ParticleEmitter? = nil
+local _wakeStbd: ParticleEmitter? = nil
+local _revFoam: ParticleEmitter? = nil
 local _oobRecoveries = 0
 local _ragdollTokens: { [Player]: number } = {}
 local _ragdollActive: { [Player]: boolean } = {}
+local _overboardRescue: { [Player]: boolean } = {}
 
 local function getHullRoot(): BasePart?
 	if _hullRoot and _hullRoot.Parent then
@@ -57,6 +62,7 @@ end
 function ShipPhysicsRagdollService.ClearPlayerState(player: Player)
 	_ragdollTokens[player] = nil
 	_ragdollActive[player] = nil
+	_overboardRescue[player] = nil
 end
 
 function ShipPhysicsRagdollService.AttachVessel(vessel: Model)
@@ -69,6 +75,37 @@ function ShipPhysicsRagdollService.AttachVessel(vessel: Model)
 	_bowSpray = if bowPart then bowPart:FindFirstChild("BowSpray") :: ParticleEmitter? else nil
 	local sternPart = vessel:FindFirstChild("SternWakePart")
 	_sternWake = if sternPart then sternPart:FindFirstChild("SternWake") :: ParticleEmitter? else nil
+
+	-- Create or reuse V-Shaped Stern Wake & Reverse Foam ONCE per vessel (never inside 10 Hz loop!)
+	local function ensureWake(name: string, attPos: Vector3, spread: Vector2): ParticleEmitter
+		local attName = name .. "_Att"
+		local att = root:FindFirstChild(attName)
+		if not (att and att:IsA("Attachment")) then
+			att = Instance.new("Attachment")
+			att.Name = attName
+			att.Position = attPos
+			att.Parent = root
+		end
+		local pe = att:FindFirstChild(name)
+		if pe and pe:IsA("ParticleEmitter") then
+			return pe
+		end
+		local np = Instance.new("ParticleEmitter")
+		np.Name = name
+		np.Color = ColorSequence.new(Color3.fromRGB(225, 244, 255), Color3.fromRGB(145, 200, 230))
+		np.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.2), NumberSequenceKeypoint.new(1, 9.5) })
+		np.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+		np.Lifetime = NumberRange.new(1.2, 2.0)
+		np.Speed = NumberRange.new(4, 12)
+		np.SpreadAngle = spread
+		np.EmissionDirection = Enum.NormalId.Back
+		np.Rate = 0
+		np.Parent = att
+		return np
+	end
+	_wakePort = ensureWake("VS08_WakePort", Vector3.new(-16, -4.5, 66), Vector2.new(18, 8))
+	_wakeStbd = ensureWake("VS08_WakeStarboard", Vector3.new(16, -4.5, 66), Vector2.new(18, 8))
+	_revFoam = ensureWake("VS08_ReverseFoam", Vector3.new(0, -4.2, 68), Vector2.new(55, 22))
 
 	if FeatureFlags.MovingShipFallbackToAnchored then
 		root.Anchored = true
@@ -288,6 +325,16 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				HullFloodingService.SpawnBreach()
 				_joltPitchDeg = 6.5
 				_joltRollDeg = (if nav.ReefHitSide ~= 0 then nav.ReefHitSide else 1) * 8.5
+				local rem = ReplicatedStorage:FindFirstChild("Remotes")
+				local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+				if alertEv and alertEv:IsA("RemoteEvent") then
+					alertEv:FireAllClients({
+						Action = "Banner",
+						Kind = "Kraken",
+						Text = "REEF IMPACT! HULL BREACHED BELOW DECK!",
+						Duration = 3.2,
+					})
+				end
 				for _, player in ipairs(Players:GetPlayers()) do
 					if not ShipPhysicsRagdollService.IsRagdolled(player) then
 						ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(6, 11, 7))
@@ -300,32 +347,39 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			end)
 			_lastWaterLevel = flood.WaterLevel
 
-			-- 10x Dynamic Ship Physics: Compound Zone Waves + Flood Draft/List + Steering Heel + Reef Impact Jolt
+			-- 10x Dynamic Ship Physics: Compound Zone Waves + Storm Swell + Weighty Banking Heel + Throttle Bow-Pitch
 			local zoneMult = if nav.LaneName == "RISKY"
 				then 1.75
 				elseif nav.LaneName == "SPRINT" then 1.55
 				elseif nav.LaneName == "S-CURVE" then 1.35
 				elseif nav.LaneName == "SAFE" then 1.25
 				else 1.0
+			local krakenActive = (tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0) < 0.99
+			local stormMult = if krakenActive then 1.55 else 1.0
+			local waveMult = zoneMult * stormMult
 
-			local rollWaveDeg = ShipConfig.MaxRollDeg * zoneMult * (
+			local rollWaveDeg = ShipConfig.MaxRollDeg * waveMult * (
 				0.72 * math.sin((_simTime / ShipConfig.WaveRollPeriod) * math.pi * 2)
 				+ 0.28 * math.sin((_simTime / (ShipConfig.WaveRollPeriod * 0.53)) * math.pi * 2 + 1.1)
 			)
-			local pitchWaveDeg = ShipConfig.MaxPitchDeg * zoneMult * (
+			local pitchWaveDeg = ShipConfig.MaxPitchDeg * waveMult * (
 				0.75 * math.sin((_simTime / ShipConfig.WavePitchPeriod) * math.pi * 2)
 				+ 0.25 * math.sin((_simTime / (ShipConfig.WavePitchPeriod * 0.61)) * math.pi * 2 + 0.7)
 			)
-			local heaveY = ShipConfig.WaveHeaveAmp * zoneMult * (
+			local heaveY = ShipConfig.WaveHeaveAmp * waveMult * (
 				0.75 * math.sin((_simTime / 3.8) * math.pi * 2)
 				+ 0.25 * math.sin((_simTime / 2.1) * math.pi * 2 + 0.5)
 			)
 
 			local alpha = math.clamp(dt * 3.0, 0, 1)
 			_currentListDeg += (flood.ListBias * 7.5 - _currentListDeg) * alpha
-			local targetHeel = nav.SteerInput * 4.5 * math.clamp(math.abs(nav.Speed) / 14, 0, 1)
+			-- Weighty Banking Heel (±7.5 deg at FULL/OVERDRIVE speed!)
+			local targetHeel = nav.SteerInput * 7.5 * math.clamp(math.abs(nav.Speed) / 15, 0, 1.25)
 			_currentHeelDeg += (targetHeel - _currentHeelDeg) * alpha
 
+			-- Throttle Bow-Pitch (+2.6 deg lift at OVERDRIVE/FULL, -2.2 deg dip on STOP/REV brake!)
+			local thrFrac = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
+			local targetThrottlePitch = if thrFrac > 0.8 then (thrFrac - 0.5) * 3.2 elseif thrFrac < 0.05 then -2.2 else 0.4
 			local decay = math.exp(-dt * 2.8)
 			_joltPitchDeg *= decay
 			_joltRollDeg *= decay
@@ -336,7 +390,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			local sinkPitch = tonumber(workspace:GetAttribute("VS07_SinkPitchDeg")) or 0
 			local sinkDepth = tonumber(workspace:GetAttribute("VS07_SinkDepthStuds")) or 0
 			local totalRollDeg = rollWaveDeg + _currentListDeg + _currentHeelDeg + _joltRollDeg + krakenList + waveRoll + sinkRoll
-			local totalPitchDeg = pitchWaveDeg + _joltPitchDeg + sinkPitch
+			local totalPitchDeg = pitchWaveDeg + _joltPitchDeg + targetThrottlePitch + sinkPitch
 			_currentRollDeg = totalRollDeg
 			_currentPitchDeg = totalPitchDeg
 
@@ -346,7 +400,16 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			if _bowSpray then
 				_bowSpray.Enabled = nav.Speed > 2
-				_bowSpray.Rate = math.max(0, nav.Speed) * 2.6
+				_bowSpray.Rate = math.max(0, nav.Speed) * 3.2
+			end
+			-- Dynamic V-Shaped Stern Ocean Wake & Reverse Foam (cached once in AttachVessel!)
+			if _wakePort and _wakeStbd then
+				local fwdRate = if nav.Speed > 2 then nav.Speed * 1.8 else 0
+				_wakePort.Rate = fwdRate
+				_wakeStbd.Rate = fwdRate
+			end
+			if _revFoam then
+				_revFoam.Rate = if nav.Speed < -0.5 then math.abs(nav.Speed) * 6.5 else 0
 			end
 			if _sternWake then
 				_sternWake.Enabled = math.abs(nav.Speed) > 1
@@ -378,6 +441,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				SalvageCount = nav.SalvageCount,
 				SalvageScore = nav.SalvageScore,
 				ReefHits = nav.ReefHits,
+				Docked = nav.Docked,
 				Arrived = nav.Arrived,
 				WaterLevel = flood.WaterLevel,
 				ActiveBreaches = flood.ActiveBreaches,
@@ -409,7 +473,11 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			for _, player in ipairs(Players:GetPlayers()) do
 				local character = player.Character
 				local hrp = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-				if hrp and hrp:IsA("BasePart") then
+				if character and hrp and hrp:IsA("BasePart") then
+					local graceUntil = tonumber(character:GetAttribute("VS08_SpawnGraceUntil")) or 0
+					if os.clock() < graceUntil then
+						continue
+					end
 					local localPos = root.CFrame:PointToObjectSpace(hrp.Position)
 					local outOfHullX = math.abs(localPos.X) > ShipConfig.ContainmentHalfX
 					local outOfHullY = localPos.Y < ShipConfig.ContainmentMinY or localPos.Y > ShipConfig.ContainmentMaxY
@@ -417,12 +485,53 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 					local belowOcean = hrp.Position.Y < (ShipConfig.OceanY + ShipConfig.OOBKillOffsetY)
 
 					if outOfHullX or outOfHullY or outOfHullZ or belowOcean then
+						-- During PONR Evacuation, players are allowed in the ocean to swim to the Lifeboat!
+						if workspace:GetAttribute("VS07_PONRActive") == true then
+							continue
+						end
+						if _overboardRescue[player] then
+							continue
+						end
+						_overboardRescue[player] = true
 						_oobRecoveries += 1
-						_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
-						ShipPhysicsRagdollService.RecoverRagdoll(player)
-						hrp.AssemblyLinearVelocity = Vector3.zero
-						hrp.AssemblyAngularVelocity = Vector3.zero
-						hrp.CFrame = ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+						local droppedTool = ToolRoleService.ClearPlayerTool(player)
+						local rem = ReplicatedStorage:FindFirstChild("Remotes")
+						local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+						if alertEv and alertEv:IsA("RemoteEvent") then
+							alertEv:FireClient(player, {
+								Action = "ManOverboard",
+								Duration = 3.0,
+								DroppedTool = droppedTool,
+								Text = if droppedTool
+									then "MAN OVERBOARD! TOOL DROPPED — PULLING ABOARD (3s)..."
+									else "MAN OVERBOARD! PULLING ABOARD (3s)...",
+							})
+						end
+						task.delay(3.0, function()
+							_overboardRescue[player] = nil
+							if player.Parent == nil or workspace:GetAttribute("VS07_PONRActive") == true then
+								return
+							end
+							local c2 = player.Character
+							local hrp2 = if c2 then c2:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+							if hrp2 and hrp2:IsA("BasePart") then
+								_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
+								ShipPhysicsRagdollService.RecoverRagdoll(player)
+								hrp2.AssemblyLinearVelocity = Vector3.zero
+								hrp2.AssemblyAngularVelocity = Vector3.zero
+								hrp2.CFrame = ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+								if alertEv and alertEv:IsA("RemoteEvent") then
+									alertEv:FireClient(player, {
+										Action = "Banner",
+										Kind = "Clear",
+										Text = if droppedTool
+											then "PULLED ABOARD! GRAB TOOL FROM RACK!"
+											else "MAN OVERBOARD PULLED BACK ABOARD!",
+										Duration = 2.6,
+									})
+								end
+							end
+						end)
 					end
 				end
 			end

@@ -73,11 +73,43 @@ local function ensureRemotes()
 	WeaponCombatService.Init(_remotesFolder)
 	MonsterEventService.Init(_remotesFolder)
 	DisasterEventService.Init(_remotesFolder)
-	PacingDirectorService.Init(_remotesFolder)
-	WeaponCombatService.SetHitHandler(MonsterEventService.ApplyShotDamage)
+	PacingDirectorService.Init(_remotesFolder, function()
+		LifeboatPONRService.TriggerPONR()
+	end)
+	WeaponCombatService.SetHitHandler(function(shooter: Player, targetPart: Instance, hitPos: Vector3, dmg: number, knockback: number): boolean
+		local mineId = targetPart:GetAttribute("VS08_SeaMineId")
+		if type(mineId) ~= "string" then
+			local pm = targetPart:FindFirstAncestorOfClass("Model")
+			mineId = if pm then pm:GetAttribute("VS08_SeaMineId") else nil
+		end
+		if type(mineId) == "string" then
+			return NavigationService.DetonateSeaMine(mineId, true, shooter)
+		end
+
+		local barrelId = targetPart:GetAttribute("VS08_SupplyBarrelId")
+		if type(barrelId) ~= "string" then
+			local pm = targetPart:FindFirstAncestorOfClass("Model")
+			barrelId = if pm then pm:GetAttribute("VS08_SupplyBarrelId") else nil
+		end
+		if type(barrelId) == "string" then
+			return NavigationService.CollectSupplyBarrel(barrelId, true, shooter)
+		end
+
+		return MonsterEventService.ApplyShotDamage(shooter, targetPart, hitPos, dmg, knockback)
+	end)
+	NavigationService.SetCastOffCallback(function()
+		if _phase == "DOCKED" then
+			_phase = "VOYAGE"
+		end
+		PacingDirectorService.OnCastOff()
+	end)
+	CrisisSystemsService.SetBoilerVentCallback(function(player: Player)
+		NavigationService.VentBoilerHeat(player)
+	end)
 	LifeboatPONRService.Init(_remotesFolder, function()
 		VoyageSessionService.ResetRound()
 	end, function()
+		NavigationService.ForceReleaseHelm()
 		MonsterEventService.Reset()
 		DisasterEventService.Reset()
 	end)
@@ -94,6 +126,7 @@ local function isRateLimited(player: Player): boolean
 end
 
 local function placeCharacterOnDeck(player: Player, character: Model)
+	character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 2.5)
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
 	if not hrp or player.Character ~= character then
 		return
@@ -126,12 +159,14 @@ function VoyageSessionService.StartRound()
 	end
 
 	_roundId += 1
-	_phase = "VOYAGE"
+	_phase = "DOCKED"
 	local trove = Trove.new()
 	_roundTrove = trove
 
 	local vessel = ShipBuilderService.EnsureBuilt()
 	ShipBuilderService.ResetSalvageVisuals()
+	ShipBuilderService.ResetSeaMines()
+	ShipBuilderService.ResetSupplyBarrels()
 	ShipPhysicsRagdollService.AttachVessel(vessel)
 	NavigationService.AttachVessel(vessel)
 	NavigationService.Reset()
@@ -165,7 +200,7 @@ function VoyageSessionService.StartRound()
 			_phase = "ARRIVED"
 		end
 		LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, snap.Arrived == true)
-		if not LifeboatPONRService.IsActive() then
+		if not LifeboatPONRService.IsActive() and not snap.Docked then
 			PacingDirectorService.Step(
 				dt,
 				snap.ProgressPct or 0,

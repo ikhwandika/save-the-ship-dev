@@ -556,6 +556,21 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 			LifeboatPONRService.TriggerHarborArrival()
 		end
 	end)
+
+	-- Clean up carrier/seated/ready state on disconnect (zero leaks!)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		if _chestCarrier == player then
+			dropChestFromCarrier(player, Vector3.zero)
+		end
+		if _seatWelds[player] then
+			_seatWelds[player]:Destroy()
+			_seatWelds[player] = nil
+		end
+		_boarded[player] = nil
+		_readyPlayers[player] = nil
+		_lastShoutAt[player] = nil
+		updateLifeboatCounter()
+	end)
 end
 
 function LifeboatPONRService.AttachVessel(vessel: Model)

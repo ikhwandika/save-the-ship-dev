@@ -184,19 +184,20 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	folder.Name = ShipConfig.OceanFolderName
 	folder.Parent = Workspace
 
-	createPart({
+	local oceanPlane = createPart({
 		Name = "OceanPlane",
-		Size = Vector3.new(2800, 1, 2800),
-		CFrame = CFrame.new(0, ShipConfig.OceanY - 0.5, -800),
-		Color = Color3.fromRGB(28, 134, 206),
-		Material = Enum.Material.SmoothPlastic,
-		Transparency = 0.1,
+		Size = Vector3.new(2048, 1, 2048),
+		CFrame = CFrame.new(0, ShipConfig.OceanY - 0.52, -800),
+		Color = Color3.fromRGB(24, 138, 192),
+		Material = Enum.Material.Foil,
+		Transparency = 0.06,
 		CanCollide = false,
 		CanQuery = false,
 		Anchored = true,
 		Massless = false,
 		Parent = folder,
 	})
+	oceanPlane.Reflectance = 0.08
 
 	-- Curved outer channel buoys + Fork Island inner buoys
 	local stepZ = 120
@@ -871,14 +872,15 @@ function ShipBuilderService.BuildVessel(): Model
 			Name = "WaterStrip_" .. tostring(i),
 			Size = Vector3.new(widthX, 0.4, lenZ),
 			CFrame = baseCF * CFrame.new(0, -2.3, midZ),
-			Color = Color3.fromRGB(36, 158, 224),
-			Material = Enum.Material.SmoothPlastic,
+			Color = Color3.fromRGB(24, 138, 192),
+			Material = Enum.Material.Foil,
 			Transparency = 1,
 			CanCollide = false,
 			CanQuery = false,
 			Massless = true,
 			Parent = waterFolder,
 		})
+		wp.Reflectance = 0.08
 		wp:SetAttribute("BaseX", widthX)
 		wp:SetAttribute("BaseZSize", lenZ)
 		wp:SetAttribute("BaseZOffset", midZ)

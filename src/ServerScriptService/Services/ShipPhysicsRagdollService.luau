@@ -458,7 +458,11 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			for _, player in ipairs(Players:GetPlayers()) do
 				local character = player.Character
 				local hrp = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-				if hrp and hrp:IsA("BasePart") then
+				if character and hrp and hrp:IsA("BasePart") then
+					local graceUntil = tonumber(character:GetAttribute("VS08_SpawnGraceUntil")) or 0
+					if os.clock() < graceUntil then
+						continue
+					end
 					local localPos = root.CFrame:PointToObjectSpace(hrp.Position)
 					local outOfHullX = math.abs(localPos.X) > ShipConfig.ContainmentHalfX
 					local outOfHullY = localPos.Y < ShipConfig.ContainmentMinY or localPos.Y > ShipConfig.ContainmentMaxY

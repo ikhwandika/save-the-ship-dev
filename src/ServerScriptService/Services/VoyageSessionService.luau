@@ -126,6 +126,7 @@ local function isRateLimited(player: Player): boolean
 end
 
 local function placeCharacterOnDeck(player: Player, character: Model)
+	character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 2.5)
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
 	if not hrp or player.Character ~= character then
 		return

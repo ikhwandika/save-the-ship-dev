@@ -946,6 +946,34 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
+	-- Live Act 1 Harbor Control Radar rotation & Overhead Departure Board status sync!
+	if z > -600 then
+		local mw = Workspace:FindFirstChild("MaritimeWorld")
+		local act1 = mw and mw:FindFirstChild("Act1_DeparturePort")
+		local radar = act1 and act1:FindFirstChild("Meso") and act1.Meso:FindFirstChild("HarborRadarPivot")
+		if radar and radar:IsA("BasePart") then
+			local bar = radar:FindFirstChild("RadarBar")
+			local ang = now * 1.15
+			if bar and bar:IsA("BasePart") then
+				bar.CFrame = CFrame.new(radar.Position + Vector3.new(0, 3.0, 0)) * CFrame.Angles(0, ang, 0)
+			end
+		end
+		local depBoard = act1 and act1:FindFirstChild("Gameplay") and act1.Gameplay:FindFirstChild("DepartureBoardGantry")
+		local dGui = depBoard and depBoard:FindFirstChild("DepartureGui")
+		local dStatus = dGui and dGui:FindFirstChild("Status")
+		if dStatus and dStatus:IsA("TextLabel") then
+			local isDocked = Workspace:GetAttribute("VS08_Docked") == true
+			local forecast = tostring(Workspace:GetAttribute("VS08_ForecastName") or "CLEAR SEAS")
+			if isDocked then
+				dStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
+				dStatus.Text = string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
+			else
+				dStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
+				dStatus.Text = string.format("⚓ CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+			end
+		end
+	end
+
 	-- Track 4-Act Maritime Biome at 4 Hz & Rotate Grand Lighthouse Beam ONLY when visible (Z < -2600)
 	local z = if root then root.Position.Z else 0
 	if now - lastBiomeCheckAt >= 0.25 then

@@ -148,22 +148,31 @@ function ShipPhysicsRagdollService.ResetShipTransform()
 	end
 end
 
+local function uprightShipCFrame(root: BasePart, localOffset: Vector3): CFrame
+	local worldPos = root.CFrame:PointToWorldSpace(localOffset)
+	local fwd = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	if fwd.Magnitude < 0.01 then
+		return CFrame.new(worldPos)
+	end
+	return CFrame.lookAt(worldPos, worldPos + fwd.Unit)
+end
+
 function ShipPhysicsRagdollService.GetSafeRecoveryCFrame(): CFrame
 	local root = getHullRoot()
 	if not root then
-		return ShipConfig.StartCFrame * CFrame.new(0, 14.5, 24)
+		return ShipConfig.StartCFrame * CFrame.new(0, 17.8, 24)
 	end
 	local att = root:FindFirstChild("SafeRecoveryPoint")
 	if att and att:IsA("Attachment") then
-		return root.CFrame * CFrame.new(att.Position)
+		return uprightShipCFrame(root, att.Position)
 	end
-	return root.CFrame * CFrame.new(0, 14.5, 24)
+	return uprightShipCFrame(root, Vector3.new(0, 17.8, 44))
 end
 
 function ShipPhysicsRagdollService.GetDeckSpawnCFrame(slotIndex: number): CFrame
 	local root = getHullRoot()
 	if not root then
-		return ShipConfig.StartCFrame * CFrame.new(0, 14.5, 0)
+		return ShipConfig.StartCFrame * CFrame.new(0, 17.8, 0)
 	end
 	local spawns = root:FindFirstChild("DeckSpawns")
 	if spawns then
@@ -171,11 +180,16 @@ function ShipPhysicsRagdollService.GetDeckSpawnCFrame(slotIndex: number): CFrame
 		if #list > 0 then
 			local picked = list[((slotIndex - 1) % #list) + 1]
 			if picked:IsA("Attachment") then
-				return root.CFrame * CFrame.new(picked.Position)
+				return uprightShipCFrame(root, picked.Position)
 			end
 		end
 	end
 	return ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+end
+
+function ShipPhysicsRagdollService.GetShipLinearVelocity(): Vector3
+	local root = getHullRoot()
+	return if root then root.AssemblyLinearVelocity else Vector3.zero
 end
 
 function ShipPhysicsRagdollService.RecoverRagdoll(player: Player)
@@ -489,37 +503,74 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 						if workspace:GetAttribute("VS07_PONRActive") == true then
 							continue
 						end
+						local hum = character:FindFirstChildOfClass("Humanoid")
+						if not hum or hum.Health <= 0 then
+							continue
+						end
+
+						-- Case A: Hull Floor Tunneling (still inside ship X/Z footprint, clipped beneath floor!) -> Instant free snap-back!
+						local tunneledBelowHull = (not outOfHullX) and (not outOfHullZ) and (localPos.Y < ShipConfig.ContainmentMinY)
+						if tunneledBelowHull and not _overboardRescue[player] then
+							_oobRecoveries += 1
+							_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
+							ShipPhysicsRagdollService.RecoverRagdoll(player)
+							hrp.Anchored = false
+							character:PivotTo(ShipPhysicsRagdollService.GetSafeRecoveryCFrame())
+							hrp.AssemblyLinearVelocity = root.AssemblyLinearVelocity
+							hrp.AssemblyAngularVelocity = Vector3.zero
+							continue
+						end
+
+						-- Case B: True Man Overboard (fell into ocean outside hull) -> Float safely on surface so void (-500) NEVER kills them!
 						if _overboardRescue[player] then
+							-- Keep buoyant at sea surface during countdown
+							if hrp.Position.Y < (ShipConfig.OceanY - 1.5) then
+								hrp.Anchored = true
+								hrp.CFrame = CFrame.new(hrp.Position.X, ShipConfig.OceanY + 1.2, hrp.Position.Z)
+								hrp.AssemblyLinearVelocity = Vector3.zero
+							end
 							continue
 						end
 						_overboardRescue[player] = true
 						_oobRecoveries += 1
+
+						-- Hold player safely afloat at ocean surface during 2.5s pull-aboard (prevents FallenPartsDestroyHeight death!)
+						hrp.Anchored = true
+						hrp.CFrame = CFrame.new(hrp.Position.X, math.max(hrp.Position.Y, ShipConfig.OceanY + 1.2), hrp.Position.Z)
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						hrp.AssemblyAngularVelocity = Vector3.zero
+
 						local droppedTool = ToolRoleService.ClearPlayerTool(player)
 						local rem = ReplicatedStorage:FindFirstChild("Remotes")
 						local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
 						if alertEv and alertEv:IsA("RemoteEvent") then
 							alertEv:FireClient(player, {
 								Action = "ManOverboard",
-								Duration = 3.0,
+								Duration = 2.5,
 								DroppedTool = droppedTool,
 								Text = if droppedTool
-									then "MAN OVERBOARD! TOOL DROPPED — PULLING ABOARD (3s)..."
-									else "MAN OVERBOARD! PULLING ABOARD (3s)...",
+									then "MAN OVERBOARD! TOOL DROPPED — PULLING ABOARD (2.5s)..."
+									else "MAN OVERBOARD! PULLING ABOARD (2.5s)...",
 							})
 						end
-						task.delay(3.0, function()
+						task.delay(2.5, function()
 							_overboardRescue[player] = nil
 							if player.Parent == nil or workspace:GetAttribute("VS07_PONRActive") == true then
+								local cEnd = player.Character
+								local hEnd = if cEnd then cEnd:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+								if hEnd and hEnd:IsA("BasePart") then hEnd.Anchored = false end
 								return
 							end
 							local c2 = player.Character
 							local hrp2 = if c2 then c2:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-							if hrp2 and hrp2:IsA("BasePart") then
+							local hum2 = if c2 then c2:FindFirstChildOfClass("Humanoid") else nil
+							if c2 and hrp2 and hrp2:IsA("BasePart") and hum2 and hum2.Health > 0 then
 								_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
 								ShipPhysicsRagdollService.RecoverRagdoll(player)
-								hrp2.AssemblyLinearVelocity = Vector3.zero
+								hrp2.Anchored = false
+								c2:PivotTo(ShipPhysicsRagdollService.GetSafeRecoveryCFrame())
+								hrp2.AssemblyLinearVelocity = ShipPhysicsRagdollService.GetShipLinearVelocity()
 								hrp2.AssemblyAngularVelocity = Vector3.zero
-								hrp2.CFrame = ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
 								if alertEv and alertEv:IsA("RemoteEvent") then
 									alertEv:FireClient(player, {
 										Action = "Banner",

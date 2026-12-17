@@ -574,10 +574,11 @@ function ShipBuilderService.BuildVessel(): Model
 		addCollider(name, cf, Vector3.new(thickness, height, dist + 0.6), false)
 	end
 
-	-- === TIER 0: LOWER DECK (Y = -2.5 top, 16-stud headroom, curve-hugging inner hull walls!) ===
-	addCollider("Col_LowerDeck_Mid", CFrame.new(0, -3.0, 6), Vector3.new(38, 1, 92))
-	addCollider("Col_LowerDeck_Fwd", CFrame.new(0, -3.0, -45), Vector3.new(22, 1, 14))
-	addCollider("Col_LowerDeck_Aft", CFrame.new(0, -3.0, 58), Vector3.new(26, 1, 18))
+	-- === TIER 0: LOWER DECK (Y = -2.5 top, 4-stud thick anti-tunneling floor + sub-hull safety catch!) ===
+	addCollider("Col_LowerDeck_Mid", CFrame.new(0, -4.5, 6), Vector3.new(44, 4, 96))
+	addCollider("Col_LowerDeck_Fwd", CFrame.new(0, -4.5, -45), Vector3.new(28, 4, 18))
+	addCollider("Col_LowerDeck_Aft", CFrame.new(0, -4.5, 58), Vector3.new(32, 4, 22))
+	addCollider("Col_HullSafetyFloor", CFrame.new(0, -8.5, 4), Vector3.new(48, 4, 132))
 
 	local lowerZ = { -50, -40, -28, -16, 0, 18, 36, 50, 60, 68 }
 	for _, side in ipairs({ -1, 1 }) do
@@ -606,30 +607,30 @@ function ShipBuilderService.BuildVessel(): Model
 		addCollider("Col_ToolRack", CFrame.new(side * 15.5, 0.6, -42), Vector3.new(2.6, 6.2, 6.8))
 	end
 
-	-- === TIER 1: MAIN DECK (Y = +13.5 top) — Curve-matched Z-strips from hullHalfWidth(z), ZERO floor gaps or overhang! ===
+	-- === TIER 1: MAIN DECK (Y = +13.5 top, 2.4-stud thick anti-tunneling strips) ===
 	local function addCurvedDeckStrips(prefix: string, zStart: number, zEnd: number, stepZ: number, deckY: number)
 		local z = zStart
 		local idx = 1
 		while z < zEnd do
 			local zNext = math.min(z + stepZ, zEnd)
 			local zMid = (z + zNext) * 0.5
-			local halfW = math.max(hullHalfWidth(z), hullHalfWidth(zNext)) - 0.8
-			addCollider(prefix .. "_" .. tostring(idx), CFrame.new(0, deckY, zMid), Vector3.new(halfW * 2, 1, (zNext - z) + 0.4))
+			local halfW = math.max(hullHalfWidth(z), hullHalfWidth(zNext)) - 0.5
+			addCollider(prefix .. "_" .. tostring(idx), CFrame.new(0, deckY, zMid), Vector3.new(halfW * 2, 2.4, (zNext - z) + 0.8))
 			z = zNext
 			idx += 1
 		end
 	end
-	addCurvedDeckStrips("Col_MainDeck_Bow", -72, -17, 6, 13.0)
+	addCurvedDeckStrips("Col_MainDeck_Bow", -72, -17, 6, 12.3)
 	-- Mid-Deck flanking central wide stairwell (X in [-7.5, 7.5], Z in [-17, +17] open)
 	for _, side in ipairs({ -1, 1 }) do
-		addCollider(if side < 0 then "Col_MainDeck_MidPort" else "Col_MainDeck_MidStbd", CFrame.new(side * 18.5, 13.0, 0), Vector3.new(22, 1, 34.4))
+		addCollider(if side < 0 then "Col_MainDeck_MidPort" else "Col_MainDeck_MidStbd", CFrame.new(side * 18.5, 12.3, 0), Vector3.new(23, 2.4, 35.0))
 	end
-	addCurvedDeckStrips("Col_MainDeck_Stern", 17, 73, 6, 13.0)
+	addCurvedDeckStrips("Col_MainDeck_Stern", 17, 73, 6, 12.3)
 
-	-- Wide Interior Staircase Ramp (Lower Deck Y=-2.5, Z=+15.8 -> Main Deck Y=+13.5, Z=-14.8) via exact CFrame.lookAt!
-	local mainBot = Vector3.new(0, -2.6, 15.8)
-	local mainTop = Vector3.new(0, 13.4, -14.8)
-	addCollider("Col_MainStairRamp", CFrame.lookAt((mainBot + mainTop) * 0.5, mainTop), Vector3.new(14.2, 1.0, (mainTop - mainBot).Magnitude + 1.0))
+	-- Wide Interior Staircase Ramp (Lower Deck Y=-2.5, Z=+15.8 -> Main Deck Y=+13.5, Z=-14.8, 2.2-stud thick!)
+	local mainBot = Vector3.new(0, -3.1, 15.8)
+	local mainTop = Vector3.new(0, 12.9, -14.8)
+	addCollider("Col_MainStairRamp", CFrame.lookAt((mainBot + mainTop) * 0.5, mainTop), Vector3.new(14.6, 2.2, (mainTop - mainBot).Magnitude + 1.4))
 
 	-- Tier 1 Walk-In Deckhouse Walls (open 7-stud side doors & 9-stud rear door)
 	addCollider("Col_Deckhouse_Front", CFrame.new(0, 19.25, -19.5), Vector3.new(33.2, 11.5, 1.1))
@@ -638,12 +639,12 @@ function ShipBuilderService.BuildVessel(): Model
 		addCollider("Col_Deckhouse_SideFwd", CFrame.new(side * 16.0, 19.25, -14.25), Vector3.new(1.1, 11.5, 11.5))
 		addCollider("Col_Deckhouse_SideAft", CFrame.new(side * 16.0, 19.25, 14.25), Vector3.new(1.1, 11.5, 31.5))
 	end
-	addCollider("Col_BridgeDeckFloor", CFrame.new(0, 25.0, 5.0), Vector3.new(34.8, 1.0, 51.6))
+	addCollider("Col_BridgeDeckFloor", CFrame.new(0, 24.5, 5.0), Vector3.new(35.0, 2.0, 52.0))
 
-	-- Forward Exterior Staircase Ramp at Roblox X = +6.8 (mirrored from Blender -6.8) via exact CFrame.lookAt!
-	local extBot = Vector3.new(6.8, 13.5, -33.4)
-	local extTop = Vector3.new(6.8, 25.0, -20.2)
-	addCollider("Col_BridgeStairRamp", CFrame.lookAt((extBot + extTop) * 0.5, extTop), Vector3.new(6.8, 1.0, (extTop - extBot).Magnitude + 1.0))
+	-- Forward Exterior Staircase Ramp at Roblox X = +6.8 (2.0-stud thick anti-tunneling!)
+	local extBot = Vector3.new(6.8, 13.0, -33.4)
+	local extTop = Vector3.new(6.8, 24.5, -20.2)
+	addCollider("Col_BridgeStairRamp", CFrame.lookAt((extBot + extTop) * 0.5, extTop), Vector3.new(7.0, 2.0, (extTop - extBot).Magnitude + 1.4))
 
 	-- === TIER 2: WALK-IN WHEELHOUSE (open side & rear doorways) ===
 	addCollider("Col_Wheelhouse_Front", CFrame.new(0, 30.6, -16.0), Vector3.new(23.0, 10.2, 1.2))
@@ -758,12 +759,12 @@ function ShipBuilderService.BuildVessel(): Model
 	spawnsFolder.Parent = hullRoot
 
 	local spawnOffsets = {
-		Vector3.new(-10, 16.5, 42),
-		Vector3.new(10, 16.5, 42),
-		Vector3.new(-10, 16.5, -36),
-		Vector3.new(10, 16.5, -36),
-		Vector3.new(-6, 16.5, 50),
-		Vector3.new(6, 16.5, 50),
+		Vector3.new(-10, 17.8, 42),
+		Vector3.new(10, 17.8, 42),
+		Vector3.new(-10, 17.8, -36),
+		Vector3.new(10, 17.8, -36),
+		Vector3.new(-6, 17.8, 50),
+		Vector3.new(6, 17.8, 50),
 	}
 	for idx, offset in ipairs(spawnOffsets) do
 		local att = Instance.new("Attachment")
@@ -774,7 +775,7 @@ function ShipBuilderService.BuildVessel(): Model
 
 	local recoveryAtt = Instance.new("Attachment")
 	recoveryAtt.Name = "SafeRecoveryPoint"
-	recoveryAtt.Position = Vector3.new(0, 16.5, 44)
+	recoveryAtt.Position = Vector3.new(0, 17.8, 44)
 	recoveryAtt.Parent = hullRoot
 
 	local rootAtt = Instance.new("Attachment")

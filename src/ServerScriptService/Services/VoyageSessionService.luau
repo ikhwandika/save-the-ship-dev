@@ -126,17 +126,41 @@ local function isRateLimited(player: Player): boolean
 end
 
 local function placeCharacterOnDeck(player: Player, character: Model)
-	character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 2.5)
+	-- Clear stale overboard / ragdoll state on fresh respawn
+	ShipPhysicsRagdollService.ClearPlayerState(player)
+	character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 1.0)
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
 	if not hrp or player.Character ~= character then
 		return
 	end
 	local slot = _playerSlots[player] or 1
-	task.wait(0.1)
-	if hrp.Parent and player.Character == character then
-		hrp.AssemblyLinearVelocity = Vector3.zero
-		hrp.CFrame = ShipPhysicsRagdollService.GetDeckSpawnCFrame(slot)
+
+	local function snapToDeck()
+		if not hrp.Parent or player.Character ~= character then
+			return
+		end
+		hrp.Anchored = false
+		character:PivotTo(ShipPhysicsRagdollService.GetDeckSpawnCFrame(slot))
+		hrp.AssemblyLinearVelocity = ShipPhysicsRagdollService.GetShipLinearVelocity()
+		hrp.AssemblyAngularVelocity = Vector3.zero
 	end
+
+	task.wait(0.08)
+	snapToDeck()
+	-- Verify after client replication handshake (prevents SpawnLocation origin override on moving ship!)
+	task.delay(0.28, function()
+		if not hrp.Parent or player.Character ~= character then
+			return
+		end
+		local vessel = workspace:FindFirstChild("SaveTheShip_Vessel")
+		local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+		if root then
+			local lp = root.CFrame:PointToObjectSpace(hrp.Position)
+			if math.abs(lp.X) > 28 or math.abs(lp.Z) > 70 or lp.Y < 8 then
+				snapToDeck()
+			end
+		end
+	end)
 end
 
 local function bindPlayer(player: Player)

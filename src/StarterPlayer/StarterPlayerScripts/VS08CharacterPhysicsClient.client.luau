@@ -102,13 +102,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local rightY = shipRoot.CFrame.RightVector.Y
 		local rollDeg = math.deg(math.asin(math.clamp(rightY, -1, 1)))
 
-		-- Controlled Slope Gravity Drift when ship heels > 10 deg
+		-- Controlled Slope Gravity Drift when ship heels > 10 deg (physics-safe impulse, NEVER clips walls/floors!)
 		if math.abs(rollDeg) > 10 and hum.FloorMaterial ~= Enum.Material.Air then
 			local slopeDir = Vector3.new(shipRoot.CFrame.RightVector.X, 0, shipRoot.CFrame.RightVector.Z)
 			if slopeDir.Magnitude > 0.1 then
-				local strength = math.clamp((math.abs(rollDeg) - 10) * 0.28, 0, 5.2)
-				local drift = slopeDir.Unit * (if rollDeg > 0 then -strength else strength)
-				hrp.CFrame = hrp.CFrame + drift * dt
+				local strength = math.clamp((math.abs(rollDeg) - 10) * 0.24, 0, 4.0)
+				local driftDir = slopeDir.Unit * (if rollDeg > 0 then -1 else 1)
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = { char }
+				-- Only nudge if no wall/railing within 2.5 studs in drift direction
+				if not Workspace:Raycast(hrp.Position, driftDir * 2.5, params) then
+					hrp:ApplyImpulse(driftDir * strength * hrp.AssemblyMass * dt * 8)
+				end
 			end
 		end
 

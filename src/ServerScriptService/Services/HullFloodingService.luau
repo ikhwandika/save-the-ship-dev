@@ -121,6 +121,8 @@ function HullFloodingService.SetPumpBlocked(blocked: boolean, reason: string?)
 	end
 	_pumpBlocked = blocked
 	_pumpBlockReason = nextReason
+	Workspace:SetAttribute("VS03_PumpBlocked", blocked)
+	Workspace:SetAttribute("VS03_PumpBlockReason", nextReason)
 	if blocked then
 		if _pumpTimeLeft > 0 then
 			_pumpTimeLeft = 0
@@ -186,11 +188,12 @@ function HullFloodingService.Init(remotesFolder: Folder)
 		if now - (_lastBailAt[player] or 0) < ShipConfig.BucketBailCooldownSec then
 			return
 		end
+		_lastBailAt[player] = now
 		if ToolRoleService.GetPlayerTool(player) ~= "Bucket" then
 			return
 		end
-		_lastBailAt[player] = now
-		_waterLevel = math.max(0, _waterLevel - ShipConfig.BucketBailAmount * 2)
+		local bailAmt = ShipConfig.BucketBailAmount * 2
+		_waterLevel = math.max(0, _waterLevel - bailAmt)
 		updateWaterVisual()
 	end)
 
@@ -240,7 +243,6 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				prompt.Enabled = false
 				prompt.Parent = child
 
-				-- Pressurized inward water jet stream
 				local jet = Instance.new("ParticleEmitter")
 				jet.Name = "LeakJet"
 				jet.Color = ColorSequence.new(Color3.fromRGB(215, 244, 255), Color3.fromRGB(64, 178, 245))
@@ -255,7 +257,6 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				jet.Enabled = false
 				jet.Parent = child
 
-				-- Physical 3D wooden patch plank nailed over the breach when sealed
 				local plank = Instance.new("Part")
 				plank.Name = "PatchPlank"
 				plank.Size = Vector3.new(3.4, 0.95, 0.28)
@@ -389,6 +390,8 @@ function HullFloodingService.Reset()
 	end
 	Workspace:SetAttribute("VS08_OnboardingPatchDone", false)
 	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
+	Workspace:SetAttribute("VS03_PumpBlocked", false)
+	Workspace:SetAttribute("VS03_PumpBlockReason", "")
 	updateWaterVisual()
 	updatePumpVisuals()
 end
@@ -419,14 +422,12 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 		Workspace:SetAttribute("VS03_ActiveBreachCount", activeBreaches)
 	end
 
-	-- Stage 1: Inflow from open breaches (single-source DifficultyConfig scaling: 0.50x Solo Normal!)
 	if activeBreaches > 0 then
 		local preset = DifficultyConfig.GetActivePreset()
 		local inflowMult = DifficultyConfig.GetFloodInflowMult(preset, #Players:GetPlayers())
 		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * inflowMult * dt
 	end
 
-	-- Stage 2: Active Bilge Pump drainage
 	if _pumpTimeLeft > 0 then
 		_pumpTimeLeft = math.max(0, _pumpTimeLeft - dt)
 		_waterLevel -= ShipConfig.PumpDrainPerSec * dt
@@ -440,7 +441,6 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 	_waterLevel = math.clamp(_waterLevel, 0, 100)
 	updateWaterVisual()
 
-	-- Wet-floor slip trigger on flooded lower deck
 	if _waterLevel >= ShipConfig.WetSlipMinWater and hullRoot then
 		local now = os.clock()
 		local forceSlip = RunService:IsStudio() and Workspace:GetAttribute("VS03_ForceSlip") == true

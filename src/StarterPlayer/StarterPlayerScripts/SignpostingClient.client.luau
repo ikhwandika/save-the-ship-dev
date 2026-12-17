@@ -1062,20 +1062,19 @@ local function updateSignposting(now: number)
 		wayfindAdornee = if nearestRack then rackProxies[nearestRack] else nil
 		wayfindColor = Colors.ToolRack
 		showBeam = true
-	elseif (pct < 18 and not onboardingDone) or water >= Thresholds.CriticalWaterPct then
-		if priorityTarget then
-			showBeam = true
-		end
+	elseif priorityTarget ~= nil then
+		-- ALWAYS keep wayfinding beam connected whenever any active objective/crisis exists!
+		showBeam = true
 	end
 
-	-- Multi-stage staircase check: auto-enable beam when player is on a different deck from target
+	-- Multi-stage staircase check: always resolve valid world target and only hide beam when right next to target on same deck
 	local resolvedPos: Vector3? = nil
 	if hrp and beamTarget then
-		local targetWorld = beamTarget.Position + Vector3.new(0, 2.2, 0)
+		local targetWorld = beamTarget.Position + Vector3.new(0, 2.0, 0)
 		local wp, diffDeck = resolveStaircaseWaypoint(myPos, targetWorld)
-		resolvedPos = wp
-		if diffDeck and not isHelmsman then
-			showBeam = true
+		resolvedPos = wp or targetWorld
+		if not diffDeck and (targetWorld - myPos).Magnitude < 5.5 then
+			showBeam = false
 		end
 	end
 

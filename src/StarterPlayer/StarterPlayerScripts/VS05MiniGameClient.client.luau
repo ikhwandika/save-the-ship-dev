@@ -497,9 +497,9 @@ local function buildModeUI(kind: string)
 		elecIdx = 1
 		elecVolt = 0.15
 		elecDir = 1
-		elecSpeed = 1.65
+		elecSpeed = 1.05
 		elecZoneCenter = 0.50
-		elecZoneWidth = 0.28
+		elecZoneWidth = 0.36
 		setBigButtonStyle("FLIP! [SPACE]", "Gold")
 
 		local track = Instance.new("Frame")
@@ -547,9 +547,9 @@ local function buildModeUI(kind: string)
 		end
 
 		local function relocateZone()
-			elecZoneWidth = math.max(0.16, 0.28 - (elecIdx - 1) * 0.025)
-			elecZoneCenter = math.random(22, 78) / 100
-			elecSpeed = math.min(2.95, 1.65 + (elecIdx - 1) * 0.28)
+			elecZoneWidth = math.max(0.24, 0.36 - (elecIdx - 1) * 0.025)
+			elecZoneCenter = math.random(24, 76) / 100
+			elecSpeed = math.min(1.75, 1.05 + (elecIdx - 1) * 0.16)
 			elecDir = -elecDir
 			if uiElecSafeZone then
 				uiElecSafeZone.Size = UDim2.fromScale(elecZoneWidth, 1)

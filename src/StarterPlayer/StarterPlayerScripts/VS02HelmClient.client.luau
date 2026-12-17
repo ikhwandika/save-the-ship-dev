@@ -74,6 +74,7 @@ local wasHelmsman = false
 local curLocalPos = Vector3.new(0, 62, 40)
 local curLocalLook = Vector3.new(0, 14, -95)
 local camLocalInit = false
+local camSteer = 0
 local avatarGhosted = false
 
 -- Free-Look Peek state (Right-Click / Touch drag to glance port/starboard, auto-recenter after 1.5s)
@@ -542,6 +543,8 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	setAvatarGhosted(camViewMode == "BridgeCockpit")
 
 	local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
+	-- Separate buttery-smooth camera steer filter (prevents jerky camera whip when turning!)
+	camSteer += (smoothSteer - camSteer) * (1 - math.exp(-2.8 * dt))
 	local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
 	local speedFrac = math.clamp(math.abs(speed) / 22, 0, 1)
 
@@ -549,20 +552,20 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local goalLocalLook: Vector3
 	local targetFov: number
 	if camViewMode == "TacticalChase" then
-		-- High Tactical Chase: cleanly above Mast (Y=48.7) & Smokestack (Y=44.3), shows full hull width + deck + reefs
-		goalLocalPos = Vector3.new(smoothSteer * 6, 62.0, 40.0)
-		goalLocalLook = Vector3.new(smoothSteer * 18, 14.0, -95.0)
-		targetFov = 68 + speedFrac * 7
+		-- High Tactical Chase: balanced distance & gentle turn look-ahead (zero whip!)
+		goalLocalPos = Vector3.new(camSteer * 2.2, 55.0, 34.0)
+		goalLocalLook = Vector3.new(camSteer * 6.5, 14.0, -95.0)
+		targetFov = 68 + speedFrac * 6
 	elseif camViewMode == "BowCam" then
-		-- Clean Forward Bow-Cam: 5.4 studs ahead of wheelhouse roof (Z=-18.6), zero roof/mast clipping
-		goalLocalPos = Vector3.new(smoothSteer * 5, 39.0, -24.0)
-		goalLocalLook = Vector3.new(smoothSteer * 18, 14.0, -120.0)
-		targetFov = 66 + speedFrac * 8
+		-- Clean Forward Bow-Cam: 5.4 studs ahead of wheelhouse roof (Z=-18.6)
+		goalLocalPos = Vector3.new(camSteer * 1.8, 39.0, -24.0)
+		goalLocalLook = Vector3.new(camSteer * 6.0, 14.0, -120.0)
+		targetFov = 66 + speedFrac * 7
 	else
-		-- Bridge Cockpit Over-Wheel: 2.8 studs behind 3D wheel (Z=-12.2), eye cleanly over binnacle inside BridgeGlass
+		-- Bridge Cockpit Over-Wheel
 		goalLocalPos = Vector3.new(0, 32.2, -9.4)
-		goalLocalLook = Vector3.new(smoothSteer * 10, 26.8, -75.0)
-		targetFov = 68 + speedFrac * 5
+		goalLocalLook = Vector3.new(camSteer * 4.0, 26.8, -75.0)
+		targetFov = 68 + speedFrac * 4
 	end
 
 	if not camLocalInit then

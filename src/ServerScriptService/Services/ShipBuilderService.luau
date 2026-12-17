@@ -115,6 +115,24 @@ function ShipBuilderService.ResetSeaMines()
 	end
 end
 
+function ShipBuilderService.ResetSupplyBarrels()
+	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local barrels = if ocean then ocean:FindFirstChild("SupplyBarrels") else nil
+	if not barrels then
+		return
+	end
+	for _, model in ipairs(barrels:GetChildren()) do
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") and desc.Name ~= "PivotRoot" then
+				desc.Transparency = 0
+				desc.CanQuery = true
+			elseif desc:IsA("BillboardGui") then
+				desc.Enabled = true
+			end
+		end
+	end
+end
+
 local function getMapKitAsset(name: string): Model?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local kit = assets and assets:FindFirstChild("MapKit")
@@ -313,6 +331,57 @@ function ShipBuilderService.BuildOceanReference(): Folder
 				ml.Parent = bb
 			end
 		end
+	end
+
+	-- Shootable Floating Supply Barrels (+40 Gold, -10% Water, -20% Heat)
+	local barrelsFolder = Instance.new("Folder")
+	barrelsFolder.Name = "SupplyBarrels"
+	barrelsFolder.Parent = folder
+	for _, b in ipairs(RouteCourse.SupplyBarrels) do
+		local bm = Instance.new("Model")
+		bm.Name = b.Id
+		bm:SetAttribute("VS08_SupplyBarrelId", b.Id)
+		local body = Instance.new("Part")
+		body.Name = "BarrelBody"
+		body.Shape = Enum.PartType.Cylinder
+		body.Size = Vector3.new(7.5, 6.2, 6.2)
+		body.CFrame = CFrame.new(b.X, ShipConfig.OceanY + 2.8, b.Z) * CFrame.Angles(0, 0, math.rad(90))
+		body.Color = Color3.fromRGB(168, 102, 48)
+		body.Material = Enum.Material.WoodPlanks
+		body.Anchored = true
+		body.CanCollide = false
+		body.CanQuery = true
+		body:SetAttribute("VS08_SupplyBarrelId", b.Id)
+		body.Parent = bm
+		local band = Instance.new("Part")
+		band.Name = "BarrelGoldBand"
+		band.Shape = Enum.PartType.Cylinder
+		band.Size = Vector3.new(2.2, 6.6, 6.6)
+		band.CFrame = body.CFrame
+		band.Color = Color3.fromRGB(255, 206, 62)
+		band.Material = Enum.Material.Neon
+		band.Anchored = true
+		band.CanCollide = false
+		band.CanQuery = true
+		band:SetAttribute("VS08_SupplyBarrelId", b.Id)
+		band.Parent = bm
+		bm.PrimaryPart = body
+		bm.Parent = barrelsFolder
+
+		local bb = Instance.new("BillboardGui")
+		bb.Size = UDim2.fromOffset(112, 26)
+		bb.StudsOffset = Vector3.new(0, 7.5, 0)
+		bb.MaxDistance = 260
+		bb.Parent = body
+		local bl = Instance.new("TextLabel")
+		bl.Size = UDim2.fromScale(1, 1)
+		bl.BackgroundTransparency = 1
+		bl.Font = Enum.Font.FredokaOne
+		bl.TextScaled = true
+		bl.TextColor3 = Color3.fromRGB(118, 245, 168)
+		bl.TextStrokeTransparency = 0.2
+		bl.Text = "SUPPLY [SHOOT!]"
+		bl.Parent = bb
 	end
 
 	-- Floating Salvage Crates
@@ -767,10 +836,10 @@ function ShipBuilderService.BuildVessel(): Model
 
 		local bb = Instance.new("BillboardGui")
 		bb.Name = "LeakSign"
-		bb.Size = UDim2.fromOffset(96, 30)
+		bb.Size = UDim2.fromOffset(118, 32)
 		bb.StudsOffset = Vector3.new(0, 4.5, 0)
-		bb.AlwaysOnTop = false
-		bb.MaxDistance = 120
+		bb.AlwaysOnTop = true
+		bb.MaxDistance = 240
 		bb.Enabled = false
 		bb.Parent = bp
 		local lbl = Instance.new("TextLabel")

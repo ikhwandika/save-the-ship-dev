@@ -660,6 +660,75 @@ alertRemote.OnClientEvent:Connect(function(payload)
 			TweenService:Create(inkOverlay, TweenInfo.new(1.0), { BackgroundTransparency = 1 }):Play()
 		end)
 
+	elseif act == "SupplyBarrelBurst" and typeof(payload.Pos) == "Vector3" then
+		Sfx.play("ui_perfect", nil, 0.05)
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(6, 3, 6); p.CFrame = CFrame.new(payload.Pos)
+		p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.Transparency = 1
+		p.Parent = Workspace
+		local pe = Instance.new("ParticleEmitter")
+		pe.Color = ColorSequence.new(Color3.fromRGB(118, 255, 168), Color3.fromRGB(255, 224, 96))
+		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 9) })
+		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+		pe.Lifetime = NumberRange.new(0.5, 1.1)
+		pe.Speed = NumberRange.new(18, 36)
+		pe.SpreadAngle = Vector2.new(45, 45)
+		pe.Parent = p
+		pe:Emit(32)
+		task.delay(1.8, function() if p.Parent then p:Destroy() end end)
+
+	elseif act == "BoilerVent" then
+		Sfx.play("extinguisher_spray", nil, 0.05)
+		local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+		local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+		if root then
+			local vp = Instance.new("Part")
+			vp.Size = Vector3.new(4, 2, 4); vp.CFrame = root.CFrame * CFrame.new(0, 32, 4)
+			vp.Anchored = true; vp.CanCollide = false; vp.CanQuery = false; vp.Transparency = 1
+			vp.Parent = Workspace
+			local pe = Instance.new("ParticleEmitter")
+			pe.Color = ColorSequence.new(Color3.fromRGB(245, 250, 255))
+			pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 10) })
+			pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
+			pe.Lifetime = NumberRange.new(0.8, 1.5); pe.Speed = NumberRange.new(22, 38)
+			pe.SpreadAngle = Vector2.new(25, 25); pe.Parent = vp; pe:Emit(38)
+			task.delay(2.0, function() if vp.Parent then vp:Destroy() end end)
+		end
+
+	elseif act == "DockingClimax" then
+		local isSmooth = payload.Grade == "SMOOTH"
+		local bonus = tonumber(payload.Bonus) or 50
+		if isSmooth then
+			Sfx.play("ui_perfect", nil, 0.04)
+			showTopPill(string.format("SMOOTH BERTH! +%d GOLD!", bonus), 4.5, Color3.fromRGB(58, 214, 118))
+		else
+			Sfx.play("wave_crash", nil, 0.04)
+			triggerShake(0.65, 1.45)
+			showTopPill(string.format("CRASH DOCKED! +%d GOLD (STILL WIN!)", bonus), 4.5, Color3.fromRGB(255, 174, 48))
+		end
+		-- Fire celebratory Victory Flares from Welcome Arch towers!
+		local mw = Workspace:FindFirstChild("MaritimeWorld")
+		local act4 = mw and mw:FindFirstChild("Act4_LighthouseHarbor")
+		local gp = act4 and act4:FindFirstChild("Gameplay")
+		if gp then
+			for _, fName in ipairs({ "VictoryFlare_L", "VictoryFlare_R" }) do
+				local fl = gp:FindFirstChild(fName)
+				if fl and fl:IsA("BasePart") then
+					local pe = Instance.new("ParticleEmitter")
+					pe.Color = ColorSequence.new(Color3.fromRGB(255, 224, 92), Color3.fromRGB(82, 214, 255))
+					pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 11) })
+					pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+					pe.Lifetime = NumberRange.new(1.2, 2.2)
+					pe.Speed = NumberRange.new(48, 86)
+					pe.SpreadAngle = Vector2.new(32, 32)
+					pe.Acceleration = Vector3.new(0, -24, 0)
+					pe.Parent = fl
+					pe:Emit(55)
+					task.delay(2.5, function() if pe.Parent then pe:Destroy() end end)
+				end
+			end
+		end
+
 	elseif act == "SeaMineBlast" and typeof(payload.Pos) == "Vector3" then
 		Sfx.play("wave_crash", nil, 0.05)
 		triggerShake(0.45, if payload.Safe == true then 0.65 else 1.4)

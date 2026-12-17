@@ -426,6 +426,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				SalvageCount = nav.SalvageCount,
 				SalvageScore = nav.SalvageScore,
 				ReefHits = nav.ReefHits,
+				Docked = nav.Docked,
 				Arrived = nav.Arrived,
 				WaterLevel = flood.WaterLevel,
 				ActiveBreaches = flood.ActiveBreaches,

@@ -290,6 +290,9 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				local sid = "Patch_" .. child.Name
 				MiniGameService.RegisterStation(sid, "Patch", child, function()
 					setBreachVisual(entry, false, true)
+					if Workspace:GetAttribute("VS08_OnboardingPatchDone") ~= true then
+						Workspace:SetAttribute("VS08_OnboardingPatchDone", true)
+					end
 				end)
 				prompt.Triggered:Connect(function(player: Player)
 					if entry.Active then
@@ -378,8 +381,15 @@ function HullFloodingService.Reset()
 	for _, entry in ipairs(_breaches) do
 		setBreachVisual(entry, false)
 	end
+	Workspace:SetAttribute("VS08_OnboardingPatchDone", false)
+	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
 	updateWaterVisual()
 	updatePumpVisuals()
+end
+
+function HullFloodingService.DrainAmount(pct: number)
+	_waterLevel = math.max(0, _waterLevel - math.max(0, pct))
+	updateWaterVisual()
 end
 
 function HullFloodingService.SpawnBreach(): boolean
@@ -399,6 +409,9 @@ end
 
 function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Player) -> ()): FloodState
 	local activeBreaches = countActiveBreaches()
+	if Workspace:GetAttribute("VS03_ActiveBreachCount") ~= activeBreaches then
+		Workspace:SetAttribute("VS03_ActiveBreachCount", activeBreaches)
+	end
 
 	-- Stage 1: Inflow from open breaches (single-source DifficultyConfig scaling: 0.50x Solo Normal!)
 	if activeBreaches > 0 then

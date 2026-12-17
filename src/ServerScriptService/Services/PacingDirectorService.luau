@@ -128,6 +128,13 @@ function PacingDirectorService.GetStormTimeLeft(): number
 	return _stormTimeLeft
 end
 
+function PacingDirectorService.OnCastOff()
+	if not _forecastAnnounced then
+		_forecastAnnounced = true
+		fireBanner("Clear", FORECAST_HINTS[_forecast] or ("FORECAST: " .. _forecast), 4.2)
+	end
+end
+
 function PacingDirectorService.Reset()
 	_forecast = FORECASTS[math.random(1, #FORECASTS)]
 	_forecastAnnounced = false

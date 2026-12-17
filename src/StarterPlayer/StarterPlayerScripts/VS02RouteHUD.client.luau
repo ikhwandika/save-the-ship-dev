@@ -81,7 +81,11 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	local salvageScore = snap.SalvageScore or 0
 	local autoLeft = snap.AutopilotLeft or 0
 
-	zoneLabel.Text = string.format("%s  •  %d%%", lane, pct)
+	if snap.Phase == "DOCKED" then
+		zoneLabel.Text = "DOCKED • READY TO CAST OFF"
+	else
+		zoneLabel.Text = string.format("%s  •  %d%%", lane, pct)
+	end
 	barFill.Size = UDim2.fromScale(pct / 100, 1)
 	shipMed.Position = UDim2.new(pct / 100, 0, 0.5, 0)
 
@@ -94,7 +98,9 @@ stateRemote.OnClientEvent:Connect(function(snap)
 
 	if snap.Phase == "ARRIVED" or snap.Arrived == true then
 		arrivalBanner.Visible = true
-		arrivalLbl.Text = string.format("HARBOR REACHED!  •  Salvage: %d (%d)", salvageCount, salvageScore)
+		local dockGrade = tostring(workspace:GetAttribute("VS08_DockingGrade") or "")
+		local gradeTag = if dockGrade == "SMOOTH" then "SMOOTH BERTH! (+200)" elseif dockGrade == "CRASH" then "CRASH DOCKED! (+50)" else "HARBOR REACHED!"
+		arrivalLbl.Text = string.format("%s  •  Salvage: %d (%d)", gradeTag, salvageCount, salvageScore)
 	else
 		arrivalBanner.Visible = false
 	end

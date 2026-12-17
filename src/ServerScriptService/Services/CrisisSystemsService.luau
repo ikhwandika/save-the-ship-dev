@@ -67,6 +67,8 @@ local _lastTestAt: { [Player]: number } = {}
 local _lastSprayAt: { [Player]: number } = {}
 
 local _enginePrompt: ProximityPrompt? = nil
+local _boilerVentPrompt: ProximityPrompt? = nil
+local _boilerVentCb: ((Player) -> ())? = nil
 local _engineSmoke: ParticleEmitter? = nil
 local _engineSteam: ParticleEmitter? = nil
 local _engineHeatLight: PointLight? = nil
@@ -91,10 +93,10 @@ end
 
 local function makeBillboard(parent: BasePart, text: string, color: Color3, yOffset: number): BillboardGui
 	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(108, 30)
+	bb.Size = UDim2.fromOffset(118, 32)
 	bb.StudsOffset = Vector3.new(0, yOffset, 0)
-	bb.AlwaysOnTop = false
-	bb.MaxDistance = 120
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 240
 	bb.Enabled = false
 	bb.Parent = parent
 	local lbl = Instance.new("TextLabel")
@@ -349,6 +351,23 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			end
 		end)
 		_enginePrompt = prompt
+
+		local ventPrompt = Instance.new("ProximityPrompt")
+		ventPrompt.Name = "BoilerVentPrompt"
+		ventPrompt.KeyboardKeyCode = Enum.KeyCode.F
+		ventPrompt.ActionText = "Vent Steam (-35% Heat)"
+		ventPrompt.ObjectText = "Boiler Vent Valve"
+		ventPrompt.HoldDuration = 0.15
+		ventPrompt.MaxActivationDistance = 16
+		ventPrompt.RequiresLineOfSight = false
+		ventPrompt.Enabled = false
+		ventPrompt.Parent = enginePart
+		ventPrompt.Triggered:Connect(function(player: Player)
+			if _boilerVentCb then
+				_boilerVentCb(player)
+			end
+		end)
+		_boilerVentPrompt = ventPrompt
 
 		local smoke = Instance.new("ParticleEmitter")
 		smoke.Name = "EngineSmoke"
@@ -650,8 +669,18 @@ function CrisisSystemsService.TriggerCrisis(kind: string): boolean
 	return false
 end
 
+function CrisisSystemsService.SetBoilerVentCallback(cb: (Player) -> ())
+	_boilerVentCb = cb
+end
+
 function CrisisSystemsService.Step(waterLevel: number): CrisisState
 	_stepClock += 0.1
+
+	if _boilerVentPrompt then
+		local heat = tonumber(workspace:GetAttribute("VS08_BoilerHeat")) or 0
+		local fireEng = _fireStations.Engine and _fireStations.Engine.Burning == true
+		_boilerVentPrompt.Enabled = (heat >= 25) and (not _engineFailed) and (not fireEng)
+	end
 
 	-- Pulse Emergency Red Strobe (safe <= 2.5 Hz) & Engine Heat Glow
 	if _electricalFailed and _elecStrobeLight then

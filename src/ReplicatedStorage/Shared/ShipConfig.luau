@@ -48,9 +48,9 @@ local ShipConfig = {
 	CorridorHalfWidth = 120,
 	ThrottleSpeeds = { -6, 0, 6, 12, 18 }, -- REV, STOP, SLOW, CRUISE, FULL (index = level + 1)
 	DefaultThrottle = 3,
-	NavAccel = 4,
-	MaxTurnRateDeg = 12,
-	MaxHeadingDeg = 45,
+	NavAccel = 6.5,
+	MaxTurnRateDeg = 22,
+	MaxHeadingDeg = 70,
 	AutopilotDurationSec = 13,
 	AutopilotTurnRateDeg = 7,
 	UnattendedGuideRateDeg = 1.6,

@@ -602,7 +602,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 
 	if not _arrived then
 		-- Weighty Steering Momentum (smooth inertia toward helm steer input!)
-		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * 3.8, 0, 1)
+		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * 6.8, 0, 1)
 
 		-- Boiler Heat / Steam Pressure in OVERDRIVE (> 1.02)
 		local inOverdrive = (_throttle > 1.02) and ((engineFactor or 1) > 0.5)
@@ -648,8 +648,8 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		if _anchorDropped then
 			yawRate = 0
 		elseif helmsman then
-			-- 1. Manual Helm: full steering authority (works forward and reverse)
-			local speedFactor = math.clamp(math.abs(_speed) / 12, 0.35, 1.25)
+			-- 1. Manual Helm: responsive maritime steering with bow-thruster low-speed authority
+			local speedFactor = math.clamp(math.abs(_speed) / 10, 0.55, 1.30)
 			yawRate = -_smoothSteer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag
 		elseif _autopilotLeft > 0 then
 			-- 2. Autopilot Trim (13s): follows lane centerline, does NOT dodge reefs
@@ -678,16 +678,18 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Soft corridor bumper
-		if _x < minX then
-			_x = minX
+		-- Wider soft corridor bumper (+28 stud freedom beyond buoy line)
+		local softMinX = minX - 28
+		local softMaxX = maxX + 28
+		if _x < softMinX then
+			_x = softMinX
 			if _yaw > 0 then
-				_yaw *= 0.5
+				_yaw *= 0.85
 			end
-		elseif _x > maxX then
-			_x = maxX
+		elseif _x > softMaxX then
+			_x = softMaxX
 			if _yaw < 0 then
-				_yaw *= 0.5
+				_yaw *= 0.85
 			end
 		end
 

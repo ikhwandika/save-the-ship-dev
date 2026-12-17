@@ -818,6 +818,10 @@ end)
 -- =====================================================================
 -- 6. RENDER LOOP: RAIN TRACKING, ROGUE WAVE APPROACH, BRACE RAIL UPDATE & SHAKE
 -- =====================================================================
+local cachedLhPivot: BasePart? = nil
+local cachedLhCones: { BasePart } = {}
+local lastBiomeCheckAt = 0
+
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
@@ -876,27 +880,41 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Track 4-Act Maritime Biome from vessel Z + Rotate Grand Lighthouse Volumetric Beam 60 Hz!
-	if root then
-		local z = root.Position.Z
-		local nextAct = if z > -800 then 1 elseif z > -2000 then 2 elseif z > -3800 then 3 else 4
-		if nextAct ~= currentAct then
-			currentAct = nextAct
-			applyUnifiedAtmosphere(4.5)
+	-- Track 4-Act Maritime Biome at 4 Hz & Rotate Grand Lighthouse Beam ONLY when visible (Z < -2600)
+	local z = if root then root.Position.Z else 0
+	if now - lastBiomeCheckAt >= 0.25 then
+		lastBiomeCheckAt = now
+		if root then
+			local nextAct = if z > -800 then 1 elseif z > -2000 then 2 elseif z > -3800 then 3 else 4
+			if nextAct ~= currentAct then
+				currentAct = nextAct
+				applyUnifiedAtmosphere(4.5)
+			end
 		end
 	end
-	local mw = Workspace:FindFirstChild("MaritimeWorld")
-	local act4 = mw and mw:FindFirstChild("Act4_LighthouseHarbor")
-	local lhLit = act4 and act4:FindFirstChild("Lighting")
-	local lhPivot = lhLit and lhLit:FindFirstChild("LighthouseBeamPivot")
-	if lhPivot and lhPivot:IsA("BasePart") then
-		local basePos = lhPivot.Position
-		local ang = now * 0.48
-		lhPivot.CFrame = CFrame.new(basePos) * CFrame.Angles(0, ang, 0)
-		for _, cone in ipairs(lhPivot:GetChildren()) do
-			if cone:IsA("BasePart") then
+	if z < -2600 then
+		if not (cachedLhPivot and cachedLhPivot.Parent) then
+			local mw = Workspace:FindFirstChild("MaritimeWorld")
+			local act4 = mw and mw:FindFirstChild("Act4_LighthouseHarbor")
+			local lhLit = act4 and act4:FindFirstChild("Lighting")
+			local p = lhLit and lhLit:FindFirstChild("LighthouseBeamPivot")
+			if p and p:IsA("BasePart") then
+				cachedLhPivot = p
+				table.clear(cachedLhCones)
+				for _, c in ipairs(p:GetChildren()) do
+					if c:IsA("BasePart") then
+						table.insert(cachedLhCones, c)
+					end
+				end
+			end
+		end
+		if cachedLhPivot and cachedLhPivot.Parent then
+			local basePos = cachedLhPivot.Position
+			local ang = now * 0.48
+			cachedLhPivot.CFrame = CFrame.new(basePos) * CFrame.Angles(0, ang, 0)
+			for _, cone in ipairs(cachedLhCones) do
 				local dir = if cone.Name == "BeamCone_A" then -1 else 1
-				cone.CFrame = lhPivot.CFrame * CFrame.new(dir * 145, 0, 0)
+				cone.CFrame = cachedLhPivot.CFrame * CFrame.new(dir * 145, 0, 0)
 			end
 		end
 	end

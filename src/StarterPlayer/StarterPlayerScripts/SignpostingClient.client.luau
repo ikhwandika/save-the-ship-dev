@@ -1,12 +1,10 @@
 --!strict
--- SignpostingClient (Tahap 2): Centralized Reactive Signposting, Adaptive Smart Redirect Beam,
--- Diegetic Bridge Status Panel (SurfaceGui), Dynamic ProximityPrompt Tool-Hints,
--- Electrified Bilge Sparks, Boiler Overheat Cues, Dock Mooring/Berth Visuals & ObjectivePill.
+-- SignpostingClient (Optimized 10 Hz dirty-checked state + 60 Hz beam-only tracking):
+-- Zero per-frame FindFirstChild/GetChildren scans, zero redundant SurfaceGui/Highlight/Prompt writes.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -39,7 +37,18 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	end
 end)
 
--- Reusable Smart Priority Beam + Highlight
+-- Cached Vessel & World References (rebuilt only when vessel instance changes)
+local cachedVessel: Model? = nil
+local cachedHelmPart: BasePart? = nil
+local cachedEnginePart: BasePart? = nil
+local cachedElecPart: BasePart? = nil
+local cachedPumpPart: BasePart? = nil
+local cachedRacks: { BasePart } = {}
+local cachedBreaches: { { Part: BasePart, Prompt: ProximityPrompt?, Sign: BillboardGui?, Label: TextLabel? } } = {}
+local cachedWaterSparks: { ParticleEmitter } = {}
+local cachedDockParts: { BasePart } = {}
+local cachedBerthZone: BasePart? = nil
+
 local beamPart: Part? = nil
 local beamObj: Beam? = nil
 local att0: Attachment? = nil
@@ -50,8 +59,22 @@ local rackSign: BillboardGui? = nil
 local cockpitPanel: SurfaceGui? = nil
 local cockpitLamps: { [string]: Frame } = {}
 
+-- Dirty-check caches so unchanged properties never trigger UI/Highlight/Transparency re-renders
+local prevObjText: string? = nil
+local prevObjColor: Color3? = nil
+local prevHighlightTarget: Instance? = nil
+local prevHighlightColor: Color3? = nil
+local prevBeamEnabled = false
+local prevBeamTarget: BasePart? = nil
+local prevBeamColor: Color3? = nil
+local prevDockedVis: boolean? = nil
+local prevElectrifiedOn: boolean? = nil
+local prevLampColors: { [string]: Color3 } = {}
+local prevPromptText: { [ProximityPrompt]: string } = {}
+
 local lastCrisisMask = 0
 local lastOverheatSoundAt = 0
+local logicAccum = 0
 
 local function ensureBeam(): (Beam, Attachment, Attachment)
 	if beamObj and beamObj.Parent and att0 and att0.Parent and att1 and att1.Parent then
@@ -65,6 +88,7 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	bp.CanCollide = false
 	bp.CanTouch = false
 	bp.CanQuery = false
+	bp.CastShadow = false
 	bp.Parent = Workspace
 	beamPart = bp
 
@@ -91,6 +115,12 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 end
 
 local function setHighlightTarget(target: Instance?, fillColor: Color3)
+	if prevHighlightTarget == target and (target == nil or prevHighlightColor == fillColor) then
+		return
+	end
+	prevHighlightTarget = target
+	prevHighlightColor = fillColor
+
 	if not activeHighlight or not activeHighlight.Parent then
 		local hl = Instance.new("Highlight")
 		hl.Name = "VS08_SignpostHighlight"
@@ -167,6 +197,7 @@ local function ensureCockpitPanel(helmPart: BasePart)
 	layout.Parent = bg
 
 	table.clear(cockpitLamps)
+	table.clear(prevLampColors)
 	for _, key in ipairs({ "HULL", "ENG", "PWR", "FIRE" }) do
 		local cell = Instance.new("Frame")
 		cell.Name = key
@@ -188,6 +219,98 @@ local function ensureCockpitPanel(helmPart: BasePart)
 	cockpitPanel = sg
 end
 
+local function rebuildVesselCache(vessel: Model)
+	cachedVessel = vessel
+	table.clear(cachedRacks)
+	table.clear(cachedBreaches)
+	table.clear(cachedWaterSparks)
+	table.clear(cachedDockParts)
+	table.clear(prevPromptText)
+	prevDockedVis = nil
+	prevElectrifiedOn = nil
+
+	local cols = vessel:FindFirstChild("Colliders")
+	cachedHelmPart = if cols then cols:FindFirstChild("Col_HelmConsole") :: BasePart? else nil
+	cachedEnginePart = if cols then cols:FindFirstChild("Col_EngineBoiler") :: BasePart? else nil
+	cachedElecPart = if cols then cols:FindFirstChild("Col_ElectricalPanel") :: BasePart? else nil
+	cachedPumpPart = if cols then cols:FindFirstChild("Col_BilgePump") :: BasePart? else nil
+	if cols then
+		for _, c in ipairs(cols:GetChildren()) do
+			if c.Name == "Col_ToolRack" and c:IsA("BasePart") then
+				table.insert(cachedRacks, c)
+			end
+		end
+	end
+
+	local bpFolder = vessel:FindFirstChild("BreachPoints")
+	if bpFolder then
+		for _, bp in ipairs(bpFolder:GetChildren()) do
+			if bp:IsA("BasePart") then
+				local sign = bp:FindFirstChild("LeakSign") :: BillboardGui?
+				if sign then sign.AlwaysOnTop = true end
+				table.insert(cachedBreaches, {
+					Part = bp,
+					Prompt = bp:FindFirstChild("PatchPrompt") :: ProximityPrompt?,
+					Sign = sign,
+					Label = if sign then sign:FindFirstChildOfClass("TextLabel") else nil,
+				})
+			end
+		end
+	end
+
+	local waterFolder = vessel:FindFirstChild("FloodWaterVolumes")
+	if waterFolder then
+		for _, wPart in ipairs(waterFolder:GetChildren()) do
+			if wPart:IsA("BasePart") then
+				local sp = wPart:FindFirstChild("VS08_ElecSparks") :: ParticleEmitter?
+				if not sp then
+					sp = Instance.new("ParticleEmitter")
+					sp.Name = "VS08_ElecSparks"
+					sp.Color = ColorSequence.new(Color3.fromRGB(110, 232, 255), Color3.fromRGB(255, 245, 130))
+					sp.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.15) })
+					sp.Lifetime = NumberRange.new(0.2, 0.45)
+					sp.Rate = 8
+					sp.Speed = NumberRange.new(4, 9)
+					sp.Enabled = false
+					sp.Parent = wPart
+				end
+				table.insert(cachedWaterSparks, sp)
+			end
+		end
+	end
+
+	local mw = Workspace:FindFirstChild("MaritimeWorld")
+	if mw then
+		local act1 = mw:FindFirstChild("Act1_DeparturePort")
+		local gp1 = act1 and act1:FindFirstChild("Gameplay")
+		if gp1 then
+			for _, p in ipairs(gp1:GetChildren()) do
+				if p:IsA("BasePart") then
+					table.insert(cachedDockParts, p)
+				end
+			end
+		end
+		local act4 = mw:FindFirstChild("Act4_LighthouseHarbor")
+		local gp4 = act4 and act4:FindFirstChild("Gameplay")
+		cachedBerthZone = if gp4 then gp4:FindFirstChild("HarborBerthZone") :: BasePart? else nil
+	end
+end
+
+local function setPromptTextCached(pr: ProximityPrompt?, text: string)
+	if pr and prevPromptText[pr] ~= text then
+		prevPromptText[pr] = text
+		pr.ActionText = text
+	end
+end
+
+local function setLampColorCached(key: string, color: Color3)
+	local cell = cockpitLamps[key]
+	if cell and prevLampColors[key] ~= color then
+		prevLampColors[key] = color
+		cell.BackgroundColor3 = color
+	end
+end
+
 local function findNearestPart(parts: { BasePart }, fromPos: Vector3): BasePart?
 	local best: BasePart? = nil
 	local bestD = math.huge
@@ -203,6 +326,9 @@ end
 
 local function setObjective(text: string?, accentColor: Color3?)
 	if not (objPill and objLbl) then return end
+	if prevObjText == text and prevObjColor == accentColor then return end
+	prevObjText = text
+	prevObjColor = accentColor
 	if text and text ~= "" then
 		objPill.Visible = true
 		objLbl.Text = text
@@ -214,12 +340,12 @@ local function setObjective(text: string?, accentColor: Color3?)
 	end
 end
 
-RunService.RenderStepped:Connect(function()
-	local now = os.clock()
+local function updateSignposting10Hz(now: number)
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	if not (vessel and vessel:IsA("Model")) then return end
-	local cols = vessel:FindFirstChild("Colliders")
-	if not cols then return end
+	if cachedVessel ~= vessel then
+		rebuildVesselCache(vessel)
+	end
 
 	local char = localPlayer.Character
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
@@ -241,80 +367,44 @@ RunService.RenderStepped:Connect(function()
 	local pumpOn = latestSnap.PumpActive == true
 	local pct = tonumber(latestSnap.ProgressPct) or 0
 
-	-- 1. Tiered Non-Fatiguing Audio Chime (fires ONCE when a new crisis starts)
 	local mask = (if breaches > 0 then 1 else 0) + (if fires > 0 then 2 else 0) + (if engBad then 4 else 0) + (if pwrBad then 8 else 0)
 	if bit32.band(mask, bit32.bnot(lastCrisisMask)) ~= 0 and phase == "VOYAGE" then
 		Sfx.play("ui_click", nil, 0.04)
 	end
 	lastCrisisMask = mask
 
-	-- 2. Dock Mooring Lines & Gangplank visibility (only while DOCKED) + Act 4 Berth Zone (visible >= 92%)
-	local mw = Workspace:FindFirstChild("MaritimeWorld")
-	if mw then
-		local act1 = mw:FindFirstChild("Act1_DeparturePort")
-		local gp1 = act1 and act1:FindFirstChild("Gameplay")
-		if gp1 then
-			local dockedVis = (phase == "DOCKED")
-			for _, p in ipairs(gp1:GetChildren()) do
-				if p:IsA("BasePart") then
-					p.Transparency = if dockedVis then 0 else 1
-				end
-			end
+	local dockedVis = (phase == "DOCKED")
+	if prevDockedVis ~= dockedVis then
+		prevDockedVis = dockedVis
+		for _, p in ipairs(cachedDockParts) do
+			if p.Parent then p.Transparency = if dockedVis then 0 else 1 end
 		end
-		local act4 = mw:FindFirstChild("Act4_LighthouseHarbor")
-		local gp4 = act4 and act4:FindFirstChild("Gameplay")
-		local bz = gp4 and gp4:FindFirstChild("HarborBerthZone")
-		if bz and bz:IsA("BasePart") then
-			if pct >= 92 and phase == "VOYAGE" then
-				bz.Transparency = 0.42 + 0.18 * math.sin(now * 4.5)
-			else
-				bz.Transparency = 1
-			end
+	end
+	if cachedBerthZone and cachedBerthZone.Parent then
+		if pct >= 92 and phase == "VOYAGE" then
+			cachedBerthZone.Transparency = 0.42 + 0.18 * math.sin(now * 4.5)
+		elseif cachedBerthZone.Transparency ~= 1 then
+			cachedBerthZone.Transparency = 1
 		end
 	end
 
-	-- 3. Diegetic Cockpit Status Panel on Helm Console
-	local helmPart = cols:FindFirstChild("Col_HelmConsole") :: BasePart?
-	if helmPart then
-		ensureCockpitPanel(helmPart)
+	if cachedHelmPart then
+		ensureCockpitPanel(cachedHelmPart)
 		local pulse = (math.sin(now * 7) > 0)
 		local okCol = Color3.fromRGB(52, 212, 118)
 		local warnCol = Color3.fromRGB(245, 72, 62)
 		local dimCol = Color3.fromRGB(165, 42, 42)
-		if cockpitLamps.HULL then
-			cockpitLamps.HULL.BackgroundColor3 = if breaches > 0 or water >= 50 then (if pulse then warnCol else dimCol) else okCol
-		end
-		if cockpitLamps.ENG then
-			cockpitLamps.ENG.BackgroundColor3 = if engBad then (if pulse then warnCol else dimCol) else okCol
-		end
-		if cockpitLamps.PWR then
-			cockpitLamps.PWR.BackgroundColor3 = if pwrBad then (if pulse then warnCol else dimCol) else okCol
-		end
-		if cockpitLamps.FIRE then
-			cockpitLamps.FIRE.BackgroundColor3 = if fires > 0 then (if pulse then warnCol else dimCol) else okCol
-		end
+		setLampColorCached("HULL", if breaches > 0 or water >= 50 then (if pulse then warnCol else dimCol) else okCol)
+		setLampColorCached("ENG", if engBad then (if pulse then warnCol else dimCol) else okCol)
+		setLampColorCached("PWR", if pwrBad then (if pulse then warnCol else dimCol) else okCol)
+		setLampColorCached("FIRE", if fires > 0 then (if pulse then warnCol else dimCol) else okCol)
 	end
 
-	-- 4. Electrified Bilge Water Spark Emitter + Boiler Overheat Smoke Cue
-	local waterFolder = vessel:FindFirstChild("FloodWaterVolumes")
-	if waterFolder then
-		for _, wPart in ipairs(waterFolder:GetChildren()) do
-			if wPart:IsA("BasePart") then
-				local sp = wPart:FindFirstChild("VS08_ElecSparks") :: ParticleEmitter?
-				if electrified and not sp then
-					sp = Instance.new("ParticleEmitter")
-					sp.Name = "VS08_ElecSparks"
-					sp.Color = ColorSequence.new(Color3.fromRGB(110, 232, 255), Color3.fromRGB(255, 245, 130))
-					sp.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.15) })
-					sp.Lifetime = NumberRange.new(0.2, 0.45)
-					sp.Rate = 10
-					sp.Speed = NumberRange.new(4, 9)
-					sp.Parent = wPart
-				end
-				if sp then
-					sp.Enabled = electrified and water >= 10
-				end
-			end
+	local elecOn = electrified and water >= 10
+	if prevElectrifiedOn ~= elecOn then
+		prevElectrifiedOn = elecOn
+		for _, sp in ipairs(cachedWaterSparks) do
+			if sp.Parent then sp.Enabled = elecOn end
 		end
 	end
 	if boilerHeat >= 85 and (now - lastOverheatSoundAt) >= 3.2 and isHelmsman then
@@ -322,64 +412,35 @@ RunService.RenderStepped:Connect(function()
 		Sfx.play("ui_click", nil, 0.03)
 	end
 
-	-- 5. Collect active station targets & update AlwaysOnTop distance labels + dynamic prompt tool hints
 	local activeBreaches: { BasePart } = {}
-	local bpFolder = vessel:FindFirstChild("BreachPoints")
-	if bpFolder then
-		for _, bp in ipairs(bpFolder:GetChildren()) do
-			if bp:IsA("BasePart") then
-				local pr = bp:FindFirstChild("PatchPrompt") :: ProximityPrompt?
-				local sign = bp:FindFirstChild("LeakSign") :: BillboardGui?
-				if pr and pr.Enabled then
-					table.insert(activeBreaches, bp)
-					pr.ActionText = if myTool == "Hammer" then "Patch Breach" else "Need Hammer (Tool Rack)"
-					if sign then
-						sign.AlwaysOnTop = true
-						local lbl = sign:FindFirstChildOfClass("TextLabel")
-						if lbl and hrp then
-							lbl.Text = string.format("! LEAK • %.0fm", (bp.Position - myPos).Magnitude)
-						end
-					end
-				end
+	for _, entry in ipairs(cachedBreaches) do
+		local pr = entry.Prompt
+		if pr and pr.Enabled then
+			table.insert(activeBreaches, entry.Part)
+			setPromptTextCached(pr, if myTool == "Hammer" then "Patch Breach" else "Need Hammer (Tool Rack)")
+			if entry.Label and hrp then
+				entry.Label.Text = string.format("! LEAK • %.0fm", (entry.Part.Position - myPos).Magnitude)
 			end
 		end
 	end
 
-	local enginePart = cols:FindFirstChild("Col_EngineBoiler") :: BasePart?
-	local elecPart = cols:FindFirstChild("Col_ElectricalPanel") :: BasePart?
-	local pumpPart = cols:FindFirstChild("Col_BilgePump") :: BasePart?
-
 	local activeFires: { BasePart } = {}
-	for _, stPart in ipairs({ enginePart, elecPart, pumpPart }) do
+	for _, stPart in ipairs({ cachedEnginePart, cachedElecPart, cachedPumpPart }) do
 		if stPart then
 			local fp = stPart:FindFirstChild("ExtinguishPrompt") :: ProximityPrompt?
 			if fp and fp.Enabled then
 				table.insert(activeFires, stPart)
-				fp.ActionText = if myTool == "Extinguisher" then "Extinguish Fire" else "Need Extinguisher (Tool Rack)"
+				setPromptTextCached(fp, if myTool == "Extinguisher" then "Extinguish Fire" else "Need Extinguisher (Tool Rack)")
 			end
 		end
 	end
-	if enginePart then
-		local ep = enginePart:FindFirstChild("EngineRepairPrompt") :: ProximityPrompt?
-		if ep and ep.Enabled then
-			ep.ActionText = if myTool == "Wrench" then "Repair Engine" else "Need Wrench (Tool Rack)"
-		end
+	if cachedEnginePart then
+		setPromptTextCached(cachedEnginePart:FindFirstChild("EngineRepairPrompt") :: ProximityPrompt?, if myTool == "Wrench" then "Repair Engine" else "Need Wrench (Tool Rack)")
 	end
-	if elecPart then
-		local elp = elecPart:FindFirstChild("ElectricalRepairPrompt") :: ProximityPrompt?
-		if elp and elp.Enabled then
-			elp.ActionText = if myTool == "Wrench" then "Restore Power" else "Need Wrench (Tool Rack)"
-		end
+	if cachedElecPart then
+		setPromptTextCached(cachedElecPart:FindFirstChild("ElectricalRepairPrompt") :: ProximityPrompt?, if myTool == "Wrench" then "Restore Power" else "Need Wrench (Tool Rack)")
 	end
 
-	local racks: { BasePart } = {}
-	for _, c in ipairs(cols:GetChildren()) do
-		if c.Name == "Col_ToolRack" and c:IsA("BasePart") then
-			table.insert(racks, c)
-		end
-	end
-
-	-- 6. Priority Target Resolution & Adaptive Smart Redirect Beam
 	local priorityTarget: BasePart? = nil
 	local priorityColor = Color3.fromRGB(255, 206, 62)
 	local requiredTool: string? = nil
@@ -393,7 +454,7 @@ RunService.RenderStepped:Connect(function()
 		showBeam = true
 		objText = "ABANDON SHIP! BOARD THE STERN LIFEBOAT!"
 	elseif phase == "DOCKED" then
-		priorityTarget = helmPart
+		priorityTarget = cachedHelmPart
 		priorityColor = Color3.fromRGB(255, 214, 72)
 		showBeam = not isHelmsman
 		objText = if isHelmsman
@@ -405,7 +466,7 @@ RunService.RenderStepped:Connect(function()
 		requiredTool = "Extinguisher"
 		objText = if myTool ~= "Extinguisher" then "GRAB EXTINGUISHER AT TOOL RACK!" else "EXTINGUISH FIRE BELOW DECK!"
 	elseif electrified or (pwrBad and water >= 35) then
-		priorityTarget = elecPart
+		priorityTarget = cachedElecPart
 		priorityColor = Color3.fromRGB(72, 204, 255)
 		requiredTool = "Wrench"
 		showBeam = true
@@ -424,17 +485,17 @@ RunService.RenderStepped:Connect(function()
 			objText = "GO DOWN STAIRS & PATCH THE HULL LEAK!"
 		end
 	elseif engBad then
-		priorityTarget = enginePart
+		priorityTarget = cachedEnginePart
 		priorityColor = Color3.fromRGB(255, 174, 52)
 		requiredTool = "Wrench"
 		objText = if myTool ~= "Wrench" then "ENGINE FAILED! GRAB WRENCH AT TOOL RACK!" else "REPAIR ENGINE BOILER BELOW DECK!"
 	elseif pwrBad then
-		priorityTarget = elecPart
+		priorityTarget = cachedElecPart
 		priorityColor = Color3.fromRGB(255, 224, 72)
 		requiredTool = "Wrench"
 		objText = if myTool ~= "Wrench" then "POWER OFF! GRAB WRENCH AT TOOL RACK!" else "RESTORE ELECTRICAL BREAKER PANEL!"
-	elseif water >= 20 and not pumpOn and pumpPart then
-		priorityTarget = pumpPart
+	elseif water >= 20 and not pumpOn and cachedPumpPart then
+		priorityTarget = cachedPumpPart
 		priorityColor = Color3.fromRGB(64, 198, 255)
 		objText = "START THE BILGE PUMP BELOW DECK!"
 	elseif pct >= 92 and phase == "VOYAGE" then
@@ -443,34 +504,33 @@ RunService.RenderStepped:Connect(function()
 		objText = "STEER THROUGH BAY EXIT • GRAB GOLDEN SALVAGE!"
 	end
 
-	-- Smart Redirect: if crisis needs a tool we aren't holding, redirect Beam + Highlight to nearest Tool Rack!
 	local missingTool = (requiredTool ~= nil and myTool ~= requiredTool)
 	local beamTarget = priorityTarget
-	if missingTool and not isHelmsman and #racks > 0 then
-		beamTarget = findNearestPart(racks, myPos)
+	if missingTool and not isHelmsman and #cachedRacks > 0 then
+		beamTarget = findNearestPart(cachedRacks, myPos)
 		priorityColor = Color3.fromRGB(68, 232, 138)
 		showBeam = true
 	elseif (pct < 18 and not onboardingDone) or water >= 60 then
 		if priorityTarget then showBeam = true end
 	end
 
-	-- Update Pump & ToolRack AlwaysOnTop Billboards
-	if pumpPart then
-		pumpSign = ensureTagBillboard(pumpPart, "VS08_PumpSign", Color3.fromRGB(72, 206, 255))
+	if cachedPumpPart then
+		pumpSign = ensureTagBillboard(cachedPumpPart, "VS08_PumpSign", Color3.fromRGB(72, 206, 255))
 		local ps = pumpSign :: BillboardGui
 		local showPump = (water >= 20 and not pumpOn and not pwrBad and not ponr)
-		ps.Enabled = showPump
+		if ps.Enabled ~= showPump then ps.Enabled = showPump end
 		if showPump then
 			local l = ps:FindFirstChild("Label") :: TextLabel?
-			if l then l.Text = string.format("! BILGE PUMP • %.0fm", (pumpPart.Position - myPos).Magnitude) end
+			if l then l.Text = string.format("! BILGE PUMP • %.0fm", (cachedPumpPart.Position - myPos).Magnitude) end
 		end
 	end
-	local nearestRack = findNearestPart(racks, myPos)
+	local nearestRack = findNearestPart(cachedRacks, myPos)
 	if nearestRack then
 		rackSign = ensureTagBillboard(nearestRack, "VS08_RackSign", Color3.fromRGB(82, 238, 148))
 		local rs = rackSign :: BillboardGui
-		rs.Enabled = missingTool and not isHelmsman and not ponr
-		if rs.Enabled then
+		local showRack = missingTool and not isHelmsman and not ponr
+		if rs.Enabled ~= showRack then rs.Enabled = showRack end
+		if showRack then
 			local l = rs:FindFirstChild("Label") :: TextLabel?
 			if l and requiredTool then
 				l.Text = string.format("GRAB %s • %.0fm", string.upper(requiredTool), (nearestRack.Position - myPos).Magnitude)
@@ -478,17 +538,35 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Apply ObjectivePill, Highlight & Smart Beam
 	setObjective(objText, priorityColor)
-	setHighlightTarget(if beamTarget then beamTarget else nil, priorityColor)
+	setHighlightTarget(beamTarget, priorityColor)
 
-	local b, a0, a1 = ensureBeam()
-	if showBeam and hrp and beamTarget and not isHelmsman then
-		a0.WorldPosition = hrp.Position + Vector3.new(0, 1.5, 0)
-		a1.WorldPosition = beamTarget.Position + Vector3.new(0, 2.5, 0)
+	prevBeamTarget = beamTarget
+	local shouldBeam = showBeam and hrp ~= nil and beamTarget ~= nil and not isHelmsman
+	local b = ensureBeam()
+	if prevBeamEnabled ~= shouldBeam then
+		prevBeamEnabled = shouldBeam
+		b.Enabled = shouldBeam
+	end
+	if shouldBeam and prevBeamColor ~= priorityColor then
+		prevBeamColor = priorityColor
 		b.Color = ColorSequence.new(priorityColor)
-		b.Enabled = true
-	else
-		b.Enabled = false
+	end
+end
+
+-- 60 Hz RenderStepped: ONLY tracks Beam Attachment positions if Beam is enabled; all logic runs at 10 Hz!
+RunService.RenderStepped:Connect(function(dt: number)
+	logicAccum += dt
+	if logicAccum >= 0.1 then
+		logicAccum = 0
+		updateSignposting10Hz(os.clock())
+	end
+	if prevBeamEnabled and prevBeamTarget and att0 and att1 then
+		local char = localPlayer.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		if hrp then
+			att0.WorldPosition = hrp.Position + Vector3.new(0, 1.5, 0)
+			att1.WorldPosition = prevBeamTarget.Position + Vector3.new(0, 2.5, 0)
+		end
 	end
 end)

@@ -130,10 +130,16 @@ function HullFloodingService.SetPumpBlocked(blocked: boolean, reason: string?)
 	updatePumpVisuals()
 end
 
+local _lastVisualWaterLevel = -1
+
 local function updateWaterVisual()
 	if #_waterVolumes == 0 then
 		return
 	end
+	if math.abs(_waterLevel - _lastVisualWaterLevel) < 0.25 then
+		return
+	end
+	_lastVisualWaterLevel = _waterLevel
 	if _waterLevel <= 0.5 then
 		for _, v in ipairs(_waterVolumes) do
 			if v.Part.Parent then

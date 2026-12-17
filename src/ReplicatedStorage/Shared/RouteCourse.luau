@@ -32,7 +32,11 @@ RouteCourse.RouteLength = 4800
 
 function RouteCourse.GetBounds(z: number, currentX: number): (number, number, number, number, string)
 	if z > -800 then
-		return 0, -120, 120, 120, "BAY"
+		-- Gentle curve past the Departure Port exit gate (-180..-800) for natural early steering onboarding
+		local t = math.clamp((-180 - z) / 620, 0, 1)
+		local centerX = 28 * math.sin(math.pi * t)
+		local halfW = 115
+		return centerX, centerX - halfW, centerX + halfW, halfW, "BAY"
 	elseif z > -2000 then
 		local t = math.clamp((-800 - z) / 1200, 0, 1)
 		local centerX = 95 * math.sin(2 * math.pi * t)

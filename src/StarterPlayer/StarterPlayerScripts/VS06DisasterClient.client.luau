@@ -307,6 +307,39 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 	if oceanPlane and oceanPlane:IsA("BasePart") then
 		TweenService:Create(oceanPlane, ti, { Color = b.OceanColor }):Play()
 	end
+	local mw = Workspace:FindFirstChild("MaritimeWorld")
+	local ocTiles = mw and mw:FindFirstChild("OceanTiles")
+	if ocTiles then
+		for _, ot in ipairs(ocTiles:GetChildren()) do
+			if ot:IsA("BasePart") then
+				TweenService:Create(ot, ti, { Color = b.OceanColor }):Play()
+			end
+		end
+	end
+	-- Sync interior ship flood water color with active Act's stylized ocean color!
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	local floodFolder = vessel and vessel:FindFirstChild("FloodWaterVolumes")
+	if floodFolder then
+		local interiorCol = b.OceanColor:Lerp(Color3.fromRGB(14, 48, 72), 0.14)
+		for _, ws in ipairs(floodFolder:GetChildren()) do
+			if ws:IsA("BasePart") then
+				TweenService:Create(ws, ti, { Color = interiorCol }):Play()
+			end
+		end
+	end
+	-- Dynamic 3D Clouds per Act & Storm/Kraken!
+	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if clouds then
+		local baseCover = if currentAct == 1 then 0.40 elseif currentAct == 2 then 0.56 elseif currentAct == 3 then 0.72 else 0.46
+		local baseDens = if currentAct == 1 then 0.44 elseif currentAct == 2 then 0.60 elseif currentAct == 3 then 0.74 else 0.48
+		local cloudCol = if currentAct == 4 then Color3.fromRGB(255, 224, 188) elseif currentAct == 3 then Color3.fromRGB(162, 158, 192) else Color3.fromRGB(242, 248, 255)
+		if mode ~= "Clear" then
+			baseCover = math.min(0.88, baseCover + 0.24)
+			baseDens = math.min(0.90, baseDens + 0.22)
+			cloudCol = cloudCol:Lerp(Color3.fromRGB(78, 92, 114), 0.65)
+		end
+		TweenService:Create(clouds, ti, { Cover = baseCover, Density = baseDens, Color = cloudCol }):Play()
+	end
 	rain.Rate = rainRate
 end
 
@@ -874,6 +907,39 @@ RunService.RenderStepped:Connect(function()
 					local child = glow:GetChildren()[i]
 					if child and child:IsA("BasePart") then
 						child.CFrame = root.CFrame * CFrame.new(sideX, 16.8, zPos)
+					end
+				end
+			end
+		end
+	end
+
+	-- Animate Stylized Cartoon Ocean & Interior Ship Flood Water scrolling wave/foam textures!
+	local ocFolder = Workspace:FindFirstChild("OceanReference")
+	local ocPlane = ocFolder and ocFolder:FindFirstChild("OceanPlane")
+	if ocPlane then
+		local wt1 = ocPlane:FindFirstChild("OceanWaveTex1")
+		if wt1 and wt1:IsA("Texture") then
+			wt1.OffsetStudsU = (now * 4.5) % 64
+			wt1.OffsetStudsV = (now * 3.2) % 64
+		end
+		local wt2 = ocPlane:FindFirstChild("OceanWaveTex2")
+		if wt2 and wt2:IsA("Texture") then
+			wt2.OffsetStudsU = (32 - now * 2.6) % 110
+			wt2.OffsetStudsV = (now * 2.1) % 110
+		end
+	end
+	if vessel then
+		local fw = vessel:FindFirstChild("FloodWaterVolumes")
+		if fw then
+			local firstStrip = fw:FindFirstChild("WaterStrip_1")
+			if firstStrip and firstStrip:IsA("BasePart") and firstStrip.Transparency < 0.98 then
+				local uOff = (now * 2.4) % 22
+				local vOff = (now * 1.8) % 22
+				for _, strip in ipairs(fw:GetChildren()) do
+					local ft = strip:FindFirstChild("FloodWaveTex1")
+					if ft and ft:IsA("Texture") then
+						ft.OffsetStudsU = uOff
+						ft.OffsetStudsV = vOff
 					end
 				end
 			end

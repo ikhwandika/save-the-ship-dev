@@ -357,10 +357,23 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 
-	-- 1. Toggle Helm Cockpit & Auto-Hide ToolHUD + Captain Grip Animation
+	-- 1. Toggle Helm Cockpit & Auto-Hide ToolHUD + ObjectivePill + TouchGui (zero overlap on PC & Mobile!)
 	helmRoot.Visible = holding
 	if not toolGui then toolGui = playerGui:FindFirstChild("VS05_ToolHUD") :: ScreenGui? end
 	if toolGui then toolGui.Enabled = not holding end
+	local routeGui = playerGui:FindFirstChild("VS02_RouteHUD")
+	local objPill = if routeGui then routeGui:FindFirstChild("ObjectivePill") else nil
+	if objPill and objPill:IsA("GuiObject") and holding then
+		objPill.Visible = false
+	end
+	local touchGui = playerGui:FindFirstChild("TouchGui")
+	if touchGui and touchGui:IsA("ScreenGui") then
+		if holding and touchGui.Enabled then
+			touchGui.Enabled = false
+		elseif not holding and wasHelmsman then
+			touchGui.Enabled = true
+		end
+	end
 
 	if holding and not wasHelmsman then
 		wasHelmsman = true
@@ -469,19 +482,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if waterPct >= 75 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 34, 34)
-		diagLbl.Text = string.format("🚨 FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
+		diagLbl.Text = string.format("FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
 	elseif engFailed then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(204, 44, 38)
-		diagLbl.Text = "⚠ ENGINE BROKEN! SPEED -85% — CREW REPAIR BOILER!"
+		diagLbl.Text = "ENGINE BROKEN! SPEED -85% - REPAIR BOILER!"
 	elseif krakenFactor < 0.99 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(168, 28, 48)
-		diagLbl.Text = "🐙 KRAKEN GRIPPING HULL! SPEED REDUCED — SHOOT IT!"
+		diagLbl.Text = "KRAKEN GRIPPING HULL! SPEED REDUCED - SHOOT IT!"
 	elseif reefWarn ~= 0 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(218, 124, 24)
-		diagLbl.Text = if reefWarn < 0 then "⚠ REEF AHEAD (LEFT)! STEER RIGHT [D] ▶" else "⚠ REEF AHEAD (RIGHT)! ◀ STEER LEFT [A]"
+		diagLbl.Text = if reefWarn < 0 then "REEF AHEAD (LEFT)! STEER RIGHT [D]" else "REEF AHEAD (RIGHT)! STEER LEFT [A]"
 		if (now - lastSonarPingAt) >= 1.2 then
 			lastSonarPingAt = now
 			Sfx.play("ui_click", nil, 0.02)
@@ -489,19 +502,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 	elseif heat >= 80 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 62, 28)
-		diagLbl.Text = string.format("🔥 BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", math.floor(heat))
+		diagLbl.Text = string.format("BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", math.floor(heat))
 	elseif activeBreaches > 0 and waterPct >= 15 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(36, 112, 198)
-		diagLbl.Text = string.format("⚠ HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
+		diagLbl.Text = string.format("HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR!", math.floor(waterPct))
 	elseif math.abs(throttleFrac) < 0.05 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(186, 134, 24)
-		diagLbl.Text = "⏸ THROTTLE AT STOP — DRAG LEVER UP [W] TO SAIL!"
+		diagLbl.Text = "THROTTLE AT STOP - DRAG LEVER UP [W] TO SAIL!"
 	elseif autoLeft > 0.1 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(30, 144, 178)
-		diagLbl.Text = "⚓ ANCHOR DROPPED — SAFE TO REPAIR!"
+		diagLbl.Text = "ANCHOR DROPPED - SAFE TO REPAIR!"
 	else
 		diagPill.Visible = false
 	end

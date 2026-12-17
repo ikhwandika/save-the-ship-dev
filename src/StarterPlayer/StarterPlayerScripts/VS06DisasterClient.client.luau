@@ -974,6 +974,19 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
+	if braceBtn and braceBtn.Visible then
+		local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		if isTouch then
+			local tg = playerGui:FindFirstChild("TouchGui")
+			local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
+			if jb and jb:IsA("GuiObject") then
+				local p, s = jb.AbsolutePosition, jb.AbsoluteSize
+				braceBtn.AnchorPoint = Vector2.new(1, 1)
+				braceBtn.Position = UDim2.fromOffset(p.X + s.X, p.Y - 14)
+			end
+		end
+	end
+
 	-- Track 4-Act Maritime Biome at 4 Hz & Rotate Grand Lighthouse Beam ONLY when visible (Z < -2600)
 	local z = if root then root.Position.Z else 0
 	if now - lastBiomeCheckAt >= 0.25 then

@@ -179,7 +179,18 @@ local function refreshWeaponUI()
 	ammoLbl.TextColor3 = if reloading then UITheme.Colors.GlossGold elseif ammo == 0 then UITheme.Colors.GlossRed else UITheme.Colors.White
 
 	local isWeapon = (slot == "Weapon")
-	weaponZone.Visible = isWeapon
+	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	weaponZone.Visible = isWeapon and isTouch
+	if isWeapon and isTouch then
+		-- Position WeaponActionZone cleanly LEFT of native TouchGui JumpButton (zero overlap on phone & tablet!)
+		local tg = playerGui:FindFirstChild("TouchGui")
+		local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
+		if jb and jb:IsA("GuiObject") then
+			local p, s = jb.AbsolutePosition, jb.AbsoluteSize
+			weaponZone.AnchorPoint = Vector2.new(1, 1)
+			weaponZone.Position = UDim2.fromOffset(p.X - 12, p.Y + s.Y)
+		end
+	end
 	aimCrosshair.Visible = isWeapon
 	if not isWeapon then
 		isAdsHeld = false

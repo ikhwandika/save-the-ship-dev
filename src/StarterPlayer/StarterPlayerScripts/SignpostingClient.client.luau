@@ -248,33 +248,31 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	b.Parent = bp
 	beamObj = b
 
-	-- Floating Chunky Stud 3D Waypoint Pin at Target (live distance + short action label!)
+	-- Sleek Frameless World Waypoint Label (roblox-ui-genre-studs §6: NO bulky black box!)
 	local wpGui = Instance.new("BillboardGui")
 	wpGui.Name = "VS08_WaypointPin"
 	wpGui.Adornee = a1
-	wpGui.Size = UDim2.fromOffset(148, 38)
-	wpGui.StudsOffsetWorldSpace = Vector3.new(0, 3.6, 0)
+	wpGui.Size = UDim2.fromOffset(96, 22)
+	wpGui.StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0)
 	wpGui.AlwaysOnTop = true
-	wpGui.MaxDistance = 260
+	wpGui.MaxDistance = 220
 	wpGui.Enabled = false
 	wpGui.Parent = bp
 
 	local wpPill = Instance.new("Frame")
 	wpPill.Name = "Pill"
 	wpPill.Size = UDim2.fromScale(1, 1)
-	wpPill.BackgroundColor3 = Color3.fromRGB(20, 26, 42)
+	wpPill.BackgroundTransparency = 1
 	wpPill.BorderSizePixel = 0
 	wpPill.Parent = wpGui
-	local wc = Instance.new("UICorner"); wc.CornerRadius = UDim.new(0, 12); wc.Parent = wpPill
-	local ws = Instance.new("UIStroke"); ws.Name = "Border"; ws.Thickness = 3; ws.Color = Color3.fromRGB(255, 214, 72); ws.Parent = wpPill
 	local wDot = Instance.new("Frame")
-	wDot.Name = "Dot"; wDot.Size = UDim2.fromOffset(12, 12); wDot.Position = UDim2.new(0, 10, 0.5, 0); wDot.AnchorPoint = Vector2.new(0, 0.5)
-	wDot.BackgroundColor3 = Color3.fromRGB(255, 214, 72); wDot.BorderSizePixel = 0; wDot.Parent = wpPill
-	local wdc = Instance.new("UICorner"); wdc.CornerRadius = UDim.new(1, 0); wdc.Parent = wDot
+	wDot.Name = "Dot"; wDot.Size = UDim2.fromOffset(10, 10); wDot.Position = UDim2.new(0, 4, 0.5, 0); wDot.AnchorPoint = Vector2.new(0, 0.5)
+	wDot.Rotation = 45; wDot.BackgroundColor3 = Color3.fromRGB(255, 214, 72); wDot.BorderSizePixel = 0; wDot.Parent = wpPill
+	local wds = Instance.new("UIStroke"); wds.Thickness = 2; wds.Color = Color3.fromRGB(14, 18, 28); wds.Parent = wDot
 	local wLbl = Instance.new("TextLabel")
-	wLbl.Name = "Label"; wLbl.Size = UDim2.new(1, -30, 1, 0); wLbl.Position = UDim2.fromOffset(26, 0)
+	wLbl.Name = "Label"; wLbl.Size = UDim2.new(1, -20, 1, 0); wLbl.Position = UDim2.fromOffset(18, 0)
 	wLbl.BackgroundTransparency = 1; wLbl.Font = Enum.Font.FredokaOne; wLbl.TextScaled = true
-	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = "OBJECTIVE"
+	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = "HELM"
 	wLbl.Parent = wpPill
 	local wts = Instance.new("UIStroke"); wts.Thickness = 2.5; wts.Color = Color3.fromRGB(12, 16, 26); wts.Parent = wLbl
 
@@ -1158,11 +1156,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 						local dot = pill:FindFirstChild("Dot")
 						local brd = pill:FindFirstChild("Border")
 						if lbl and lbl:IsA("TextLabel") then
-							lbl.Text = string.format("TARGET • %.0fm", dist)
+							lbl.Text = string.format("%.0fm", dist)
 						end
 						if prevBeamColor then
 							if dot and dot:IsA("Frame") then dot.BackgroundColor3 = prevBeamColor end
-							if brd and brd:IsA("UIStroke") then brd.Color = prevBeamColor end
+							if lbl and lbl:IsA("TextLabel") then lbl.TextColor3 = prevBeamColor:Lerp(Color3.fromRGB(255, 255, 255), 0.35) end
 						end
 					end
 				end

@@ -40,6 +40,9 @@ local _joltRollDeg = 0
 local _lastWaterLevel = 0
 local _bowSpray: ParticleEmitter? = nil
 local _sternWake: ParticleEmitter? = nil
+local _wakePort: ParticleEmitter? = nil
+local _wakeStbd: ParticleEmitter? = nil
+local _revFoam: ParticleEmitter? = nil
 local _oobRecoveries = 0
 local _ragdollTokens: { [Player]: number } = {}
 local _ragdollActive: { [Player]: boolean } = {}
@@ -72,6 +75,37 @@ function ShipPhysicsRagdollService.AttachVessel(vessel: Model)
 	_bowSpray = if bowPart then bowPart:FindFirstChild("BowSpray") :: ParticleEmitter? else nil
 	local sternPart = vessel:FindFirstChild("SternWakePart")
 	_sternWake = if sternPart then sternPart:FindFirstChild("SternWake") :: ParticleEmitter? else nil
+
+	-- Create or reuse V-Shaped Stern Wake & Reverse Foam ONCE per vessel (never inside 10 Hz loop!)
+	local function ensureWake(name: string, attPos: Vector3, spread: Vector2): ParticleEmitter
+		local attName = name .. "_Att"
+		local att = root:FindFirstChild(attName)
+		if not (att and att:IsA("Attachment")) then
+			att = Instance.new("Attachment")
+			att.Name = attName
+			att.Position = attPos
+			att.Parent = root
+		end
+		local pe = att:FindFirstChild(name)
+		if pe and pe:IsA("ParticleEmitter") then
+			return pe
+		end
+		local np = Instance.new("ParticleEmitter")
+		np.Name = name
+		np.Color = ColorSequence.new(Color3.fromRGB(225, 244, 255), Color3.fromRGB(145, 200, 230))
+		np.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.2), NumberSequenceKeypoint.new(1, 9.5) })
+		np.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+		np.Lifetime = NumberRange.new(1.2, 2.0)
+		np.Speed = NumberRange.new(4, 12)
+		np.SpreadAngle = spread
+		np.EmissionDirection = Enum.NormalId.Back
+		np.Rate = 0
+		np.Parent = att
+		return np
+	end
+	_wakePort = ensureWake("VS08_WakePort", Vector3.new(-16, -4.5, 66), Vector2.new(18, 8))
+	_wakeStbd = ensureWake("VS08_WakeStarboard", Vector3.new(16, -4.5, 66), Vector2.new(18, 8))
+	_revFoam = ensureWake("VS08_ReverseFoam", Vector3.new(0, -4.2, 68), Vector2.new(55, 22))
 
 	if FeatureFlags.MovingShipFallbackToAnchored then
 		root.Anchored = true
@@ -358,43 +392,14 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				_bowSpray.Enabled = nav.Speed > 2
 				_bowSpray.Rate = math.max(0, nav.Speed) * 3.2
 			end
-			-- Dynamic V-Shaped Stern Ocean Wake & Reverse Foam
-			local hRoot = getHullRoot()
-			if hRoot then
-				local wakeP = hRoot:FindFirstChild("VS08_WakePort") :: ParticleEmitter?
-				local wakeS = hRoot:FindFirstChild("VS08_WakeStarboard") :: ParticleEmitter?
-				local revFoam = hRoot:FindFirstChild("VS08_ReverseFoam") :: ParticleEmitter?
-				if not wakeP then
-					local function makeWake(name: string, attPos: Vector3, spread: Vector2): ParticleEmitter
-						local att = Instance.new("Attachment")
-						att.Name = name .. "_Att"
-						att.Position = attPos
-						att.Parent = hRoot
-						local pe = Instance.new("ParticleEmitter")
-						pe.Name = name
-						pe.Color = ColorSequence.new(Color3.fromRGB(225, 244, 255), Color3.fromRGB(145, 200, 230))
-						pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.2), NumberSequenceKeypoint.new(1, 9.5) })
-						pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
-						pe.Lifetime = NumberRange.new(1.4, 2.4)
-						pe.Speed = NumberRange.new(4, 12)
-						pe.SpreadAngle = spread
-						pe.EmissionDirection = Enum.NormalId.Back
-						pe.Rate = 0
-						pe.Parent = att
-						return pe
-					end
-					wakeP = makeWake("VS08_WakePort", Vector3.new(-16, -4.5, 66), Vector2.new(18, 8))
-					wakeS = makeWake("VS08_WakeStarboard", Vector3.new(16, -4.5, 66), Vector2.new(18, 8))
-					revFoam = makeWake("VS08_ReverseFoam", Vector3.new(0, -4.2, 68), Vector2.new(55, 22))
-				end
-				if wakeP and wakeS then
-					local fwdRate = if nav.Speed > 2 then nav.Speed * 2.4 else 0
-					wakeP.Rate = fwdRate
-					wakeS.Rate = fwdRate
-				end
-				if revFoam then
-					revFoam.Rate = if nav.Speed < -0.5 then math.abs(nav.Speed) * 9.5 else 0
-				end
+			-- Dynamic V-Shaped Stern Ocean Wake & Reverse Foam (cached once in AttachVessel!)
+			if _wakePort and _wakeStbd then
+				local fwdRate = if nav.Speed > 2 then nav.Speed * 1.8 else 0
+				_wakePort.Rate = fwdRate
+				_wakeStbd.Rate = fwdRate
+			end
+			if _revFoam then
+				_revFoam.Rate = if nav.Speed < -0.5 then math.abs(nav.Speed) * 6.5 else 0
 			end
 			if _sternWake then
 				_sternWake.Enabled = math.abs(nav.Speed) > 1

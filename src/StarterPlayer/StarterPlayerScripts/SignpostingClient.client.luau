@@ -1095,6 +1095,11 @@ local function updateSignposting(now: number)
 		end
 	end
 
+	-- Crisis notifications (Fire/Leak/Engine/Electrical/Pump) are now unified inline beside the Left Status Icons!
+	-- Only show top-center ObjectivePill for non-icon voyage goals (Docked, PONR, Monsters, Harbor Approach).
+	if priorityIsTechnical or requiredTool ~= nil then
+		objText = nil
+	end
 	setObjective(objText, wayfindColor)
 	setSingleHighlight("Wayfind", wayfindAdornee, wayfindColor)
 

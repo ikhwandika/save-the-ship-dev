@@ -964,7 +964,7 @@ RunService.RenderStepped:Connect(function()
 		if dStatus and dStatus:IsA("TextLabel") then
 			local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
 			local isDocked = (phaseAttr == "DOCKED")
-			local forecast = tostring(Workspace:GetAttribute("VS08_Forecast") or Workspace:GetAttribute("VS08_ForecastName") or "CLEAR SEAS")
+			local forecast = tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS")
 			if isDocked then
 				dStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
 				dStatus.Text = string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))

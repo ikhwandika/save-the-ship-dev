@@ -971,8 +971,8 @@ local function updateSignposting(now: number)
 			priorityIsTechnical = true
 			priorityColor = Colors.Breach
 			requiredTool = "Hammer"
-			if isHelmsman and (pct < 18 and not onboardingDone) then
-				objText = "LEAK BELOW DECK! PRESS [F] AUTO TRIM!"
+			if isHelmsman then
+				objText = "LEAK BELOW DECK! PRESS [F] DROP ANCHOR & PATCH!"
 			elseif myTool ~= "Hammer" then
 				objText = "HULL LEAK! GRAB HAMMER AT TOOL RACK!"
 			else

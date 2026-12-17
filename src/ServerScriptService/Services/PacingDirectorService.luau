@@ -253,15 +253,8 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	local activeThreats = countActiveThreats(floodState, crisisState)
 	local mercyPaused = floodState.WaterLevel >= _preset.MercyWaterThreshold
 
-	-- ACT 1 (BAY: 0-17%) — Zero-Text-Wall Onboarding: 1 gentle breach at 10% with clear story banner
-	if progressPct >= 10 and not _onboardingDone then
-		_onboardingDone = true
-		HullFloodingService.SpawnBreach()
-		fireBanner("Crabs", "RUSTY PIPE BURST BELOW DECK! PRESS [F] AUTO & PATCH!", 4.5)
-		return
-	end
-
-	-- Mercy Brake & Breathing Cooldown gate all new chaos/wear spawns
+	-- Act 1 (0-17%): 100% Pure Cause-and-Effect — safe bay to steer, grab Salvage & shoot Supply Barrels!
+	-- Mercy Brake & Breathing Cooldown gate all new chaos spawns
 	if mercyPaused or _breathingLeft > 0 then
 		return
 	end
@@ -286,8 +279,9 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	-- Limited Boss Overlap: 1 Lightning Squall allowed during Kraken (especially under SQUALL WATCH / ABYSSAL HUNT)
-	if krakenActive and not _bossOverlapLightningUsed and not DisasterEventService.IsAnyDisasterActive() then
+	-- Limited Boss Overlap: 1 Lightning Squall allowed during Kraken (disabled in Solo Normal for fair solo loop!)
+	local allowBossLightning = not (pCount <= 1 and _preset.Name == "Normal")
+	if allowBossLightning and krakenActive and not _bossOverlapLightningUsed and not DisasterEventService.IsAnyDisasterActive() then
 		if progressPct >= (krakenTriggerPct + 8) and activeThreats < maxThreats then
 			_bossOverlapLightningUsed = true
 			DisasterEventService.TriggerLightningSquall()
@@ -318,20 +312,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		end
 	end
 
-	-- Hybrid Light Wear-and-Tear Failsafe (only if no technical crisis happened for WearAndTearSec)
-	if progressPct >= 18 and _sinceLastTechCrisis >= _preset.WearAndTearSec and activeThreats < maxThreats and not krakenActive then
-		_sinceLastTechCrisis = 0.0
-		if not crisisState.EngineFailed and math.random() < 0.5 then
-			CrisisSystemsService.TriggerCrisis("Engine")
-			fireBanner("Lightning", "OLD ENGINE STRAINED! GRAB WRENCH & REPAIR!", 3.8)
-		elseif not crisisState.ElectricalFailed then
-			CrisisSystemsService.TriggerCrisis("Electrical")
-			fireBanner("Lightning", "LOOSE WIRING SPARKED! FIX BREAKER PANEL!", 3.8)
-		else
-			HullFloodingService.SpawnBreach()
-			fireBanner("Crabs", "HULL SEAM WEAKENED UNDER PRESSURE! PATCH LEAK!", 3.8)
-		end
-	end
+	-- Pure Cause-and-Effect: technical crises come strictly from visible causes (Reefs, Mines, Overdrive, Crabs, Lightning, Wave, Kraken).
 end
 
 return PacingDirectorService

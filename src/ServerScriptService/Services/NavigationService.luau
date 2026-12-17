@@ -69,6 +69,7 @@ local _detonatedMines: { [string]: boolean } = {}
 local _collectedBarrels: { [string]: boolean } = {}
 local _docked = true
 local _dockElapsed = 0
+local _anchorDropped = false
 local _castOffCb: (() -> ())? = nil
 local _lastVentAt = -100
 local _arrived = false
@@ -199,6 +200,10 @@ function NavigationService.Init(remotesFolder: Folder)
 		_lastInputAt[player] = now
 		_steer = math.clamp(steer, -1, 1)
 		_throttle = math.clamp(throttle, -1.0, 1.3)
+		if _anchorDropped and math.abs(_throttle) > 0.06 then
+			_anchorDropped = false
+			workspace:SetAttribute("VS08_AnchorDropped", false)
+		end
 	end)
 
 	leaveRemote.OnServerEvent:Connect(function(player: Player)
@@ -220,7 +225,7 @@ function NavigationService.Init(remotesFolder: Folder)
 	end
 
 	autoRemote.OnServerEvent:Connect(function(player: Player)
-		if player ~= _helmsman or _arrived then
+		if player ~= _helmsman or _arrived or _docked then
 			return
 		end
 		local now = os.clock()
@@ -228,9 +233,22 @@ function NavigationService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastAutoAt[player] = now
-		local preset = DifficultyConfig.GetActivePreset()
-		_autopilotLeft = DifficultyConfig.GetAutopilotDuration(preset, #Players:GetPlayers())
+		-- [F] DROP ANCHOR: Immediate safe emergency stop (0 st/s, 100% reef-safe while repairing; Storm Timer keeps ticking!)
+		_anchorDropped = true
+		_throttle = 0
+		_autopilotLeft = 0
+		workspace:SetAttribute("VS08_AnchorDropped", true)
 		releaseHelm()
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Clear",
+				Text = "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!",
+				Duration = 3.2,
+			})
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
@@ -347,9 +365,11 @@ function NavigationService.Reset()
 	table.clear(_collectedBarrels)
 	_docked = true
 	_dockElapsed = 0
+	_anchorDropped = false
 	_lastVentAt = -100
 	_arrived = false
 	workspace:SetAttribute("VS08_VoyagePhase", "DOCKED")
+	workspace:SetAttribute("VS08_AnchorDropped", false)
 	workspace:SetAttribute("VS08_DockingGrade", "")
 	workspace:SetAttribute("VS08_ThrottleFrac", _throttle)
 	workspace:SetAttribute("VS08_BoilerHeat", 0)
@@ -615,9 +635,9 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 
 		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * 0.35
 		local krakenDrag = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0
-		local targetSpeed = baseTarget * waterDrag * (engineFactor or 1) * krakenDrag
-		local isBraking = (targetSpeed < _speed) and (_throttle < 0.05)
-		local accel = (if isBraking then ShipConfig.NavAccel * 1.9 else ShipConfig.NavAccel) * dt
+		local targetSpeed = if _anchorDropped then 0 else (baseTarget * waterDrag * (engineFactor or 1) * krakenDrag)
+		local isBraking = _anchorDropped or ((targetSpeed < _speed) and (_throttle < 0.05))
+		local accel = (if _anchorDropped then ShipConfig.NavAccel * 3.8 elseif isBraking then ShipConfig.NavAccel * 1.9 else ShipConfig.NavAccel) * dt
 		if _speed < targetSpeed then
 			_speed = math.min(targetSpeed, _speed + accel)
 		else
@@ -625,7 +645,9 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		end
 
 		local yawRate = 0
-		if helmsman then
+		if _anchorDropped then
+			yawRate = 0
+		elseif helmsman then
 			-- 1. Manual Helm: full steering authority (works forward and reverse)
 			local speedFactor = math.clamp(math.abs(_speed) / 12, 0.35, 1.25)
 			yawRate = -_smoothSteer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag

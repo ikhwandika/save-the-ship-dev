@@ -89,7 +89,11 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	barFill.Size = UDim2.fromScale(pct / 100, 1)
 	shipMed.Position = UDim2.new(pct / 100, 0, 0.5, 0)
 
-	if autoLeft > 0.1 then
+	local anchorDown = workspace:GetAttribute("VS08_AnchorDropped") == true
+	if anchorDown then
+		autoBadge.Visible = true
+		autoBadge.Text = "ANCHOR DROPPED"
+	elseif autoLeft > 0.1 then
 		autoBadge.Visible = true
 		autoBadge.Text = string.format("AUTO TRIM %.0fs", math.ceil(autoLeft))
 	else

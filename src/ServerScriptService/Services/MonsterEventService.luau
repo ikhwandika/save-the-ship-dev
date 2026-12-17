@@ -27,6 +27,7 @@ type TentacleState = {
 	SlamTargetLocal: Vector3,
 	SlamState: "Idle" | "Telegraph" | "Impact",
 	SlamElapsed: number,
+	SlamInterruptHits: number,
 	ZAnchor: number,
 }
 
@@ -309,6 +310,7 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 			SlamTargetLocal = Vector3.new(side * 12, UPPER_DECK_LOCAL_Y, zAnchor),
 			SlamState = "Idle",
 			SlamElapsed = 0,
+			SlamInterruptHits = 0,
 			ZAnchor = zAnchor,
 		})
 	end
@@ -474,8 +476,29 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 				})
 			end
 		else
+			-- Skill Counterplay: 2 shots during a tentacle's 2.2s rear-up telegraph INTERRUPT the slam!
+			for _, t in ipairs(_boss.Tentacles) do
+				if t.SlamState == "Telegraph" then
+					t.SlamInterruptHits += 1
+					if t.SlamInterruptHits >= 2 then
+						t.SlamState = "Idle"
+						t.SlamElapsed = 0
+						t.SlamInterruptHits = 0
+						_boss.HitFlashUntil = os.clock() + 0.35
+						if _alertRemote then
+							_alertRemote:FireAllClients({
+								Action = "Banner",
+								Kind = "Clear",
+								Text = "TENTACLE SLAM INTERRUPTED! NICE SHOT!",
+								Duration = 2.6,
+							})
+						end
+					end
+					break
+				end
+			end
 			if _boss.Phase == 1 and _boss.HP <= _boss.MaxHP * 0.5 then
-				triggerBossPhase2(_boss, DifficultyConfig.GetPreset("Normal"))
+				triggerBossPhase2(_boss, DifficultyConfig.GetActivePreset())
 			else
 				broadcastBossState(_boss)
 			end
@@ -574,6 +597,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 					if t and t.SlamState == "Idle" then
 						t.SlamState = "Telegraph"
 						t.SlamElapsed = 0
+						t.SlamInterruptHits = 0
 						local targetWorld = root.CFrame:PointToWorldSpace(t.SlamTargetLocal)
 						if _alertRemote then
 							_alertRemote:FireAllClients({

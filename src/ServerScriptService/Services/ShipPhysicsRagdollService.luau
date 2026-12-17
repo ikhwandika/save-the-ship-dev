@@ -325,6 +325,16 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				HullFloodingService.SpawnBreach()
 				_joltPitchDeg = 6.5
 				_joltRollDeg = (if nav.ReefHitSide ~= 0 then nav.ReefHitSide else 1) * 8.5
+				local rem = ReplicatedStorage:FindFirstChild("Remotes")
+				local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+				if alertEv and alertEv:IsA("RemoteEvent") then
+					alertEv:FireAllClients({
+						Action = "Banner",
+						Kind = "Kraken",
+						Text = "REEF IMPACT! HULL BREACHED BELOW DECK!",
+						Duration = 3.2,
+					})
+				end
 				for _, player in ipairs(Players:GetPlayers()) do
 					if not ShipPhysicsRagdollService.IsRagdolled(player) then
 						ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(6, 11, 7))

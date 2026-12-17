@@ -694,9 +694,10 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 		workspace:SetAttribute("VS04_PowerOutage", _electricalFailed)
 	end
 
-	-- Shallow 1-Step Cascade (Phase A): Water >= 65% -> 8s clear warning -> Electrical Short-Circuit
+	-- Shallow 1-Step Cascade: Water >= 75% (Normal) / 65% (Hard/Storm) -> warning -> Electrical Short-Circuit
 	local preset = DifficultyConfig.GetActivePreset()
-	if waterLevel >= 65 and not _electricalFailed then
+	local cascadeThreshold = if preset.Name == "Normal" then 75 else 65
+	if waterLevel >= cascadeThreshold and not _electricalFailed then
 		if not _highWaterWarned then
 			_highWaterWarned = true
 			local rem = ReplicatedStorage:FindFirstChild("Remotes")

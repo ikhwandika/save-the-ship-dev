@@ -455,8 +455,8 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 				if char and hum and hrp and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true then
 					local localPos = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
 					local onLowerFloor = localPos.Y < 2.8
-					local walking = hum.MoveDirection.Magnitude > 0.5 and hum:GetState() ~= Enum.HumanoidStateType.Swimming
-					if forceSlip or (onLowerFloor and walking and (now - (_lastSlipAt[player] or 0) >= ShipConfig.WetSlipCooldownSec)) then
+					local sprinting = hum.MoveDirection.Magnitude > 0.5 and hum.WalkSpeed > 18 and hum:GetState() ~= Enum.HumanoidStateType.Swimming
+					if forceSlip or (onLowerFloor and sprinting and (now - (_lastSlipAt[player] or 0) >= ShipConfig.WetSlipCooldownSec)) then
 						if forceSlip or math.random() < (ShipConfig.WetSlipChancePerSec * dt) then
 							_lastSlipAt[player] = now
 							onSlip(player)

@@ -962,14 +962,15 @@ RunService.RenderStepped:Connect(function()
 		local dGui = depBoard and depBoard:FindFirstChild("DepartureGui")
 		local dStatus = dGui and dGui:FindFirstChild("Status")
 		if dStatus and dStatus:IsA("TextLabel") then
-			local isDocked = Workspace:GetAttribute("VS08_Docked") == true
-			local forecast = tostring(Workspace:GetAttribute("VS08_ForecastName") or "CLEAR SEAS")
+			local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
+			local isDocked = (phaseAttr == "DOCKED")
+			local forecast = tostring(Workspace:GetAttribute("VS08_Forecast") or Workspace:GetAttribute("VS08_ForecastName") or "CLEAR SEAS")
 			if isDocked then
 				dStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
 				dStatus.Text = string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
 			else
 				dStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
-				dStatus.Text = string.format("⚓ CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+				dStatus.Text = string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
 			end
 		end
 	end

@@ -229,18 +229,55 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	b.Name = "VS08_SmartBeam"
 	b.Attachment0 = a0
 	b.Attachment1 = a1
-	b.Width0 = 0.55
-	b.Width1 = 0.95
+	b.Texture = "rbxassetid://446111271" -- Animated flowing directional chevron trail!
+	b.TextureMode = Enum.TextureMode.Wrap
+	b.TextureLength = 3.8
+	b.TextureSpeed = 2.8
+	b.Width0 = 1.15
+	b.Width1 = 1.65
 	b.FaceCamera = true
-	b.LightEmission = 0.85
+	b.LightEmission = 1.0
+	b.LightInfluence = 0
 	b.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35),
-		NumberSequenceKeypoint.new(0.5, 0.06),
-		NumberSequenceKeypoint.new(1, 0.22),
+		NumberSequenceKeypoint.new(0, 1.0),
+		NumberSequenceKeypoint.new(0.12, 0.10),
+		NumberSequenceKeypoint.new(0.85, 0.14),
+		NumberSequenceKeypoint.new(1, 0.65),
 	})
 	b.Enabled = false
 	b.Parent = bp
 	beamObj = b
+
+	-- Floating Chunky Stud 3D Waypoint Pin at Target (live distance + short action label!)
+	local wpGui = Instance.new("BillboardGui")
+	wpGui.Name = "VS08_WaypointPin"
+	wpGui.Adornee = a1
+	wpGui.Size = UDim2.fromOffset(148, 38)
+	wpGui.StudsOffsetWorldSpace = Vector3.new(0, 3.6, 0)
+	wpGui.AlwaysOnTop = true
+	wpGui.MaxDistance = 260
+	wpGui.Enabled = false
+	wpGui.Parent = bp
+
+	local wpPill = Instance.new("Frame")
+	wpPill.Name = "Pill"
+	wpPill.Size = UDim2.fromScale(1, 1)
+	wpPill.BackgroundColor3 = Color3.fromRGB(20, 26, 42)
+	wpPill.BorderSizePixel = 0
+	wpPill.Parent = wpGui
+	local wc = Instance.new("UICorner"); wc.CornerRadius = UDim.new(0, 12); wc.Parent = wpPill
+	local ws = Instance.new("UIStroke"); ws.Name = "Border"; ws.Thickness = 3; ws.Color = Color3.fromRGB(255, 214, 72); ws.Parent = wpPill
+	local wDot = Instance.new("Frame")
+	wDot.Name = "Dot"; wDot.Size = UDim2.fromOffset(12, 12); wDot.Position = UDim2.new(0, 10, 0.5, 0); wDot.AnchorPoint = Vector2.new(0, 0.5)
+	wDot.BackgroundColor3 = Color3.fromRGB(255, 214, 72); wDot.BorderSizePixel = 0; wDot.Parent = wpPill
+	local wdc = Instance.new("UICorner"); wdc.CornerRadius = UDim.new(1, 0); wdc.Parent = wDot
+	local wLbl = Instance.new("TextLabel")
+	wLbl.Name = "Label"; wLbl.Size = UDim2.new(1, -30, 1, 0); wLbl.Position = UDim2.fromOffset(26, 0)
+	wLbl.BackgroundTransparency = 1; wLbl.Font = Enum.Font.FredokaOne; wLbl.TextScaled = true
+	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = "OBJECTIVE"
+	wLbl.Parent = wpPill
+	local wts = Instance.new("UIStroke"); wts.Thickness = 2.5; wts.Color = Color3.fromRGB(12, 16, 26); wts.Parent = wLbl
+
 	return b, a0, a1
 end
 
@@ -1105,8 +1142,36 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local char = localPlayer.Character
 		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 		if hrp then
-			att0.WorldPosition = hrp.Position + Vector3.new(0, 1.5, 0)
+			att0.WorldPosition = hrp.Position - Vector3.new(0, 0.7, 0)
 			att1.WorldPosition = prevBeamTargetPos
+			local wpGui = beamPart and beamPart:FindFirstChild("VS08_WaypointPin")
+			if wpGui and wpGui:IsA("BillboardGui") then
+				local dist = (prevBeamTargetPos - hrp.Position).Magnitude
+				local showPin = dist > 7.5
+				wpGui.Enabled = showPin
+				if showPin then
+					local bob = math.sin(os.clock() * 4.2) * 0.45
+					wpGui.StudsOffsetWorldSpace = Vector3.new(0, 3.4 + bob, 0)
+					local pill = wpGui:FindFirstChild("Pill")
+					if pill then
+						local lbl = pill:FindFirstChild("Label")
+						local dot = pill:FindFirstChild("Dot")
+						local brd = pill:FindFirstChild("Border")
+						if lbl and lbl:IsA("TextLabel") then
+							lbl.Text = string.format("TARGET • %.0fm", dist)
+						end
+						if prevBeamColor then
+							if dot and dot:IsA("Frame") then dot.BackgroundColor3 = prevBeamColor end
+							if brd and brd:IsA("UIStroke") then brd.Color = prevBeamColor end
+						end
+					end
+				end
+			end
+		end
+	elseif beamPart then
+		local wpGui = beamPart:FindFirstChild("VS08_WaypointPin")
+		if wpGui and wpGui:IsA("BillboardGui") and wpGui.Enabled then
+			wpGui.Enabled = false
 		end
 	end
 end)

@@ -374,6 +374,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 			touchGui.Enabled = true
 		end
 	end
+	-- Hide Ship's Wheel ProximityPrompt locally while already steering!
+	local cols = if vessel then vessel:FindFirstChild("Colliders") else nil
+	local helmCol = if cols then cols:FindFirstChild("Col_HelmConsole") else nil
+	local helmPrompt = if helmCol then helmCol:FindFirstChildOfClass("ProximityPrompt") else nil
+	if helmPrompt then
+		helmPrompt.Enabled = not holding
+	end
 
 	if holding and not wasHelmsman then
 		wasHelmsman = true

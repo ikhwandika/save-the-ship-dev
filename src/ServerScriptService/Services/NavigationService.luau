@@ -206,9 +206,31 @@ function NavigationService.Init(remotesFolder: Folder)
 		end
 	end)
 
+	local function dropAnchorAndRelease(notify: boolean)
+		if not _arrived and not _docked and Workspace:GetAttribute("VS07_PONRActive") ~= true then
+			_anchorDropped = true
+			_throttle = 0
+			_autopilotLeft = 0
+			workspace:SetAttribute("VS08_AnchorDropped", true)
+			if notify then
+				local rem = ReplicatedStorage:FindFirstChild("Remotes")
+				local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+				if alertEv and alertEv:IsA("RemoteEvent") then
+					alertEv:FireAllClients({
+						Action = "Banner",
+						Kind = "Clear",
+						Text = "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!",
+						Duration = 2.6,
+					})
+				end
+			end
+		end
+		releaseHelm()
+	end
+
 	leaveRemote.OnServerEvent:Connect(function(player: Player)
 		if player == _helmsman then
-			releaseHelm()
+			dropAnchorAndRelease(true)
 		end
 	end)
 
@@ -233,22 +255,7 @@ function NavigationService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastAutoAt[player] = now
-		-- [F] DROP ANCHOR: Immediate safe emergency stop (0 st/s, 100% reef-safe while repairing; Storm Timer keeps ticking!)
-		_anchorDropped = true
-		_throttle = 0
-		_autopilotLeft = 0
-		workspace:SetAttribute("VS08_AnchorDropped", true)
-		releaseHelm()
-		local rem = ReplicatedStorage:FindFirstChild("Remotes")
-		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
-		if alertEv and alertEv:IsA("RemoteEvent") then
-			alertEv:FireAllClients({
-				Action = "Banner",
-				Kind = "Clear",
-				Text = "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!",
-				Duration = 3.2,
-			})
-		end
+		dropAnchorAndRelease(true)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)

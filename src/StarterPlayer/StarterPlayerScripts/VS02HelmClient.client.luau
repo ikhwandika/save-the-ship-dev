@@ -38,7 +38,7 @@ local leftBtn = steerDeck:WaitForChild("Btn_Left") :: TextButton
 local rightBtn = steerDeck:WaitForChild("Btn_Right") :: TextButton
 
 local strip = helmRoot:WaitForChild("CaptainStrip") :: Frame
-local autoBtn = strip:WaitForChild("AutopilotButton") :: TextButton
+local autoBtn = strip:FindFirstChild("AutopilotButton") :: TextButton?
 local viewBtn = strip:WaitForChild("Btn_View") :: TextButton
 local hornBtn = strip:WaitForChild("Btn_Horn") :: TextButton
 local exitBtn = strip:WaitForChild("Btn_Close") :: TextButton
@@ -300,8 +300,10 @@ localPlayer.CharacterAdded:Connect(function()
 	end
 end)
 
--- Captain Action Strip
-autoBtn.Activated:Connect(function() if isHelmsman() then autopilotRemote:FireServer() end end)
+-- Captain Action Strip (Anchor + Exit unified: leaving helm automatically drops anchor!)
+if autoBtn then
+	autoBtn.Visible = false
+end
 viewBtn.Activated:Connect(function()
 	if not isHelmsman() then return end
 	cycleCamView()
@@ -326,15 +328,13 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		keyThrottleDir = 1
 	elseif input.KeyCode == Enum.KeyCode.S or input.KeyCode == Enum.KeyCode.Down then
 		keyThrottleDir = -1
-	elseif input.KeyCode == Enum.KeyCode.F then
-		autopilotRemote:FireServer()
+	elseif input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
+		leaveRemote:FireServer()
 	elseif input.KeyCode == Enum.KeyCode.C then
 		Sfx.play("ui_click", nil, 0.08)
 		cycleCamView()
 	elseif input.KeyCode == Enum.KeyCode.H then
 		hornRemote:FireServer()
-	elseif input.KeyCode == Enum.KeyCode.X then
-		leaveRemote:FireServer()
 	end
 end)
 UserInputService.InputChanged:Connect(function(input: InputObject)

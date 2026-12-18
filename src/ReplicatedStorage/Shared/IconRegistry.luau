@@ -16,6 +16,7 @@ local IconRegistry = {
 	ico_hud_leak = "rbxassetid://77772754771673",
 	ico_hud_power = "rbxassetid://99751238522147",
 	ico_hud_helm = "rbxassetid://84812364887385",
+	ico_hud_wheel = "rbxassetid://116189828221454",
 	ico_hud_dev = "rbxassetid://113930110566394",
 	ico_ui_close = "rbxassetid://124330474313606",
 }

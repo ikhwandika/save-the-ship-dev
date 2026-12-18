@@ -22,7 +22,7 @@ CoinsEarned = math.floor(
   - `2★` (`LOW DAMAGE`): **175 Coins**
   - `3★` (`PERFECT VOYAGE`): **250 Coins**
 - **Score Bonus:** `+10%` of `TotalScore` (e.g., `300` score = `+30 Coins`).
-- **Difficulty Multiplier:** `Calm = 0.8x` | `Normal = 1.0x` | `Abyssal = 1.5x`.
+- **Difficulty Multiplier:** `Normal = 1.0x` | `Hard = 1.25x` | `Sailor's Nightmare = 1.5x`.
 - **Example (Normal, 2★, 200 Score):** `(175 + 20) * 1.0 = 195 Coins`.
 - **Target Pacing:** First cosmetic purchase (`150–250 Coins`) achievable within **1–2 voyages**.
 

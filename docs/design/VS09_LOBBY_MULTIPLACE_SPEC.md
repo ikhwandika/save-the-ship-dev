@@ -18,7 +18,7 @@
 ## 2. Multi-Berth Boarding Docks (`<30s` Departure)
 Three physical boarding berths along the Port Mayday Social Dock:
 1. **Berth 1 — Solo Berth (`1p`):**
-   - Step into zone → quick `3s` countdown (or instant `"Depart Now"` button) → reserves isolated Gameplay server for 1 player with chosen Difficulty (`Calm` / `Normal` / `Abyssal`).
+   - Step into zone → quick `3s` countdown (or instant `"Depart Now"` button) → reserves isolated Gameplay server for 1 player with chosen Difficulty (`Normal` / `Hard` / `Sailor's Nightmare`).
 2. **Berth 2 — Quick-Join Crew Berth (`2–6p`):**
    - Step into zone → `<20s` departure countdown; starts early if 6 players board or when countdown hits `0` with `>= 1` player (auto-scales via `Dynamic Crew Scaling`).
    - Difficulty selectable via berth podium / HUD vote (default `Normal`).
@@ -34,7 +34,7 @@ Three physical boarding berths along the Port Mayday Social Dock:
   - **Group & Code Redeem Stand:** UI/prompt for Group verification & test promo codes (non-DataStore / session-safe preview until Track 2).
   - **Locked Shop & Voyage Pass `"Coming Soon"` Stands:** Physical harbor stalls showing `"COMING SOON — TRACK 2"` preview plaques (economy & monetization spec deferred to Post-VS Track 2).
 - **HUD:**
-  - Corner **Party HUD (`1–6p`)** + **Invite Friends** (`SocialService:PromptGameInvite`) + **Difficulty Selector** (`Calm` / `Normal` / `Abyssal`).
+  - Corner **Party HUD (`1–6p`)** + **Invite Friends** (`SocialService:PromptGameInvite`) + **Difficulty Selector** (`Normal` / `Hard` / `Sailor's Nightmare`).
   - **Rejoin Active Voyage** banner when `MemoryStoreService` detects an active disconnected session for the player within the reconnect grace window.
 
 ---

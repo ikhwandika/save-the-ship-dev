@@ -230,7 +230,8 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	local krakenActive = krakens > 0
 	local majorActive = krakenActive or crabs > 0 or DisasterEventService.IsAnyDisasterActive()
 	if _wasMajorActive and not majorActive then
-		_breathingLeft = _preset.BreathingCooldownSec
+		local pCountNow = math.max(1, #Players:GetPlayers())
+		_breathingLeft = _preset.BreathingCooldownSec * DifficultyConfig.GetCrisisIntervalMult(_preset, pCountNow)
 		_bossOverlapLightningUsed = false
 	end
 	_wasMajorActive = majorActive

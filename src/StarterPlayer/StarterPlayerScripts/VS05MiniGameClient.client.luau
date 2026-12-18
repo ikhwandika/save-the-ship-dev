@@ -3,6 +3,7 @@
 -- Widget Squash-Stretch, Moving Target Bands, Escalating Speed) + StarterGui Binding +
 -- PreSimulation Station Physics Lock + Dual-Side Wall-Occlusion Raycast Side-Camera.
 
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -98,11 +99,14 @@ local barBg = floatBody:WaitForChild("ProgressBarBg") :: Frame
 local barFill = barBg:WaitForChild("ProgressBarFill") :: Frame
 local workArea = floatBody:WaitForChild("WorkArea") :: Frame
 
-local actionContainer = screenGui:WaitForChild("ThumbActionZone") :: Frame
-local closeBtn = actionContainer:WaitForChild("Btn_CancelRepair") :: TextButton
-local bigActionBtn = actionContainer:WaitForChild("Btn_BigAction") :: TextButton
-local bigActionFace = bigActionBtn:WaitForChild("Face") :: Frame
-local bigActionLbl = bigActionFace:WaitForChild("Label") :: TextLabel
+local closeBtn = (floatShell:FindFirstChild("Btn_CancelRepair", true) or screenGui:FindFirstChild("Btn_CancelRepair", true)) :: TextButton
+local actionHintPill = floatBody:FindFirstChild("ActionHintPill") :: Frame?
+local actionHintLbl = if actionHintPill then actionHintPill:FindFirstChild("Label") :: TextLabel? else nil
+-- Hide legacy ThumbActionZone if still present
+local legacyZone = screenGui:FindFirstChild("ThumbActionZone")
+if legacyZone and legacyZone:IsA("GuiObject") then
+	legacyZone.Visible = false
+end
 
 local function bindStudPress(btn: TextButton)
 	local face = btn:FindFirstChild("Face")
@@ -119,8 +123,9 @@ local function bindStudPress(btn: TextButton)
 	btn.MouseButton1Up:Connect(rel)
 	btn.MouseLeave:Connect(rel)
 end
-bindStudPress(closeBtn)
-bindStudPress(bigActionBtn)
+if closeBtn then
+	bindStudPress(closeBtn)
+end
 
 local function popWidgetScale(peak: number)
 	floatScale.Scale = peak
@@ -128,20 +133,21 @@ local function popWidgetScale(peak: number)
 end
 
 local function setBigButtonStyle(text: string, palette: UITheme.GlossyColor)
-	bigActionLbl.Text = text
-	local grad = bigActionFace:FindFirstChildOfClass("UIGradient")
-	if palette == "Green" then
-		bigActionBtn.BackgroundColor3 = UITheme.Colors.GlossGreenDark
-		if grad then grad.Color = ColorSequence.new(UITheme.Colors.GlossGreen, UITheme.Colors.GlossGreenBot) end
-	elseif palette == "Orange" then
-		bigActionBtn.BackgroundColor3 = UITheme.Colors.GlossOrangeDark
-		if grad then grad.Color = ColorSequence.new(UITheme.Colors.GlossOrange, UITheme.Colors.GlossOrangeBot) end
-	elseif palette == "Blue" then
-		bigActionBtn.BackgroundColor3 = UITheme.Colors.GlossBlueDark
-		if grad then grad.Color = ColorSequence.new(UITheme.Colors.GlossBlue, UITheme.Colors.GlossBlueBot) end
-	elseif palette == "Gold" then
-		bigActionBtn.BackgroundColor3 = UITheme.Colors.GlossGoldDark
-		if grad then grad.Color = ColorSequence.new(UITheme.Colors.GlossGold, UITheme.Colors.GlossGoldBot) end
+	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local cleanText = text:gsub("%[SPACE%]", if isTouch then "[JUMP]" else "[SPACE]")
+	if actionHintLbl then
+		actionHintLbl.Text = cleanText
+	end
+	if actionHintPill then
+		if palette == "Green" then
+			actionHintPill.BackgroundColor3 = UITheme.Colors.GlossGreenBot
+		elseif palette == "Orange" then
+			actionHintPill.BackgroundColor3 = UITheme.Colors.GlossOrangeBot
+		elseif palette == "Blue" then
+			actionHintPill.BackgroundColor3 = UITheme.Colors.GlossBlueBot
+		elseif palette == "Gold" then
+			actionHintPill.BackgroundColor3 = UITheme.Colors.GlossGoldBot
+		end
 	end
 end
 
@@ -491,9 +497,9 @@ local function buildModeUI(kind: string)
 		elecIdx = 1
 		elecVolt = 0.15
 		elecDir = 1
-		elecSpeed = 1.65
+		elecSpeed = 1.05
 		elecZoneCenter = 0.50
-		elecZoneWidth = 0.28
+		elecZoneWidth = 0.36
 		setBigButtonStyle("FLIP! [SPACE]", "Gold")
 
 		local track = Instance.new("Frame")
@@ -541,9 +547,9 @@ local function buildModeUI(kind: string)
 		end
 
 		local function relocateZone()
-			elecZoneWidth = math.max(0.16, 0.28 - (elecIdx - 1) * 0.025)
-			elecZoneCenter = math.random(22, 78) / 100
-			elecSpeed = math.min(2.95, 1.65 + (elecIdx - 1) * 0.28)
+			elecZoneWidth = math.max(0.24, 0.36 - (elecIdx - 1) * 0.025)
+			elecZoneCenter = math.random(24, 76) / 100
+			elecSpeed = math.min(1.75, 1.05 + (elecIdx - 1) * 0.16)
 			elecDir = -elecDir
 			if uiElecSafeZone then
 				uiElecSafeZone.Size = UDim2.fromScale(elecZoneWidth, 1)
@@ -697,26 +703,77 @@ local function buildModeUI(kind: string)
 	end
 end
 
-bigActionBtn.MouseButton1Down:Connect(function()
+-- Unified Space (PC) + TouchGui JumpButton (Mobile) Action Handler with Jump Lock (ZERO camera jitter!)
+local jumpSinkBound = false
+local touchJumpConns: { RBXScriptConnection } = {}
+
+local function fireMinigameInput(isBegin: boolean)
 	if not screenGui.Enabled then
 		return
 	end
-	if activeHoldChanged then
-		activeHoldChanged(true)
-	elseif activePrimaryAction then
-		activePrimaryAction()
+	if isBegin then
+		if activeHoldChanged then
+			activeHoldChanged(true)
+		elseif activePrimaryAction then
+			activePrimaryAction()
+		end
+	else
+		if activeHoldChanged then
+			activeHoldChanged(false)
+		end
 	end
-end)
-bigActionBtn.MouseButton1Up:Connect(function()
-	if activeHoldChanged then
-		activeHoldChanged(false)
+end
+
+local function setJumpLocked(locked: boolean)
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if hum then
+		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, not locked)
+		if locked then
+			hum.Jump = false
+		end
 	end
-end)
-bigActionBtn.MouseLeave:Connect(function()
-	if activeHoldChanged then
-		activeHoldChanged(false)
+	if locked and not jumpSinkBound then
+		jumpSinkBound = true
+		ContextActionService:BindActionAtPriority(
+			"VS05_MinigameJumpSink",
+			function(_name: string, state: Enum.UserInputState, _input: InputObject)
+				if state == Enum.UserInputState.Begin then
+					fireMinigameInput(true)
+				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+					fireMinigameInput(false)
+				end
+				return Enum.ContextActionResult.Sink
+			end,
+			false,
+			Enum.ContextActionPriority.High.Value + 50,
+			Enum.KeyCode.Space,
+			Enum.KeyCode.ButtonA
+		)
+		-- Intercept native mobile TouchGui JumpButton so mobile players tap/hold JumpButton to play minigame!
+		local touchGui = playerGui:FindFirstChild("TouchGui")
+		local jumpBtn = if touchGui then touchGui:FindFirstChild("JumpButton", true) else nil
+		if jumpBtn and jumpBtn:IsA("GuiObject") then
+			table.insert(touchJumpConns, jumpBtn.InputBegan:Connect(function(inp)
+				if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+					fireMinigameInput(true)
+				end
+			end))
+			table.insert(touchJumpConns, jumpBtn.InputEnded:Connect(function(inp)
+				if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+					fireMinigameInput(false)
+				end
+			end))
+		end
+	elseif not locked and jumpSinkBound then
+		jumpSinkBound = false
+		ContextActionService:UnbindAction("VS05_MinigameJumpSink")
+		for _, c in ipairs(touchJumpConns) do
+			c:Disconnect()
+		end
+		table.clear(touchJumpConns)
 	end
-end)
+end
 
 local camRayParams = RaycastParams.new()
 camRayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -816,6 +873,7 @@ local function closeOverlay(notifyServer: boolean)
 	activePrimaryAction = nil
 	activeHoldChanged = nil
 	clearWorkArea()
+	setJumpLocked(false)
 	localPlayer:SetAttribute("VS05_RepairLoop", "")
 	stopSideCamera()
 	if wasOpen then
@@ -834,26 +892,13 @@ closeBtn.Activated:Connect(function()
 	closeOverlay(true)
 end)
 
-UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+UserInputService.InputBegan:Connect(function(input: InputObject, _processed: boolean)
 	if not screenGui.Enabled then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Escape then
 		closeOverlay(true)
 		return
-	end
-	if input.KeyCode == Enum.KeyCode.Space and not processed then
-		if activeHoldChanged then
-			activeHoldChanged(true)
-		elseif activePrimaryAction then
-			activePrimaryAction()
-		end
-	end
-end)
-
-UserInputService.InputEnded:Connect(function(input: InputObject)
-	if input.KeyCode == Enum.KeyCode.Space and activeHoldChanged then
-		activeHoldChanged(false)
 	end
 end)
 
@@ -900,6 +945,7 @@ stateRemote.OnClientEvent:Connect(function(payload)
 		end
 
 		localPlayer:SetAttribute("VS05_RepairLoop", activeKind)
+		setJumpLocked(true)
 		camActive = (activeStationPart ~= nil)
 		camBlend = 0
 		if camActive and not camBound then

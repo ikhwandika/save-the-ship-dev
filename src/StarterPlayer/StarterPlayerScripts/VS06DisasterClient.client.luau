@@ -648,19 +648,74 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		setWeatherMode(tostring(payload.Mode or "Clear"))
 
 	elseif act == "BossState" then
-		if payload.Active == true then
+		bossFrame.Visible = false -- Moved to diegetic BillboardGui directly above Kraken's head!
+		local function updateKrakenHeadHP()
+			local monFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+			local krakenAdornee: BasePart? = nil
+			if monFolder then
+				local highestY = -math.huge
+				for _, child in ipairs(monFolder:GetChildren()) do
+					if child.Name:lower():find("kraken") then
+						if child:IsA("Model") then
+							local head = child:FindFirstChild("Head") or child:FindFirstChild("KrakenHead") or child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart", true)
+							if head and head:IsA("BasePart") and head.Position.Y > highestY then
+								highestY = head.Position.Y
+								krakenAdornee = head
+							end
+						elseif child:IsA("BasePart") and child.Position.Y > highestY then
+							highestY = child.Position.Y
+							krakenAdornee = child
+						end
+					end
+				end
+			end
+			if not krakenAdornee then return false end
+			local bb = krakenAdornee:FindFirstChild("VS06_KrakenHeadHP") :: BillboardGui?
+			if payload.Active ~= true then
+				if bb then bb:Destroy() end
+				return true
+			end
+			if not bb then
+				bb = Instance.new("BillboardGui")
+				bb.Name = "VS06_KrakenHeadHP"
+				bb.Size = UDim2.fromOffset(210, 36)
+				bb.StudsOffsetWorldSpace = Vector3.new(0, 11, 0)
+				bb.AlwaysOnTop = true
+				bb.MaxDistance = 340
+				bb.Parent = krakenAdornee
+				local lbl = Instance.new("TextLabel")
+				lbl.Name = "Title"; lbl.Size = UDim2.new(1, 0, 0, 18); lbl.BackgroundTransparency = 1
+				lbl.Font = Enum.Font.FredokaOne; lbl.TextScaled = true; lbl.TextColor3 = Color3.fromRGB(255, 136, 86); lbl.Parent = bb
+				local st = Instance.new("UIStroke"); st.Thickness = 2.5; st.Color = Color3.fromRGB(14, 16, 26); st.Parent = lbl
+				local track = Instance.new("Frame")
+				track.Name = "Track"; track.Position = UDim2.fromOffset(0, 21); track.Size = UDim2.new(1, 0, 0, 12)
+				track.BackgroundColor3 = Color3.fromRGB(24, 28, 42); track.BorderSizePixel = 0; track.Parent = bb
+				local tc = Instance.new("UICorner"); tc.CornerRadius = UDim.new(1, 0); tc.Parent = track
+				local ts = Instance.new("UIStroke"); ts.Thickness = 2.5; ts.Color = Color3.fromRGB(12, 14, 22); ts.Parent = track
+				local fill = Instance.new("Frame")
+				fill.Name = "Fill"; fill.Size = UDim2.fromScale(1, 1); fill.BackgroundColor3 = Color3.fromRGB(236, 46, 52)
+				fill.BorderSizePixel = 0; fill.Parent = track
+				local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
+			end
 			local hp = tonumber(payload.HP) or 1
 			local maxHp = math.max(1, tonumber(payload.MaxHP) or 1)
 			local phase = tonumber(payload.Phase) or 1
-			bossTitle.Text = string.format("%s • PHASE %d", tostring(payload.Name or "THE ABYSSAL KRAKEN"), phase)
-			bossTitle.TextColor3 = if phase >= 2 then Color3.fromRGB(255, 68, 68) else Color3.fromRGB(255, 136, 86)
-			bossHPText.Text = string.format("%d / %d", hp, maxHp)
-			TweenService:Create(bossHPFill, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
-				Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1),
-			}):Play()
-			bossFrame.Visible = true
-		else
-			bossFrame.Visible = false
+			local lbl = bb:FindFirstChild("Title") :: TextLabel?
+			if lbl then
+				lbl.Text = string.format("KRAKEN • PHASE %d  (%d/%d)", phase, hp, maxHp)
+				lbl.TextColor3 = if phase >= 2 then Color3.fromRGB(255, 76, 76) else Color3.fromRGB(255, 166, 92)
+			end
+			local tr = bb:FindFirstChild("Track")
+			local fl = tr and tr:FindFirstChild("Fill")
+			if fl and fl:IsA("Frame") then
+				TweenService:Create(fl, TweenInfo.new(0.18, Enum.EasingStyle.Quad), {
+					Size = UDim2.fromScale(math.clamp(hp / maxHp, 0, 1), 1),
+				}):Play()
+			end
+			return true
+		end
+		if not updateKrakenHeadHP() and payload.Active == true then
+			task.delay(0.35, updateKrakenHeadHP)
 		end
 
 	elseif act == "Banner" then
@@ -962,14 +1017,28 @@ RunService.RenderStepped:Connect(function()
 		local dGui = depBoard and depBoard:FindFirstChild("DepartureGui")
 		local dStatus = dGui and dGui:FindFirstChild("Status")
 		if dStatus and dStatus:IsA("TextLabel") then
-			local isDocked = Workspace:GetAttribute("VS08_Docked") == true
-			local forecast = tostring(Workspace:GetAttribute("VS08_ForecastName") or "CLEAR SEAS")
+			local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
+			local isDocked = (phaseAttr == "DOCKED")
+			local forecast = tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS")
 			if isDocked then
 				dStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
 				dStatus.Text = string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
 			else
 				dStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
-				dStatus.Text = string.format("⚓ CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+				dStatus.Text = string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+			end
+		end
+	end
+
+	if braceBtn and braceBtn.Visible then
+		local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		if isTouch then
+			local tg = playerGui:FindFirstChild("TouchGui")
+			local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
+			if jb and jb:IsA("GuiObject") then
+				local p, s = jb.AbsolutePosition, jb.AbsoluteSize
+				braceBtn.AnchorPoint = Vector2.new(1, 1)
+				braceBtn.Position = UDim2.fromOffset(p.X + s.X, p.Y - 14)
 			end
 		end
 	end

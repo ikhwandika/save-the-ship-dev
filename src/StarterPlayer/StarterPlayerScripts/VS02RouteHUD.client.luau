@@ -109,29 +109,41 @@ stateRemote.OnClientEvent:Connect(function(snap)
 		arrivalBanner.Visible = false
 	end
 
+	local myTool = tostring(localPlayer:GetAttribute("VS05_EquippedTool") or "")
+	local pumpOn = snap.PumpActive == true
 	local water = math.clamp(snap.WaterLevel or 0, 0, 100)
 	local leaks = snap.ActiveBreaches or 0
 	local critical = snap.FloodCritical == true
-	waterVal.Text = string.format("%d%%%s", water, if critical then " !" else "")
+	if critical then
+		waterVal.Text = string.format("%d%% ! • BAIL / PUMP!", water)
+	elseif water >= 20 and not pumpOn then
+		waterVal.Text = string.format("%d%% • START PUMP", water)
+	else
+		waterVal.Text = string.format("%d%%", water)
+	end
 	waterVal.TextColor3 = if critical then UITheme.Colors.GlossRed else UITheme.Colors.White
 
 	salvVal.Text = tostring(salvageCount)
 
 	local fires = snap.ActiveFires or 0
 	fireRow.Visible = fires > 0
-	fireVal.Text = string.format("%d FIRE!", fires)
+	fireVal.Text = if myTool == "Extinguisher"
+		then string.format("%d FIRE! • SPRAY [F]", fires)
+		else string.format("%d FIRE! • GRAB EXTINGUISHER", fires)
 
 	leakRow.Visible = leaks > 0
-	leakVal.Text = string.format("%d LEAK", leaks)
+	leakVal.Text = if myTool == "Hammer"
+		then string.format("%d LEAK • PATCH BELOW", leaks)
+		else string.format("%d LEAK • GRAB HAMMER", leaks)
 
 	local elecBad = snap.ElectricalFailed == true
 	local engBad = snap.EngineFailed == true
 	powerRow.Visible = elecBad or engBad
 	if elecBad and engBad then
-		powerVal.Text = "ENG+PWR!"
+		powerVal.Text = if myTool == "Wrench" then "ENG+PWR • FIX BELOW" else "ENG+PWR • GRAB WRENCH"
 	elseif elecBad then
-		powerVal.Text = "PWR OFF"
+		powerVal.Text = if myTool == "Wrench" then "PWR OFF • FIX PANEL" else "PWR OFF • GRAB WRENCH"
 	elseif engBad then
-		powerVal.Text = "ENG FAIL"
+		powerVal.Text = if myTool == "Wrench" then "ENG FAIL • FIX BOILER" else "ENG FAIL • GRAB WRENCH"
 	end
 end)

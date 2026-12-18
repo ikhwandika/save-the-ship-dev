@@ -74,6 +74,7 @@ local wasHelmsman = false
 local curLocalPos = Vector3.new(0, 62, 40)
 local curLocalLook = Vector3.new(0, 14, -95)
 local camLocalInit = false
+local camSteer = 0
 local avatarGhosted = false
 
 -- Free-Look Peek state (Right-Click / Touch drag to glance port/starboard, auto-recenter after 1.5s)
@@ -357,10 +358,30 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 
-	-- 1. Toggle Helm Cockpit & Auto-Hide ToolHUD + Captain Grip Animation
+	-- 1. Toggle Helm Cockpit & Auto-Hide ToolHUD + ObjectivePill + TouchGui (zero overlap on PC & Mobile!)
 	helmRoot.Visible = holding
 	if not toolGui then toolGui = playerGui:FindFirstChild("VS05_ToolHUD") :: ScreenGui? end
 	if toolGui then toolGui.Enabled = not holding end
+	local routeGui = playerGui:FindFirstChild("VS02_RouteHUD")
+	local objPill = if routeGui then routeGui:FindFirstChild("ObjectivePill") else nil
+	if objPill and objPill:IsA("GuiObject") and holding then
+		objPill.Visible = false
+	end
+	local touchGui = playerGui:FindFirstChild("TouchGui")
+	if touchGui and touchGui:IsA("ScreenGui") then
+		if holding and touchGui.Enabled then
+			touchGui.Enabled = false
+		elseif not holding and wasHelmsman then
+			touchGui.Enabled = true
+		end
+	end
+	-- Hide Ship's Wheel ProximityPrompt locally while already steering!
+	local cols = if vessel then vessel:FindFirstChild("Colliders") else nil
+	local helmCol = if cols then cols:FindFirstChild("Col_HelmConsole") else nil
+	local helmPrompt = if helmCol then helmCol:FindFirstChildOfClass("ProximityPrompt") else nil
+	if helmPrompt then
+		helmPrompt.Enabled = not holding
+	end
 
 	if holding and not wasHelmsman then
 		wasHelmsman = true
@@ -469,19 +490,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if waterPct >= 75 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 34, 34)
-		diagLbl.Text = string.format("🚨 FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
+		diagLbl.Text = string.format("FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
 	elseif engFailed then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(204, 44, 38)
-		diagLbl.Text = "⚠ ENGINE BROKEN! SPEED -85% — CREW REPAIR BOILER!"
+		diagLbl.Text = "ENGINE BROKEN! SPEED -85% - REPAIR BOILER!"
 	elseif krakenFactor < 0.99 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(168, 28, 48)
-		diagLbl.Text = "🐙 KRAKEN GRIPPING HULL! SPEED REDUCED — SHOOT IT!"
+		diagLbl.Text = "KRAKEN GRIPPING HULL! SPEED REDUCED - SHOOT IT!"
 	elseif reefWarn ~= 0 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(218, 124, 24)
-		diagLbl.Text = if reefWarn < 0 then "⚠ REEF AHEAD (LEFT)! STEER RIGHT [D] ▶" else "⚠ REEF AHEAD (RIGHT)! ◀ STEER LEFT [A]"
+		diagLbl.Text = if reefWarn < 0 then "REEF AHEAD (LEFT)! STEER RIGHT [D]" else "REEF AHEAD (RIGHT)! STEER LEFT [A]"
 		if (now - lastSonarPingAt) >= 1.2 then
 			lastSonarPingAt = now
 			Sfx.play("ui_click", nil, 0.02)
@@ -489,19 +510,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 	elseif heat >= 80 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 62, 28)
-		diagLbl.Text = string.format("🔥 BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", math.floor(heat))
+		diagLbl.Text = string.format("BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", math.floor(heat))
 	elseif activeBreaches > 0 and waterPct >= 15 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(36, 112, 198)
-		diagLbl.Text = string.format("⚠ HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
+		diagLbl.Text = string.format("HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR!", math.floor(waterPct))
 	elseif math.abs(throttleFrac) < 0.05 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(186, 134, 24)
-		diagLbl.Text = "⏸ THROTTLE AT STOP — DRAG LEVER UP [W] TO SAIL!"
+		diagLbl.Text = "THROTTLE AT STOP - DRAG LEVER UP [W] TO SAIL!"
 	elseif autoLeft > 0.1 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(30, 144, 178)
-		diagLbl.Text = "⚓ ANCHOR DROPPED — SAFE TO REPAIR!"
+		diagLbl.Text = "ANCHOR DROPPED - SAFE TO REPAIR!"
 	else
 		diagPill.Visible = false
 	end
@@ -522,6 +543,8 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	setAvatarGhosted(camViewMode == "BridgeCockpit")
 
 	local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
+	-- Separate buttery-smooth camera steer filter (prevents jerky camera whip when turning!)
+	camSteer += (smoothSteer - camSteer) * (1 - math.exp(-2.8 * dt))
 	local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
 	local speedFrac = math.clamp(math.abs(speed) / 22, 0, 1)
 
@@ -529,20 +552,20 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local goalLocalLook: Vector3
 	local targetFov: number
 	if camViewMode == "TacticalChase" then
-		-- High Tactical Chase: cleanly above Mast (Y=48.7) & Smokestack (Y=44.3), shows full hull width + deck + reefs
-		goalLocalPos = Vector3.new(smoothSteer * 6, 62.0, 40.0)
-		goalLocalLook = Vector3.new(smoothSteer * 18, 14.0, -95.0)
-		targetFov = 68 + speedFrac * 7
+		-- High Tactical Chase: balanced distance & gentle turn look-ahead (zero whip!)
+		goalLocalPos = Vector3.new(camSteer * 2.2, 55.0, 34.0)
+		goalLocalLook = Vector3.new(camSteer * 6.5, 14.0, -95.0)
+		targetFov = 68 + speedFrac * 6
 	elseif camViewMode == "BowCam" then
-		-- Clean Forward Bow-Cam: 5.4 studs ahead of wheelhouse roof (Z=-18.6), zero roof/mast clipping
-		goalLocalPos = Vector3.new(smoothSteer * 5, 39.0, -24.0)
-		goalLocalLook = Vector3.new(smoothSteer * 18, 14.0, -120.0)
-		targetFov = 66 + speedFrac * 8
+		-- Clean Forward Bow-Cam: 5.4 studs ahead of wheelhouse roof (Z=-18.6)
+		goalLocalPos = Vector3.new(camSteer * 1.8, 39.0, -24.0)
+		goalLocalLook = Vector3.new(camSteer * 6.0, 14.0, -120.0)
+		targetFov = 66 + speedFrac * 7
 	else
-		-- Bridge Cockpit Over-Wheel: 2.8 studs behind 3D wheel (Z=-12.2), eye cleanly over binnacle inside BridgeGlass
+		-- Bridge Cockpit Over-Wheel
 		goalLocalPos = Vector3.new(0, 32.2, -9.4)
-		goalLocalLook = Vector3.new(smoothSteer * 10, 26.8, -75.0)
-		targetFov = 68 + speedFrac * 5
+		goalLocalLook = Vector3.new(camSteer * 4.0, 26.8, -75.0)
+		targetFov = 68 + speedFrac * 4
 	end
 
 	if not camLocalInit then

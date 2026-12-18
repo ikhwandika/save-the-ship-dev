@@ -229,18 +229,53 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	b.Name = "VS08_SmartBeam"
 	b.Attachment0 = a0
 	b.Attachment1 = a1
-	b.Width0 = 0.55
-	b.Width1 = 0.95
+	b.Texture = "rbxassetid://446111271" -- Animated flowing directional chevron trail!
+	b.TextureMode = Enum.TextureMode.Wrap
+	b.TextureLength = 3.8
+	b.TextureSpeed = 2.8
+	b.Width0 = 1.15
+	b.Width1 = 1.65
 	b.FaceCamera = true
-	b.LightEmission = 0.85
+	b.LightEmission = 1.0
+	b.LightInfluence = 0
 	b.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.35),
-		NumberSequenceKeypoint.new(0.5, 0.06),
-		NumberSequenceKeypoint.new(1, 0.22),
+		NumberSequenceKeypoint.new(0, 1.0),
+		NumberSequenceKeypoint.new(0.12, 0.10),
+		NumberSequenceKeypoint.new(0.85, 0.14),
+		NumberSequenceKeypoint.new(1, 0.65),
 	})
 	b.Enabled = false
 	b.Parent = bp
 	beamObj = b
+
+	-- Sleek Frameless World Waypoint Label (roblox-ui-genre-studs §6: NO bulky black box!)
+	local wpGui = Instance.new("BillboardGui")
+	wpGui.Name = "VS08_WaypointPin"
+	wpGui.Adornee = a1
+	wpGui.Size = UDim2.fromOffset(96, 22)
+	wpGui.StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0)
+	wpGui.AlwaysOnTop = true
+	wpGui.MaxDistance = 220
+	wpGui.Enabled = false
+	wpGui.Parent = bp
+
+	local wpPill = Instance.new("Frame")
+	wpPill.Name = "Pill"
+	wpPill.Size = UDim2.fromScale(1, 1)
+	wpPill.BackgroundTransparency = 1
+	wpPill.BorderSizePixel = 0
+	wpPill.Parent = wpGui
+	local wDot = Instance.new("Frame")
+	wDot.Name = "Dot"; wDot.Size = UDim2.fromOffset(10, 10); wDot.Position = UDim2.new(0, 4, 0.5, 0); wDot.AnchorPoint = Vector2.new(0, 0.5)
+	wDot.Rotation = 45; wDot.BackgroundColor3 = Color3.fromRGB(255, 214, 72); wDot.BorderSizePixel = 0; wDot.Parent = wpPill
+	local wds = Instance.new("UIStroke"); wds.Thickness = 2; wds.Color = Color3.fromRGB(14, 18, 28); wds.Parent = wDot
+	local wLbl = Instance.new("TextLabel")
+	wLbl.Name = "Label"; wLbl.Size = UDim2.new(1, -20, 1, 0); wLbl.Position = UDim2.fromOffset(18, 0)
+	wLbl.BackgroundTransparency = 1; wLbl.Font = Enum.Font.FredokaOne; wLbl.TextScaled = true
+	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = "HELM"
+	wLbl.Parent = wpPill
+	local wts = Instance.new("UIStroke"); wts.Thickness = 2.5; wts.Color = Color3.fromRGB(12, 16, 26); wts.Parent = wLbl
+
 	return b, a0, a1
 end
 
@@ -1027,20 +1062,19 @@ local function updateSignposting(now: number)
 		wayfindAdornee = if nearestRack then rackProxies[nearestRack] else nil
 		wayfindColor = Colors.ToolRack
 		showBeam = true
-	elseif (pct < 18 and not onboardingDone) or water >= Thresholds.CriticalWaterPct then
-		if priorityTarget then
-			showBeam = true
-		end
+	elseif priorityTarget ~= nil then
+		-- ALWAYS keep wayfinding beam connected whenever any active objective/crisis exists!
+		showBeam = true
 	end
 
-	-- Multi-stage staircase check: auto-enable beam when player is on a different deck from target
+	-- Multi-stage staircase check: always resolve valid world target and only hide beam when right next to target on same deck
 	local resolvedPos: Vector3? = nil
 	if hrp and beamTarget then
-		local targetWorld = beamTarget.Position + Vector3.new(0, 2.2, 0)
+		local targetWorld = beamTarget.Position + Vector3.new(0, 2.0, 0)
 		local wp, diffDeck = resolveStaircaseWaypoint(myPos, targetWorld)
-		resolvedPos = wp
-		if diffDeck and not isHelmsman then
-			showBeam = true
+		resolvedPos = wp or targetWorld
+		if not diffDeck and (targetWorld - myPos).Magnitude < 5.5 then
+			showBeam = false
 		end
 	end
 
@@ -1061,6 +1095,11 @@ local function updateSignposting(now: number)
 		end
 	end
 
+	-- Crisis notifications (Fire/Leak/Engine/Electrical/Pump) are now unified inline beside the Left Status Icons!
+	-- Only show top-center ObjectivePill for non-icon voyage goals (Docked, PONR, Monsters, Harbor Approach).
+	if priorityIsTechnical or requiredTool ~= nil then
+		objText = nil
+	end
 	setObjective(objText, wayfindColor)
 	setSingleHighlight("Wayfind", wayfindAdornee, wayfindColor)
 
@@ -1105,8 +1144,36 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local char = localPlayer.Character
 		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 		if hrp then
-			att0.WorldPosition = hrp.Position + Vector3.new(0, 1.5, 0)
+			att0.WorldPosition = hrp.Position - Vector3.new(0, 0.7, 0)
 			att1.WorldPosition = prevBeamTargetPos
+			local wpGui = beamPart and beamPart:FindFirstChild("VS08_WaypointPin")
+			if wpGui and wpGui:IsA("BillboardGui") then
+				local dist = (prevBeamTargetPos - hrp.Position).Magnitude
+				local showPin = dist > 7.5
+				wpGui.Enabled = showPin
+				if showPin then
+					local bob = math.sin(os.clock() * 4.2) * 0.45
+					wpGui.StudsOffsetWorldSpace = Vector3.new(0, 3.4 + bob, 0)
+					local pill = wpGui:FindFirstChild("Pill")
+					if pill then
+						local lbl = pill:FindFirstChild("Label")
+						local dot = pill:FindFirstChild("Dot")
+						local brd = pill:FindFirstChild("Border")
+						if lbl and lbl:IsA("TextLabel") then
+							lbl.Text = string.format("%.0fm", dist)
+						end
+						if prevBeamColor then
+							if dot and dot:IsA("Frame") then dot.BackgroundColor3 = prevBeamColor end
+							if lbl and lbl:IsA("TextLabel") then lbl.TextColor3 = prevBeamColor:Lerp(Color3.fromRGB(255, 255, 255), 0.35) end
+						end
+					end
+				end
+			end
+		end
+	elseif beamPart then
+		local wpGui = beamPart:FindFirstChild("VS08_WaypointPin")
+		if wpGui and wpGui:IsA("BillboardGui") and wpGui.Enabled then
+			wpGui.Enabled = false
 		end
 	end
 end)

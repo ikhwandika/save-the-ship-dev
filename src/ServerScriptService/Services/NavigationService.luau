@@ -602,23 +602,23 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 
 	if not _arrived then
 		-- Weighty Steering Momentum (smooth inertia toward helm steer input!)
-		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * 3.8, 0, 1)
+		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * 6.8, 0, 1)
 
-		-- Boiler Heat / Steam Pressure in OVERDRIVE (> 1.02)
+		-- Boiler Heat / Steam Pressure in OVERDRIVE (> 1.02) — ~15.4s full overdrive window!
 		local inOverdrive = (_throttle > 1.02) and ((engineFactor or 1) > 0.5)
 		if inOverdrive then
-			_boilerHeat = math.min(100, _boilerHeat + 14.5 * dt)
+			_boilerHeat = math.min(100, _boilerHeat + 6.5 * dt)
 			if _boilerHeat >= 100 then
-				-- Overheated! Trigger Engine Fault (+50% Fire) & step throttle down
-				_boilerHeat = 45
-				_throttle = 0.60
+				-- Overheated! Trigger Engine Fault (+25% Fire) & step throttle down
+				_boilerHeat = 40
+				_throttle = 0.65
 				CrisisSystemsService.TriggerCrisis("Engine")
-				if math.random() < 0.5 then
+				if math.random() < 0.25 then
 					CrisisSystemsService.TriggerCrisis("Fire")
 				end
 			end
 		else
-			_boilerHeat = math.max(0, _boilerHeat - 12.0 * dt)
+			_boilerHeat = math.max(0, _boilerHeat - 15.0 * dt)
 		end
 
 		-- Continuous Target Speed: -1.0 (-9 st/s REV) .. 0 (STOP) .. 1.0 (16.5 st/s CRUISE) .. 1.3 (22.5 st/s OVERDRIVE!)
@@ -648,8 +648,8 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		if _anchorDropped then
 			yawRate = 0
 		elseif helmsman then
-			-- 1. Manual Helm: full steering authority (works forward and reverse)
-			local speedFactor = math.clamp(math.abs(_speed) / 12, 0.35, 1.25)
+			-- 1. Manual Helm: responsive maritime steering with bow-thruster low-speed authority
+			local speedFactor = math.clamp(math.abs(_speed) / 10, 0.55, 1.30)
 			yawRate = -_smoothSteer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag
 		elseif _autopilotLeft > 0 then
 			-- 2. Autopilot Trim (13s): follows lane centerline, does NOT dodge reefs
@@ -678,16 +678,18 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Soft corridor bumper
-		if _x < minX then
-			_x = minX
+		-- Wider soft corridor bumper (+28 stud freedom beyond buoy line)
+		local softMinX = minX - 28
+		local softMaxX = maxX + 28
+		if _x < softMinX then
+			_x = softMinX
 			if _yaw > 0 then
-				_yaw *= 0.5
+				_yaw *= 0.85
 			end
-		elseif _x > maxX then
-			_x = maxX
+		elseif _x > softMaxX then
+			_x = softMaxX
 			if _yaw < 0 then
-				_yaw *= 0.5
+				_yaw *= 0.85
 			end
 		end
 

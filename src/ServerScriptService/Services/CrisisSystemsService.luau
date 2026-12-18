@@ -421,10 +421,20 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		prompt.Parent = elecPart
 		MiniGameService.RegisterStation("Electrical_Panel", "Electrical", elecPart, function()
 			_electricalFailed = false
+			workspace:SetAttribute("VS04_PowerCutByCrab", false)
 			syncVisuals()
 		end)
 		prompt.Triggered:Connect(function(player: Player)
 			local fireElec = _fireStations.Electrical and _fireStations.Electrical.Burning == true
+			local activeCrabs = tonumber(workspace:GetAttribute("VS06_ActiveCrabs")) or 0
+			if activeCrabs > 0 then
+				local rem = ReplicatedStorage:FindFirstChild("Remotes")
+				local mgRem = rem and rem:FindFirstChild("VS05_MiniGameState")
+				if mgRem and mgRem:IsA("RemoteEvent") then
+					mgRem:FireClient(player, { Action = "NeedTool", RequiredTool = "Flintlock (Kill Crabs First!)" })
+				end
+				return
+			end
 			if _electricalFailed and not fireElec then
 				MiniGameService.OpenForPlayer(player, "Electrical_Panel")
 			end

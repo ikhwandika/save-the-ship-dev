@@ -340,6 +340,9 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		end
 		TweenService:Create(clouds, ti, { Cover = baseCover, Density = baseDens, Color = cloudCol }):Play()
 	end
+	if localPlayer:GetAttribute("VS08_LowSettings") == true then
+		rainRate = math.floor(rainRate * 0.45)
+	end
 	rain.Rate = rainRate
 end
 
@@ -358,12 +361,27 @@ applyUnifiedAtmosphere(0.5)
 -- =====================================================================
 -- 2. COMPACT TOP ALERT PILL & CAMERA SHAKE
 -- =====================================================================
+local currentPillPriority = 0
+local pillExpiresAt = 0
+
 local function triggerShake(duration: number, amp: number)
+	local scale = tonumber(localPlayer:GetAttribute("VS08_ShakeScale"))
+	if scale == nil then scale = 1 end
+	amp *= math.clamp(scale, 0, 1)
+	if amp <= 0.01 then return end
 	shakeEndAt = math.max(shakeEndAt, os.clock() + duration)
 	shakeAmp = math.max(shakeAmp, amp)
 end
 
-local function showTopPill(text: string, duration: number, accentColor: Color3)
+local function showTopPill(text: string, duration: number, accentColor: Color3, priority: number?)
+	local prio = priority or 1
+	local now = os.clock()
+	if prio < currentPillPriority and now < pillExpiresAt then
+		return
+	end
+	local dur = math.min(duration, if prio >= 3 then 4.5 else 2.8)
+	currentPillPriority = prio
+	pillExpiresAt = now + dur
 	pillToken += 1
 	local tok = pillToken
 	pillText.Text = text
@@ -371,12 +389,13 @@ local function showTopPill(text: string, duration: number, accentColor: Color3)
 	pillTimerFill.BackgroundColor3 = accentColor
 	pillTimerFill.Size = UDim2.fromScale(1, 1)
 	topPill.Visible = true
-	TweenService:Create(pillTimerFill, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
+	TweenService:Create(pillTimerFill, TweenInfo.new(dur, Enum.EasingStyle.Linear), {
 		Size = UDim2.fromScale(0, 1),
 	}):Play()
-	task.delay(duration, function()
+	task.delay(dur, function()
 		if pillToken == tok and not waveActive then
 			topPill.Visible = false
+			currentPillPriority = 0
 		end
 	end)
 end
@@ -527,7 +546,7 @@ local function spawnForkedLightning(pos: Vector3)
 	flashLight.Brightness = 8
 	flashLight.Parent = parts[#parts]
 
-	if colorCorr then
+	if colorCorr and localPlayer:GetAttribute("VS08_ReduceFlashing") ~= true then
 		local prevB = colorCorr.Brightness
 		colorCorr.Brightness = 0.55
 		TweenService:Create(colorCorr, TweenInfo.new(0.28, Enum.EasingStyle.Quad), { Brightness = prevB }):Play()
@@ -743,7 +762,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 	elseif act == "InkCloud" then
 		local dur = tonumber(payload.Duration) or 5.0
 		inkOverlay.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
-		TweenService:Create(inkOverlay, TweenInfo.new(0.6), { BackgroundTransparency = 0.42 }):Play()
+		TweenService:Create(inkOverlay, TweenInfo.new(0.6), { BackgroundTransparency = 0.65 }):Play()
 		task.delay(dur, function()
 			TweenService:Create(inkOverlay, TweenInfo.new(1.0), { BackgroundTransparency = 1 }):Play()
 		end)

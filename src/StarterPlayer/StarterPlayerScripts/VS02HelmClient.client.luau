@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 
 local localPlayer = Players.LocalPlayer
@@ -47,6 +48,37 @@ local throttleBadge = telDeck:WaitForChild("ThrottleBadge") :: TextLabel
 local heatFill = telDeck:WaitForChild("BoilerHeatTrack"):WaitForChild("HeatFill") :: Frame
 local sliderTrack = telDeck:WaitForChild("ThrottleSlider") :: TextButton
 local throttleKnob = sliderTrack:WaitForChild("ThrottleKnob") :: Frame
+local radarFrame = helmRoot:FindFirstChild("NauticalRadar") :: Frame?
+local radarShipDot: Frame? = if radarFrame then radarFrame:FindFirstChild("ShipDot") :: Frame? else nil
+local radarRouteDots: { Frame } = {}
+local radarHazardDots: { Frame } = {}
+if radarFrame then
+	for i = 1, 6 do
+		local d = Instance.new("Frame")
+		d.Name = "RouteDot_" .. i
+		d.Size = UDim2.fromOffset(7, 7)
+		d.AnchorPoint = Vector2.new(0.5, 0.5)
+		d.BackgroundColor3 = Color3.fromRGB(76, 226, 152)
+		d.BorderSizePixel = 0
+		d.ZIndex = 2
+		Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
+		d.Parent = radarFrame
+		radarRouteDots[i] = d
+	end
+	for i = 1, 10 do
+		local d = Instance.new("Frame")
+		d.Name = "HazardDot_" .. i
+		d.Size = UDim2.fromOffset(8, 8)
+		d.AnchorPoint = Vector2.new(0.5, 0.5)
+		d.BackgroundColor3 = Color3.fromRGB(255, 86, 72)
+		d.BorderSizePixel = 0
+		d.ZIndex = 3
+		d.Visible = false
+		Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
+		d.Parent = radarFrame
+		radarHazardDots[i] = d
+	end
+end
 
 local toolGui = playerGui:FindFirstChild("VS05_ToolHUD") :: ScreenGui?
 
@@ -593,4 +625,64 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local baseCF = CFrame.lookAt(worldPos, worldLook)
 	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
 	cam.FieldOfView += (targetFov - cam.FieldOfView) * math.min(1, dt * 6)
+
+	-- Update Cockpit Nautical Radar (top-down ship-centered mini-chart, range 420 studs)
+	if radarFrame and radarFrame.Visible then
+		local sx, sz = root.Position.X, root.Position.Z
+		local fwd = root.CFrame.LookVector
+		local shipYaw = math.atan2(-fwd.X, -fwd.Z)
+		local cosY = math.cos(-shipYaw)
+		local sinY = math.sin(-shipYaw)
+		local range = 420
+		local function toRadar(wx: number, wz: number): (number, number, boolean)
+			local dx = wx - sx
+			local dz = wz - sz
+			local lx = dx * cosY - dz * sinY
+			local lz = dx * sinY + dz * cosY
+			local ux = 0.5 + (lx / range) * 0.44
+			local uy = 0.72 + (lz / range) * 0.62
+			local inBox = ux >= 0.08 and ux <= 0.92 and uy >= 0.08 and uy <= 0.92
+			return ux, uy, inBox
+		end
+		if radarShipDot then
+			radarShipDot.Position = UDim2.fromScale(0.5, 0.72)
+		end
+		for i, dot in ipairs(radarRouteDots) do
+			local sampleZ = sz - i * 65
+			local cX = RouteCourse.GetBounds(sampleZ, sx)
+			local ux, uy, inBox = toRadar(cX, sampleZ)
+			dot.Visible = inBox
+			if inBox then
+				dot.Position = UDim2.fromScale(ux, uy)
+			end
+		end
+		local hIdx = 0
+		for _, r in ipairs(RouteCourse.Reefs) do
+			if math.abs(r.Z - sz) < range then
+				local ux, uy, inBox = toRadar(r.X, r.Z)
+				if inBox and hIdx < #radarHazardDots then
+					hIdx += 1
+					local d = radarHazardDots[hIdx]
+					d.BackgroundColor3 = if r.Kind == "Island" then Color3.fromRGB(255, 196, 68) else Color3.fromRGB(255, 118, 52)
+					d.Position = UDim2.fromScale(ux, uy)
+					d.Visible = true
+				end
+			end
+		end
+		for _, m in ipairs(RouteCourse.SeaMines) do
+			if math.abs(m.Z - sz) < range then
+				local ux, uy, inBox = toRadar(m.X, m.Z)
+				if inBox and hIdx < #radarHazardDots then
+					hIdx += 1
+					local d = radarHazardDots[hIdx]
+					d.BackgroundColor3 = Color3.fromRGB(255, 52, 68)
+					d.Position = UDim2.fromScale(ux, uy)
+					d.Visible = true
+				end
+			end
+		end
+		for i = hIdx + 1, #radarHazardDots do
+			radarHazardDots[i].Visible = false
+		end
+	end
 end)

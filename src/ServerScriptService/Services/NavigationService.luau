@@ -693,7 +693,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Reef & Fork Island collisions (3-circle hull capsule: bow + midship + stern)
+		-- Reef, Fork Island & Large World Structure collisions (3-circle hull capsule: bow + midship + stern)
 		local now = os.clock()
 		local fwdX = -math.sin(_yaw)
 		local fwdZ = -math.cos(_yaw)
@@ -702,6 +702,24 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			{ Offset = 0, Radius = 28 },
 			{ Offset = -46, Radius = 24 },
 		}
+		local function applyObstacleImpact(id: string, nx: number, nz: number, push: number)
+			_x += nx * push
+			_z = math.min(0, _z + nz * push)
+			if nx >= 0 then
+				_yaw = math.min(_yaw, -math.rad(18))
+			else
+				_yaw = math.max(_yaw, math.rad(18))
+			end
+			if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec and now >= (_reefCooldowns[id] or 0) then
+				_lastReefHitAt = now
+				_reefCooldowns[id] = now + 6.0
+				_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
+				_reefHits += 1
+				justHitReef = true
+				reefHitSide = if nx >= 0 then 1 else -1
+			end
+		end
+
 		local hitAnyReef = false
 		for _, reef in ipairs(RouteCourse.Reefs) do
 			for _, circle in ipairs(hullCircles) do
@@ -714,28 +732,52 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 				if distSq < minDist * minDist then
 					local dist = math.sqrt(distSq)
 					local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
-					local push = (minDist - dist) + 4
-					_x += nx * push
-					_z = math.min(0, _z + nz * push)
-					if nx >= 0 then
-						_yaw = math.min(_yaw, -math.rad(18))
-					else
-						_yaw = math.max(_yaw, math.rad(18))
-					end
-					if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec and now >= (_reefCooldowns[reef.Id] or 0) then
-						_lastReefHitAt = now
-						_reefCooldowns[reef.Id] = now + 8.0
-						_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
-						_reefHits += 1
-						justHitReef = true
-						reefHitSide = if nx >= 0 then 1 else -1
-					end
+					applyObstacleImpact(reef.Id, nx, nz, (minDist - dist) + 4)
 					hitAnyReef = true
 					break
 				end
 			end
-			if hitAnyReef then
-				break
+			if hitAnyReef then break end
+		end
+		if not hitAnyReef and RouteCourse.WorldCircleObstacles then
+			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
+				for _, circle in ipairs(hullCircles) do
+					local cx = _x + fwdX * circle.Offset
+					local cz = _z + fwdZ * circle.Offset
+					local dx = cx - obs.X
+					local dz = cz - obs.Z
+					local minDist = circle.Radius + obs.Radius
+					local distSq = dx * dx + dz * dz
+					if distSq < minDist * minDist then
+						local dist = math.sqrt(distSq)
+						local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
+						applyObstacleImpact(obs.Id, nx, nz, (minDist - dist) + 3.5)
+						hitAnyReef = true
+						break
+					end
+				end
+				if hitAnyReef then break end
+			end
+		end
+		if not hitAnyReef and RouteCourse.WorldBoxObstacles then
+			for _, box in ipairs(RouteCourse.WorldBoxObstacles) do
+				for _, circle in ipairs(hullCircles) do
+					local cx = _x + fwdX * circle.Offset
+					local cz = _z + fwdZ * circle.Offset
+					local clX = math.clamp(cx, box.MinX, box.MaxX)
+					local clZ = math.clamp(cz, box.MinZ, box.MaxZ)
+					local dx = cx - clX
+					local dz = cz - clZ
+					local distSq = dx * dx + dz * dz
+					if distSq < circle.Radius * circle.Radius then
+						local dist = math.sqrt(distSq)
+						local nx, nz = if dist > 0.01 then dx / dist else (if _x < 0 then 1 else -1), if dist > 0.01 then dz / dist else 0
+						applyObstacleImpact(box.Id, nx, nz, (circle.Radius - dist) + 3.0)
+						hitAnyReef = true
+						break
+					end
+				end
+				if hitAnyReef then break end
 			end
 		end
 

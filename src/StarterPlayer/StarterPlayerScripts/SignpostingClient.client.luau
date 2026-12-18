@@ -704,7 +704,8 @@ end
 local function updateShipSirens(sirenActive: boolean, now: number)
 	if sirenActive then
 		prevSirenMode = true
-		local pulse = 0.5 + 0.5 * math.sin(now * 9.0)
+		local reduceFlash = localPlayer:GetAttribute("VS08_ReduceFlashing") == true
+		local pulse = if reduceFlash then 0.5 else (0.5 + 0.5 * math.sin(now * 9.0))
 		local sirenColor = Color3.fromRGB(255, 42, 36)
 		for _, entry in ipairs(cachedShipLights) do
 			if entry.Light.Parent then
@@ -896,9 +897,16 @@ local function updateSignposting(now: number)
 		end
 	end
 
+	local activeCrabsAttr = tonumber(Workspace:GetAttribute("VS06_ActiveCrabs")) or 0
+	local powerCutByCrab = Workspace:GetAttribute("VS04_PowerCutByCrab") == true
+
 	-- 4) Electrical Panel Highlight
 	if cachedElecPart then
-		setPromptTextCached(cachedElecPart:FindFirstChild("ElectricalRepairPrompt") :: ProximityPrompt?, if myTool == "Wrench" then "Restore Power" else "Need Wrench (Tool Rack)")
+		local elecPromptTxt = if activeCrabsAttr > 0
+			then "Kill Crabs First!"
+			elseif myTool == "Wrench" then "Restore Power"
+			else "Need Wrench (Tool Rack)"
+		setPromptTextCached(cachedElecPart:FindFirstChild("ElectricalRepairPrompt") :: ProximityPrompt?, elecPromptTxt)
 		if fireOnElec then
 			setTechnicalHighlight("Electrical", adorneeElec, Colors.Fire, pulseAlpha)
 		elseif electrified then
@@ -982,6 +990,12 @@ local function updateSignposting(now: number)
 			priorityColor = Colors.Helm
 			forceBeam = not isHelmsman
 			objText = if isHelmsman then "PUSH THROTTLE UP [W] TO CAST OFF!" else "BOARD THE BRIDGE [E] & PUSH THROTTLE TO CAST OFF!"
+		elseif hasCrabs and monsterPart and (powerCutByCrab or pwrBad or activeCrabsAttr > 0) then
+			priorityTarget = monsterPart
+			priorityAdornee = monsterModel
+			priorityColor = Colors.Monster
+			forceBeam = not isHelmsman
+			objText = if powerCutByCrab or pwrBad then "CRABS CUT POWER! EQUIP FLINTLOCK [2] & CLEAR FIRST!" else "CRABS ON DECK! EQUIP FLINTLOCK [2] & CLEAR THEM!"
 		elseif fires > 0 then
 			priorityTarget = findNearestPart(activeFires, myPos)
 			priorityIsTechnical = true

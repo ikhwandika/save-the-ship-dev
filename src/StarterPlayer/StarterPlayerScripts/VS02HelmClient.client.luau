@@ -54,12 +54,12 @@ local leverArm = sliderTrack:FindFirstChild("LeverArm") :: Frame?
 local knobGrad = throttleKnob:FindFirstChild("KnobGrad", true) :: UIGradient?
 local radarFrame = helmRoot:FindFirstChild("NauticalRadar") :: Frame?
 local radarScope: Frame? = if radarFrame then radarFrame:FindFirstChild("ScopeClip") :: Frame? else nil
-local radarSweepPivot: Frame? = if radarScope then radarScope:FindFirstChild("SweepPivot") :: Frame? else nil
-local radarInnerRim: UIStroke? = if radarScope then radarScope:FindFirstChild("InnerRim") :: UIStroke? else nil
-local radarPortRail: { Frame } = {}
-local radarStbdRail: { Frame } = {}
+local minimapVp: ViewportFrame? = if radarScope then radarScope:FindFirstChild("MinimapViewport") :: ViewportFrame? else nil
+local minimapWorld: WorldModel? = if minimapVp then minimapVp:FindFirstChild("WorldModel") :: WorldModel? else nil
+local minimapCam: Camera? = nil
+local minimapBuilt = false
+local radarShipDot: Frame? = if radarScope then radarScope:FindFirstChild("ShipDot") :: Frame? else nil
 local radarRouteDots: { Frame } = {}
-local radarPredDots: { Frame } = {}
 local radarHazardDots: { Frame } = {}
 local radarLootDots: { Frame } = {}
 if radarScope then
@@ -76,18 +76,11 @@ if radarScope then
 		d.Parent = radarScope
 		return d
 	end
-	for i = 1, 7 do
-		radarPortRail[i] = makeDot("PortRail_" .. i, 5, Color3.fromRGB(64, 186, 255), 2)
-		radarStbdRail[i] = makeDot("StbdRail_" .. i, 5, Color3.fromRGB(64, 186, 255), 2)
-	end
 	for i = 1, 6 do
-		radarRouteDots[i] = makeDot("RouteDot_" .. i, 4, Color3.fromRGB(92, 236, 178), 2)
+		radarRouteDots[i] = makeDot("RouteDot_" .. i, 5, Color3.fromRGB(92, 242, 178), 3)
 	end
-	for i = 1, 5 do
-		radarPredDots[i] = makeDot("PredDot_" .. i, 5, Color3.fromRGB(224, 252, 255), 5)
-	end
-	for i = 1, 18 do
-		local d = makeDot("HazardDot_" .. i, 10, Color3.fromRGB(255, 86, 72), 4)
+	for i = 1, 10 do
+		local d = makeDot("HazardDot_" .. i, 8, Color3.fromRGB(255, 52, 68), 4)
 		local st = Instance.new("UIStroke")
 		st.Color = Color3.fromRGB(18, 18, 18)
 		st.Thickness = 1.5
@@ -99,6 +92,51 @@ if radarScope then
 		d.Rotation = 45
 		radarLootDots[i] = d
 	end
+end
+
+if minimapVp and minimapWorld then
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 42
+	cam.Parent = minimapVp
+	minimapVp.CurrentCamera = cam
+	minimapCam = cam
+
+	task.spawn(function()
+		if minimapBuilt then return end
+		minimapBuilt = true
+		local ocean = Instance.new("Part")
+		ocean.Name = "MinimapOcean"
+		ocean.Anchored = true
+		ocean.Size = Vector3.new(9000, 2, 9000)
+		ocean.Position = Vector3.new(0, -3, -2500)
+		ocean.Color = Color3.fromRGB(22, 82, 136)
+		ocean.Material = Enum.Material.SmoothPlastic
+		ocean.Parent = minimapWorld
+
+		local mw = Workspace:WaitForChild("MaritimeWorld", 10)
+		if not mw then return end
+		local count = 0
+		for _, desc in ipairs(mw:GetDescendants()) do
+			if desc:IsA("BasePart") and desc.Transparency < 0.92 and desc.Name ~= "WaterPlane" then
+				local ok, clone = pcall(function()
+					return desc:Clone()
+				end)
+				if ok and clone and clone:IsA("BasePart") then
+					clone:ClearAllChildren()
+					clone.Anchored = true
+					clone.CanCollide = false
+					clone.CanQuery = false
+					clone.CanTouch = false
+					clone.CastShadow = false
+					clone.Parent = minimapWorld
+					count += 1
+					if count % 45 == 0 then
+						task.wait()
+					end
+				end
+			end
+		end
+	end)
 end
 
 local toolGui = playerGui:FindFirstChild("VS05_ToolHUD") :: ScreenGui?
@@ -719,111 +757,68 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
 	cam.FieldOfView += (targetFov - cam.FieldOfView) * math.min(1, dt * 6)
 
-	-- Update Cockpit Tactical Sonar Scope (corridor rails, predictive bow arc, true-scale hazards & loot)
+	-- Update Live Top-Down ViewportFrame Minimap (real 3D islands/piers + SeaMine/Loot/Fairway markers)
 	if radarFrame and radarFrame.Visible and radarScope then
-		local nowClock = os.clock()
-		if radarSweepPivot then
-			radarSweepPivot.Rotation = if localPlayer:GetAttribute("VS08_ReduceFlashing") == true then 0 else ((nowClock * 115) % 360)
-		end
-
 		local sx, sz = root.Position.X, root.Position.Z
 		local fwd = root.CFrame.LookVector
-		local shipYaw = math.atan2(-fwd.X, -fwd.Z)
+		local fwdFlat = Vector3.new(fwd.X, 0, fwd.Z)
+		if fwdFlat.Magnitude < 0.01 then fwdFlat = Vector3.new(0, 0, -1) else fwdFlat = fwdFlat.Unit end
+
+		local camHeight = 760
+		local lookAhead = 105
+		local focusPos = Vector3.new(sx, 0, sz) + fwdFlat * lookAhead
+		if minimapCam then
+			minimapCam.CFrame = CFrame.lookAt(focusPos + Vector3.new(0, camHeight, 0), focusPos, fwdFlat)
+		end
+
+		local halfSpan = camHeight * math.tan(math.rad(21))
+		local shipYaw = math.atan2(-fwdFlat.X, -fwdFlat.Z)
 		local cosY = math.cos(-shipYaw)
 		local sinY = math.sin(-shipYaw)
-		local range = 400
-		local pxPerStud = 148 / (range * 1.45)
 
-		local function toRadar(wx: number, wz: number): (number, number, boolean)
-			local dx = wx - sx
-			local dz = wz - sz
+		local function toMinimap(wx: number, wz: number): (number, number, boolean)
+			local dx = wx - focusPos.X
+			local dz = wz - focusPos.Z
 			local lx = dx * cosY - dz * sinY
 			local lz = dx * sinY + dz * cosY
-			local ux = 0.5 + (lx / range) * 0.44
-			local uy = 0.72 + (lz / range) * 0.62
+			local ux = 0.5 + (lx / (2 * halfSpan))
+			local uy = 0.5 + (lz / (2 * halfSpan))
 			local radSq = (ux - 0.5) * (ux - 0.5) + (uy - 0.5) * (uy - 0.5)
 			return ux, uy, radSq <= 0.21
 		end
 
-		-- 1) Channel Corridor Rails + Fairway Centerline
-		for i = 1, 7 do
-			local sampleZ = sz - (i - 1) * 62
-			local cX, minX, maxX = RouteCourse.GetBounds(sampleZ, sx)
-			local uxP, uyP, inP = toRadar(minX, sampleZ)
-			radarPortRail[i].Visible = inP
-			if inP then radarPortRail[i].Position = UDim2.fromScale(uxP, uyP) end
-			local uxS, uyS, inS = toRadar(maxX, sampleZ)
-			radarStbdRail[i].Visible = inS
-			if inS then radarStbdRail[i].Position = UDim2.fromScale(uxS, uyS) end
-			if i <= #radarRouteDots then
-				local uxC, uyC, inC = toRadar(cX, sampleZ)
-				radarRouteDots[i].Visible = inC
-				if inC then radarRouteDots[i].Position = UDim2.fromScale(uxC, uyC) end
-			end
+		if radarShipDot then
+			local sxU, syU = toMinimap(sx, sz)
+			radarShipDot.Position = UDim2.fromScale(sxU, syU)
 		end
 
-		-- 2) Predictive Rudder Trajectory Arc
-		local pxX, pxZ, pxYaw = sx, sz, shipYaw
-		local simSpd = math.max(8, math.abs(speed))
-		local turnRate = -smoothSteer * 0.42
-		for i = 1, #radarPredDots do
-			local stepDt = 0.9
-			pxYaw += turnRate * stepDt
-			pxX += -math.sin(pxYaw) * simSpd * stepDt
-			pxZ += -math.cos(pxYaw) * simSpd * stepDt
-			local ux, uy, inScope = toRadar(pxX, pxZ)
-			radarPredDots[i].Visible = inScope
-			if inScope then
-				radarPredDots[i].Position = UDim2.fromScale(ux, uy)
-				radarPredDots[i].BackgroundTransparency = 0.1 + i * 0.12
-			end
+		for i, dot in ipairs(radarRouteDots) do
+			local sampleZ = sz - i * 55
+			local cX = RouteCourse.GetBounds(sampleZ, sx)
+			local ux, uy, inScope = toMinimap(cX, sampleZ)
+			dot.Visible = inScope
+			if inScope then dot.Position = UDim2.fromScale(ux, uy) end
 		end
 
-		-- 3) True-Scale Hazards (Reefs, Large Structures, Sea Mines) + Proximity Danger Ring
 		local hIdx = 0
-		local minHazardDist = 999
-		local function pushHazard(wx: number, wz: number, rad: number, col: Color3)
-			local dWorld = math.sqrt((wx - sx) * (wx - sx) + (wz - sz) * (wz - sz))
-			if dWorld < minHazardDist then minHazardDist = dWorld end
-			if dWorld > range + rad or hIdx >= #radarHazardDots then return end
-			local ux, uy, inScope = toRadar(wx, wz)
-			if inScope then
-				hIdx += 1
-				local d = radarHazardDots[hIdx]
-				local szPx = math.clamp(math.floor(rad * 2 * pxPerStud + 0.5), 7, 26)
-				d.Size = UDim2.fromOffset(szPx, szPx)
-				d.BackgroundColor3 = col
-				d.Position = UDim2.fromScale(ux, uy)
-				d.Visible = true
-			end
-		end
-
-		for _, r in ipairs(RouteCourse.Reefs) do
-			if math.abs(r.Z - sz) < range + 40 then
-				pushHazard(r.X, r.Z, r.Radius, if r.Kind == "Island" then Color3.fromRGB(246, 198, 92) else Color3.fromRGB(255, 118, 52))
-			end
-		end
-		if RouteCourse.WorldCircleObstacles then
-			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
-				if math.abs(obs.Z - sz) < range + obs.Radius then
-					pushHazard(obs.X, obs.Z, obs.Radius, Color3.fromRGB(132, 168, 214))
-				end
-			end
-		end
 		for _, m in ipairs(RouteCourse.SeaMines) do
-			if math.abs(m.Z - sz) < range then
-				pushHazard(m.X, m.Z, 12, Color3.fromRGB(255, 48, 68))
+			if math.abs(m.Z - sz) < halfSpan * 1.4 and hIdx < #radarHazardDots then
+				local ux, uy, inScope = toMinimap(m.X, m.Z)
+				if inScope then
+					hIdx += 1
+					radarHazardDots[hIdx].Position = UDim2.fromScale(ux, uy)
+					radarHazardDots[hIdx].Visible = true
+				end
 			end
 		end
 		for i = hIdx + 1, #radarHazardDots do
 			radarHazardDots[i].Visible = false
 		end
 
-		-- 4) Salvage & Supply Barrels
 		local lIdx = 0
 		for _, c in ipairs(RouteCourse.SalvageCrates) do
-			if math.abs(c.Z - sz) < range and lIdx < #radarLootDots then
-				local ux, uy, inScope = toRadar(c.X, c.Z)
+			if math.abs(c.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
+				local ux, uy, inScope = toMinimap(c.X, c.Z)
 				if inScope then
 					lIdx += 1
 					radarLootDots[lIdx].BackgroundColor3 = Color3.fromRGB(255, 224, 72)
@@ -833,8 +828,8 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 			end
 		end
 		for _, b in ipairs(RouteCourse.SupplyBarrels) do
-			if math.abs(b.Z - sz) < range and lIdx < #radarLootDots then
-				local ux, uy, inScope = toRadar(b.X, b.Z)
+			if math.abs(b.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
+				local ux, uy, inScope = toMinimap(b.X, b.Z)
 				if inScope then
 					lIdx += 1
 					radarLootDots[lIdx].BackgroundColor3 = Color3.fromRGB(78, 236, 148)
@@ -845,19 +840,6 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 		end
 		for i = lIdx + 1, #radarLootDots do
 			radarLootDots[i].Visible = false
-		end
-
-		if radarInnerRim then
-			if minHazardDist < 95 then
-				radarInnerRim.Color = Color3.fromRGB(255, 64, 58)
-				radarInnerRim.Transparency = 0.15
-			elseif minHazardDist < 165 then
-				radarInnerRim.Color = Color3.fromRGB(255, 186, 52)
-				radarInnerRim.Transparency = 0.30
-			else
-				radarInnerRim.Color = Color3.fromRGB(82, 208, 255)
-				radarInnerRim.Transparency = 0.55
-			end
 		end
 	end
 end)

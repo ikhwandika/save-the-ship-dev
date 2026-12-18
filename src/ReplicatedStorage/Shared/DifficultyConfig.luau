@@ -67,7 +67,7 @@ DifficultyConfig.Presets = {
 		CrisisIntervalCoopMult = 1.00,
 		RogueWaveTelegraphSec = 4.5,
 		AllowWaveDuringKraken = false,
-		SuperstormDurationSec = 600,
+		SuperstormDurationSec = 450,
 		ShallowCascadeWarningSec = 10.0,
 	},
 	Hard = {
@@ -97,7 +97,7 @@ DifficultyConfig.Presets = {
 		CrisisIntervalCoopMult = 0.80,
 		RogueWaveTelegraphSec = 3.8,
 		AllowWaveDuringKraken = false,
-		SuperstormDurationSec = 600,
+		SuperstormDurationSec = 420,
 		ShallowCascadeWarningSec = 10.0,
 	},
 	Storm = {
@@ -127,7 +127,7 @@ DifficultyConfig.Presets = {
 		CrisisIntervalCoopMult = 0.65,
 		RogueWaveTelegraphSec = 3.2,
 		AllowWaveDuringKraken = true,
-		SuperstormDurationSec = 600,
+		SuperstormDurationSec = 390,
 		ShallowCascadeWarningSec = 6.0,
 	},
 } :: { [string]: DifficultyPreset }

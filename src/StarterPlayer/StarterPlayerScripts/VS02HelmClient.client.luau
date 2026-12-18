@@ -27,6 +27,7 @@ local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 
 -- Bind directly to rebuilt physical StarterGui.VS02_HelmHUD
 local screenGui = playerGui:WaitForChild("VS02_HelmHUD", 15) :: ScreenGui
+screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 local helmRoot = screenGui:WaitForChild("HUD_Helm") :: Frame
 local headPill = helmRoot:WaitForChild("HeadingPill") :: Frame
 local headLbl = headPill:WaitForChild("HeadingText") :: TextLabel
@@ -576,15 +577,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if not holding then return end
 
-	-- Scale each bottom cluster individually so they stay anchored flush to Left / Center / Right edges!
+	-- Scale each bottom cluster individually so they stay anchored flush to Left / Center / Right edges without clipping on phones!
 	if cam then
 		local vp = cam.ViewportSize
-		local s = math.clamp(math.min(vp.X / 740, vp.Y / 440), 0.72, 1.0)
-		for _, panel in ipairs({ steerDeck, strip, telDeck, radarFrame }) do
-			if panel then
-				local sc = panel:FindFirstChildOfClass("UIScale")
-				if sc then sc.Scale = s end
-			end
+		local s = math.clamp(math.min(vp.X / 760, vp.Y / 520), 0.56, 1.0)
+		for _, panel in ipairs({ steerDeck, strip, telDeck }) do
+			local sc = panel:FindFirstChildOfClass("UIScale")
+			if sc then sc.Scale = s end
+		end
+		if radarFrame then
+			local rScale = radarFrame:FindFirstChildOfClass("UIScale")
+			local rS = if vp.Y <= 420 then s * 0.80 else s
+			if rScale then rScale.Scale = rS end
+			radarFrame.Position = UDim2.new(1, -12, 1, -math.floor(10 + 178 * s + 8))
 		end
 	end
 

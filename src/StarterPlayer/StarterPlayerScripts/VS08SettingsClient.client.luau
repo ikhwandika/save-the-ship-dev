@@ -117,6 +117,16 @@ local function applySettings()
 	localPlayer:SetAttribute("VS08_LowSettings", lowSettings)
 
 	Lighting.GlobalShadows = not lowSettings
+	Lighting.ShadowSoftness = if lowSettings then 0 else 0.35
+	Lighting.EnvironmentSpecularScale = if lowSettings then 0 else 0.90
+	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+	if bloom then bloom.Enabled = not lowSettings end
+	local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if sunRays then sunRays.Enabled = not lowSettings end
+	local dof = Lighting:FindFirstChildOfClass("DepthOfFieldEffect")
+	if dof then dof.Enabled = not lowSettings end
+	local clouds = Workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if clouds then clouds.Enabled = not lowSettings end
 
 	local sfxVol = sfxLevels[sfxIdx]
 	localPlayer:SetAttribute("VS08_SfxVolume", sfxVol)

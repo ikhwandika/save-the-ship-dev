@@ -341,9 +341,17 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		TweenService:Create(clouds, ti, { Cover = baseCover, Density = baseDens, Color = cloudCol }):Play()
 	end
 	if localPlayer:GetAttribute("VS08_LowSettings") == true then
-		rainRate = math.floor(rainRate * 0.45)
+		rainRate = math.floor(rainRate * 0.35)
 	end
 	rain.Rate = rainRate
+	local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if sunRays then
+		TweenService:Create(sunRays, ti, { Intensity = if mode == "Clear" then 0.14 else 0.04 }):Play()
+	end
+	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+	if bloom then
+		TweenService:Create(bloom, ti, { Intensity = if mode == "Clear" then 0.38 else 0.48 }):Play()
+	end
 end
 
 local function setWeatherMode(mode: string)
@@ -351,6 +359,10 @@ local function setWeatherMode(mode: string)
 	currentWeather = mode
 	applyUnifiedAtmosphere(2.8)
 end
+
+localPlayer:GetAttributeChangedSignal("VS08_LowSettings"):Connect(function()
+	applyUnifiedAtmosphere(0.4)
+end)
 
 Workspace:GetAttributeChangedSignal("VS04_PowerOutage"):Connect(function()
 	powerOutageActive = Workspace:GetAttribute("VS04_PowerOutage") == true
@@ -1059,6 +1071,41 @@ RunService.RenderStepped:Connect(function()
 				braceBtn.AnchorPoint = Vector2.new(1, 1)
 				braceBtn.Position = UDim2.fromOffset(p.X + s.X, p.Y - 14)
 			end
+		end
+	end
+
+	-- Dynamic Bow Foam & Sea Spray Motes (disabled automatically in VS08_LowSettings!)
+	local lowGfx = localPlayer:GetAttribute("VS08_LowSettings") == true
+	if root then
+		local bowPart = root:FindFirstChild("VS08_BowWakePart") :: BasePart?
+		if not bowPart then
+			bowPart = Instance.new("Part")
+			bowPart.Name = "VS08_BowWakePart"
+			bowPart.Size = Vector3.new(6, 1, 6)
+			bowPart.Transparency = 1
+			bowPart.Anchored = true
+			bowPart.CanCollide = false
+			bowPart.CanQuery = false
+			bowPart.CanTouch = false
+			bowPart.Parent = root
+
+			local wakeEm = Instance.new("ParticleEmitter")
+			wakeEm.Name = "WakeEmitter"
+			wakeEm.Color = ColorSequence.new(Color3.fromRGB(242, 250, 255), Color3.fromRGB(142, 212, 245))
+			wakeEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 7.5) })
+			wakeEm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+			wakeEm.Lifetime = NumberRange.new(0.8, 1.5)
+			wakeEm.Speed = NumberRange.new(10, 22)
+			wakeEm.SpreadAngle = Vector2.new(45, 35)
+			wakeEm.Acceleration = Vector3.new(0, -18, 0)
+			wakeEm.Rate = 0
+			wakeEm.Parent = bowPart
+		end
+		bowPart.CFrame = root.CFrame * CFrame.new(0, -5.5, -66)
+		local wakeEm = bowPart:FindFirstChild("WakeEmitter") :: ParticleEmitter?
+		if wakeEm then
+			local shipSpd = math.abs(tonumber(Workspace:GetAttribute("VS08_ShipSpeed")) or 0)
+			wakeEm.Rate = if (not lowGfx and shipSpd > 2) then math.clamp(shipSpd * 2.2, 8, 48) else 0
 		end
 	end
 

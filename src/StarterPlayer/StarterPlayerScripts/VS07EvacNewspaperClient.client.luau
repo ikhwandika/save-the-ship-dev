@@ -90,11 +90,14 @@ local animsFolder = ReplicatedStorage:WaitForChild("Animations")
 local seatedTrack: AnimationTrack? = nil
 
 local function addTrauma(amount: number)
-	trauma = math.clamp(trauma + amount, 0, 1)
+	local mult = tonumber(localPlayer:GetAttribute("VS08_ShakeScale"))
+	local scale = if mult ~= nil then mult else 1.0
+	trauma = math.clamp(trauma + amount * scale, 0, 1)
 end
 
 local function triggerImpactFlash(alpha: number, dur: number)
 	if not impactFlash then return end
+	if localPlayer:GetAttribute("VS08_ReduceFlashing") == true then return end
 	impactFlash.BackgroundTransparency = math.clamp(1 - alpha, 0.15, 1)
 	TweenService:Create(impactFlash, TweenInfo.new(dur, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		BackgroundTransparency = 1,
@@ -300,10 +303,22 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 		if ok and type(img) == "string" then crewAvatar.Image = img end
 	end)
 
-	local g = tostring(summary.Grade or "B")
-	stampLbl.Text = g
-	local gColors = { S = Color3.fromRGB(238, 178, 28), A = Color3.fromRGB(48, 192, 92), B = Color3.fromRGB(52, 146, 232), C = Color3.fromRGB(238, 134, 34), F = Color3.fromRGB(214, 42, 42) }
-	stampFrame.BackgroundColor3 = gColors[g] or Color3.fromRGB(214, 42, 42)
+	local stars = tonumber(summary.Stars)
+	if stars == nil then
+		local g = tostring(summary.Grade or "B")
+		stars = if g == "S" then 3 elseif g == "A" then 2 elseif g == "F" then 0 else 1
+	end
+	stars = math.clamp(math.floor(stars), 0, 3)
+	local starIcons = string.rep("★", stars) .. string.rep("☆", 3 - stars)
+	local starSub = tostring(summary.StarLabel or (if stars == 3 then "PERFECT VOYAGE!" elseif stars == 2 then "LOW DAMAGE!" elseif stars == 1 then "SURVIVED!" else "LOST CONTACT"))
+	stampLbl.Text = string.format("%s\n%s", starIcons, starSub)
+	local sColors = {
+		[3] = Color3.fromRGB(238, 178, 28),
+		[2] = Color3.fromRGB(48, 192, 92),
+		[1] = Color3.fromRGB(52, 146, 232),
+		[0] = Color3.fromRGB(214, 42, 42),
+	}
+	stampFrame.BackgroundColor3 = sColors[stars] or Color3.fromRGB(214, 42, 42)
 	stampFrame.Visible = false
 	sailLbl.Text = if isCoop then "SAIL AGAIN! (0/N READY)" else "SAIL AGAIN!"
 	sailBtn.BackgroundColor3 = Color3.fromRGB(54, 198, 92)

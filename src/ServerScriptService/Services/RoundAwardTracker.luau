@@ -96,6 +96,8 @@ export type NewspaperSummary = {
 	PhotoUserId: number,
 	PhotoCaption: string,
 	Grade: string,
+	Stars: number,
+	StarLabel: string,
 	SurvivedCount: number,
 	TotalCrew: number,
 	SalvageScore: number,
@@ -130,25 +132,31 @@ function RoundAwardTracker.BuildSummary(
 	local finalBounty = if outcome == "SHIP_LOST" then math.floor(bossBounty * 0.5) else bossBounty
 	local totalScore = finalSalvage + finalBounty + chestBonus
 
-	-- Transparent Grade Formula (S / A / B / C / F)
-	local grade = "C"
+	-- 0-3 Star Shared Crew Rating (0=Lost Contact, 1=Survived, 2=Low Damage, 3=Perfect Voyage + Salvage)
+	local stars = 0
+	local starLabel = "LOST CONTACT"
+	local grade = "F"
 	if outcome == "HARBOR_ARRIVAL" then
-		if totalScore >= 450 or _krakenSlain then
+		if peakWaterPct < 20 and totalScore >= 300 then
+			stars = 3
+			starLabel = "PERFECT VOYAGE!"
 			grade = "S"
-		elseif totalScore >= 200 then
+		elseif peakWaterPct < 35 then
+			stars = 2
+			starLabel = "LOW DAMAGE!"
 			grade = "A"
 		else
+			stars = 1
+			starLabel = "SURVIVED!"
 			grade = "B"
 		end
 	elseif outcome == "PARTIAL_SAVE" then
-		if chestBonus > 0 and survivedCount >= totalCrew then
-			grade = "A"
-		elseif survivedCount >= math.ceil(totalCrew * 0.5) then
-			grade = "B"
-		else
-			grade = "C"
-		end
+		stars = 1
+		starLabel = "SURVIVED (LIFEBOAT)"
+		grade = "B"
 	else
+		stars = 0
+		starLabel = "LOST CONTACT"
 		grade = "F"
 	end
 
@@ -200,6 +208,8 @@ function RoundAwardTracker.BuildSummary(
 		PhotoUserId = photoUserId,
 		PhotoCaption = caption,
 		Grade = grade,
+		Stars = stars,
+		StarLabel = starLabel,
 		SurvivedCount = survivedCount,
 		TotalCrew = totalCrew,
 		SalvageScore = finalSalvage,

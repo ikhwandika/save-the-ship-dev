@@ -44,7 +44,7 @@ local _bossOverlapLightningUsed = false
 local _sinceLastTechCrisis = 0.0
 local _prevTechCount = 0
 
-local _stormTimeLeft = 600.0
+local _stormTimeLeft = 450.0
 local _warn3mDone = false
 local _warn1mDone = false
 local _warn30sDone = false

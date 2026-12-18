@@ -4,6 +4,7 @@
 -- Dark Abyssal Storm Weather + 3D Rain, 3D Forked Lightning + Scorch Marks,
 -- Sculpted Blender Curling Rogue Wave + Glowing Brace Railings, Ink Cloud & Camera Shake.
 
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,8 +37,30 @@ local bossHPFill = bossFrame:WaitForChild("HPTrack"):WaitForChild("HPFill") :: F
 local braceBtn = disGui:WaitForChild("Btn_HoldBrace") :: TextButton
 local braceLabel = braceBtn:WaitForChild("Label") :: TextLabel
 local inkOverlay = disGui:WaitForChild("AbyssalInkOverlay") :: Frame
+topPill.Visible = false
+braceBtn.Visible = false
+
+local pillScale = topPill:FindFirstChildOfClass("UIScale") :: UIScale?
+if not pillScale then
+	local s = Instance.new("UIScale")
+	s.Name = "PillScale"
+	s.Parent = topPill
+	pillScale = s
+end
+local braceScale = braceBtn:FindFirstChildOfClass("UIScale") :: UIScale?
+if not braceScale then
+	local s = Instance.new("UIScale")
+	s.Name = "BraceScale"
+	s.Parent = braceBtn
+	braceScale = s
+end
 
 local pillToken = 0
+local braceToken = 0
+local pillAnimTween: Tween? = nil
+local pillTimerTween: Tween? = nil
+local braceAnimTween: Tween? = nil
+local bracePulseTween: Tween? = nil
 local waveActive = false
 local waveStartAt = 0
 local waveDuration = 4.5
@@ -340,7 +363,18 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		end
 		TweenService:Create(clouds, ti, { Cover = baseCover, Density = baseDens, Color = cloudCol }):Play()
 	end
+	if localPlayer:GetAttribute("VS08_LowSettings") == true then
+		rainRate = math.floor(rainRate * 0.35)
+	end
 	rain.Rate = rainRate
+	local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if sunRays then
+		TweenService:Create(sunRays, ti, { Intensity = if mode == "Clear" then 0.14 else 0.04 }):Play()
+	end
+	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+	if bloom then
+		TweenService:Create(bloom, ti, { Intensity = if mode == "Clear" then 0.38 else 0.48 }):Play()
+	end
 end
 
 local function setWeatherMode(mode: string)
@@ -348,6 +382,10 @@ local function setWeatherMode(mode: string)
 	currentWeather = mode
 	applyUnifiedAtmosphere(2.8)
 end
+
+localPlayer:GetAttributeChangedSignal("VS08_LowSettings"):Connect(function()
+	applyUnifiedAtmosphere(0.4)
+end)
 
 Workspace:GetAttributeChangedSignal("VS04_PowerOutage"):Connect(function()
 	powerOutageActive = Workspace:GetAttribute("VS04_PowerOutage") == true
@@ -358,25 +396,101 @@ applyUnifiedAtmosphere(0.5)
 -- =====================================================================
 -- 2. COMPACT TOP ALERT PILL & CAMERA SHAKE
 -- =====================================================================
+local currentPillPriority = 0
+local pillExpiresAt = 0
+
 local function triggerShake(duration: number, amp: number)
+	local scale = tonumber(localPlayer:GetAttribute("VS08_ShakeScale"))
+	if scale == nil then scale = 1 end
+	amp *= math.clamp(scale, 0, 1)
+	if amp <= 0.01 then return end
 	shakeEndAt = math.max(shakeEndAt, os.clock() + duration)
 	shakeAmp = math.max(shakeAmp, amp)
 end
 
-local function showTopPill(text: string, duration: number, accentColor: Color3)
+local function hideTopPill(immediate: boolean?)
+	pillToken += 1
+	local tok = pillToken
+	currentPillPriority = 0
+	if pillTimerTween then
+		pillTimerTween:Cancel()
+		pillTimerTween = nil
+	end
+	if pillAnimTween then
+		pillAnimTween:Cancel()
+		pillAnimTween = nil
+	end
+	if not topPill.Visible then
+		if pillScale then pillScale.Scale = 1 end
+		return
+	end
+	if immediate or GuiService.ReducedMotionEnabled or not pillScale then
+		topPill.Visible = false
+		if pillScale then pillScale.Scale = 1 end
+		return
+	end
+	local tw = TweenService:Create(pillScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Scale = 0.84,
+	})
+	pillAnimTween = tw
+	tw.Completed:Connect(function()
+		if pillToken == tok then
+			topPill.Visible = false
+			if pillScale then pillScale.Scale = 1 end
+		end
+	end)
+	tw:Play()
+end
+
+local function showTopPill(text: string, duration: number, accentColor: Color3, priority: number?)
+	local prio = priority or 1
+	local now = os.clock()
+	if prio < currentPillPriority and now < pillExpiresAt then
+		return
+	end
+	local dur = if waveActive then math.max(duration, 1.0) else math.min(duration, if prio >= 3 then 4.5 else 2.8)
+	currentPillPriority = prio
+	pillExpiresAt = now + dur
 	pillToken += 1
 	local tok = pillToken
 	pillText.Text = text
 	pillAccent.BackgroundColor3 = accentColor
 	pillTimerFill.BackgroundColor3 = accentColor
 	pillTimerFill.Size = UDim2.fromScale(1, 1)
+
+	if pillAnimTween then
+		pillAnimTween:Cancel()
+		pillAnimTween = nil
+	end
+	if pillTimerTween then
+		pillTimerTween:Cancel()
+		pillTimerTween = nil
+	end
+
+	local wasVisible = topPill.Visible
 	topPill.Visible = true
-	TweenService:Create(pillTimerFill, TweenInfo.new(duration, Enum.EasingStyle.Linear), {
+	if pillScale and not GuiService.ReducedMotionEnabled then
+		pillScale.Scale = if wasVisible then 1.06 else 0.80
+		local enterTw = TweenService:Create(
+			pillScale,
+			TweenInfo.new(if wasVisible then 0.14 else 0.26, if wasVisible then Enum.EasingStyle.Quad else Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+			{ Scale = 1 }
+		)
+		pillAnimTween = enterTw
+		enterTw:Play()
+	elseif pillScale then
+		pillScale.Scale = 1
+	end
+
+	local timerTw = TweenService:Create(pillTimerFill, TweenInfo.new(dur, Enum.EasingStyle.Linear), {
 		Size = UDim2.fromScale(0, 1),
-	}):Play()
-	task.delay(duration, function()
+	})
+	pillTimerTween = timerTw
+	timerTw:Play()
+
+	task.delay(dur, function()
 		if pillToken == tok and not waveActive then
-			topPill.Visible = false
+			hideTopPill(false)
 		end
 	end)
 end
@@ -406,6 +520,74 @@ local function getBraceTrack(): AnimationTrack?
 	return nil
 end
 
+local function startBracePulse()
+	if bracePulseTween then
+		bracePulseTween:Cancel()
+		bracePulseTween = nil
+	end
+	if not braceBtn.Visible or isBracing or GuiService.ReducedMotionEnabled or not braceScale then
+		if braceScale then braceScale.Scale = 1 end
+		return
+	end
+	braceScale.Scale = 1
+	local tw = TweenService:Create(
+		braceScale,
+		TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Scale = 1.05 }
+	)
+	bracePulseTween = tw
+	tw:Play()
+end
+
+local function showBraceButton()
+	braceToken += 1
+	if braceAnimTween then braceAnimTween:Cancel(); braceAnimTween = nil end
+	if bracePulseTween then bracePulseTween:Cancel(); bracePulseTween = nil end
+	braceBtn.Visible = true
+	if braceScale and not GuiService.ReducedMotionEnabled then
+		braceScale.Scale = 0.76
+		local tw = TweenService:Create(braceScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Scale = 1,
+		})
+		braceAnimTween = tw
+		tw.Completed:Connect(function()
+			if waveActive and not isBracing then
+				startBracePulse()
+			end
+		end)
+		tw:Play()
+	elseif braceScale then
+		braceScale.Scale = 1
+	end
+end
+
+local function hideBraceButton(immediate: boolean?)
+	braceToken += 1
+	local tok = braceToken
+	if braceAnimTween then braceAnimTween:Cancel(); braceAnimTween = nil end
+	if bracePulseTween then bracePulseTween:Cancel(); bracePulseTween = nil end
+	if not braceBtn.Visible then
+		if braceScale then braceScale.Scale = 1 end
+		return
+	end
+	if immediate or GuiService.ReducedMotionEnabled or not braceScale then
+		braceBtn.Visible = false
+		if braceScale then braceScale.Scale = 1 end
+		return
+	end
+	local tw = TweenService:Create(braceScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Scale = 0.80,
+	})
+	braceAnimTween = tw
+	tw.Completed:Connect(function()
+		if braceToken == tok then
+			braceBtn.Visible = false
+			if braceScale then braceScale.Scale = 1 end
+		end
+	end)
+	tw:Play()
+end
+
 local function setBracing(val: boolean)
 	if isBracing == val then return end
 	isBracing = val
@@ -413,8 +595,18 @@ local function setBracing(val: boolean)
 	if val then
 		local tr = getBraceTrack()
 		if tr and not tr.IsPlaying then tr:Play(0.1) end
+		if bracePulseTween then bracePulseTween:Cancel(); bracePulseTween = nil end
+		if braceScale and not GuiService.ReducedMotionEnabled then
+			braceScale.Scale = 0.94
+			TweenService:Create(braceScale, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+				Scale = 1.02,
+			}):Play()
+		end
 	else
 		if braceTrack and braceTrack.IsPlaying then braceTrack:Stop(0.12) end
+		if waveActive then
+			startBracePulse()
+		end
 	end
 	braceLabel.Text = if val then "BRACING! SAFE!" else "HOLD BRACE [E]"
 	braceBtn.BackgroundColor3 = if val then Color3.fromRGB(64, 214, 108) else Color3.fromRGB(250, 188, 32)
@@ -527,7 +719,7 @@ local function spawnForkedLightning(pos: Vector3)
 	flashLight.Brightness = 8
 	flashLight.Parent = parts[#parts]
 
-	if colorCorr then
+	if colorCorr and localPlayer:GetAttribute("VS08_ReduceFlashing") ~= true then
 		local prevB = colorCorr.Brightness
 		colorCorr.Brightness = 0.55
 		TweenService:Create(colorCorr, TweenInfo.new(0.28, Enum.EasingStyle.Quad), { Brightness = prevB }):Play()
@@ -743,7 +935,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 	elseif act == "InkCloud" then
 		local dur = tonumber(payload.Duration) or 5.0
 		inkOverlay.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
-		TweenService:Create(inkOverlay, TweenInfo.new(0.6), { BackgroundTransparency = 0.42 }):Play()
+		TweenService:Create(inkOverlay, TweenInfo.new(0.6), { BackgroundTransparency = 0.65 }):Play()
 		task.delay(dur, function()
 			TweenService:Create(inkOverlay, TweenInfo.new(1.0), { BackgroundTransparency = 1 }):Play()
 		end)
@@ -865,15 +1057,17 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		local cd = tonumber(payload.Countdown) or 4.5
 		local side = tonumber(payload.Side) or 1
 		waveActive = true
-		braceBtn.Visible = true
-		showTopPill(string.format("ROGUE WAVE! HOLD BRACE [E] (%.1fs)", cd), cd, Color3.fromRGB(250, 188, 32))
+		waveStartAt = os.clock()
+		waveDuration = cd
+		showBraceButton()
+		showTopPill(string.format("ROGUE WAVE! HOLD BRACE [E] • %.1fs", cd), cd, Color3.fromRGB(250, 188, 32), 3)
 		startSculptedWaveApproach(side, cd)
 		if sirenSound then pcall(function() sirenSound:Stop(); sirenSound:Destroy() end) end
 		sirenSound = Sfx.play("brace_siren", Workspace, 0.02)
 
 	elseif act == "RogueWaveImpact" then
 		waveActive = false
-		braceBtn.Visible = false
+		hideBraceButton(false)
 		setBracing(false)
 		setRailGlow(false)
 		if sirenSound then
@@ -891,7 +1085,22 @@ alertRemote.OnClientEvent:Connect(function(payload)
 				inkOverlay.BackgroundColor3 = Color3.fromRGB(6, 10, 16)
 			end)
 		end)
-		showTopPill("ROGUE WAVE IMPACT!", 1.8, Color3.fromRGB(58, 162, 235))
+		showTopPill("ROGUE WAVE IMPACT!", 1.8, Color3.fromRGB(58, 162, 235), 3)
+
+	elseif act == "RogueWaveCancel" then
+		waveActive = false
+		hideBraceButton(true)
+		hideTopPill(true)
+		setBracing(false)
+		setRailGlow(false)
+		if waveModel and waveModel.Parent then
+			waveModel:Destroy()
+			waveModel = nil
+		end
+		if sirenSound then
+			pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
+			sirenSound = nil
+		end
 		-- Let wave wash past the ship then destroy
 		local wm = waveModel
 		waveModel = nil
@@ -933,6 +1142,17 @@ RunService.RenderStepped:Connect(function()
 			-- Wave curls toward +Z in Roblox (Blender -Y). Rotate so curl faces the ship!
 			local yaw = if waveSide > 0 then math.rad(90) else math.rad(-90)
 			waveModel:PivotTo(root.CFrame * CFrame.new(xOff, -8.5, 0) * CFrame.Angles(0, yaw, 0))
+		end
+		if elapsed >= waveDuration + 1.0 then
+			waveActive = false
+			hideBraceButton(false)
+			hideTopPill(false)
+			setBracing(false)
+			setRailGlow(false)
+			if sirenSound then
+				pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
+				sirenSound = nil
+			end
 		end
 	end
 
@@ -1043,6 +1263,41 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
+	-- Dynamic Bow Foam & Sea Spray Motes (disabled automatically in VS08_LowSettings!)
+	local lowGfx = localPlayer:GetAttribute("VS08_LowSettings") == true
+	if root then
+		local bowPart = root:FindFirstChild("VS08_BowWakePart") :: BasePart?
+		if not bowPart then
+			bowPart = Instance.new("Part")
+			bowPart.Name = "VS08_BowWakePart"
+			bowPart.Size = Vector3.new(6, 1, 6)
+			bowPart.Transparency = 1
+			bowPart.Anchored = true
+			bowPart.CanCollide = false
+			bowPart.CanQuery = false
+			bowPart.CanTouch = false
+			bowPart.Parent = root
+
+			local wakeEm = Instance.new("ParticleEmitter")
+			wakeEm.Name = "WakeEmitter"
+			wakeEm.Color = ColorSequence.new(Color3.fromRGB(242, 250, 255), Color3.fromRGB(142, 212, 245))
+			wakeEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 7.5) })
+			wakeEm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+			wakeEm.Lifetime = NumberRange.new(0.8, 1.5)
+			wakeEm.Speed = NumberRange.new(10, 22)
+			wakeEm.SpreadAngle = Vector2.new(45, 35)
+			wakeEm.Acceleration = Vector3.new(0, -18, 0)
+			wakeEm.Rate = 0
+			wakeEm.Parent = bowPart
+		end
+		bowPart.CFrame = root.CFrame * CFrame.new(0, -5.5, -66)
+		local wakeEm = bowPart:FindFirstChild("WakeEmitter") :: ParticleEmitter?
+		if wakeEm then
+			local shipSpd = math.abs(tonumber(Workspace:GetAttribute("VS08_ShipSpeed")) or 0)
+			wakeEm.Rate = if (not lowGfx and shipSpd > 2) then math.clamp(shipSpd * 2.2, 8, 48) else 0
+		end
+	end
+
 	-- Track 4-Act Maritime Biome at 4 Hz & Rotate Grand Lighthouse Beam ONLY when visible (Z < -2600)
 	local z = if root then root.Position.Z else 0
 	if now - lastBiomeCheckAt >= 0.25 then
@@ -1093,5 +1348,25 @@ RunService.RenderStepped:Connect(function()
 		)
 	else
 		shakeAmp = 0
+	end
+end)
+
+Workspace:GetAttributeChangedSignal("VS01_RoundId"):Connect(function()
+	if waveActive then
+		waveActive = false
+		hideBraceButton(true)
+		hideTopPill(true)
+		setBracing(false)
+		setRailGlow(false)
+		if waveModel and waveModel.Parent then
+			waveModel:Destroy()
+			waveModel = nil
+		end
+		if sirenSound then
+			pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
+			sirenSound = nil
+		end
+	else
+		hideTopPill(true)
 	end
 end)

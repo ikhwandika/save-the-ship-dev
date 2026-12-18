@@ -190,10 +190,13 @@ local function showToast(text: string, color: Color3?, duration: number?)
 end
 
 local function addTrauma(amount: number)
-	trauma = math.min(1.0, trauma + amount)
+	local scale = tonumber(localPlayer:GetAttribute("VS08_ShakeScale"))
+	if scale == nil then scale = 1 end
+	trauma = math.min(1.0, trauma + amount * math.clamp(scale, 0, 1))
 end
 
 local function triggerFlash(color: Color3, alpha: number)
+	if localPlayer:GetAttribute("VS08_ReduceFlashing") == true then return end
 	flashOverlayColor = color
 	flashOverlayAlpha = math.clamp(alpha, 0, 0.50)
 end
@@ -212,10 +215,18 @@ local function estimateGain(kind: string, q: string): number
 	return 18
 end
 
+local MODE_TIPS: { [string]: string } = {
+	Patch = "HIT [SPACE] IN RING",
+	Engine = "HOLD [SPACE] IN GREEN",
+	Electrical = "HIT [SPACE] IN GREEN",
+	Pump = "TAP [SPACE] IN GREEN",
+}
+
 local function refreshHeader()
 	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
-	local comboTxt = if comboStreak >= 2 then string.format("  x%d!", comboStreak) else ""
-	titleLabel.Text = string.format("%s  %d%%%s", string.upper(activeKind), math.floor(progress + 0.5), comboTxt)
+	local comboTxt = if comboStreak >= 2 then string.format(" x%d!", comboStreak) else ""
+	local tip = MODE_TIPS[activeKind] or "TAP [SPACE]"
+	titleLabel.Text = string.format("%s %d%%%s • %s", string.upper(activeKind), math.floor(progress + 0.5), comboTxt, tip)
 end
 
 local function fireStep(q: string)

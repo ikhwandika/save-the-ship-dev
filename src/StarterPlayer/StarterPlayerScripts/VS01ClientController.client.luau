@@ -169,10 +169,12 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		humanoid.PlatformStand = true
 		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
 		if typeof(payload.Impulse) == "Vector3" and payload.Impulse.Magnitude > 0 then
-			hrp:ApplyImpulse(payload.Impulse * hrp.AssemblyMass)
+			hrp:ApplyImpulse((payload.Impulse + Vector3.new(0, 7.5, 0)) * hrp.AssemblyMass)
+		else
+			hrp:ApplyImpulse(Vector3.new(math.random(-8, 8), 11, math.random(-8, 8)) * hrp.AssemblyMass)
 		end
 		local dir = if math.random() < 0.5 then 1 else -1
-		hrp.AssemblyAngularVelocity = Vector3.new(5.5 * dir, 2.5 * dir, -5.5 * dir)
+		hrp.AssemblyAngularVelocity = Vector3.new(9.5 * dir, 4.5 * dir, -9.5 * dir)
 	else
 		lastShipCF = nil
 		local _, yaw, _ = hrp.CFrame:ToEulerAnglesYXZ()
@@ -241,7 +243,7 @@ RunService.PreSimulation:Connect(function()
 
 		if shouldSwim then
 			floodMoveMode = "SWIM"
-			humanoid.WalkSpeed = 11
+			humanoid.WalkSpeed = 14
 			enterSwim(humanoid, hrp)
 			local lv = swimVelocity
 			if lv then
@@ -280,7 +282,7 @@ RunService.PreSimulation:Connect(function()
 		elseif inLowerHull and currentWaterLevel >= 12 and submergeDepth >= 1.2 then
 			exitSwim(humanoid)
 			floodMoveMode = "WADE"
-			humanoid.WalkSpeed = 12
+			humanoid.WalkSpeed = 14
 		elseif floodMoveMode ~= "DRY" then
 			exitSwim(humanoid)
 			floodMoveMode = "DRY"

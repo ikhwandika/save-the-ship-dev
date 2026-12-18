@@ -93,6 +93,9 @@ local function releaseHelm()
 	local player = _helmsman
 	_helmsman = nil
 	_steer = 0
+	if not _docked and not _arrived then
+		_throttle = 0
+	end
 	if player then
 		player:SetAttribute("VS02_IsHelmsman", false)
 		local character = player.Character
@@ -206,9 +209,31 @@ function NavigationService.Init(remotesFolder: Folder)
 		end
 	end)
 
+	local function dropAnchorAndRelease(notify: boolean)
+		if not _arrived and not _docked and Workspace:GetAttribute("VS07_PONRActive") ~= true then
+			_anchorDropped = true
+			_throttle = 0
+			_autopilotLeft = 0
+			workspace:SetAttribute("VS08_AnchorDropped", true)
+			if notify then
+				local rem = ReplicatedStorage:FindFirstChild("Remotes")
+				local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+				if alertEv and alertEv:IsA("RemoteEvent") then
+					alertEv:FireAllClients({
+						Action = "Banner",
+						Kind = "Clear",
+						Text = "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!",
+						Duration = 2.6,
+					})
+				end
+			end
+		end
+		releaseHelm()
+	end
+
 	leaveRemote.OnServerEvent:Connect(function(player: Player)
 		if player == _helmsman then
-			releaseHelm()
+			dropAnchorAndRelease(true)
 		end
 	end)
 
@@ -233,22 +258,7 @@ function NavigationService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastAutoAt[player] = now
-		-- [F] DROP ANCHOR: Immediate safe emergency stop (0 st/s, 100% reef-safe while repairing; Storm Timer keeps ticking!)
-		_anchorDropped = true
-		_throttle = 0
-		_autopilotLeft = 0
-		workspace:SetAttribute("VS08_AnchorDropped", true)
-		releaseHelm()
-		local rem = ReplicatedStorage:FindFirstChild("Remotes")
-		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
-		if alertEv and alertEv:IsA("RemoteEvent") then
-			alertEv:FireAllClients({
-				Action = "Banner",
-				Kind = "Clear",
-				Text = "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!",
-				Duration = 3.2,
-			})
-		end
+		dropAnchorAndRelease(true)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
@@ -636,8 +646,14 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * 0.35
 		local krakenDrag = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0
 		local targetSpeed = if _anchorDropped then 0 else (baseTarget * waterDrag * (engineFactor or 1) * krakenDrag)
-		local isBraking = _anchorDropped or ((targetSpeed < _speed) and (_throttle < 0.05))
-		local accel = (if _anchorDropped then ShipConfig.NavAccel * 3.8 elseif isBraking then ShipConfig.NavAccel * 1.9 else ShipConfig.NavAccel) * dt
+		local isReverseBrake = (_throttle < -0.05 and _speed > 0.1)
+		local isCoastingStop = (not _anchorDropped and math.abs(_throttle) <= 0.05 and _helmsman == nil)
+		local accelRate = if _anchorDropped
+			then ShipConfig.NavAccel * 4.5
+			elseif isReverseBrake then ShipConfig.NavAccel * 1.9
+			elseif isCoastingStop then ShipConfig.NavAccel * 0.35
+			else ShipConfig.NavAccel
+		local accel = accelRate * dt
 		if _speed < targetSpeed then
 			_speed = math.min(targetSpeed, _speed + accel)
 		else
@@ -693,7 +709,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Reef & Fork Island collisions (3-circle hull capsule: bow + midship + stern)
+		-- Reef, Fork Island & Large World Structure collisions (3-circle hull capsule: bow + midship + stern)
 		local now = os.clock()
 		local fwdX = -math.sin(_yaw)
 		local fwdZ = -math.cos(_yaw)
@@ -702,6 +718,24 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			{ Offset = 0, Radius = 28 },
 			{ Offset = -46, Radius = 24 },
 		}
+		local function applyObstacleImpact(id: string, nx: number, nz: number, push: number)
+			_x += nx * push
+			_z = math.min(0, _z + nz * push)
+			if nx >= 0 then
+				_yaw = math.min(_yaw, -math.rad(18))
+			else
+				_yaw = math.max(_yaw, math.rad(18))
+			end
+			if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec and now >= (_reefCooldowns[id] or 0) then
+				_lastReefHitAt = now
+				_reefCooldowns[id] = now + 6.0
+				_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
+				_reefHits += 1
+				justHitReef = true
+				reefHitSide = if nx >= 0 then 1 else -1
+			end
+		end
+
 		local hitAnyReef = false
 		for _, reef in ipairs(RouteCourse.Reefs) do
 			for _, circle in ipairs(hullCircles) do
@@ -714,28 +748,52 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 				if distSq < minDist * minDist then
 					local dist = math.sqrt(distSq)
 					local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
-					local push = (minDist - dist) + 4
-					_x += nx * push
-					_z = math.min(0, _z + nz * push)
-					if nx >= 0 then
-						_yaw = math.min(_yaw, -math.rad(18))
-					else
-						_yaw = math.max(_yaw, math.rad(18))
-					end
-					if now - _lastReefHitAt >= ShipConfig.ReefHitCooldownSec and now >= (_reefCooldowns[reef.Id] or 0) then
-						_lastReefHitAt = now
-						_reefCooldowns[reef.Id] = now + 8.0
-						_speed = math.min(_speed, ShipConfig.ReefBounceSpeed)
-						_reefHits += 1
-						justHitReef = true
-						reefHitSide = if nx >= 0 then 1 else -1
-					end
+					applyObstacleImpact(reef.Id, nx, nz, (minDist - dist) + 4)
 					hitAnyReef = true
 					break
 				end
 			end
-			if hitAnyReef then
-				break
+			if hitAnyReef then break end
+		end
+		if not hitAnyReef and RouteCourse.WorldCircleObstacles then
+			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
+				for _, circle in ipairs(hullCircles) do
+					local cx = _x + fwdX * circle.Offset
+					local cz = _z + fwdZ * circle.Offset
+					local dx = cx - obs.X
+					local dz = cz - obs.Z
+					local minDist = circle.Radius + obs.Radius
+					local distSq = dx * dx + dz * dz
+					if distSq < minDist * minDist then
+						local dist = math.sqrt(distSq)
+						local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
+						applyObstacleImpact(obs.Id, nx, nz, (minDist - dist) + 3.5)
+						hitAnyReef = true
+						break
+					end
+				end
+				if hitAnyReef then break end
+			end
+		end
+		if not hitAnyReef and RouteCourse.WorldBoxObstacles then
+			for _, box in ipairs(RouteCourse.WorldBoxObstacles) do
+				for _, circle in ipairs(hullCircles) do
+					local cx = _x + fwdX * circle.Offset
+					local cz = _z + fwdZ * circle.Offset
+					local clX = math.clamp(cx, box.MinX, box.MaxX)
+					local clZ = math.clamp(cz, box.MinZ, box.MaxZ)
+					local dx = cx - clX
+					local dz = cz - clZ
+					local distSq = dx * dx + dz * dz
+					if distSq < circle.Radius * circle.Radius then
+						local dist = math.sqrt(distSq)
+						local nx, nz = if dist > 0.01 then dx / dist else (if _x < 0 then 1 else -1), if dist > 0.01 then dz / dist else 0
+						applyObstacleImpact(box.Id, nx, nz, (circle.Radius - dist) + 3.0)
+						hitAnyReef = true
+						break
+					end
+				end
+				if hitAnyReef then break end
 			end
 		end
 

@@ -64,11 +64,18 @@ function DisasterEventService.AttachVessel(vessel: Model)
 end
 
 function DisasterEventService.Reset()
+	local wasWaveActive = _waveActive
 	_waveActive = false
 	_waveTimer = 0
 	_waveRollImpulse = 0
 	_squallRemaining = 0
 	_lightningActive = false
+	if _alertRemote then
+		if wasWaveActive then
+			_alertRemote:FireAllClients({ Action = "RogueWaveCancel" })
+		end
+		_alertRemote:FireAllClients({ Action = "Weather", Mode = "Clear" })
+	end
 	_lightningTimer = 0
 	_weatherClearAt = 0
 	for _, p in ipairs(Players:GetPlayers()) do

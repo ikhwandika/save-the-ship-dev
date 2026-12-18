@@ -720,13 +720,40 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 					* CFrame.Angles(0, c.Yaw, skitterRoll)
 			)
 
+			if not c.SabotageWarned and c.Age >= math.max(1, preset.CrabSabotageSec - 5.0) then
+				c.SabotageWarned = true
+				workspace:SetAttribute("VS06_CrabSabotageWarn", true)
+				if _alertRemote then
+					_alertRemote:FireAllClients({
+						Action = "Banner",
+						Kind = "Warning",
+						Text = "CRAB CHEWING POWER PANEL (5s)!",
+						Duration = 2.6,
+					})
+				end
+			end
 			if c.Age >= preset.CrabSabotageSec then
 				c.Age = 0
+				c.SabotageWarned = false
+				workspace:SetAttribute("VS06_CrabSabotageWarn", false)
+				workspace:SetAttribute("VS04_PowerCutByCrab", true)
 				CrisisSystemsService.TriggerCrisis("Electrical")
+				if _alertRemote then
+					_alertRemote:FireAllClients({
+						Action = "Banner",
+						Kind = "Warning",
+						Text = "CRAB CUT POWER! KILL CRAB -> FIX PANEL!",
+						Duration = 2.8,
+					})
+				end
 			end
 		end
 	end
 
+	workspace:SetAttribute("VS06_ActiveCrabs", #_crabs)
+	if #_crabs == 0 then
+		workspace:SetAttribute("VS06_CrabSabotageWarn", false)
+	end
 	workspace:SetAttribute("VS06_KrakenSpeedFactor", MonsterEventService.GetSpeedFactor())
 	workspace:SetAttribute("VS06_KrakenListBias", MonsterEventService.GetListBias())
 end

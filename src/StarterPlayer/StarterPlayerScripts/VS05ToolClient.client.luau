@@ -101,6 +101,20 @@ end
 
 local currentWater = 0
 local canBail = false
+local neededTool = ""
+
+local function computeNeededTool(snap: { [string]: any }): string
+	if (tonumber(snap.ActiveFires) or 0) > 0 then
+		return "Extinguisher"
+	elseif (tonumber(snap.ActiveBreaches) or 0) > 0 then
+		return "Hammer"
+	elseif snap.EngineFailed == true or snap.PowerOutage == true then
+		return "Wrench"
+	elseif (tonumber(snap.WaterLevel) or 0) >= 20 then
+		return "Bucket"
+	end
+	return ""
+end
 
 local function refreshToolUI()
 	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
@@ -110,14 +124,16 @@ local function refreshToolUI()
 
 	for toolName, defaultBadge in pairs(TOOL_BADGES) do
 		local isEq = (toolName == name)
+		local isNeeded = (toolName == neededTool and not isEq)
 		local st = cardStrokes[toolName]
 		local bdg = cardBadges[toolName]
 		if st then
-			st.Color = if isEq then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
-			st.Thickness = if isEq then 4.5 else 3.5
+			st.Color = if isEq then UITheme.Colors.GlossGreen elseif isNeeded then Color3.fromRGB(255, 214, 56) else UITheme.Colors.OutlineBlack
+			st.Thickness = if isEq or isNeeded then 4.5 else 3.5
 		end
 		if bdg then
-			bdg.Text = if isEq then "EQUIPPED" else defaultBadge
+			bdg.Text = if isEq then "EQUIPPED" elseif isNeeded then "NEEDED!" else defaultBadge
+			bdg.TextColor3 = if isNeeded then Color3.fromRGB(255, 232, 92) else Color3.fromRGB(255, 255, 255)
 		end
 	end
 
@@ -135,8 +151,10 @@ localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(refreshToolUI)
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) == "table" then
 		local prevHasWater = currentWater >= 10
+		local prevNeeded = neededTool
 		currentWater = math.clamp(snap.WaterLevel or 0, 0, 100)
-		if (currentWater >= 10) ~= prevHasWater then
+		neededTool = computeNeededTool(snap)
+		if (currentWater >= 10) ~= prevHasWater or neededTool ~= prevNeeded then
 			refreshToolUI()
 		end
 	end

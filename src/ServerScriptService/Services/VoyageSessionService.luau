@@ -21,6 +21,7 @@ local MonsterEventService = require(script.Parent:WaitForChild("MonsterEventServ
 local DisasterEventService = require(script.Parent:WaitForChild("DisasterEventService"))
 local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
 local LifeboatPONRService = require(script.Parent:WaitForChild("LifeboatPONRService"))
+local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 
 local VoyageSessionService = {}
 
@@ -168,6 +169,7 @@ local function bindPlayer(player: Player)
 		_playerSlots[player] = _nextSlot
 		_nextSlot += 1
 	end
+	TelemetryService.LogEvent(player, "RoundJoined", { RoundId = _roundId })
 	player.CharacterAdded:Connect(function(char)
 		placeCharacterOnDeck(player, char)
 	end)
@@ -218,10 +220,36 @@ function VoyageSessionService.StartRound()
 		end
 	end
 
+	local castOffLogged = false
+	local actMilestones: { [number]: boolean } = {}
+	local outcomeLogged = false
+
 	ShipPhysicsRagdollService.StartSimulation(trove, function(snap)
 		local dt = 1 / ShipConfig.SimTickHz
+		if not snap.Docked and not castOffLogged then
+			castOffLogged = true
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "CastOff", { RoundId = _roundId })
+		end
+		local pctNow = snap.ProgressPct or 0
+		if pctNow >= 25 and not actMilestones[2] then
+			actMilestones[2] = true
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act2", { RoundId = _roundId })
+		elseif pctNow >= 55 and not actMilestones[3] then
+			actMilestones[3] = true
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act3", { RoundId = _roundId })
+		elseif pctNow >= 85 and not actMilestones[4] then
+			actMilestones[4] = true
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act4", { RoundId = _roundId })
+		end
 		if snap.Arrived and _phase == "VOYAGE" then
 			_phase = "ARRIVED"
+		end
+		if snap.Arrived and not outcomeLogged then
+			outcomeLogged = true
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "RoundOutcome", { Outcome = "Arrived", WaterLevel = snap.WaterLevel or 0 })
+		elseif LifeboatPONRService.IsActive() and not outcomeLogged then
+			outcomeLogged = true
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "RoundOutcome", { Outcome = "PONR", WaterLevel = snap.WaterLevel or 0 })
 		end
 		LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, snap.Arrived == true)
 		if not LifeboatPONRService.IsActive() and not snap.Docked then

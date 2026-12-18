@@ -124,4 +124,60 @@ RouteCourse.SupplyBarrels = {
 	{ Id = "Barrel_Risky1", X = -118, Z = -3390, Radius = 10, BonusPoints = 40 },
 } :: { SeaMineDef }
 
+-- Large MaritimeWorld Landmarks & Structures (Act 1 Wharfs/Beacons, Act 2 Wrecks/Cliffs, Act 3 Arches/Fork/Pillars, Act 4 Breakwaters)
+export type WorldBoxDef = {
+	Id: string,
+	MinX: number,
+	MaxX: number,
+	MinZ: number,
+	MaxZ: number,
+}
+
+RouteCourse.WorldBoxObstacles = {
+	-- Act 1 Twin Timber Wharfs & Warehouses
+	{ Id = "Wharf_Port", MinX = -96, MaxX = -55, MinZ = -120, MaxZ = 116 },
+	{ Id = "Wharf_Stbd", MinX = 55, MaxX = 96, MinZ = -120, MaxZ = 116 },
+	-- Act 4 Twin Stone Breakwaters
+	{ Id = "Breakwater_Port", MinX = -146, MaxX = -110, MinZ = -4750, MaxZ = -4275 },
+	{ Id = "Breakwater_Stbd", MinX = 110, MaxX = 146, MinZ = -4750, MaxZ = -4275 },
+	-- Act 4 Harbor Quay / Village Backstop (Z < -4865)
+	{ Id = "Harbor_QuayWall", MinX = -220, MaxX = 220, MinZ = -5100, MaxZ = -4865 },
+} :: { WorldBoxDef }
+
+RouteCourse.WorldCircleObstacles = {
+	-- Act 1 Bay Exit Lighthouse Beacons & Sea-Wall Wings
+	{ Id = "GateBeacon_Port", X = -114, Z = -185, Radius = 14 },
+	{ Id = "GateBeacon_Stbd", X = 114, Z = -185, Radius = 14 },
+	{ Id = "SisterShip", X = -124, Z = 10, Radius = 24 },
+	{ Id = "Act1_Isl_P1", X = -225, Z = -350, Radius = 64 },
+	{ Id = "Act1_Isl_S1", X = 245, Z = -430, Radius = 70 },
+	{ Id = "Act1_Isl_P2", X = -210, Z = -680, Radius = 60 },
+	{ Id = "Act1_Isl_S2", X = 265, Z = -730, Radius = 66 },
+	-- Act 2 Split Leviathan Wrecks & Basalt Cliffs
+	{ Id = "Leviathan_Bow", X = -102, Z = -1340, Radius = 30 },
+	{ Id = "Leviathan_Stern", X = 106, Z = -1425, Radius = 30 },
+	{ Id = "TiltedBeacon", X = 190, Z = -1060, Radius = 14 },
+	{ Id = "Act2_Cliff_1", X = -210, Z = -930, Radius = 64 },
+	{ Id = "Act2_Cliff_2", X = 285, Z = -1100, Radius = 72 },
+	{ Id = "Act2_Cliff_3", X = -165, Z = -1260, Radius = 68 },
+	{ Id = "Act2_Cliff_4", X = 175, Z = -1540, Radius = 70 },
+	{ Id = "Act2_Cliff_5", X = -315, Z = -1700, Radius = 74 },
+	{ Id = "Act2_Cliff_6", X = 185, Z = -1880, Radius = 66 },
+	-- Act 3 Sea-Stack Arch Legs & Safe Pillars
+	{ Id = "ArchN_LegL", X = -208, Z = -2580, Radius = 26 },
+	{ Id = "ArchN_LegR", X = -28, Z = -2580, Radius = 24 },
+	{ Id = "ArchS_LegL", X = -208, Z = -3140, Radius = 26 },
+	{ Id = "ArchS_LegR", X = -28, Z = -3140, Radius = 24 },
+	{ Id = "SafePillar_1", X = 78, Z = -2380, Radius = 12 },
+	{ Id = "SafePillar_2", X = 252, Z = -2460, Radius = 12 },
+	{ Id = "SafePillar_3", X = 82, Z = -2820, Radius = 12 },
+	{ Id = "SafePillar_4", X = 268, Z = -2900, Radius = 12 },
+	{ Id = "SafePillar_5", X = 80, Z = -3260, Radius = 12 },
+	{ Id = "SafePillar_6", X = 248, Z = -3360, Radius = 12 },
+	-- Act 4 Welcome Arch Piers & Lighthouse Headland
+	{ Id = "WelcomePier_Port", X = -96, Z = -4740, Radius = 13 },
+	{ Id = "WelcomePier_Stbd", X = 96, Z = -4740, Radius = 13 },
+	{ Id = "Lighthouse_Headland", X = 148, Z = -4740, Radius = 44 },
+} :: { { Id: string, X: number, Z: number, Radius: number } }
+
 return table.freeze(RouteCourse)

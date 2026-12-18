@@ -33,9 +33,9 @@ local diagPill = helmRoot:WaitForChild("CaptainDiagBanner") :: Frame
 local diagLbl = diagPill:WaitForChild("DiagText") :: TextLabel
 
 local steerDeck = helmRoot:WaitForChild("SteerDeck") :: Frame
-local rudNeedle = steerDeck:WaitForChild("RudderTrack"):WaitForChild("RudderNeedle") :: Frame
-local leftBtn = steerDeck:WaitForChild("Btn_Left") :: TextButton
-local rightBtn = steerDeck:WaitForChild("Btn_Right") :: TextButton
+local rudderStatus = steerDeck:FindFirstChild("RudderStatus", true) :: TextLabel?
+local wheelBtn = steerDeck:FindFirstChild("WheelButton", true) :: ImageButton?
+local wheelGraphic = steerDeck:FindFirstChild("WheelGraphic", true) :: ImageLabel?
 
 local strip = helmRoot:WaitForChild("CaptainStrip") :: Frame
 local autoBtn = strip:FindFirstChild("AutopilotButton") :: TextButton?
@@ -44,10 +44,13 @@ local hornBtn = strip:WaitForChild("Btn_Horn") :: TextButton
 local exitBtn = strip:WaitForChild("Btn_Close") :: TextButton
 
 local telDeck = helmRoot:WaitForChild("TelegraphDeck") :: Frame
-local throttleBadge = telDeck:WaitForChild("ThrottleBadge") :: TextLabel
-local heatFill = telDeck:WaitForChild("BoilerHeatTrack"):WaitForChild("HeatFill") :: Frame
-local sliderTrack = telDeck:WaitForChild("ThrottleSlider") :: TextButton
+local telFace = telDeck:WaitForChild("DeckFace") :: Frame
+local throttleBadge = telFace:WaitForChild("ThrottleBadge") :: TextLabel
+local heatFill = telFace:WaitForChild("BoilerHeatTrack"):WaitForChild("HeatFill") :: Frame
+local sliderTrack = telFace:WaitForChild("ThrottleSlider") :: TextButton
 local throttleKnob = sliderTrack:WaitForChild("ThrottleKnob") :: Frame
+local leverArm = sliderTrack:FindFirstChild("LeverArm") :: Frame?
+local knobGrad = throttleKnob:FindFirstChild("KnobGrad", true) :: UIGradient?
 local radarFrame = helmRoot:FindFirstChild("NauticalRadar") :: Frame?
 local radarScope: Frame? = if radarFrame then radarFrame:FindFirstChild("ScopeClip") :: Frame? else nil
 local radarSweepPivot: Frame? = if radarScope then radarScope:FindFirstChild("SweepPivot") :: Frame? else nil
@@ -225,18 +228,48 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- Steering buttons
-leftBtn.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then buttonSteer = -1; sendHelmInput() end
-end)
-rightBtn.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then buttonSteer = 1; sendHelmInput() end
-end)
-local function releaseSteer(i: InputObject)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then buttonSteer = 0; sendHelmInput() end
+-- Rotatable Ship's Wheel UI (drag circularly around wheel center, or hold A/D)
+local draggingWheel = false
+local wheelDragAccum = 0
+local lastWheelAng = 0
+
+local function getWheelPointerAngle(pos: Vector3): number
+	if not wheelBtn then return 0 end
+	local center = wheelBtn.AbsolutePosition + wheelBtn.AbsoluteSize * 0.5
+	return math.atan2(pos.Y - center.Y, pos.X - center.X)
 end
-leftBtn.InputEnded:Connect(releaseSteer)
-rightBtn.InputEnded:Connect(releaseSteer)
+
+if wheelBtn then
+	wheelBtn.InputBegan:Connect(function(i: InputObject)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			draggingWheel = true
+			lastWheelAng = getWheelPointerAngle(i.Position)
+			wheelDragAccum = buttonSteer
+		end
+	end)
+end
+
+UserInputService.InputChanged:Connect(function(i: InputObject)
+	if not draggingWheel or not wheelBtn then return end
+	if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
+		local ang = getWheelPointerAngle(i.Position)
+		local delta = ang - lastWheelAng
+		if delta > math.pi then delta -= 2 * math.pi elseif delta < -math.pi then delta += 2 * math.pi end
+		lastWheelAng = ang
+		wheelDragAccum = math.clamp(wheelDragAccum + delta / math.rad(110), -1, 1)
+		buttonSteer = wheelDragAccum
+		sendHelmInput()
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(i: InputObject)
+	if draggingWheel and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
+		draggingWheel = false
+		wheelDragAccum = 0
+		buttonSteer = 0
+		sendHelmInput()
+	end
+end)
 
 local function setAvatarGhosted(ghosted: boolean)
 	if avatarGhosted == ghosted then return end
@@ -314,7 +347,7 @@ exitBtn.Activated:Connect(function() if isHelmsman() then leaveRemote:FireServer
 -- Keyboard & Free-Look Peek Controls (A/D steer, W/S throttle, F anchor, C cycle 3 cams, H horn, X leave, RMB/Touch peek)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed or not isHelmsman() then return end
-	if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not draggingSlider) then
+	if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not draggingSlider and not draggingWheel) then
 		peeking = true
 		lastPeekPos = Vector2.new(input.Position.X, input.Position.Y)
 		lastPeekAt = os.clock()
@@ -513,17 +546,44 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- 4. Update Cockpit UI Readouts (Slider Knob, Boiler Heat, Rudder Bar, Heading Pill, Diagnostic Banner!)
 	local yFrac = math.clamp((1.3 - throttleFrac) / 2.3, 0, 1)
-	throttleKnob.Position = UDim2.fromScale(0.5, 0.08 + yFrac * 0.84)
+	local knobY = 0.10 + yFrac * 0.80
+	throttleKnob.Position = UDim2.fromScale(0.30, knobY)
+	if leverArm then
+		local trackH = math.max(1, sliderTrack.AbsoluteSize.Y)
+		local pivotY = 0.94
+		local armH = math.max(8, (pivotY - knobY) * trackH)
+		leverArm.Position = UDim2.fromScale(0.28, pivotY)
+		leverArm.Size = UDim2.fromOffset(8, math.floor(armH + 0.5))
+	end
 	local zName, zCol = getThrottleZone(throttleFrac)
 	throttleBadge.Text = string.format("%s • %d%%", zName, math.floor(throttleFrac * 100 + 0.5))
 	throttleBadge.TextColor3 = zCol
+	if knobGrad then
+		local botCol = zCol:Lerp(Color3.new(0, 0, 0), 0.35)
+		knobGrad.Color = ColorSequence.new(zCol:Lerp(Color3.new(1, 1, 1), 0.25), botCol)
+	end
 
 	local heat = tonumber(workspace:GetAttribute("VS08_BoilerHeat")) or 0
 	heatFill.Size = UDim2.fromScale(1, math.clamp(heat / 100, 0, 1))
 	heatFill.BackgroundColor3 = if heat >= 75 then Color3.fromRGB(246, 46, 42) elseif heat >= 40 then Color3.fromRGB(255, 146, 36) else Color3.fromRGB(255, 206, 62)
 
 	local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
-	rudNeedle.Position = UDim2.fromScale(0.5 + smoothSteer * 0.44, 0.5)
+	if wheelGraphic then
+		wheelGraphic.Rotation = smoothSteer * 125
+	end
+	if rudderStatus then
+		local pctSteer = math.floor(math.abs(smoothSteer) * 100 + 0.5)
+		if pctSteer < 5 then
+			rudderStatus.Text = "CENTER"
+			rudderStatus.TextColor3 = Color3.fromRGB(255, 236, 120)
+		elseif smoothSteer < 0 then
+			rudderStatus.Text = string.format("◀ PORT %d%%", pctSteer)
+			rudderStatus.TextColor3 = Color3.fromRGB(110, 218, 255)
+		else
+			rudderStatus.Text = string.format("STBD %d%% ▶", pctSteer)
+			rudderStatus.TextColor3 = Color3.fromRGB(255, 178, 72)
+		end
+	end
 
 	local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
 	local hdgDeg = if latestSnap then math.floor((tonumber(latestSnap.HeadingDeg) or 0) + 0.5) else 0

@@ -290,7 +290,6 @@ function VoyageSessionService.StartRound()
 			CorridorHalf = snap.CorridorHalf,
 			RouteLength = snap.RouteLength,
 			ProgressPct = snap.ProgressPct,
-			AutopilotLeft = snap.AutopilotLeft,
 			LaneName = snap.LaneName,
 			SalvageCount = snap.SalvageCount,
 			SalvageScore = snap.SalvageScore,

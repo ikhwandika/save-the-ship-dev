@@ -81,7 +81,6 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	local lane = tostring(snap.LaneName or "BAY")
 	local salvageCount = snap.SalvageCount or 0
 	local salvageScore = snap.SalvageScore or 0
-	local autoLeft = snap.AutopilotLeft or 0
 
 	if snap.Phase == "DOCKED" then
 		zoneLabel.Text = "DOCKED • READY TO CAST OFF"
@@ -95,9 +94,6 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	if anchorDown then
 		autoBadge.Visible = true
 		autoBadge.Text = "ANCHOR DROPPED"
-	elseif autoLeft > 0.1 then
-		autoBadge.Visible = true
-		autoBadge.Text = string.format("AUTO TRIM %.0fs", math.ceil(autoLeft))
 	else
 		autoBadge.Visible = false
 	end

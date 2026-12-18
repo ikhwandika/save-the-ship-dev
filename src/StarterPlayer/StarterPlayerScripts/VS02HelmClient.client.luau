@@ -20,7 +20,6 @@ local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local helmInput = remotes:WaitForChild("VS02_HelmInput") :: RemoteEvent
-local autopilotRemote = remotes:WaitForChild("VS02_ToggleAutopilot") :: RemoteEvent
 local leaveRemote = remotes:WaitForChild("VS08_LeaveHelm") :: RemoteEvent
 local hornRemote = remotes:WaitForChild("VS08_ShipHorn") :: RemoteEvent
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
@@ -762,9 +761,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
 	local hdgDeg = if latestSnap then math.floor((tonumber(latestSnap.HeadingDeg) or 0) + 0.5) else 0
-	local autoLeft = if latestSnap then (tonumber(latestSnap.AutopilotLeft) or 0) else 0
 	headLbl.Text = string.format("HDG %+d°  •  %.0f KN  •  %s", hdgDeg, math.abs(speed), zName)
-	headLbl.TextColor3 = if autoLeft > 0.1 then Color3.fromRGB(76, 232, 255) else zCol
+	headLbl.TextColor3 = zCol
 
 	-- Crystal-Clear Captain Ship-Status Diagnostic Banner (answers WHY ship is slow/stopped!)
 	local engFailed = latestSnap and latestSnap.EngineFailed == true

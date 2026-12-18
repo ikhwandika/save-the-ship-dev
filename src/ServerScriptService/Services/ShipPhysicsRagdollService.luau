@@ -450,7 +450,6 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				CorridorHalf = nav.CorridorHalf,
 				RouteLength = ShipConfig.RouteLength,
 				ProgressPct = nav.ProgressPct,
-				AutopilotLeft = nav.AutopilotLeft,
 				LaneName = nav.LaneName,
 				SalvageCount = nav.SalvageCount,
 				SalvageScore = nav.SalvageScore,

@@ -6,9 +6,6 @@ local Workspace = game:GetService("Workspace")
 
 export type DifficultyPreset = {
 	Name: string,
-	AutopilotSoloSec: number,
-	AutopilotMidSec: number,
-	AutopilotCoopSec: number,
 	FloodInflowSoloMult: number,
 	FloodInflowMidMult: number,
 	FloodInflowCoopMult: number,
@@ -56,9 +53,6 @@ local DIFFICULTY_ALIASES: { [string]: string } = {
 DifficultyConfig.Presets = {
 	Normal = {
 		Name = "Normal",
-		AutopilotSoloSec = 25.0,
-		AutopilotMidSec = 15.0,
-		AutopilotCoopSec = 12.0,
 		FloodInflowSoloMult = 0.35,
 		FloodInflowMidMult = 0.75,
 		FloodInflowCoopMult = 1.00,
@@ -91,9 +85,6 @@ DifficultyConfig.Presets = {
 	},
 	Hard = {
 		Name = "Hard",
-		AutopilotSoloSec = 20.0,
-		AutopilotMidSec = 13.0,
-		AutopilotCoopSec = 10.0,
 		FloodInflowSoloMult = 0.55,
 		FloodInflowMidMult = 0.95,
 		FloodInflowCoopMult = 1.20,
@@ -126,9 +117,6 @@ DifficultyConfig.Presets = {
 	},
 	["Sailor's Nightmare"] = {
 		Name = "Sailor's Nightmare",
-		AutopilotSoloSec = 15.0,
-		AutopilotMidSec = 11.0,
-		AutopilotCoopSec = 9.0,
 		FloodInflowSoloMult = 0.72,
 		FloodInflowMidMult = 1.15,
 		FloodInflowCoopMult = 1.40,
@@ -170,15 +158,6 @@ end
 function DifficultyConfig.GetActivePreset(): DifficultyPreset
 	local attr = Workspace:GetAttribute("VS06_Difficulty")
 	return DifficultyConfig.GetPreset(if type(attr) == "string" then attr else nil)
-end
-
-function DifficultyConfig.GetAutopilotDuration(preset: DifficultyPreset, playerCount: number): number
-	if playerCount <= 1 then
-		return preset.AutopilotSoloSec
-	elseif playerCount <= 3 then
-		return preset.AutopilotMidSec
-	end
-	return preset.AutopilotCoopSec
 end
 
 function DifficultyConfig.GetFloodInflowMult(preset: DifficultyPreset, playerCount: number): number

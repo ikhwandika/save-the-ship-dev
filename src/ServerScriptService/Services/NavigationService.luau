@@ -1,5 +1,5 @@
 --!strict
--- NavigationService (VS-02): server-authoritative 3-state helm, reverse throttle, 13s Autopilot Trim,
+-- NavigationService (VS-02): server-authoritative helm, reverse throttle, momentum coasting/anchor,
 -- curved Safe/Risky route bounds, reef collisions, floating salvage pickup, and harbor arrival (GDI-L2-Q02).
 -- Heading convention: yaw 0 = bow toward -Z, yaw > 0 turns toward -X (port). steer +1 = turn right (starboard).
 
@@ -28,7 +28,6 @@ export type NavState = {
 	Lateral: number,
 	CorridorHalf: number,
 	Helmsman: string,
-	AutopilotLeft: number,
 	LaneName: string,
 	SalvageCount: number,
 	SalvageScore: number,
@@ -57,7 +56,6 @@ local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = ni
 local _lastInputAt: { [Player]: number } = {}
 local _lastAutoAt: { [Player]: number } = {}
 
-local _autopilotLeft = 0
 local _driftPhase = 0
 local _reefHits = 0
 local _lastReefHitAt = -100
@@ -140,7 +138,6 @@ local function acquireHelm(player: Player)
 	humanoid.JumpPower = 0
 	_helmsman = player
 	_steer = 0
-	_autopilotLeft = 0
 	player:SetAttribute("VS02_IsHelmsman", true)
 	updatePrompt()
 end
@@ -213,7 +210,6 @@ function NavigationService.Init(remotesFolder: Folder)
 		if not _arrived and not _docked and Workspace:GetAttribute("VS07_PONRActive") ~= true then
 			_anchorDropped = true
 			_throttle = 0
-			_autopilotLeft = 0
 			workspace:SetAttribute("VS08_AnchorDropped", true)
 			if notify then
 				local rem = ReplicatedStorage:FindFirstChild("Remotes")
@@ -363,7 +359,6 @@ function NavigationService.Reset()
 	_speed = 0
 	_steer = 0
 	_smoothSteer = 0
-	_autopilotLeft = 0
 	_driftPhase = 0
 	_reefHits = 0
 	_lastReefHitAt = -100
@@ -602,7 +597,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 				X = 0, Z = 0, Yaw = 0, Speed = 0, Throttle = _throttle,
 				Progress = 0, ProgressPct = 0, Lateral = 0, CorridorHalf = halfW,
 				Helmsman = if _helmsman then _helmsman.DisplayName else "",
-				AutopilotLeft = 0, LaneName = "PORT",
+				LaneName = "PORT",
 				SalvageCount = _salvageCount, SalvageScore = _salvageScore, ReefHits = _reefHits,
 				JustHitReef = false, ReefHitSide = 0, SteerInput = 0,
 				Docked = true, Arrived = false,
@@ -667,13 +662,8 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			-- 1. Manual Helm: responsive maritime steering with bow-thruster low-speed authority
 			local speedFactor = math.clamp(math.abs(_speed) / 10, 0.55, 1.30)
 			yawRate = -_smoothSteer * math.rad(ShipConfig.MaxTurnRateDeg) * speedFactor * waterDrag
-		elseif _autopilotLeft > 0 then
-			-- 2. Autopilot Trim (13s): follows lane centerline, does NOT dodge reefs
-			_autopilotLeft = math.max(0, _autopilotLeft - dt)
-			local desired = math.clamp((_x - centerX) * 0.012, -math.rad(35), math.rad(35))
-			yawRate = math.clamp(desired - _yaw, -1, 1) * math.rad(ShipConfig.AutopilotTurnRateDeg)
 		else
-			-- 3. Unattended Helm: weak course-keeping + wave drift (can hit reefs on curves)
+			-- 2. Unattended Helm: weak course-keeping + wave drift (can hit reefs on curves)
 			_driftPhase += dt * 0.85
 			local desired = math.clamp((_x - centerX) * 0.008, -math.rad(22), math.rad(22))
 			local driftRad = math.rad(ShipConfig.UnattendedDriftAmpDeg) * math.sin(_driftPhase)
@@ -870,7 +860,6 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			_arrived = true
 			_speed = 0
 			_throttle = 0
-			_autopilotLeft = 0
 			releaseHelm()
 
 			local rem = ReplicatedStorage:FindFirstChild("Remotes")
@@ -898,7 +887,6 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		Lateral = _x - centerX,
 		CorridorHalf = halfW,
 		Helmsman = if _helmsman then _helmsman.DisplayName else "",
-		AutopilotLeft = _autopilotLeft,
 		LaneName = laneName,
 		SalvageCount = _salvageCount,
 		SalvageScore = _salvageScore,

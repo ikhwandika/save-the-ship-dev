@@ -43,7 +43,7 @@ local ShipConfig = {
 	-- Remote rate limit
 	RemoteCooldownSec = 1.0,
 
-	-- VS-02 navigation: 3-state Helm + Reverse + Autopilot Trim + Reef/Salvage (GDI-L2-Q02, L1-Q08 CR).
+	-- VS-02 navigation: Helm + Reverse + Momentum Coasting/Anchor + Reef/Salvage.
 	RouteLength = 4800,
 	CorridorHalfWidth = 120,
 	ThrottleSpeeds = { -6, 0, 6, 12, 18 }, -- REV, STOP, SLOW, CRUISE, FULL (index = level + 1)
@@ -51,8 +51,6 @@ local ShipConfig = {
 	NavAccel = 6.5,
 	MaxTurnRateDeg = 22,
 	MaxHeadingDeg = 70,
-	AutopilotDurationSec = 13,
-	AutopilotTurnRateDeg = 7,
 	UnattendedGuideRateDeg = 1.6,
 	UnattendedDriftAmpDeg = 1.8,
 	HelmMaxDistance = 18,

@@ -39,7 +39,6 @@ local wheelBtn = steerDeck:FindFirstChild("WheelButton", true) :: ImageButton?
 local wheelGraphic = steerDeck:FindFirstChild("WheelGraphic", true) :: ImageLabel?
 
 local strip = helmRoot:WaitForChild("CaptainStrip") :: Frame
-local autoBtn = strip:FindFirstChild("AutopilotButton") :: TextButton?
 local viewBtn = strip:WaitForChild("Btn_View") :: TextButton
 local hornBtn = strip:WaitForChild("Btn_Horn") :: TextButton
 local exitBtn = strip:WaitForChild("Btn_Close") :: TextButton
@@ -246,7 +245,7 @@ local function bindStudPress(btn: TextButton)
 	btn.MouseLeave:Connect(rel)
 end
 
-for _, b in ipairs({ leftBtn, rightBtn, autoBtn, viewBtn, hornBtn, exitBtn }) do
+for _, b in ipairs({ viewBtn, hornBtn, exitBtn }) do
 	bindStudPress(b)
 end
 
@@ -416,9 +415,6 @@ localPlayer.CharacterAdded:Connect(function()
 end)
 
 -- Captain Action Strip (Anchor + Exit unified: leaving helm automatically drops anchor!)
-if autoBtn then
-	autoBtn.Visible = false
-end
 viewBtn.Activated:Connect(function()
 	if not isHelmsman() then return end
 	cycleCamView()

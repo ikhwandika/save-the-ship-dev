@@ -102,7 +102,7 @@ function PacingDirectorService.Init(remotesFolder: Folder, onSuperstormExpired: 
 		elseif kind == "DifficultyHard" then
 			PacingDirectorService.SetDifficulty("Hard")
 		elseif kind == "DifficultyStorm" then
-			PacingDirectorService.SetDifficulty("Storm")
+			PacingDirectorService.SetDifficulty("Sailor's Nightmare")
 		end
 	end)
 

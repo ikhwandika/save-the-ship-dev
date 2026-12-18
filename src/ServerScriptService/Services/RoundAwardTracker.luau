@@ -95,7 +95,6 @@ export type NewspaperSummary = {
 	SubHeadline: string,
 	PhotoUserId: number,
 	PhotoCaption: string,
-	Grade: string,
 	Stars: number,
 	StarLabel: string,
 	SurvivedCount: number,
@@ -135,29 +134,23 @@ function RoundAwardTracker.BuildSummary(
 	-- 0-3 Star Shared Crew Rating (0=Lost Contact, 1=Survived, 2=Low Damage, 3=Perfect Voyage + Salvage)
 	local stars = 0
 	local starLabel = "LOST CONTACT"
-	local grade = "F"
 	if outcome == "HARBOR_ARRIVAL" then
 		if peakWaterPct < 20 and totalScore >= 300 then
 			stars = 3
 			starLabel = "PERFECT VOYAGE!"
-			grade = "S"
 		elseif peakWaterPct < 35 then
 			stars = 2
 			starLabel = "LOW DAMAGE!"
-			grade = "A"
 		else
 			stars = 1
 			starLabel = "SURVIVED!"
-			grade = "B"
 		end
 	elseif outcome == "PARTIAL_SAVE" then
 		stars = 1
 		starLabel = "SURVIVED (LIFEBOAT)"
-		grade = "B"
 	else
 		stars = 0
 		starLabel = "LOST CONTACT"
-		grade = "F"
 	end
 
 	-- Dynamic Headline & Contextual Sub-Headline reading real round events!
@@ -207,7 +200,6 @@ function RoundAwardTracker.BuildSummary(
 		SubHeadline = subHeadline,
 		PhotoUserId = photoUserId,
 		PhotoCaption = caption,
-		Grade = grade,
 		Stars = stars,
 		StarLabel = starLabel,
 		SurvivedCount = survivedCount,

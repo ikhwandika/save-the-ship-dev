@@ -54,7 +54,7 @@ local _hornRemote: RemoteEvent? = nil
 local _lastHornAt: { [Player]: number } = {}
 local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = nil
 local _lastInputAt: { [Player]: number } = {}
-local _lastAutoAt: { [Player]: number } = {}
+local _lastHornAt: { [Player]: number } = {}
 
 local _driftPhase = 0
 local _reefHits = 0
@@ -179,7 +179,6 @@ function NavigationService.Init(remotesFolder: Folder)
 	end
 
 	local helmRemote = ensureRemote("VS02_HelmInput")
-	local autoRemote = ensureRemote("VS02_ToggleAutopilot")
 	local leaveRemote = ensureRemote("VS08_LeaveHelm")
 	_hornRemote = ensureRemote("VS08_ShipHorn")
 
@@ -245,21 +244,8 @@ function NavigationService.Init(remotesFolder: Folder)
 		end)
 	end
 
-	autoRemote.OnServerEvent:Connect(function(player: Player)
-		if player ~= _helmsman or _arrived or _docked then
-			return
-		end
-		local now = os.clock()
-		if now - (_lastAutoAt[player] or 0) < ShipConfig.RemoteCooldownSec then
-			return
-		end
-		_lastAutoAt[player] = now
-		dropAnchorAndRelease(true)
-	end)
-
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastInputAt[player] = nil
-		_lastAutoAt[player] = nil
 		_lastHornAt[player] = nil
 		if _helmsman == player then
 			releaseHelm()

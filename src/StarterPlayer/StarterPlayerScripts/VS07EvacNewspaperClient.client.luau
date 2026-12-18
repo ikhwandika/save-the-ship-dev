@@ -303,12 +303,7 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 		if ok and type(img) == "string" then crewAvatar.Image = img end
 	end)
 
-	local stars = tonumber(summary.Stars)
-	if stars == nil then
-		local g = tostring(summary.Grade or "B")
-		stars = if g == "S" then 3 elseif g == "A" then 2 elseif g == "F" then 0 else 1
-	end
-	stars = math.clamp(math.floor(stars), 0, 3)
+	local stars = math.clamp(math.floor(tonumber(summary.Stars) or 0), 0, 3)
 	local starIcons = string.rep("★", stars) .. string.rep("☆", 3 - stars)
 	local starSub = tostring(summary.StarLabel or (if stars == 3 then "PERFECT VOYAGE!" elseif stars == 2 then "LOW DAMAGE!" elseif stars == 1 then "SURVIVED!" else "LOST CONTACT"))
 	stampLbl.Text = string.format("%s\n%s", starIcons, starSub)

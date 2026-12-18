@@ -378,7 +378,7 @@ function MonsterEventService.SpawnCrabs(preset: DifficultyConfig.DifficultyPrese
 
 		local rp = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
 		if rp then
-			local hp = if preset.Name == "Storm" then 3 else 2
+			local hp = if preset.Name == "Sailor's Nightmare" then 3 else 2
 			makeCrabBillboard(rp, string.format("CRAB %d/%d", hp, hp))
 			-- Spawn cleanly ON TOP of open bow or stern wooden deck (never under deck, never inside midship cabin!)
 			local useBow = (i % 2 == 1)

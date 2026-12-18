@@ -194,7 +194,7 @@ if pubgTape then
 
 		for _, item in ipairs(compassTicks) do
 			local diff = ((item.Deg - heading + 540) % 360) - 180
-			local vis = math.abs(diff) <= 58
+			local vis = math.abs(diff) <= 82
 			item.Tick.Visible = vis
 			item.Label.Visible = vis
 			if vis then
@@ -211,7 +211,7 @@ if pubgTape then
 			local toHarbor = Vector3.new(0 - pos.X, 0, -4800 - pos.Z)
 			local hDeg = (math.deg(math.atan2(toHarbor.X, -toHarbor.Z)) + 360) % 360
 			local diff = ((hDeg - heading + 540) % 360) - 180
-			local clamped = math.clamp(diff, -52, 52)
+			local clamped = math.clamp(diff, -76, 76)
 			harborPin.Position = UDim2.new(0.5, clamped * pxPerDeg, 0, 16)
 		end
 	end)

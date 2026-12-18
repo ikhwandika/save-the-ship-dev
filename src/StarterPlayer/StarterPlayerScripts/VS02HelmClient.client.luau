@@ -53,7 +53,9 @@ local sliderTrack = telFace:FindFirstChild("ThrottleSlider", true) :: TextButton
 local throttleKnob = sliderTrack:WaitForChild("ThrottleKnob") :: Frame
 local leverArm = sliderTrack:FindFirstChild("LeverArm") :: Frame?
 local knobGrad = throttleKnob:FindFirstChild("KnobGrad", true) :: UIGradient?
-local radarFrame = helmRoot:FindFirstChild("NauticalRadar") :: Frame?
+local routeHudGui = playerGui:WaitForChild("VS02_RouteHUD", 15) :: ScreenGui
+local voyageCompass = routeHudGui:WaitForChild("HUD_VoyageCompass") :: Frame
+local radarFrame = voyageCompass:FindFirstChild("NauticalRadar") :: Frame?
 local radarScope: Frame? = if radarFrame then radarFrame:FindFirstChild("ScopeClip") :: Frame? else nil
 local minimapVp: ViewportFrame? = if radarScope then radarScope:FindFirstChild("MinimapViewport") :: ViewportFrame? else nil
 local minimapWorld: WorldModel? = if minimapVp then minimapVp:FindFirstChild("WorldModel") :: WorldModel? else nil
@@ -616,9 +618,95 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
+	-- Update Live Top-Down ViewportFrame Minimap for ALL players (captain & crew!)
+	if root and radarFrame and radarFrame.Visible and radarScope then
+		local sx, sz = root.Position.X, root.Position.Z
+		local fwd = root.CFrame.LookVector
+		local fwdFlat = Vector3.new(fwd.X, 0, fwd.Z)
+		if fwdFlat.Magnitude < 0.01 then fwdFlat = Vector3.new(0, 0, -1) else fwdFlat = fwdFlat.Unit end
+
+		local camHeight = 760
+		local lookAhead = 105
+		local focusPos = Vector3.new(sx, 0, sz) + fwdFlat * lookAhead
+		if minimapCam then
+			minimapCam.CFrame = CFrame.lookAt(focusPos + Vector3.new(0, camHeight, 0), focusPos, fwdFlat)
+		end
+
+		local halfSpan = camHeight * math.tan(math.rad(21))
+		local shipYaw = math.atan2(-fwdFlat.X, -fwdFlat.Z)
+		local cosY = math.cos(-shipYaw)
+		local sinY = math.sin(-shipYaw)
+
+		local function toMinimap(wx: number, wz: number): (number, number, boolean)
+			local dx = wx - focusPos.X
+			local dz = wz - focusPos.Z
+			local lx = dx * cosY - dz * sinY
+			local lz = dx * sinY + dz * cosY
+			local ux = 0.5 + (lx / (2 * halfSpan))
+			local uy = 0.5 + (lz / (2 * halfSpan))
+			local radSq = (ux - 0.5) * (ux - 0.5) + (uy - 0.5) * (uy - 0.5)
+			return ux, uy, radSq <= 0.21
+		end
+
+		if radarShipDot then
+			local sxU, syU = toMinimap(sx, sz)
+			radarShipDot.Position = UDim2.fromScale(sxU, syU)
+		end
+
+		for i, dot in ipairs(radarRouteDots) do
+			local sampleZ = sz - i * 55
+			local cX = RouteCourse.GetBounds(sampleZ, sx)
+			local ux, uy, inScope = toMinimap(cX, sampleZ)
+			dot.Visible = inScope
+			if inScope then dot.Position = UDim2.fromScale(ux, uy) end
+		end
+
+		local hIdx = 0
+		for _, m in ipairs(RouteCourse.SeaMines) do
+			if math.abs(m.Z - sz) < halfSpan * 1.4 and hIdx < #radarHazardDots then
+				local ux, uy, inScope = toMinimap(m.X, m.Z)
+				if inScope then
+					hIdx += 1
+					radarHazardDots[hIdx].Position = UDim2.fromScale(ux, uy)
+					radarHazardDots[hIdx].Visible = true
+				end
+			end
+		end
+		for i = hIdx + 1, #radarHazardDots do
+			radarHazardDots[i].Visible = false
+		end
+
+		local lIdx = 0
+		for _, c in ipairs(RouteCourse.SalvageCrates) do
+			if math.abs(c.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
+				local ux, uy, inScope = toMinimap(c.X, c.Z)
+				if inScope then
+					lIdx += 1
+					radarLootDots[lIdx].BackgroundColor3 = Color3.fromRGB(255, 224, 72)
+					radarLootDots[lIdx].Position = UDim2.fromScale(ux, uy)
+					radarLootDots[lIdx].Visible = true
+				end
+			end
+		end
+		for _, b in ipairs(RouteCourse.SupplyBarrels) do
+			if math.abs(b.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
+				local ux, uy, inScope = toMinimap(b.X, b.Z)
+				if inScope then
+					lIdx += 1
+					radarLootDots[lIdx].BackgroundColor3 = Color3.fromRGB(78, 236, 148)
+					radarLootDots[lIdx].Position = UDim2.fromScale(ux, uy)
+					radarLootDots[lIdx].Visible = true
+				end
+			end
+		end
+		for i = lIdx + 1, #radarLootDots do
+			radarLootDots[i].Visible = false
+		end
+	end
+
 	if not holding then return end
 
-	-- Scale bottom clusters cleanly and sync NauticalRadar to HUD_VoyageCompass in top-right!
+	-- Scale bottom clusters cleanly!
 	if cam then
 		local vp = cam.ViewportSize
 		local s = math.clamp(math.min(vp.X / 760, vp.Y / 480), 0.62, 1.0)
@@ -627,13 +715,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 				local sc = panel:FindFirstChildOfClass("UIScale")
 				if sc then sc.Scale = s end
 			end
-		end
-		if radarFrame then
-			local routeScale = if routeGui then routeGui:FindFirstChildOfClass("UIScale") else nil
-			local rS = if routeScale then routeScale.Scale else s
-			local rScale = radarFrame:FindFirstChildOfClass("UIScale")
-			if rScale then rScale.Scale = rS end
-			radarFrame.Position = UDim2.new(1, math.floor(-14 * rS + 0.5), 0, math.floor(108 * rS + 0.5))
 		end
 	end
 
@@ -805,90 +886,4 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local baseCF = CFrame.lookAt(worldPos, worldLook)
 	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
 	cam.FieldOfView += (targetFov - cam.FieldOfView) * math.min(1, dt * 6)
-
-	-- Update Live Top-Down ViewportFrame Minimap (real 3D islands/piers + SeaMine/Loot/Fairway markers)
-	if radarFrame and radarFrame.Visible and radarScope then
-		local sx, sz = root.Position.X, root.Position.Z
-		local fwd = root.CFrame.LookVector
-		local fwdFlat = Vector3.new(fwd.X, 0, fwd.Z)
-		if fwdFlat.Magnitude < 0.01 then fwdFlat = Vector3.new(0, 0, -1) else fwdFlat = fwdFlat.Unit end
-
-		local camHeight = 760
-		local lookAhead = 105
-		local focusPos = Vector3.new(sx, 0, sz) + fwdFlat * lookAhead
-		if minimapCam then
-			minimapCam.CFrame = CFrame.lookAt(focusPos + Vector3.new(0, camHeight, 0), focusPos, fwdFlat)
-		end
-
-		local halfSpan = camHeight * math.tan(math.rad(21))
-		local shipYaw = math.atan2(-fwdFlat.X, -fwdFlat.Z)
-		local cosY = math.cos(-shipYaw)
-		local sinY = math.sin(-shipYaw)
-
-		local function toMinimap(wx: number, wz: number): (number, number, boolean)
-			local dx = wx - focusPos.X
-			local dz = wz - focusPos.Z
-			local lx = dx * cosY - dz * sinY
-			local lz = dx * sinY + dz * cosY
-			local ux = 0.5 + (lx / (2 * halfSpan))
-			local uy = 0.5 + (lz / (2 * halfSpan))
-			local radSq = (ux - 0.5) * (ux - 0.5) + (uy - 0.5) * (uy - 0.5)
-			return ux, uy, radSq <= 0.21
-		end
-
-		if radarShipDot then
-			local sxU, syU = toMinimap(sx, sz)
-			radarShipDot.Position = UDim2.fromScale(sxU, syU)
-		end
-
-		for i, dot in ipairs(radarRouteDots) do
-			local sampleZ = sz - i * 55
-			local cX = RouteCourse.GetBounds(sampleZ, sx)
-			local ux, uy, inScope = toMinimap(cX, sampleZ)
-			dot.Visible = inScope
-			if inScope then dot.Position = UDim2.fromScale(ux, uy) end
-		end
-
-		local hIdx = 0
-		for _, m in ipairs(RouteCourse.SeaMines) do
-			if math.abs(m.Z - sz) < halfSpan * 1.4 and hIdx < #radarHazardDots then
-				local ux, uy, inScope = toMinimap(m.X, m.Z)
-				if inScope then
-					hIdx += 1
-					radarHazardDots[hIdx].Position = UDim2.fromScale(ux, uy)
-					radarHazardDots[hIdx].Visible = true
-				end
-			end
-		end
-		for i = hIdx + 1, #radarHazardDots do
-			radarHazardDots[i].Visible = false
-		end
-
-		local lIdx = 0
-		for _, c in ipairs(RouteCourse.SalvageCrates) do
-			if math.abs(c.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
-				local ux, uy, inScope = toMinimap(c.X, c.Z)
-				if inScope then
-					lIdx += 1
-					radarLootDots[lIdx].BackgroundColor3 = Color3.fromRGB(255, 224, 72)
-					radarLootDots[lIdx].Position = UDim2.fromScale(ux, uy)
-					radarLootDots[lIdx].Visible = true
-				end
-			end
-		end
-		for _, b in ipairs(RouteCourse.SupplyBarrels) do
-			if math.abs(b.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
-				local ux, uy, inScope = toMinimap(b.X, b.Z)
-				if inScope then
-					lIdx += 1
-					radarLootDots[lIdx].BackgroundColor3 = Color3.fromRGB(78, 236, 148)
-					radarLootDots[lIdx].Position = UDim2.fromScale(ux, uy)
-					radarLootDots[lIdx].Visible = true
-				end
-			end
-		end
-		for i = lIdx + 1, #radarLootDots do
-			radarLootDots[i].Visible = false
-		end
-	end
 end)

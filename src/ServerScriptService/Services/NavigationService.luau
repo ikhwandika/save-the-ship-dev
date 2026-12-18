@@ -93,6 +93,9 @@ local function releaseHelm()
 	local player = _helmsman
 	_helmsman = nil
 	_steer = 0
+	if not _docked and not _arrived then
+		_throttle = 0
+	end
 	if player then
 		player:SetAttribute("VS02_IsHelmsman", false)
 		local character = player.Character
@@ -643,8 +646,14 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * 0.35
 		local krakenDrag = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0
 		local targetSpeed = if _anchorDropped then 0 else (baseTarget * waterDrag * (engineFactor or 1) * krakenDrag)
-		local isBraking = _anchorDropped or ((targetSpeed < _speed) and (_throttle < 0.05))
-		local accel = (if _anchorDropped then ShipConfig.NavAccel * 3.8 elseif isBraking then ShipConfig.NavAccel * 1.9 else ShipConfig.NavAccel) * dt
+		local isReverseBrake = (_throttle < -0.05 and _speed > 0.1)
+		local isCoastingStop = (not _anchorDropped and math.abs(_throttle) <= 0.05 and _helmsman == nil)
+		local accelRate = if _anchorDropped
+			then ShipConfig.NavAccel * 4.5
+			elseif isReverseBrake then ShipConfig.NavAccel * 1.9
+			elseif isCoastingStop then ShipConfig.NavAccel * 0.35
+			else ShipConfig.NavAccel
+		local accel = accelRate * dt
 		if _speed < targetSpeed then
 			_speed = math.min(targetSpeed, _speed + accel)
 		else

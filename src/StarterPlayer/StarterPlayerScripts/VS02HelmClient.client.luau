@@ -49,34 +49,51 @@ local heatFill = telDeck:WaitForChild("BoilerHeatTrack"):WaitForChild("HeatFill"
 local sliderTrack = telDeck:WaitForChild("ThrottleSlider") :: TextButton
 local throttleKnob = sliderTrack:WaitForChild("ThrottleKnob") :: Frame
 local radarFrame = helmRoot:FindFirstChild("NauticalRadar") :: Frame?
-local radarShipDot: Frame? = if radarFrame then radarFrame:FindFirstChild("ShipDot") :: Frame? else nil
+local radarScope: Frame? = if radarFrame then radarFrame:FindFirstChild("ScopeClip") :: Frame? else nil
+local radarSweepPivot: Frame? = if radarScope then radarScope:FindFirstChild("SweepPivot") :: Frame? else nil
+local radarInnerRim: UIStroke? = if radarScope then radarScope:FindFirstChild("InnerRim") :: UIStroke? else nil
+local radarPortRail: { Frame } = {}
+local radarStbdRail: { Frame } = {}
 local radarRouteDots: { Frame } = {}
+local radarPredDots: { Frame } = {}
 local radarHazardDots: { Frame } = {}
-if radarFrame then
-	for i = 1, 6 do
+local radarLootDots: { Frame } = {}
+if radarScope then
+	local function makeDot(name: string, sizePx: number, col: Color3, zIdx: number, corner: UDim?): Frame
 		local d = Instance.new("Frame")
-		d.Name = "RouteDot_" .. i
-		d.Size = UDim2.fromOffset(7, 7)
+		d.Name = name
+		d.Size = UDim2.fromOffset(sizePx, sizePx)
 		d.AnchorPoint = Vector2.new(0.5, 0.5)
-		d.BackgroundColor3 = Color3.fromRGB(76, 226, 152)
+		d.BackgroundColor3 = col
 		d.BorderSizePixel = 0
-		d.ZIndex = 2
-		Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
-		d.Parent = radarFrame
-		radarRouteDots[i] = d
-	end
-	for i = 1, 10 do
-		local d = Instance.new("Frame")
-		d.Name = "HazardDot_" .. i
-		d.Size = UDim2.fromOffset(8, 8)
-		d.AnchorPoint = Vector2.new(0.5, 0.5)
-		d.BackgroundColor3 = Color3.fromRGB(255, 86, 72)
-		d.BorderSizePixel = 0
-		d.ZIndex = 3
+		d.ZIndex = zIdx
 		d.Visible = false
-		Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
-		d.Parent = radarFrame
+		Instance.new("UICorner", d).CornerRadius = corner or UDim.new(1, 0)
+		d.Parent = radarScope
+		return d
+	end
+	for i = 1, 7 do
+		radarPortRail[i] = makeDot("PortRail_" .. i, 5, Color3.fromRGB(64, 186, 255), 2)
+		radarStbdRail[i] = makeDot("StbdRail_" .. i, 5, Color3.fromRGB(64, 186, 255), 2)
+	end
+	for i = 1, 6 do
+		radarRouteDots[i] = makeDot("RouteDot_" .. i, 4, Color3.fromRGB(92, 236, 178), 2)
+	end
+	for i = 1, 5 do
+		radarPredDots[i] = makeDot("PredDot_" .. i, 5, Color3.fromRGB(224, 252, 255), 5)
+	end
+	for i = 1, 18 do
+		local d = makeDot("HazardDot_" .. i, 10, Color3.fromRGB(255, 86, 72), 4)
+		local st = Instance.new("UIStroke")
+		st.Color = Color3.fromRGB(18, 18, 18)
+		st.Thickness = 1.5
+		st.Parent = d
 		radarHazardDots[i] = d
+	end
+	for i = 1, 6 do
+		local d = makeDot("LootDot_" .. i, 6, Color3.fromRGB(255, 224, 72), 4, UDim.new(0, 2))
+		d.Rotation = 45
+		radarLootDots[i] = d
 	end
 end
 
@@ -628,14 +645,21 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
 	cam.FieldOfView += (targetFov - cam.FieldOfView) * math.min(1, dt * 6)
 
-	-- Update Cockpit Nautical Radar (top-down ship-centered mini-chart, range 420 studs)
-	if radarFrame and radarFrame.Visible then
+	-- Update Cockpit Tactical Sonar Scope (corridor rails, predictive bow arc, true-scale hazards & loot)
+	if radarFrame and radarFrame.Visible and radarScope then
+		local nowClock = os.clock()
+		if radarSweepPivot then
+			radarSweepPivot.Rotation = if localPlayer:GetAttribute("VS08_ReduceFlashing") == true then 0 else ((nowClock * 115) % 360)
+		end
+
 		local sx, sz = root.Position.X, root.Position.Z
 		local fwd = root.CFrame.LookVector
 		local shipYaw = math.atan2(-fwd.X, -fwd.Z)
 		local cosY = math.cos(-shipYaw)
 		local sinY = math.sin(-shipYaw)
-		local range = 420
+		local range = 400
+		local pxPerStud = 148 / (range * 1.45)
+
 		local function toRadar(wx: number, wz: number): (number, number, boolean)
 			local dx = wx - sx
 			local dz = wz - sz
@@ -643,48 +667,123 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 			local lz = dx * sinY + dz * cosY
 			local ux = 0.5 + (lx / range) * 0.44
 			local uy = 0.72 + (lz / range) * 0.62
-			local inBox = ux >= 0.08 and ux <= 0.92 and uy >= 0.08 and uy <= 0.92
-			return ux, uy, inBox
+			local radSq = (ux - 0.5) * (ux - 0.5) + (uy - 0.5) * (uy - 0.5)
+			return ux, uy, radSq <= 0.21
 		end
-		if radarShipDot then
-			radarShipDot.Position = UDim2.fromScale(0.5, 0.72)
-		end
-		for i, dot in ipairs(radarRouteDots) do
-			local sampleZ = sz - i * 65
-			local cX = RouteCourse.GetBounds(sampleZ, sx)
-			local ux, uy, inBox = toRadar(cX, sampleZ)
-			dot.Visible = inBox
-			if inBox then
-				dot.Position = UDim2.fromScale(ux, uy)
+
+		-- 1) Channel Corridor Rails + Fairway Centerline
+		for i = 1, 7 do
+			local sampleZ = sz - (i - 1) * 62
+			local cX, minX, maxX = RouteCourse.GetBounds(sampleZ, sx)
+			local uxP, uyP, inP = toRadar(minX, sampleZ)
+			radarPortRail[i].Visible = inP
+			if inP then radarPortRail[i].Position = UDim2.fromScale(uxP, uyP) end
+			local uxS, uyS, inS = toRadar(maxX, sampleZ)
+			radarStbdRail[i].Visible = inS
+			if inS then radarStbdRail[i].Position = UDim2.fromScale(uxS, uyS) end
+			if i <= #radarRouteDots then
+				local uxC, uyC, inC = toRadar(cX, sampleZ)
+				radarRouteDots[i].Visible = inC
+				if inC then radarRouteDots[i].Position = UDim2.fromScale(uxC, uyC) end
 			end
 		end
+
+		-- 2) Predictive Rudder Trajectory Arc
+		local pxX, pxZ, pxYaw = sx, sz, shipYaw
+		local simSpd = math.max(8, math.abs(speed))
+		local turnRate = -smoothSteer * 0.42
+		for i = 1, #radarPredDots do
+			local stepDt = 0.9
+			pxYaw += turnRate * stepDt
+			pxX += -math.sin(pxYaw) * simSpd * stepDt
+			pxZ += -math.cos(pxYaw) * simSpd * stepDt
+			local ux, uy, inScope = toRadar(pxX, pxZ)
+			radarPredDots[i].Visible = inScope
+			if inScope then
+				radarPredDots[i].Position = UDim2.fromScale(ux, uy)
+				radarPredDots[i].BackgroundTransparency = 0.1 + i * 0.12
+			end
+		end
+
+		-- 3) True-Scale Hazards (Reefs, Large Structures, Sea Mines) + Proximity Danger Ring
 		local hIdx = 0
+		local minHazardDist = 999
+		local function pushHazard(wx: number, wz: number, rad: number, col: Color3)
+			local dWorld = math.sqrt((wx - sx) * (wx - sx) + (wz - sz) * (wz - sz))
+			if dWorld < minHazardDist then minHazardDist = dWorld end
+			if dWorld > range + rad or hIdx >= #radarHazardDots then return end
+			local ux, uy, inScope = toRadar(wx, wz)
+			if inScope then
+				hIdx += 1
+				local d = radarHazardDots[hIdx]
+				local szPx = math.clamp(math.floor(rad * 2 * pxPerStud + 0.5), 7, 26)
+				d.Size = UDim2.fromOffset(szPx, szPx)
+				d.BackgroundColor3 = col
+				d.Position = UDim2.fromScale(ux, uy)
+				d.Visible = true
+			end
+		end
+
 		for _, r in ipairs(RouteCourse.Reefs) do
-			if math.abs(r.Z - sz) < range then
-				local ux, uy, inBox = toRadar(r.X, r.Z)
-				if inBox and hIdx < #radarHazardDots then
-					hIdx += 1
-					local d = radarHazardDots[hIdx]
-					d.BackgroundColor3 = if r.Kind == "Island" then Color3.fromRGB(255, 196, 68) else Color3.fromRGB(255, 118, 52)
-					d.Position = UDim2.fromScale(ux, uy)
-					d.Visible = true
+			if math.abs(r.Z - sz) < range + 40 then
+				pushHazard(r.X, r.Z, r.Radius, if r.Kind == "Island" then Color3.fromRGB(246, 198, 92) else Color3.fromRGB(255, 118, 52))
+			end
+		end
+		if RouteCourse.WorldCircleObstacles then
+			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
+				if math.abs(obs.Z - sz) < range + obs.Radius then
+					pushHazard(obs.X, obs.Z, obs.Radius, Color3.fromRGB(132, 168, 214))
 				end
 			end
 		end
 		for _, m in ipairs(RouteCourse.SeaMines) do
 			if math.abs(m.Z - sz) < range then
-				local ux, uy, inBox = toRadar(m.X, m.Z)
-				if inBox and hIdx < #radarHazardDots then
-					hIdx += 1
-					local d = radarHazardDots[hIdx]
-					d.BackgroundColor3 = Color3.fromRGB(255, 52, 68)
-					d.Position = UDim2.fromScale(ux, uy)
-					d.Visible = true
-				end
+				pushHazard(m.X, m.Z, 12, Color3.fromRGB(255, 48, 68))
 			end
 		end
 		for i = hIdx + 1, #radarHazardDots do
 			radarHazardDots[i].Visible = false
+		end
+
+		-- 4) Salvage & Supply Barrels
+		local lIdx = 0
+		for _, c in ipairs(RouteCourse.SalvageCrates) do
+			if math.abs(c.Z - sz) < range and lIdx < #radarLootDots then
+				local ux, uy, inScope = toRadar(c.X, c.Z)
+				if inScope then
+					lIdx += 1
+					radarLootDots[lIdx].BackgroundColor3 = Color3.fromRGB(255, 224, 72)
+					radarLootDots[lIdx].Position = UDim2.fromScale(ux, uy)
+					radarLootDots[lIdx].Visible = true
+				end
+			end
+		end
+		for _, b in ipairs(RouteCourse.SupplyBarrels) do
+			if math.abs(b.Z - sz) < range and lIdx < #radarLootDots then
+				local ux, uy, inScope = toRadar(b.X, b.Z)
+				if inScope then
+					lIdx += 1
+					radarLootDots[lIdx].BackgroundColor3 = Color3.fromRGB(78, 236, 148)
+					radarLootDots[lIdx].Position = UDim2.fromScale(ux, uy)
+					radarLootDots[lIdx].Visible = true
+				end
+			end
+		end
+		for i = lIdx + 1, #radarLootDots do
+			radarLootDots[i].Visible = false
+		end
+
+		if radarInnerRim then
+			if minHazardDist < 95 then
+				radarInnerRim.Color = Color3.fromRGB(255, 64, 58)
+				radarInnerRim.Transparency = 0.15
+			elseif minHazardDist < 165 then
+				radarInnerRim.Color = Color3.fromRGB(255, 186, 52)
+				radarInnerRim.Transparency = 0.30
+			else
+				radarInnerRim.Color = Color3.fromRGB(82, 208, 255)
+				radarInnerRim.Transparency = 0.55
+			end
 		end
 	end
 end)

@@ -486,9 +486,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if cam then
 		local vp = cam.ViewportSize
 		local s = math.clamp(math.min(vp.X / 740, vp.Y / 440), 0.72, 1.0)
-		for _, panel in ipairs({ steerDeck, strip, telDeck }) do
-			local sc = panel:FindFirstChildOfClass("UIScale")
-			if sc then sc.Scale = s end
+		for _, panel in ipairs({ steerDeck, strip, telDeck, radarFrame }) do
+			if panel then
+				local sc = panel:FindFirstChildOfClass("UIScale")
+				if sc then sc.Scale = s end
+			end
 		end
 	end
 

@@ -429,7 +429,8 @@ exitBtn.Activated:Connect(function() if isHelmsman() then leaveRemote:FireServer
 
 -- Keyboard & Free-Look Peek Controls (A/D steer, W/S throttle, F anchor, C cycle 3 cams, H horn, X leave, RMB/Touch peek)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-	if processed or not isHelmsman() then return end
+	if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then return end
+	if processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not draggingSlider and not draggingWheel) then
 		peeking = true
 		lastPeekPos = Vector2.new(input.Position.X, input.Position.Y)

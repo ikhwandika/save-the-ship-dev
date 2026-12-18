@@ -4,6 +4,8 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
@@ -86,8 +88,8 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	else
 		zoneLabel.Text = string.format("%s  •  %d%%", lane, pct)
 	end
-	barFill.Size = UDim2.fromScale(pct / 100, 1)
-	shipMed.Position = UDim2.new(pct / 100, 0, 0.5, 0)
+	barFill.Size = UDim2.fromScale(1, pct / 100)
+	shipMed.Position = UDim2.new(0.5, 0, 1 - (pct / 100), 0)
 
 	local anchorDown = workspace:GetAttribute("VS08_AnchorDropped") == true
 	if anchorDown then
@@ -147,3 +149,70 @@ stateRemote.OnClientEvent:Connect(function(snap)
 		powerVal.Text = if myTool == "Wrench" then "ENG FAIL • FIX BOILER" else "ENG FAIL • GRAB WRENCH"
 	end
 end)
+
+-- PUBG-Style Horizontal Compass Tape (scrolling 0..360° + cardinal labels + Harbor waypoint!)
+local pubgBar = screenGui:FindFirstChild("PubgCompassBar") :: Frame?
+local pubgTape = if pubgBar then pubgBar:FindFirstChild("CompassTape") :: Frame? else nil
+local compassTicks: { { Deg: number, Label: TextLabel, Tick: Frame } } = {}
+local harborPin: TextLabel? = nil
+if pubgTape then
+	local cardinals: { [number]: string } = {
+		[0] = "N", [45] = "NE", [90] = "E", [135] = "SE",
+		[180] = "S", [225] = "SW", [270] = "W", [315] = "NW",
+	}
+	for deg = 0, 345, 15 do
+		local isCard = cardinals[deg] ~= nil
+		local tFrame = Instance.new("Frame")
+		tFrame.AnchorPoint = Vector2.new(0.5, 0)
+		tFrame.Size = UDim2.fromOffset(if isCard then 2 else 1, if isCard then 9 else 5)
+		tFrame.BackgroundColor3 = if isCard then Color3.fromRGB(255, 226, 110) else Color3.fromRGB(186, 204, 228)
+		tFrame.BorderSizePixel = 0
+		tFrame.ZIndex = 5
+		tFrame.Parent = pubgTape
+
+		local lbl = UITheme.MakeOutlinedText(pubgTape, cardinals[deg] or tostring(deg), if isCard then 13 else 10,
+			if isCard then Color3.fromRGB(255, 232, 118) else Color3.fromRGB(214, 226, 242), 2)
+		lbl.AnchorPoint = Vector2.new(0.5, 0)
+		lbl.Size = UDim2.fromOffset(32, 16)
+		lbl.ZIndex = 5
+		table.insert(compassTicks, { Deg = deg, Label = lbl, Tick = tFrame })
+	end
+
+	harborPin = UITheme.MakeOutlinedText(pubgTape, "⚓", 14, Color3.fromRGB(92, 244, 158), 2.2)
+	if harborPin then
+		harborPin.AnchorPoint = Vector2.new(0.5, 0)
+		harborPin.Size = UDim2.fromOffset(22, 18)
+		harborPin.ZIndex = 6
+	end
+
+	RunService.RenderStepped:Connect(function()
+		local cam = Workspace.CurrentCamera
+		if not cam then return end
+		local look = cam.CFrame.LookVector
+		local heading = (math.deg(math.atan2(look.X, -look.Z)) + 360) % 360
+		local pxPerDeg = 3.2
+
+		for _, item in ipairs(compassTicks) do
+			local diff = ((item.Deg - heading + 540) % 360) - 180
+			local vis = math.abs(diff) <= 58
+			item.Tick.Visible = vis
+			item.Label.Visible = vis
+			if vis then
+				local xOff = diff * pxPerDeg
+				item.Tick.Position = UDim2.new(0.5, xOff, 0, 2)
+				item.Label.Position = UDim2.new(0.5, xOff, 0, 12)
+			end
+		end
+
+		if harborPin then
+			local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+			local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+			local pos = if root then root.Position else cam.CFrame.Position
+			local toHarbor = Vector3.new(0 - pos.X, 0, -4800 - pos.Z)
+			local hDeg = (math.deg(math.atan2(toHarbor.X, -toHarbor.Z)) + 360) % 360
+			local diff = ((hDeg - heading + 540) % 360) - 180
+			local clamped = math.clamp(diff, -52, 52)
+			harborPin.Position = UDim2.new(0.5, clamped * pxPerDeg, 0, 16)
+		end
+	end)
+end

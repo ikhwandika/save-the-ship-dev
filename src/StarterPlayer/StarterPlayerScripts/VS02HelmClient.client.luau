@@ -109,30 +109,71 @@ if minimapVp and minimapWorld then
 		ocean.Name = "MinimapOcean"
 		ocean.Anchored = true
 		ocean.Size = Vector3.new(9000, 2, 9000)
-		ocean.Position = Vector3.new(0, -3, -2500)
+		ocean.Position = Vector3.new(0, -2, -2500)
 		ocean.Color = Color3.fromRGB(22, 82, 136)
 		ocean.Material = Enum.Material.SmoothPlastic
 		ocean.Parent = minimapWorld
 
-		local mw = Workspace:WaitForChild("MaritimeWorld", 10)
-		if not mw then return end
+		-- Guaranteed deterministic 3D landmarks from RouteCourse (works even with StreamingEnabled!)
+		for _, r in ipairs(RouteCourse.Reefs) do
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.Shape = Enum.PartType.Cylinder
+			p.Size = Vector3.new(18, r.Radius * 2, r.Radius * 2)
+			p.CFrame = CFrame.new(r.X, 6, r.Z) * CFrame.Angles(0, 0, math.rad(90))
+			p.Color = if r.Kind == "Island" then Color3.fromRGB(84, 174, 88) else Color3.fromRGB(168, 122, 84)
+			p.Material = Enum.Material.SmoothPlastic
+			p.Parent = minimapWorld
+		end
+		if RouteCourse.WorldCircleObstacles then
+			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
+				local p = Instance.new("Part")
+				p.Anchored = true
+				p.Shape = Enum.PartType.Cylinder
+				p.Size = Vector3.new(20, obs.Radius * 2, obs.Radius * 2)
+				p.CFrame = CFrame.new(obs.X, 6, obs.Z) * CFrame.Angles(0, 0, math.rad(90))
+				p.Color = if string.find(obs.Id, "Isl") or string.find(obs.Id, "Headland")
+					then Color3.fromRGB(84, 174, 88)
+					elseif string.find(obs.Id, "Cliff") or string.find(obs.Id, "Arch") then Color3.fromRGB(112, 124, 142)
+					else Color3.fromRGB(196, 152, 92)
+				p.Material = Enum.Material.SmoothPlastic
+				p.Parent = minimapWorld
+			end
+		end
+		if RouteCourse.WorldBoxObstacles then
+			for _, box in ipairs(RouteCourse.WorldBoxObstacles) do
+				local p = Instance.new("Part")
+				p.Anchored = true
+				p.Size = Vector3.new(box.MaxX - box.MinX, 16, box.MaxZ - box.MinZ)
+				p.Position = Vector3.new((box.MinX + box.MaxX) * 0.5, 6, (box.MinZ + box.MaxZ) * 0.5)
+				p.Color = if string.find(box.Id, "Wharf") then Color3.fromRGB(172, 118, 64) else Color3.fromRGB(124, 134, 148)
+				p.Material = Enum.Material.SmoothPlastic
+				p.Parent = minimapWorld
+			end
+		end
+
 		local count = 0
-		for _, desc in ipairs(mw:GetDescendants()) do
-			if desc:IsA("BasePart") and desc.Transparency < 0.92 and desc.Name ~= "WaterPlane" then
-				local ok, clone = pcall(function()
-					return desc:Clone()
-				end)
-				if ok and clone and clone:IsA("BasePart") then
-					clone:ClearAllChildren()
-					clone.Anchored = true
-					clone.CanCollide = false
-					clone.CanQuery = false
-					clone.CanTouch = false
-					clone.CastShadow = false
-					clone.Parent = minimapWorld
-					count += 1
-					if count % 45 == 0 then
-						task.wait()
+		for _, folderName in ipairs({ "MaritimeWorld", "OceanReference" }) do
+			local folder = Workspace:FindFirstChild(folderName)
+			if folder then
+				for _, desc in ipairs(folder:GetDescendants()) do
+					if desc:IsA("BasePart") and desc.Transparency < 0.92 and desc.Name ~= "WaterPlane" and desc.Name ~= "OceanPlane" then
+						local ok, clone = pcall(function()
+							return desc:Clone()
+						end)
+						if ok and clone and clone:IsA("BasePart") then
+							clone:ClearAllChildren()
+							clone.Anchored = true
+							clone.CanCollide = false
+							clone.CanQuery = false
+							clone.CanTouch = false
+							clone.CastShadow = false
+							clone.Parent = minimapWorld
+							count += 1
+							if count % 45 == 0 then
+								task.wait()
+							end
+						end
 					end
 				end
 			end
@@ -577,19 +618,22 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if not holding then return end
 
-	-- Scale each bottom cluster individually so they stay anchored flush to Left / Center / Right edges without clipping on phones!
+	-- Scale bottom clusters cleanly and sync NauticalRadar to HUD_VoyageCompass in top-right!
 	if cam then
 		local vp = cam.ViewportSize
-		local s = math.clamp(math.min(vp.X / 760, vp.Y / 520), 0.56, 1.0)
+		local s = math.clamp(math.min(vp.X / 760, vp.Y / 480), 0.62, 1.0)
 		for _, panel in ipairs({ steerDeck, strip, telDeck }) do
-			local sc = panel:FindFirstChildOfClass("UIScale")
-			if sc then sc.Scale = s end
+			if panel then
+				local sc = panel:FindFirstChildOfClass("UIScale")
+				if sc then sc.Scale = s end
+			end
 		end
 		if radarFrame then
+			local routeScale = if routeGui then routeGui:FindFirstChildOfClass("UIScale") else nil
+			local rS = if routeScale then routeScale.Scale else s
 			local rScale = radarFrame:FindFirstChildOfClass("UIScale")
-			local rS = if vp.Y <= 420 then s * 0.80 else s
 			if rScale then rScale.Scale = rS end
-			radarFrame.Position = UDim2.new(1, -12, 1, -math.floor(10 + 178 * s + 8))
+			radarFrame.Position = UDim2.new(1, math.floor(-14 * rS + 0.5), 0, math.floor(108 * rS + 0.5))
 		end
 	end
 

@@ -5,6 +5,7 @@
 -- 60 Hz 3D Wheel & Telegraph animation, Captain Ship-Status Diagnostic Pill, Reef Sonar Ping & Horn.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -440,8 +441,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 
-	-- 1. Toggle Helm Cockpit & Auto-Hide ToolHUD + ObjectivePill + TouchGui (zero overlap on PC & Mobile!)
+	-- 1. Toggle Helm Cockpit & Auto-Hide ToolHUD + ObjectivePill + TouchGui + HelmPrompt
 	helmRoot.Visible = holding
+	if holding then
+		ProximityPromptService.Enabled = false
+	elseif wasHelmsman and not isCutsceneActive() then
+		ProximityPromptService.Enabled = true
+	end
 	if not toolGui then toolGui = playerGui:FindFirstChild("VS05_ToolHUD") :: ScreenGui? end
 	if toolGui then toolGui.Enabled = not holding end
 	local routeGui = playerGui:FindFirstChild("VS02_RouteHUD")
@@ -546,11 +552,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- 4. Update Cockpit UI Readouts (Slider Knob, Boiler Heat, Rudder Bar, Heading Pill, Diagnostic Banner!)
 	local yFrac = math.clamp((1.3 - throttleFrac) / 2.3, 0, 1)
-	local knobY = 0.10 + yFrac * 0.80
-	throttleKnob.Position = UDim2.fromScale(0.30, knobY)
+	local knobY = 0.12 + yFrac * 0.76
+	throttleKnob.Position = UDim2.fromScale(0.28, knobY)
 	if leverArm then
 		local trackH = math.max(1, sliderTrack.AbsoluteSize.Y)
-		local pivotY = 0.94
+		local pivotY = 0.92
 		local armH = math.max(8, (pivotY - knobY) * trackH)
 		leverArm.Position = UDim2.fromScale(0.28, pivotY)
 		leverArm.Size = UDim2.fromOffset(8, math.floor(armH + 0.5))
@@ -601,18 +607,22 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if waterPct >= 75 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 34, 34)
+		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
 		diagLbl.Text = string.format("FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
 	elseif engFailed then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(204, 44, 38)
+		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
 		diagLbl.Text = "ENGINE BROKEN! SPEED -85% - REPAIR BOILER!"
 	elseif krakenFactor < 0.99 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(168, 28, 48)
+		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
 		diagLbl.Text = "KRAKEN GRIPPING HULL! SPEED REDUCED - SHOOT IT!"
 	elseif reefWarn ~= 0 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(218, 124, 24)
+		diagLbl.TextColor3 = Color3.fromRGB(255, 186, 56)
 		diagLbl.Text = if reefWarn < 0 then "REEF AHEAD (LEFT)! STEER RIGHT [D]" else "REEF AHEAD (RIGHT)! STEER LEFT [A]"
 		if (now - lastSonarPingAt) >= 1.2 then
 			lastSonarPingAt = now
@@ -621,18 +631,22 @@ RunService.RenderStepped:Connect(function(dt: number)
 	elseif heat >= 80 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 62, 28)
+		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
 		diagLbl.Text = string.format("BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", math.floor(heat))
 	elseif activeBreaches > 0 and waterPct >= 15 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(36, 112, 198)
+		diagLbl.TextColor3 = Color3.fromRGB(255, 196, 68)
 		diagLbl.Text = string.format("HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR!", math.floor(waterPct))
 	elseif math.abs(throttleFrac) < 0.05 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(186, 134, 24)
+		diagLbl.TextColor3 = Color3.fromRGB(255, 224, 102)
 		diagLbl.Text = "THROTTLE AT STOP - DRAG LEVER UP [W] TO SAIL!"
 	elseif autoLeft > 0.1 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(30, 144, 178)
+		diagLbl.TextColor3 = Color3.fromRGB(118, 224, 255)
 		diagLbl.Text = "ANCHOR DROPPED - SAFE TO REPAIR!"
 	else
 		diagPill.Visible = false

@@ -16,7 +16,8 @@ local PlaceConfig = {
 	MaxPartySize = 6,
 	SoloCountdownSec = 3,
 	QuickJoinCountdownSec = 18,
-	PartyCountdownSec = 5,
+	PartyFailSafeCountdownSec = 30,
+	PartyFullCountdownSec = 5,
 	TeleportMaxRetries = 3,
 
 	DefaultDifficulty = "Normal",

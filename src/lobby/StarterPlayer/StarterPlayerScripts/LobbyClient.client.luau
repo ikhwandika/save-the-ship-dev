@@ -1,7 +1,7 @@
 --!strict
--- LobbyClient (VS-09): Binds to physical StarterGui.VS09_LobbyHUD for Party (1-6p),
--- In-Server Crew Invites + Roblox Friends, Difficulty Selector, Berth Queue Banner,
--- Rejoin Active Voyage, Group Verify & Promo Codes, and How-To-Play Crew Roles Modal.
+-- LobbyClient (VS-09): Clean RoomHUD (only visible inside transparent ZoneBox),
+-- Captain controls (Difficulty, MaxPlayers 1-6, Invite, Depart Now), StatusToast,
+-- InviteToast, RejoinBanner, Group/Code modal, and Roles modal.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -23,19 +23,18 @@ local rejoinRemote = remotes:WaitForChild("VS09_RejoinVoyage") :: RemoteEvent
 local codeRemote = remotes:WaitForChild("VS09_RedeemCode") :: RemoteEvent
 
 local hud = playerGui:WaitForChild("VS09_LobbyHUD", 15) :: ScreenGui
-local partyPanel = hud:WaitForChild("PartyPanel") :: Frame
-local partyTitle = partyPanel:WaitForChild("PartyTitle") :: TextLabel
-local membersLbl = partyPanel:WaitForChild("MembersList") :: TextLabel
-local diffBtn = partyPanel:WaitForChild("Btn_Difficulty") :: TextButton
-local createBtn = partyPanel:WaitForChild("Btn_CreateLeave") :: TextButton
-local inviteBtn = partyPanel:WaitForChild("Btn_Invite") :: TextButton
-local setSailBtn = partyPanel:WaitForChild("Btn_SetSail") :: TextButton
+local roomPanel = hud:WaitForChild("RoomPanel") :: Frame
+local roomScale = roomPanel:FindFirstChildOfClass("UIScale") :: UIScale?
+local roomTitle = roomPanel:WaitForChild("RoomTitle") :: TextLabel
+local membersLbl = roomPanel:WaitForChild("MembersList") :: TextLabel
+local diffBtn = roomPanel:WaitForChild("Btn_Difficulty") :: TextButton
+local maxBtn = roomPanel:WaitForChild("Btn_MaxPlayers") :: TextButton
+local inviteBtn = roomPanel:WaitForChild("Btn_Invite") :: TextButton
+local departBtn = roomPanel:WaitForChild("Btn_DepartNow") :: TextButton
+local leaveBtn = roomPanel:WaitForChild("Btn_Leave") :: TextButton
 
-local queueBanner = hud:WaitForChild("QueueBanner") :: Frame
-local queueScale = queueBanner:FindFirstChildOfClass("UIScale") :: UIScale?
-local queueText = queueBanner:WaitForChild("QueueText") :: TextLabel
-local departBtn = queueBanner:WaitForChild("Btn_DepartNow") :: TextButton
-local leaveQueueBtn = queueBanner:WaitForChild("Btn_LeaveQueue") :: TextButton
+local statusToast = hud:WaitForChild("StatusToast") :: Frame
+local statusText = statusToast:WaitForChild("StatusText") :: TextLabel
 
 local invToast = hud:WaitForChild("InviteToast") :: Frame
 local invText = invToast:WaitForChild("InviteText") :: TextLabel
@@ -61,9 +60,10 @@ local rolesModal = hud:WaitForChild("RolesModal") :: Frame
 local rolesCloseBtn = rolesModal:WaitForChild("Btn_CloseRoles") :: TextButton
 
 local currentDiffIdx = 1
-local inParty = false
-local isLeader = true
-local pendingInvitePartyId: string? = nil
+local currentMaxPlayers = PlaceConfig.MaxPartySize
+local currentKind = "Solo"
+local isCaptain = true
+local pendingInvite = false
 
 local function popShow(frame: Frame, sc: UIScale?)
 	local wasVisible = frame.Visible
@@ -75,11 +75,6 @@ local function popShow(frame: Frame, sc: UIScale?)
 		sc.Scale = 1
 	end
 end
-
-local function refreshDiffButton()
-	diffBtn.Text = "MODE: " .. string.upper(PlaceConfig.Difficulties[currentDiffIdx])
-end
-refreshDiffButton()
 
 local function rebuildInviteList()
 	for _, c in ipairs(invScroll:GetChildren()) do
@@ -130,26 +125,20 @@ local function rebuildInviteList()
 end
 
 diffBtn.Activated:Connect(function()
-	if inParty and not isLeader then return end
+	if not isCaptain then return end
 	currentDiffIdx = (currentDiffIdx % #PlaceConfig.Difficulties) + 1
 	local diff = PlaceConfig.Difficulties[currentDiffIdx]
-	refreshDiffButton()
-	if inParty then
-		partyRemote:FireServer({ Action = "SetDifficulty", Difficulty = diff })
-	else
-		queueRemote:FireServer({ Action = "SetDifficulty", Difficulty = diff })
-	end
+	queueRemote:FireServer({ Action = "SetDifficulty", Difficulty = diff })
 end)
 
-createBtn.Activated:Connect(function()
-	if inParty then
-		partyRemote:FireServer({ Action = "Leave" })
-	else
-		partyRemote:FireServer({ Action = "Create", Difficulty = PlaceConfig.Difficulties[currentDiffIdx] })
-	end
+maxBtn.Activated:Connect(function()
+	if not isCaptain or currentKind ~= "Party" then return end
+	local nextMax = (currentMaxPlayers % PlaceConfig.MaxPartySize) + 1
+	queueRemote:FireServer({ Action = "SetMaxPlayers", MaxPlayers = nextMax })
 end)
 
 inviteBtn.Activated:Connect(function()
+	if not isCaptain or currentKind ~= "Party" then return end
 	rebuildInviteList()
 	invModal.Visible = not invModal.Visible
 end)
@@ -164,32 +153,28 @@ invCloseBtn.Activated:Connect(function()
 	invModal.Visible = false
 end)
 
-setSailBtn.Activated:Connect(function()
-	if inParty and isLeader then
-		queueRemote:FireServer({ Action = "SetSailParty" })
+departBtn.Activated:Connect(function()
+	if isCaptain then
+		queueRemote:FireServer({ Action = "DepartNow" })
 	end
 end)
 
+leaveBtn.Activated:Connect(function()
+	queueRemote:FireServer({ Action = "Leave" })
+end)
+
 invAccept.Activated:Connect(function()
-	if pendingInvitePartyId then
-		partyRemote:FireServer({ Action = "AcceptInvite", PartyId = pendingInvitePartyId })
+	if pendingInvite then
+		partyRemote:FireServer({ Action = "AcceptInvite" })
 	end
-	pendingInvitePartyId = nil
+	pendingInvite = false
 	invToast.Visible = false
 end)
 
 invDecline.Activated:Connect(function()
 	partyRemote:FireServer({ Action = "DeclineInvite" })
-	pendingInvitePartyId = nil
+	pendingInvite = false
 	invToast.Visible = false
-end)
-
-departBtn.Activated:Connect(function()
-	queueRemote:FireServer({ Action = "DepartNow" })
-end)
-
-leaveQueueBtn.Activated:Connect(function()
-	queueRemote:FireServer({ Action = "Leave" })
 end)
 
 rejoinBtn.Activated:Connect(function()
@@ -225,69 +210,68 @@ end)
 
 partyRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then return end
-	if payload.Action == "PartyState" then
-		local p = payload.Party
-		if not p then
-			inParty = false
-			isLeader = true
-			setSailBtn.Visible = false
-			partyTitle.Text = "CREW PARTY (SOLO)"
-			membersLbl.Text = "• " .. localPlayer.DisplayName .. " (Ready)"
-			createBtn.Text = "CREATE PARTY"
-			createBtn.BackgroundColor3 = Color3.fromRGB(46, 174, 96)
-		else
-			inParty = true
-			isLeader = (p.LeaderUserId == localPlayer.UserId)
-			setSailBtn.Visible = isLeader
-			partyTitle.Text = string.format("CREW PARTY (%d/%d)", #p.Members, PlaceConfig.MaxPartySize)
-			local lines = {}
-			for _, m in ipairs(p.Members) do
-				table.insert(lines, string.format("%s %s", if m.IsLeader then "★" else "•", m.DisplayName))
-			end
-			membersLbl.Text = table.concat(lines, "\n")
-			createBtn.Text = "LEAVE PARTY"
-			createBtn.BackgroundColor3 = Color3.fromRGB(184, 62, 62)
-			for i, d in ipairs(PlaceConfig.Difficulties) do
-				if d == p.Difficulty then
-					currentDiffIdx = i
-					refreshDiffButton()
-					break
-				end
-			end
-		end
-	elseif payload.Action == "InviteReceived" and type(payload.PartyId) == "string" then
-		pendingInvitePartyId = payload.PartyId
-		invText.Text = string.format("%s INVITED YOU TO CREW!", string.upper(tostring(payload.FromName or "CAPTAIN")))
+	if payload.Action == "InviteReceived" then
+		pendingInvite = true
+		invText.Text = string.format("CAPTAIN %s INVITED YOU TO PARTY!", string.upper(tostring(payload.FromName or "CREW")))
 		invToast.Visible = true
 	end
 end)
 
 queueRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then return end
-	if payload.Action == "QueueState" then
+	if payload.Action == "RoomState" then
 		if not payload.Active then
-			queueBanner.Visible = false
+			roomPanel.Visible = false
+			invModal.Visible = false
 			return
 		end
-		popShow(queueBanner, queueScale)
-		departBtn.Visible = (payload.Launching ~= true)
-		leaveQueueBtn.Visible = (payload.Launching ~= true)
-		queueText.Text = string.format(
-			"%s BERTH (%d/%d) • %s • %ds",
-			string.upper(tostring(payload.Berth or "DOCK")),
-			tonumber(payload.Count) or 1,
-			tonumber(payload.Max) or 6,
-			string.upper(tostring(payload.Difficulty or "Normal")),
-			tonumber(payload.Countdown) or 0
-		)
+		popShow(roomPanel, roomScale)
+		currentKind = tostring(payload.Kind or "Solo")
+		isCaptain = (payload.IsCaptain == true)
+		currentMaxPlayers = tonumber(payload.MaxPlayers) or 6
+
+		local diff = tostring(payload.Difficulty or "Normal")
+		for i, d in ipairs(PlaceConfig.Difficulties) do
+			if d == diff then
+				currentDiffIdx = i
+				break
+			end
+		end
+
+		local title = tostring(payload.Title or "DEPART")
+		local count = tonumber(payload.Count) or 1
+		local cd = tonumber(payload.Countdown) or 0
+		if payload.Launching then
+			roomTitle.Text = string.format("%s • DEPARTING...", title)
+		elseif currentKind == "Solo" then
+			roomTitle.Text = string.format("SOLO 1/1 • DEPARTING IN %ds", cd)
+		else
+			roomTitle.Text = string.format("%s (%d/%d) • DEPARTING IN %ds", title, count, currentMaxPlayers, cd)
+		end
+
+		local lines = {}
+		if type(payload.Members) == "table" then
+			for _, m in ipairs(payload.Members) do
+				table.insert(lines, string.format("%s %s", if m.IsCaptain then "★ [CAPTAIN]" else "•", tostring(m.DisplayName)))
+			end
+		end
+		membersLbl.Text = table.concat(lines, "   ")
+
+		diffBtn.Text = "MODE: " .. string.upper(diff)
+		diffBtn.Active = isCaptain
+		maxBtn.Visible = (currentKind == "Party")
+		maxBtn.Text = string.format("MAX: %dP", currentMaxPlayers)
+		maxBtn.Active = isCaptain
+		inviteBtn.Visible = (currentKind == "Party" and isCaptain)
+		departBtn.Visible = (isCaptain and payload.Launching ~= true)
+		leaveBtn.Visible = (payload.Launching ~= true)
+
 	elseif payload.Action == "TeleportStatus" then
-		popShow(queueBanner, queueScale)
-		departBtn.Visible = false
-		leaveQueueBtn.Visible = false
-		queueText.Text = tostring(payload.Message or "BOARDING...")
+		statusToast.Visible = true
+		statusText.Text = tostring(payload.Message or "BOARDING...")
 		if payload.Done then
 			task.delay(2.5, function()
-				queueBanner.Visible = false
+				statusToast.Visible = false
 			end)
 		end
 	end

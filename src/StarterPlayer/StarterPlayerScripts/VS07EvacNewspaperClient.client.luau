@@ -22,6 +22,7 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local evacRemote = remotes:WaitForChild("VS07_EvacNewspaper") :: RemoteEvent
 local shoutRemote = remotes:WaitForChild("VS07_LifeboatShout") :: RemoteEvent
 local readyRemote = remotes:WaitForChild("VS07_SailAgainReady") :: RemoteEvent
+local returnLobbyRemote = remotes:WaitForChild("VS09_ReturnToLobby") :: RemoteEvent
 local devOutcomeRemote = remotes:WaitForChild("VS07_RequestTestOutcome") :: RemoteEvent
 local skipRemote = remotes:WaitForChild("VS07_SkipCutscene") :: RemoteEvent
 
@@ -42,6 +43,8 @@ local statsText = paper:WaitForChild("StatsBox"):WaitForChild("StatsText") :: Te
 local awardsGrid = paper:WaitForChild("AwardsGrid") :: Frame
 local sailBtn = paper:WaitForChild("Btn_SailAgain") :: TextButton
 local sailLbl = sailBtn:WaitForChild("Label") :: TextLabel
+local lobbyBtn = paper:FindFirstChild("Btn_ReturnLobby") :: TextButton?
+local lobbyLbl = if lobbyBtn then lobbyBtn:FindFirstChild("Label") :: TextLabel? else nil
 
 local letterboxTop = newsGui:FindFirstChild("LetterboxTop") :: Frame?
 local letterboxBot = newsGui:FindFirstChild("LetterboxBottom") :: Frame?
@@ -337,6 +340,20 @@ shoutBtn.Activated:Connect(function() if inLifeboat then shoutRemote:FireServer(
 sailBtn.Activated:Connect(function()
 	Sfx.play("ui_click", nil, 0.08); sailBtn.BackgroundColor3 = Color3.fromRGB(38, 148, 72)
 	sailLbl.Text = "READY TO SAIL!"; readyRemote:FireServer()
+end)
+if lobbyBtn then
+	lobbyBtn.Activated:Connect(function()
+		Sfx.play("ui_click", nil, 0.08)
+		lobbyBtn.Active = false
+		if lobbyLbl then lobbyLbl.Text = "HEADING TO DOCK..." end
+		returnLobbyRemote:FireServer()
+	end)
+end
+returnLobbyRemote.OnClientEvent:Connect(function(info)
+	if type(info) == "table" and info.Status == "StudioBypass" and lobbyBtn then
+		lobbyBtn.Active = true
+		if lobbyLbl then lobbyLbl.Text = "STUDIO: LOBBY OK" end
+	end
 end)
 
 evacRemote.OnClientEvent:Connect(function(payload)

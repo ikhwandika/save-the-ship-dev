@@ -1,0 +1,199 @@
+--!strict
+-- MatchSessionService (VS-09): Zero-trust TeleportData validation, Closed Round Roster,
+-- Reconnect Grace pointer in MemoryStoreService, Studio Dev Start bypass,
+-- and Return-to-Lobby teleport with retry backoff.
+
+local MemoryStoreService = game:GetService("MemoryStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
+
+local MatchSessionService = {}
+
+local _initialized = false
+local _matchId: string? = nil
+local _rosterLocked = false
+local _allowedRoster: { [number]: boolean } = {}
+local _returnCooldown: { [Player]: number } = {}
+local _returnRemote: RemoteEvent? = nil
+
+local function getMatchMap()
+	local ok, map = pcall(function()
+		return MemoryStoreService:GetHashMap(PlaceConfig.MatchStoreName)
+	end)
+	return if ok then map else nil
+end
+
+local function getSessionMap()
+	local ok, map = pcall(function()
+		return MemoryStoreService:GetHashMap(PlaceConfig.ActiveSessionStoreName)
+	end)
+	return if ok then map else nil
+end
+
+local function teleportWithRetry(placeId: number, players: { Player }, options: TeleportOptions?): boolean
+	for attempt = 1, PlaceConfig.TeleportMaxRetries do
+		local ok, err = pcall(function()
+			TeleportService:TeleportAsync(placeId, players, options)
+		end)
+		if ok then
+			return true
+		end
+		warn(string.format("[VS-09] TeleportAsync attempt %d/%d failed: %s", attempt, PlaceConfig.TeleportMaxRetries, tostring(err)))
+		if attempt < PlaceConfig.TeleportMaxRetries then
+			task.wait(0.8 * attempt)
+		end
+	end
+	return false
+end
+
+function MatchSessionService.TeleportToLobby(player: Player): boolean
+	if RunService:IsStudio() then
+		warn("[VS-09] Studio bypass: TeleportToLobby requested by " .. player.Name)
+		if _returnRemote then
+			_returnRemote:FireClient(player, { Status = "StudioBypass", Message = "In Studio, Lobby teleport is simulated." })
+		end
+		return true
+	end
+	local sessionMap = getSessionMap()
+	if sessionMap then
+		pcall(function()
+			sessionMap:RemoveAsync(tostring(player.UserId))
+		end)
+	end
+	if _returnRemote then
+		_returnRemote:FireClient(player, { Status = "Teleporting", Message = "Returning to Social Dock Lobby..." })
+	end
+	return teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
+end
+
+local function registerActiveSession(userId: number, matchId: string, accessCode: string?)
+	if RunService:IsStudio() or not accessCode or accessCode == "" then
+		return
+	end
+	local sessionMap = getSessionMap()
+	if not sessionMap then return end
+	pcall(function()
+		sessionMap:SetAsync(tostring(userId), {
+			MatchId = matchId,
+			AccessCode = accessCode,
+			PlaceId = PlaceConfig.GameplayPlaceId,
+			UpdatedAt = os.time(),
+		}, PlaceConfig.SessionTTLSeconds)
+	end)
+end
+
+local function validateJoiner(player: Player)
+	-- Studio Dev Start bypass: allow Play Solo / Local Server testing with zero TeleportData
+	if RunService:IsStudio() then
+		return
+	end
+
+	local joinData = player:GetJoinData()
+	local tpData = joinData and joinData.TeleportData
+	local incomingMatchId = if type(tpData) == "table" and type(tpData.MatchId) == "string" then tpData.MatchId else nil
+
+	-- First player arriving sets the authoritative match session from MemoryStore
+	if not _matchId and incomingMatchId then
+		local matchMap = getMatchMap()
+		if matchMap then
+			local ok, record = pcall(function()
+				return matchMap:GetAsync(incomingMatchId)
+			end)
+			if ok and type(record) == "table" then
+				_matchId = incomingMatchId
+				_rosterLocked = true
+				table.clear(_allowedRoster)
+				if type(record.RosterUserIds) == "table" then
+					for _, uid in ipairs(record.RosterUserIds) do
+						if typeof(uid) == "number" then
+							_allowedRoster[uid] = true
+						end
+					end
+				end
+				if type(record.Difficulty) == "string" then
+					PacingDirectorService.SetDifficulty(record.Difficulty)
+				end
+				registerActiveSession(player.UserId, incomingMatchId, if type(record.AccessCode) == "string" then record.AccessCode else nil)
+				return
+			end
+		end
+	end
+
+	-- Closed Round Roster enforcement for live reserved servers
+	if _rosterLocked then
+		if not _allowedRoster[player.UserId] then
+			warn(string.format("[VS-09] Rejecting unauthorized joiner %s (%d)", player.Name, player.UserId))
+			task.delay(0.5, function()
+				if player.Parent then
+					teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
+				end
+			end)
+			return
+		end
+		if _matchId then
+			local matchMap = getMatchMap()
+			local accessCode: string? = nil
+			if matchMap then
+				local ok, record = pcall(function()
+					return matchMap:GetAsync(_matchId :: string)
+				end)
+				if ok and type(record) == "table" and type(record.AccessCode) == "string" then
+					accessCode = record.AccessCode
+				end
+			end
+			registerActiveSession(player.UserId, _matchId :: string, accessCode)
+		end
+	end
+end
+
+function MatchSessionService.ClearAllSessions()
+	if RunService:IsStudio() then return end
+	local sessionMap = getSessionMap()
+	if not sessionMap then return end
+	for _, p in ipairs(Players:GetPlayers()) do
+		pcall(function()
+			sessionMap:RemoveAsync(tostring(p.UserId))
+		end)
+	end
+end
+
+function MatchSessionService.Init(remotesFolder: Folder)
+	if _initialized then return end
+	_initialized = true
+
+	local existing = remotesFolder:FindFirstChild("VS09_ReturnToLobby")
+	local re: RemoteEvent
+	if existing and existing:IsA("RemoteEvent") then
+		re = existing
+	else
+		re = Instance.new("RemoteEvent")
+		re.Name = "VS09_ReturnToLobby"
+		re.Parent = remotesFolder
+	end
+	_returnRemote = re
+
+	re.OnServerEvent:Connect(function(player: Player)
+		local now = os.clock()
+		if now - (_returnCooldown[player] or 0) < 2.0 then
+			return
+		end
+		_returnCooldown[player] = now
+		MatchSessionService.TeleportToLobby(player)
+	end)
+
+	Players.PlayerAdded:Connect(validateJoiner)
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(validateJoiner, p)
+	end
+	Players.PlayerRemoving:Connect(function(p: Player)
+		_returnCooldown[p] = nil
+	end)
+end
+
+return MatchSessionService

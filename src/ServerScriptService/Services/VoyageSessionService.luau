@@ -22,6 +22,7 @@ local DisasterEventService = require(script.Parent:WaitForChild("DisasterEventSe
 local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
 local LifeboatPONRService = require(script.Parent:WaitForChild("LifeboatPONRService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
+local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
 
 local VoyageSessionService = {}
 
@@ -74,6 +75,7 @@ local function ensureRemotes()
 	WeaponCombatService.Init(_remotesFolder)
 	MonsterEventService.Init(_remotesFolder)
 	DisasterEventService.Init(_remotesFolder)
+	MatchSessionService.Init(_remotesFolder)
 	PacingDirectorService.Init(_remotesFolder, function()
 		LifeboatPONRService.TriggerPONR()
 	end)

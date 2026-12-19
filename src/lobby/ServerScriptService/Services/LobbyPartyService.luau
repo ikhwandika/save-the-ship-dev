@@ -190,6 +190,16 @@ function LobbyPartyService.Init(remotesFolder: Folder)
 				_pendingInvites[player.UserId] = nil
 				joinParty(player, payload.PartyId)
 			end
+		elseif act == "DeclineInvite" then
+			_pendingInvites[player.UserId] = nil
+		elseif act == "KickPlayer" and typeof(payload.TargetUserId) == "number" then
+			local party = LobbyPartyService.GetPartyForPlayer(player)
+			if party and party.LeaderUserId == player.UserId and payload.TargetUserId ~= player.UserId then
+				local target = Players:GetPlayerByUserId(payload.TargetUserId)
+				if target then
+					LobbyPartyService.LeaveParty(target)
+				end
+			end
 		end
 	end)
 

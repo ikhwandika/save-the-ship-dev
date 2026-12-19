@@ -6,6 +6,7 @@ local PlaceConfig = {
 	UniverseId = 10788134121,
 	LobbyPlaceId = 138030655940625, -- Start Place: "Selamatkan Kapal" (Social Dock Lobby)
 	GameplayPlaceId = 86179772544852, -- Sub-Place: "SaveTheShip_Permainan"
+	GroupId = 0, -- Set Roblox Group ID here when published to group
 
 	MatchStoreName = "STS_VS09_Matches_v1",
 	ActiveSessionStoreName = "STS_VS09_Sessions_v1",

@@ -3,6 +3,7 @@
 -- Private Party 1-6p), ReserveServer + MemoryStore zero-trust MatchId, TeleportAsync retry,
 -- Reconnect Grace check, and Studio simulation bypass.
 
+local AnalyticsService = game:GetService("AnalyticsService")
 local HttpService = game:GetService("HttpService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
@@ -36,6 +37,15 @@ local _berths: { [BerthKind]: BerthState } = {}
 local _playerBerth: { [Player]: BerthKind } = {}
 local _playerDifficulty: { [Player]: string } = {}
 local _activeSessions: { [number]: { MatchId: string, AccessCode: string } } = {}
+local _lastPartyWarnAt: { [Player]: number } = {}
+
+local function logEvent(player: Player?, eventName: string)
+	pcall(function()
+		if player then
+			AnalyticsService:LogCustomEvent(player, eventName)
+		end
+	end)
+end
 
 local function getMatchMap()
 	local ok, map = pcall(function()
@@ -138,6 +148,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, berthKind
 	local rosterIds = {}
 	for _, p in ipairs(playersList) do
 		table.insert(rosterIds, p.UserId)
+		logEvent(p, "VS09_TeleportInitiated")
 		if _queueRemote then
 			_queueRemote:FireClient(p, {
 				Action = "TeleportStatus",
@@ -216,6 +227,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, berthKind
 
 	if not success then
 		for _, p in ipairs(playersList) do
+			logEvent(p, "VS09_TeleportFailed")
 			if _queueRemote then
 				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "BOARDING FAILED — PLEASE RETRY!", Done = true })
 			end
@@ -231,6 +243,22 @@ local function boardBerth(player: Player, kind: BerthKind)
 
 	if kind == "Solo" and #b.Players >= 1 then
 		return
+	elseif kind == "Party" and _partyService then
+		local party = _partyService.GetPartyForPlayer(player)
+		if party and party.LeaderUserId ~= player.UserId then
+			local now = os.clock()
+			if now - (_lastPartyWarnAt[player] or 0) >= 3.0 then
+				_lastPartyWarnAt[player] = now
+				if _queueRemote then
+					_queueRemote:FireClient(player, {
+						Action = "TeleportStatus",
+						Message = "ONLY PARTY LEADER CAN LAUNCH PRIVATE BERTH!",
+						Done = true,
+					})
+				end
+			end
+			return
+		end
 	elseif #b.Players >= PlaceConfig.MaxPartySize then
 		return
 	end
@@ -238,6 +266,7 @@ local function boardBerth(player: Player, kind: BerthKind)
 	removePlayerFromBerths(player)
 	_playerBerth[player] = kind
 	table.insert(b.Players, player)
+	logEvent(player, "VS09_LobbyBoarded")
 
 	if #b.Players == 1 then
 		local party = if _partyService then _partyService.GetPartyForPlayer(player) else nil
@@ -329,6 +358,11 @@ function DockMatchmakingService.Init(remotesFolder: Folder, partyService: any)
 			if b and not b.Launching and #b.Players >= 1 and (kind == "Solo" or b.Players[1] == player) then
 				b.CountdownLeft = 0
 			end
+		elseif act == "SetSailParty" then
+			local party = if _partyService then _partyService.GetPartyForPlayer(player) else nil
+			if party and party.LeaderUserId == player.UserId then
+				boardBerth(player, "Party")
+			end
 		elseif act == "SetDifficulty" and isValidDifficulty(payload.Difficulty) then
 			_playerDifficulty[player] = payload.Difficulty
 			local kind = _playerBerth[player]
@@ -364,6 +398,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, partyService: any)
 	Players.PlayerRemoving:Connect(function(p: Player)
 		_playerDifficulty[p] = nil
 		_activeSessions[p.UserId] = nil
+		_lastPartyWarnAt[p] = nil
 		removePlayerFromBerths(p)
 	end)
 

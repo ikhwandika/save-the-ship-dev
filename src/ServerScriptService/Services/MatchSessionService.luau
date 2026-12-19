@@ -3,6 +3,7 @@
 -- Reconnect Grace pointer in MemoryStoreService, Studio Dev Start bypass,
 -- and Return-to-Lobby teleport with retry backoff.
 
+local AnalyticsService = game:GetService("AnalyticsService")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,9 +19,20 @@ local MatchSessionService = {}
 local _initialized = false
 local _matchId: string? = nil
 local _rosterLocked = false
+local _expectedRosterCount = 0
+local _arrivedCount = 0
 local _allowedRoster: { [number]: boolean } = {}
+local _arrivedMap: { [number]: boolean } = {}
 local _returnCooldown: { [Player]: number } = {}
 local _returnRemote: RemoteEvent? = nil
+
+local function logEvent(player: Player?, eventName: string)
+	pcall(function()
+		if player then
+			AnalyticsService:LogCustomEvent(player, eventName)
+		end
+	end)
+end
 
 local function getMatchMap()
 	local ok, map = pcall(function()
@@ -109,16 +121,23 @@ local function validateJoiner(player: Player)
 				_matchId = incomingMatchId
 				_rosterLocked = true
 				table.clear(_allowedRoster)
+				_expectedRosterCount = 0
 				if type(record.RosterUserIds) == "table" then
 					for _, uid in ipairs(record.RosterUserIds) do
 						if typeof(uid) == "number" then
 							_allowedRoster[uid] = true
+							_expectedRosterCount += 1
 						end
 					end
 				end
 				if type(record.Difficulty) == "string" then
 					PacingDirectorService.SetDifficulty(record.Difficulty)
 				end
+				if not _arrivedMap[player.UserId] then
+					_arrivedMap[player.UserId] = true
+					_arrivedCount += 1
+				end
+				logEvent(player, "VS09_GameplayArrived")
 				registerActiveSession(player.UserId, incomingMatchId, if type(record.AccessCode) == "string" then record.AccessCode else nil)
 				return
 			end
@@ -136,6 +155,11 @@ local function validateJoiner(player: Player)
 			end)
 			return
 		end
+		if not _arrivedMap[player.UserId] then
+			_arrivedMap[player.UserId] = true
+			_arrivedCount += 1
+		end
+		logEvent(player, "VS09_GameplayArrived")
 		if _matchId then
 			local matchMap = getMatchMap()
 			local accessCode: string? = nil
@@ -148,6 +172,24 @@ local function validateJoiner(player: Player)
 				end
 			end
 			registerActiveSession(player.UserId, _matchId :: string, accessCode)
+		end
+	end
+end
+
+function MatchSessionService.WaitForExpectedCrew(timeoutSec: number)
+	if RunService:IsStudio() then
+		return
+	end
+	local deadline = os.clock() + math.max(3, timeoutSec)
+	while os.clock() < deadline do
+		if _rosterLocked and _expectedRosterCount > 0 and _arrivedCount >= _expectedRosterCount then
+			break
+		end
+		if not _rosterLocked and #Players:GetPlayers() > 0 then
+			-- Wait briefly for first player's TeleportData to resolve
+			task.wait(0.25)
+		else
+			task.wait(0.25)
 		end
 	end
 end

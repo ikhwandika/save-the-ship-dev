@@ -987,11 +987,9 @@ alertRemote.OnClientEvent:Connect(function(payload)
 			showTopPill(string.format("CRASH DOCKED! +%d GOLD (STILL WIN!)", bonus), 4.5, Color3.fromRGB(255, 174, 48))
 		end
 		-- Fire celebratory Victory Flares from Welcome Arch towers!
-		local mw = Workspace:FindFirstChild("MaritimeWorld")
-		local act4 = mw and mw:FindFirstChild("Act4_LighthouseHarbor")
-		local gp = act4 and act4:FindFirstChild("Gameplay")
+		local gp = Workspace:FindFirstChild("Gameplay")
 		if gp then
-			for _, fName in ipairs({ "VictoryFlare_L", "VictoryFlare_R" }) do
+			for _, fName in ipairs({ "VictoryFlare_Port", "VictoryFlare_Stbd" }) do
 				local fl = gp:FindFirstChild(fName)
 				if fl and fl:IsA("BasePart") then
 					local pe = Instance.new("ParticleEmitter")
@@ -1223,9 +1221,8 @@ RunService.RenderStepped:Connect(function()
 
 	-- Live Act 1 Harbor Control Radar rotation & Overhead Departure Board status sync!
 	if z > -600 then
-		local mw = Workspace:FindFirstChild("MaritimeWorld")
-		local act1 = mw and mw:FindFirstChild("Act1_DeparturePort")
-		local radar = act1 and act1:FindFirstChild("Meso") and act1.Meso:FindFirstChild("HarborRadarPivot")
+		local gp = Workspace:FindFirstChild("Gameplay")
+		local radar = gp and gp:FindFirstChild("HarborRadarPivot")
 		if radar and radar:IsA("BasePart") then
 			local bar = radar:FindFirstChild("RadarBar")
 			local ang = now * 1.15
@@ -1233,7 +1230,8 @@ RunService.RenderStepped:Connect(function()
 				bar.CFrame = CFrame.new(radar.Position + Vector3.new(0, 3.0, 0)) * CFrame.Angles(0, ang, 0)
 			end
 		end
-		local depBoard = act1 and act1:FindFirstChild("Gameplay") and act1.Gameplay:FindFirstChild("DepartureBoardGantry")
+		local dockFolder = gp and gp:FindFirstChild("DockParts")
+		local depBoard = dockFolder and dockFolder:FindFirstChild("DepartureBoardGantry")
 		local dGui = depBoard and depBoard:FindFirstChild("DepartureGui")
 		local dStatus = dGui and dGui:FindFirstChild("Status")
 		if dStatus and dStatus:IsA("TextLabel") then
@@ -1312,10 +1310,8 @@ RunService.RenderStepped:Connect(function()
 	end
 	if z < -2600 then
 		if not (cachedLhPivot and cachedLhPivot.Parent) then
-			local mw = Workspace:FindFirstChild("MaritimeWorld")
-			local act4 = mw and mw:FindFirstChild("Act4_LighthouseHarbor")
-			local lhLit = act4 and act4:FindFirstChild("Lighting")
-			local p = lhLit and lhLit:FindFirstChild("LighthouseBeamPivot")
+			local gp = Workspace:FindFirstChild("Gameplay")
+			local p = gp and gp:FindFirstChild("LighthouseBeamPivot")
 			if p and p:IsA("BasePart") then
 				cachedLhPivot = p
 				table.clear(cachedLhCones)

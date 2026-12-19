@@ -538,20 +538,17 @@ local function rebuildVesselCache(vessel: Model)
 		end
 	end
 
-	local mw = Workspace:FindFirstChild("MaritimeWorld")
-	if mw then
-		local act1 = mw:FindFirstChild("Act1_DeparturePort")
-		local gp1 = act1 and act1:FindFirstChild("Gameplay")
-		if gp1 then
-			for _, p in ipairs(gp1:GetChildren()) do
+	local gp = Workspace:FindFirstChild("Gameplay")
+	if gp then
+		local dockFolder = gp:FindFirstChild("DockParts")
+		if dockFolder then
+			for _, p in ipairs(dockFolder:GetChildren()) do
 				if p:IsA("BasePart") then
 					table.insert(cachedDockParts, p)
 				end
 			end
 		end
-		local act4 = mw:FindFirstChild("Act4_LighthouseHarbor")
-		local gp4 = act4 and act4:FindFirstChild("Gameplay")
-		cachedBerthZone = if gp4 then gp4:FindFirstChild("HarborBerthZone") :: BasePart? else nil
+		cachedBerthZone = gp:FindFirstChild("HarborBerthZone") :: BasePart?
 	end
 end
 

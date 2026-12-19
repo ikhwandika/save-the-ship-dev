@@ -24,6 +24,8 @@ local braceRemote = remotes:WaitForChild("VS06_SetBracing") :: RemoteEvent
 
 -- Bind to rebuilt physical StarterGui.VS06_DisasterHUD
 local disGui = playerGui:WaitForChild("VS06_DisasterHUD", 15) :: ScreenGui
+local routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
+local objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
 local topPill = disGui:WaitForChild("TopAlertPill") :: Frame
 local pillAccent = topPill:WaitForChild("AccentBar") :: Frame
 local pillText = topPill:WaitForChild("AlertText") :: TextLabel
@@ -1120,6 +1122,17 @@ local lastBiomeCheckAt = 0
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
+
+	if topPill.Visible then
+		if not (objPillRef and objPillRef.Parent) then
+			routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
+			objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
+		end
+		local targetY = if objPillRef and objPillRef.Visible then 78 else 48
+		if topPill.Position.Y.Offset ~= targetY then
+			topPill.Position = UDim2.new(0.5, 0, 0, targetY)
+		end
+	end
 
 	-- Keep 3D rain centered above player/camera
 	if rainPart and rainPart.Parent and cam then

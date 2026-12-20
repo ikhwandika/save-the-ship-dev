@@ -808,11 +808,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 		diagPill.BackgroundColor3 = Color3.fromRGB(186, 134, 24)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 224, 102)
 		diagLbl.Text = "THROTTLE AT STOP - DRAG LEVER UP [W] TO SAIL!"
-	elseif autoLeft > 0.1 then
-		diagPill.Visible = true
-		diagPill.BackgroundColor3 = Color3.fromRGB(30, 144, 178)
-		diagLbl.TextColor3 = Color3.fromRGB(118, 224, 255)
-		diagLbl.Text = "ANCHOR DROPPED - SAFE TO REPAIR!"
 	else
 		diagPill.Visible = false
 	end

@@ -109,8 +109,7 @@ if legacyZone and legacyZone:IsA("GuiObject") then
 end
 
 local function isMobileTouch(): boolean
-	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
-		or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+	return UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
 -- Dedicated Chunky Stud Mobile Action Button inside VS05_MiniGameHUD (zero conflict with VS06WeaponClient!)

@@ -179,8 +179,7 @@ local function refreshWeaponUI()
 	ammoLbl.TextColor3 = if reloading then UITheme.Colors.GlossGold elseif ammo == 0 then UITheme.Colors.GlossRed else UITheme.Colors.White
 
 	local isWeapon = (slot == "Weapon")
-	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-		or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 	weaponZone.Visible = isWeapon and isTouch and not inMiniGame
 	if isWeapon and isTouch and not inMiniGame then

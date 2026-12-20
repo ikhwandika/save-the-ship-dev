@@ -235,6 +235,7 @@ end
 
 -- Raycast Aim + Soft Aim-Assist toward Abyssal Kraken (Head/Tentacles) & Barnacle Crabs
 local function fireActiveWeapon()
+	if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then return end
 	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then return end
 	if localPlayer:GetAttribute("VS02_IsHelmsman") == true or localPlayer:GetAttribute("VS07_InLifeboat") == true then return end
 	local cam = Workspace.CurrentCamera

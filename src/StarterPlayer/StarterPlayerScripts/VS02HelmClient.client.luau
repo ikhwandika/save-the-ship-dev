@@ -225,6 +225,7 @@ local helmTrack: AnimationTrack? = nil
 local baseWheelC0: CFrame? = nil
 local baseLeverC0: CFrame? = nil
 local visualWheelAngle = 0
+local uiWheelRot = 0
 local visualLeverAngle = 0
 
 local function isHelmsman(): boolean
@@ -337,7 +338,7 @@ UserInputService.InputChanged:Connect(function(i: InputObject)
 		local delta = ang - lastWheelAng
 		if delta > math.pi then delta -= 2 * math.pi elseif delta < -math.pi then delta += 2 * math.pi end
 		lastWheelAng = ang
-		wheelDragAccum = math.clamp(wheelDragAccum + delta / math.rad(110), -1, 1)
+		wheelDragAccum = math.clamp(wheelDragAccum + delta / math.rad(270), -1, 1)
 		buttonSteer = wheelDragAccum
 		sendHelmInput()
 	end
@@ -594,7 +595,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if props then
 		local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
 		local srvThr = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
-		visualWheelAngle += (smoothSteer * math.rad(220) - visualWheelAngle) * math.min(1, dt * 8)
+		visualWheelAngle += (smoothSteer * math.rad(1080) - visualWheelAngle) * math.min(1, dt * 8)
 		visualLeverAngle += (math.clamp(srvThr, -1.0, 1.3) * math.rad(54) - visualLeverAngle) * math.min(1, dt * 10)
 
 		local wheel = props:FindFirstChild("BridgeShipWheel")
@@ -739,7 +740,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
 	if wheelGraphic then
-		wheelGraphic.Rotation = smoothSteer * 125
+		uiWheelRot += (smoothSteer * 1080 - uiWheelRot) * math.min(1, dt * 10)
+		wheelGraphic.Rotation = uiWheelRot
 	end
 	if rudderStatus then
 		local pctSteer = math.floor(math.abs(smoothSteer) * 100 + 0.5)

@@ -134,7 +134,7 @@ end
 
 local function setBigButtonStyle(text: string, palette: UITheme.GlossyColor)
 	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	local cleanText = text:gsub("%[SPACE%]", if isTouch then "[JUMP]" else "[SPACE]")
+	local cleanText = text:gsub("%[SPACE%]", if isTouch then "[FIRE]" else "[SPACE]")
 	if actionHintLbl then
 		actionHintLbl.Text = cleanText
 	end
@@ -799,19 +799,27 @@ local function setJumpLocked(locked: boolean)
 			Enum.KeyCode.Space,
 			Enum.KeyCode.ButtonA
 		)
-		-- Intercept native mobile TouchGui JumpButton so mobile players tap/hold JumpButton to play minigame!
-		local touchGui = playerGui:FindFirstChild("TouchGui")
-		local jumpBtn = if touchGui then touchGui:FindFirstChild("JumpButton", true) else nil
-		if jumpBtn and jumpBtn:IsA("GuiObject") then
-			bindJumpButtonObj(jumpBtn)
-		elseif UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-			task.spawn(function()
-				local tg = playerGui:WaitForChild("TouchGui", 3)
-				local jb = if tg then tg:WaitForChild("JumpButton", 3) else nil
-				if jumpSinkBound and jb and jb:IsA("GuiObject") then
-					bindJumpButtonObj(jb)
-				end
-			end)
+		-- Bind mobile WeaponActionZone.Btn_Fire (bottom-right) so mobile players tap/hold Fire button to play minigame!
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+			local toolHud = playerGui:FindFirstChild("VS05_ToolHUD")
+			local wz = if toolHud then toolHud:FindFirstChild("WeaponActionZone") else nil
+			local fBtn = if wz then wz:FindFirstChild("Btn_Fire") else nil
+			local rBtn = if wz then wz:FindFirstChild("Btn_Reload") else nil
+			if wz and wz:IsA("GuiObject") and fBtn and fBtn:IsA("GuiObject") then
+				wz.Visible = true
+				if rBtn and rBtn:IsA("GuiObject") then rBtn.Visible = false end
+				if fBtn:IsA("TextButton") then fBtn.Text = "ACTION!" end
+				table.insert(touchJumpConns, fBtn.InputBegan:Connect(function(inp)
+					if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+						fireMinigameInput(true)
+					end
+				end))
+				table.insert(touchJumpConns, fBtn.InputEnded:Connect(function(inp)
+					if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+						fireMinigameInput(false)
+					end
+				end))
+			end
 		end
 	elseif not locked and jumpSinkBound then
 		jumpSinkBound = false
@@ -820,6 +828,17 @@ local function setJumpLocked(locked: boolean)
 			c:Disconnect()
 		end
 		table.clear(touchJumpConns)
+		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+			local toolHud = playerGui:FindFirstChild("VS05_ToolHUD")
+			local wz = if toolHud then toolHud:FindFirstChild("WeaponActionZone") else nil
+			local fBtn = if wz then wz:FindFirstChild("Btn_Fire") else nil
+			local rBtn = if wz then wz:FindFirstChild("Btn_Reload") else nil
+			if fBtn and fBtn:IsA("TextButton") then fBtn.Text = "FIRE" end
+			if rBtn and rBtn:IsA("GuiObject") then rBtn.Visible = true end
+			if wz and wz:IsA("GuiObject") then
+				wz.Visible = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon")
+			end
+		end
 	end
 end
 

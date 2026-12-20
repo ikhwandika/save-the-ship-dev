@@ -132,10 +132,10 @@ local function setShipFloodlights(enabled: boolean)
 	folder.Parent = vessel
 
 	local mounts = {
-		{ Pos = Vector3.new(0, 26, -24), Color = Color3.fromRGB(255, 226, 170), Range = 78, Bright = 3.2 },
-		{ Pos = Vector3.new(-24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 68, Bright = 2.8 },
-		{ Pos = Vector3.new(24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 68, Bright = 2.8 },
-		{ Pos = Vector3.new(0, 24, 28), Color = Color3.fromRGB(255, 218, 160), Range = 72, Bright = 2.6 },
+		{ Pos = Vector3.new(0, 26, -24), Color = Color3.fromRGB(255, 226, 170), Range = 72, Bright = 1.8 },
+		{ Pos = Vector3.new(-24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 62, Bright = 1.5 },
+		{ Pos = Vector3.new(24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 62, Bright = 1.5 },
+		{ Pos = Vector3.new(0, 24, 28), Color = Color3.fromRGB(255, 218, 160), Range = 66, Bright = 1.4 },
 	}
 	for i, m in ipairs(mounts) do
 		local lamp = Instance.new("Part")
@@ -280,23 +280,27 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		rainRate = 220
 	elseif mode == "AbyssalBoss" then
 		floodOn = true
-		bright *= 0.80
-		dens = math.min(0.48, dens + 0.10)
-		haze = math.min(2.6, haze + 0.9)
-		aCol = aCol:Lerp(Color3.fromRGB(58, 78, 102), 0.72)
-		aDec = aDec:Lerp(Color3.fromRGB(26, 38, 54), 0.72)
-		sat -= 0.18; cont += 0.10
-		tint = tint:Lerp(Color3.fromRGB(204, 226, 246), 0.60)
+		bright *= 0.42
+		amb = amb:Lerp(Color3.fromRGB(28, 38, 56), 0.72)
+		outAmb = outAmb:Lerp(Color3.fromRGB(36, 48, 70), 0.72)
+		dens = math.min(0.62, dens + 0.18)
+		haze = math.min(3.2, haze + 1.2)
+		aCol = aCol:Lerp(Color3.fromRGB(44, 62, 86), 0.80)
+		aDec = aDec:Lerp(Color3.fromRGB(18, 28, 42), 0.80)
+		sat -= 0.25; cont += 0.14
+		tint = tint:Lerp(Color3.fromRGB(178, 206, 236), 0.65)
 		rainRate = 260
 	elseif mode == "AbyssalEnrage" then
 		floodOn = true
-		bright *= 0.76
-		dens = math.min(0.50, dens + 0.12)
-		haze = math.min(2.8, haze + 1.1)
-		aCol = aCol:Lerp(Color3.fromRGB(82, 54, 66), 0.75)
-		aDec = aDec:Lerp(Color3.fromRGB(38, 22, 30), 0.75)
-		sat -= 0.16; cont += 0.12
-		tint = tint:Lerp(Color3.fromRGB(242, 206, 212), 0.60)
+		bright *= 0.36
+		amb = amb:Lerp(Color3.fromRGB(34, 24, 38), 0.75)
+		outAmb = outAmb:Lerp(Color3.fromRGB(44, 28, 42), 0.75)
+		dens = math.min(0.66, dens + 0.22)
+		haze = math.min(3.5, haze + 1.4)
+		aCol = aCol:Lerp(Color3.fromRGB(68, 40, 52), 0.82)
+		aDec = aDec:Lerp(Color3.fromRGB(28, 16, 24), 0.82)
+		sat -= 0.22; cont += 0.16
+		tint = tint:Lerp(Color3.fromRGB(224, 178, 188), 0.65)
 		rainRate = 320
 	end
 

@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local Trove = require(Shared:WaitForChild("Trove"))
 
@@ -345,14 +346,14 @@ function VoyageSessionService.Init()
 	end
 
 	_ragdollRemote.OnServerEvent:Connect(function(player: Player)
-		if _phase ~= "VOYAGE" or isRateLimited(player) then
+		if not FeatureFlags.IsDevAuthorized(player) or _phase ~= "VOYAGE" or isRateLimited(player) then
 			return
 		end
 		ShipPhysicsRagdollService.TriggerRagdoll(player, 1.8, Vector3.new(10, 14, -6))
 	end)
 
 	_resetRemote.OnServerEvent:Connect(function(player: Player)
-		if isRateLimited(player) then
+		if not FeatureFlags.IsDevAuthorized(player) or isRateLimited(player) then
 			return
 		end
 		VoyageSessionService.ResetRound()

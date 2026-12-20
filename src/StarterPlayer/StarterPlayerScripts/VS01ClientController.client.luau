@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -320,59 +321,67 @@ RunService.PreSimulation:Connect(function()
 	lastShipCF = currentCF
 end)
 
--- Bind directly to physical StarterGui.VS01_DebugHUD (Chunky Stud Style)
+-- Bind directly to physical StarterGui.VS01_DebugHUD (Studio + Owner only!)
+local isDevUser = FeatureFlags.IsDevAuthorized(localPlayer)
 local screenGui = playerGui:WaitForChild("VS01_DebugHUD", 15) :: ScreenGui
-UIManager.RegisterScreenGui(screenGui)
+local statusLabel: TextLabel? = nil
 
-local devPill = screenGui:WaitForChild("HUD_DevDrawer") :: TextButton
-local panel = screenGui:WaitForChild("DrawerPanel") :: Frame
-local closeDrawerBtn = panel:WaitForChild("Btn_Close") :: TextButton
-local drawerBody = panel:FindFirstChild("InnerBody", true) :: Frame
-local statusLabel = drawerBody:WaitForChild("StatusLabel") :: TextLabel
-local ragdollBtn = drawerBody:WaitForChild("RagdollBtn") :: TextButton
-local resetBtn = drawerBody:WaitForChild("ResetBtn") :: TextButton
-local leakBtn = drawerBody:WaitForChild("LeakBtn") :: TextButton
-local engBtn = drawerBody:WaitForChild("Crisis_Engine") :: TextButton
-local pwrBtn = drawerBody:WaitForChild("Crisis_Electrical") :: TextButton
-local fireBtn = drawerBody:WaitForChild("Crisis_Fire") :: TextButton
-local krakenBtn = drawerBody:FindFirstChild("Event_Kraken") :: TextButton?
-local crabsBtn = drawerBody:FindFirstChild("Event_Crabs") :: TextButton?
-local lightBtn = drawerBody:FindFirstChild("Event_Lightning") :: TextButton?
-local waveBtn = drawerBody:FindFirstChild("Event_RogueWave") :: TextButton?
+if not isDevUser then
+	screenGui.Enabled = false
+else
+	UIManager.RegisterScreenGui(screenGui)
+	local devPill = screenGui:WaitForChild("HUD_DevDrawer") :: TextButton
+	local panel = screenGui:WaitForChild("DrawerPanel") :: Frame
+	local closeDrawerBtn = panel:WaitForChild("Btn_Close") :: TextButton
+	local drawerBody = panel:FindFirstChild("InnerBody", true) :: Frame
+	statusLabel = drawerBody:WaitForChild("StatusLabel") :: TextLabel
+	local ragdollBtn = drawerBody:WaitForChild("RagdollBtn") :: TextButton
+	local resetBtn = drawerBody:WaitForChild("ResetBtn") :: TextButton
+	local leakBtn = drawerBody:WaitForChild("LeakBtn") :: TextButton
+	local engBtn = drawerBody:WaitForChild("Crisis_Engine") :: TextButton
+	local pwrBtn = drawerBody:WaitForChild("Crisis_Electrical") :: TextButton
+	local fireBtn = drawerBody:WaitForChild("Crisis_Fire") :: TextButton
+	local krakenBtn = drawerBody:FindFirstChild("Event_Kraken") :: TextButton?
+	local crabsBtn = drawerBody:FindFirstChild("Event_Crabs") :: TextButton?
+	local lightBtn = drawerBody:FindFirstChild("Event_Lightning") :: TextButton?
+	local waveBtn = drawerBody:FindFirstChild("Event_RogueWave") :: TextButton?
 
-devPill.Activated:Connect(function()
-	Sfx.play("ui_click", nil, 0.08)
-	panel.Visible = not panel.Visible
-end)
-closeDrawerBtn.Activated:Connect(function()
-	Sfx.play("ui_click", nil, 0.08)
-	panel.Visible = false
-end)
-ragdollBtn.Activated:Connect(function() ragdollRemote:FireServer() end)
-resetBtn.Activated:Connect(function() resetRemote:FireServer() end)
-leakBtn.Activated:Connect(function() leakRemote:FireServer() end)
-engBtn.Activated:Connect(function() crisisRemote:FireServer("Engine") end)
-pwrBtn.Activated:Connect(function() crisisRemote:FireServer("Electrical") end)
-fireBtn.Activated:Connect(function() crisisRemote:FireServer("Fire") end)
-if krakenBtn then krakenBtn.Activated:Connect(function() eventRemote:FireServer("Kraken") end) end
-if crabsBtn then crabsBtn.Activated:Connect(function() eventRemote:FireServer("Crabs") end) end
-if lightBtn then lightBtn.Activated:Connect(function() eventRemote:FireServer("Lightning") end) end
-if waveBtn then waveBtn.Activated:Connect(function() eventRemote:FireServer("RogueWave") end) end
+	devPill.Activated:Connect(function()
+		Sfx.play("ui_click", nil, 0.08)
+		panel.Visible = not panel.Visible
+	end)
+	closeDrawerBtn.Activated:Connect(function()
+		Sfx.play("ui_click", nil, 0.08)
+		panel.Visible = false
+	end)
+	ragdollBtn.Activated:Connect(function() ragdollRemote:FireServer() end)
+	resetBtn.Activated:Connect(function() resetRemote:FireServer() end)
+	leakBtn.Activated:Connect(function() leakRemote:FireServer() end)
+	engBtn.Activated:Connect(function() crisisRemote:FireServer("Engine") end)
+	pwrBtn.Activated:Connect(function() crisisRemote:FireServer("Electrical") end)
+	fireBtn.Activated:Connect(function() crisisRemote:FireServer("Fire") end)
+	if krakenBtn then krakenBtn.Activated:Connect(function() eventRemote:FireServer("Kraken") end) end
+	if crabsBtn then crabsBtn.Activated:Connect(function() eventRemote:FireServer("Crabs") end) end
+	if lightBtn then lightBtn.Activated:Connect(function() eventRemote:FireServer("Lightning") end) end
+	if waveBtn then waveBtn.Activated:Connect(function() eventRemote:FireServer("RogueWave") end) end
+end
 
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) ~= "table" then
 		return
 	end
 	currentWaterLevel = snap.WaterLevel or 0
-	statusLabel.Text = string.format(
-		"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
-		snap.RoundId or 0,
-		tostring(snap.Phase or "?"),
-		snap.DistanceZ or 0,
-		snap.Speed or 0,
-		if carryActive then "ON" else "OFF",
-		snap.RollDeg or 0,
-		snap.PitchDeg or 0,
-		snap.OOBRecoveries or 0
-	)
+	if statusLabel then
+		statusLabel.Text = string.format(
+			"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
+			snap.RoundId or 0,
+			tostring(snap.Phase or "?"),
+			snap.DistanceZ or 0,
+			snap.Speed or 0,
+			if carryActive then "ON" else "OFF",
+			snap.RollDeg or 0,
+			snap.PitchDeg or 0,
+			snap.OOBRecoveries or 0
+		)
+	end
 end)

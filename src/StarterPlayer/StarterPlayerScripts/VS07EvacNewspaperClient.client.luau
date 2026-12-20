@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 
 local localPlayer = Players.LocalPlayer
@@ -59,21 +60,23 @@ local topPill = if disGui then disGui:FindFirstChild("TopAlertPill") :: Frame? e
 local pillText = if topPill then topPill:FindFirstChild("AlertText") :: TextLabel? else nil
 local pillAccent = if topPill then topPill:FindFirstChild("AccentBar") :: Frame? else nil
 
--- Bind DEV QA buttons in VS01_DebugHUD
-task.spawn(function()
-	local dbg = playerGui:WaitForChild("VS01_DebugHUD", 10)
-	local drawer = dbg and dbg:FindFirstChild("DrawerPanel")
-	if drawer then
-		local bPonr = drawer:FindFirstChild("Btn_ForcePONR")
-		if bPonr and bPonr:IsA("TextButton") then
-			bPonr.Activated:Connect(function() Sfx.play("ui_click", nil, 0.08); devOutcomeRemote:FireServer("ForcePONR") end)
+-- Bind DEV QA buttons in VS01_DebugHUD (Studio + Owner only!)
+if FeatureFlags.IsDevAuthorized(localPlayer) then
+	task.spawn(function()
+		local dbg = playerGui:WaitForChild("VS01_DebugHUD", 10)
+		local drawer = dbg and dbg:FindFirstChild("DrawerPanel")
+		if drawer then
+			local bPonr = drawer:FindFirstChild("Btn_ForcePONR")
+			if bPonr and bPonr:IsA("TextButton") then
+				bPonr.Activated:Connect(function() Sfx.play("ui_click", nil, 0.08); devOutcomeRemote:FireServer("ForcePONR") end)
+			end
+			local bWin = drawer:FindFirstChild("Btn_ForceWin")
+			if bWin and bWin:IsA("TextButton") then
+				bWin.Activated:Connect(function() Sfx.play("ui_click", nil, 0.08); devOutcomeRemote:FireServer("ForceWin") end)
+			end
 		end
-		local bWin = drawer:FindFirstChild("Btn_ForceWin")
-		if bWin and bWin:IsA("TextButton") then
-			bWin.Activated:Connect(function() Sfx.play("ui_click", nil, 0.08); devOutcomeRemote:FireServer("ForceWin") end)
-		end
-	end
-end)
+	end)
+end
 
 local ponrActive = false
 local ponrEndAt = 0

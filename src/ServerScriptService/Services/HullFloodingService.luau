@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
@@ -198,6 +199,9 @@ function HullFloodingService.Init(remotesFolder: Folder)
 	end)
 
 	leakTestRemote.OnServerEvent:Connect(function(player: Player)
+		if not FeatureFlags.IsDevAuthorized(player) then
+			return
+		end
 		local now = os.clock()
 		if now - (_lastLeakTestAt[player] or 0) < ShipConfig.RemoteCooldownSec then
 			return

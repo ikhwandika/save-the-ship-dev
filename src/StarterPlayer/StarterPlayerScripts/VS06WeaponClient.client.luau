@@ -182,13 +182,20 @@ local function refreshWeaponUI()
 	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	weaponZone.Visible = isWeapon and isTouch
 	if isWeapon and isTouch then
-		-- Position WeaponActionZone cleanly LEFT of native TouchGui JumpButton (zero overlap on phone & tablet!)
+		-- Position WeaponActionZone cleanly LEFT of native TouchGui JumpButton, converting coordinate spaces
+		-- so it never drifts toward the center of the screen under CoreUISafeInsets!
+		weaponZone.AnchorPoint = Vector2.new(1, 1)
 		local tg = playerGui:FindFirstChild("TouchGui")
 		local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
-		if jb and jb:IsA("GuiObject") then
-			local p, s = jb.AbsolutePosition, jb.AbsoluteSize
-			weaponZone.AnchorPoint = Vector2.new(1, 1)
-			weaponZone.Position = UDim2.fromOffset(p.X - 12, p.Y + s.Y)
+		local cam = Workspace.CurrentCamera
+		local vpX = if cam then cam.ViewportSize.X else 1280
+		if jb and jb:IsA("GuiObject") and jb.Visible and jb.AbsoluteSize.X > 10 and jb.AbsolutePosition.X > vpX * 0.55 then
+			local guiOrigin = toolGui.AbsolutePosition
+			local relRight = (jb.AbsolutePosition.X - guiOrigin.X) - 12
+			local relBottom = (jb.AbsolutePosition.Y + jb.AbsoluteSize.Y) - guiOrigin.Y
+			weaponZone.Position = UDim2.fromOffset(relRight, relBottom)
+		else
+			weaponZone.Position = UDim2.new(1, -110, 1, -24)
 		end
 	end
 	aimCrosshair.Visible = isWeapon

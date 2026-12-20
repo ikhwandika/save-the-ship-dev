@@ -229,20 +229,18 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	b.Name = "VS08_SmartBeam"
 	b.Attachment0 = a0
 	b.Attachment1 = a1
-	b.Texture = "rbxassetid://446111271" -- Animated flowing directional chevron trail!
-	b.TextureMode = Enum.TextureMode.Wrap
-	b.TextureLength = 3.8
-	b.TextureSpeed = 2.8
-	b.Width0 = 1.15
-	b.Width1 = 1.65
+	-- Self-contained glowing directional beam (no external rbxassetid that can fail on live servers!)
+	b.Texture = ""
+	b.Width0 = 0.65
+	b.Width1 = 0.95
 	b.FaceCamera = true
 	b.LightEmission = 1.0
 	b.LightInfluence = 0
 	b.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1.0),
-		NumberSequenceKeypoint.new(0.12, 0.10),
-		NumberSequenceKeypoint.new(0.85, 0.14),
-		NumberSequenceKeypoint.new(1, 0.65),
+		NumberSequenceKeypoint.new(0, 0.85),
+		NumberSequenceKeypoint.new(0.10, 0.15),
+		NumberSequenceKeypoint.new(0.85, 0.18),
+		NumberSequenceKeypoint.new(1, 0.55),
 	})
 	b.Enabled = false
 	b.Parent = bp
@@ -726,7 +724,8 @@ local function updateSignposting(now: number)
 	if not (vessel and vessel:IsA("Model")) then
 		return
 	end
-	if cachedVessel ~= vessel then
+	-- StreamingEnabled fix: retry cache rebuild until essential vessel colliders/racks have replicated!
+	if cachedVessel ~= vessel or not cachedHelmPart or not cachedEnginePart or not cachedElecPart or not cachedPumpPart or #cachedRacks == 0 then
 		rebuildVesselCache(vessel)
 	end
 

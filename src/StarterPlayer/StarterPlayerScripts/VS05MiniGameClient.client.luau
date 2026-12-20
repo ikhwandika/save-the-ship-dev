@@ -717,6 +717,9 @@ end
 -- Unified Space (PC) + TouchGui JumpButton (Mobile) Action Handler with Jump Lock (ZERO camera jitter!)
 local jumpSinkBound = false
 local touchJumpConns: { RBXScriptConnection } = {}
+local savedJumpPower: number? = nil
+local savedJumpHeight: number? = nil
+local savedUseJumpPower: boolean? = nil
 
 local function fireMinigameInput(isBegin: boolean)
 	if not screenGui.Enabled then
@@ -735,13 +738,48 @@ local function fireMinigameInput(isBegin: boolean)
 	end
 end
 
+local function bindJumpButtonObj(jumpBtn: GuiObject)
+	jumpBtn.Visible = true
+	table.insert(touchJumpConns, jumpBtn.InputBegan:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			fireMinigameInput(true)
+		end
+	end))
+	table.insert(touchJumpConns, jumpBtn.InputEnded:Connect(function(inp)
+		if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+			fireMinigameInput(false)
+		end
+	end))
+end
+
 local function setJumpLocked(locked: boolean)
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	if hum then
-		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, not locked)
+		-- Keep Jumping state ENABLED so Roblox TouchGui.JumpButton stays VISIBLE on mobile!
+		-- Zero JumpPower/JumpHeight instead so pressing Space/JumpButton causes ZERO physical jump or camera jitter.
 		if locked then
+			if savedJumpPower == nil then
+				savedUseJumpPower = hum.UseJumpPower
+				savedJumpPower = hum.JumpPower
+				savedJumpHeight = hum.JumpHeight
+			end
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+			hum.JumpPower = 0
+			hum.JumpHeight = 0
 			hum.Jump = false
+		else
+			if savedJumpPower ~= nil then
+				if savedUseJumpPower ~= nil then
+					hum.UseJumpPower = savedUseJumpPower
+				end
+				hum.JumpPower = savedJumpPower
+				hum.JumpHeight = savedJumpHeight or 7.2
+				savedJumpPower = nil
+				savedJumpHeight = nil
+				savedUseJumpPower = nil
+			end
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 		end
 	end
 	if locked and not jumpSinkBound then
@@ -765,16 +803,15 @@ local function setJumpLocked(locked: boolean)
 		local touchGui = playerGui:FindFirstChild("TouchGui")
 		local jumpBtn = if touchGui then touchGui:FindFirstChild("JumpButton", true) else nil
 		if jumpBtn and jumpBtn:IsA("GuiObject") then
-			table.insert(touchJumpConns, jumpBtn.InputBegan:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-					fireMinigameInput(true)
+			bindJumpButtonObj(jumpBtn)
+		elseif UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+			task.spawn(function()
+				local tg = playerGui:WaitForChild("TouchGui", 3)
+				local jb = if tg then tg:WaitForChild("JumpButton", 3) else nil
+				if jumpSinkBound and jb and jb:IsA("GuiObject") then
+					bindJumpButtonObj(jb)
 				end
-			end))
-			table.insert(touchJumpConns, jumpBtn.InputEnded:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-					fireMinigameInput(false)
-				end
-			end))
+			end)
 		end
 	elseif not locked and jumpSinkBound then
 		jumpSinkBound = false

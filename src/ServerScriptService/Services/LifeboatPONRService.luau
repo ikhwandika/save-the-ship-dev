@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
@@ -548,8 +549,11 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 		end
 	end)
 
-	-- DEV QA buttons: ForcePONR & ForceWin
-	devRemote.OnServerEvent:Connect(function(_player: Player, kind: any)
+	-- DEV QA buttons: ForcePONR & ForceWin (Studio + Owner only)
+	devRemote.OnServerEvent:Connect(function(player: Player, kind: any)
+		if not FeatureFlags.IsDevAuthorized(player) then
+			return
+		end
 		if kind == "ForcePONR" then
 			LifeboatPONRService.TriggerPONR()
 		elseif kind == "ForceWin" then

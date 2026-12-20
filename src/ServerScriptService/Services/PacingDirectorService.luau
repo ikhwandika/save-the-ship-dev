@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
@@ -81,7 +82,7 @@ function PacingDirectorService.Init(remotesFolder: Folder, onSuperstormExpired: 
 	end
 
 	r.OnServerEvent:Connect(function(player: Player, kind: any)
-		if type(kind) ~= "string" then
+		if not FeatureFlags.IsDevAuthorized(player) or type(kind) ~= "string" then
 			return
 		end
 		local now = os.clock()

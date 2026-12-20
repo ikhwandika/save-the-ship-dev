@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
@@ -225,7 +226,7 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 	end
 
 	remote.OnServerEvent:Connect(function(player: Player, kind: any)
-		if typeof(kind) ~= "string" then
+		if not FeatureFlags.IsDevAuthorized(player) or typeof(kind) ~= "string" then
 			return
 		end
 		local now = os.clock()

@@ -180,8 +180,10 @@ local function refreshWeaponUI()
 
 	local isWeapon = (slot == "Weapon")
 	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	weaponZone.Visible = isWeapon and isTouch
-	if isWeapon and isTouch then
+		or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+	weaponZone.Visible = isWeapon and isTouch and not inMiniGame
+	if isWeapon and isTouch and not inMiniGame then
 		-- Position WeaponActionZone cleanly LEFT of native TouchGui JumpButton, converting coordinate spaces
 		-- so it never drifts toward the center of the screen under CoreUISafeInsets!
 		weaponZone.AnchorPoint = Vector2.new(1, 1)
@@ -198,7 +200,7 @@ local function refreshWeaponUI()
 			weaponZone.Position = UDim2.new(1, -110, 1, -24)
 		end
 	end
-	aimCrosshair.Visible = isWeapon
+	aimCrosshair.Visible = isWeapon and not inMiniGame
 	if not isWeapon then
 		isAdsHeld = false
 	end
@@ -215,6 +217,7 @@ end
 localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshWeaponUI)
 localPlayer:GetAttributeChangedSignal("VS06_Ammo"):Connect(refreshWeaponUI)
 localPlayer:GetAttributeChangedSignal("VS06_Reloading"):Connect(refreshWeaponUI)
+localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshWeaponUI)
 refreshWeaponUI()
 
 -- Resolve primary shootable BasePart on any Dark Abyssal Blender monster model
@@ -391,7 +394,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		reloadFill.Size = UDim2.fromScale(frac, 1)
 	end
 
-	local isBlocked = (localPlayer:GetAttribute("VS02_IsHelmsman") == true) or (localPlayer:GetAttribute("VS07_InLifeboat") == true)
+	local isBlocked = (localPlayer:GetAttribute("VS02_IsHelmsman") == true)
+		or (localPlayer:GetAttribute("VS07_InLifeboat") == true)
+		or (tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "")
 	local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon") and not isBlocked
 	aimCrosshair.Visible = isWeapon
 	local char = localPlayer.Character

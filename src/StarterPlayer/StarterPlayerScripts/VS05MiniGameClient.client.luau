@@ -108,6 +108,44 @@ if legacyZone and legacyZone:IsA("GuiObject") then
 	legacyZone.Visible = false
 end
 
+local function isMobileTouch(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled)
+end
+
+-- Dedicated Chunky Stud Mobile Action Button inside VS05_MiniGameHUD (zero conflict with VS06WeaponClient!)
+local mobileActionBtn, mobileActionLbl = UITheme.MakeGlossyButton(
+	"Btn_MobileMiniGameAction",
+	"ACTION!",
+	"Orange",
+	UDim2.fromOffset(144, 144),
+	26
+)
+mobileActionBtn.AnchorPoint = Vector2.new(1, 1)
+mobileActionBtn.Position = UDim2.new(1, -28, 1, -28)
+mobileActionBtn.ZIndex = 20
+mobileActionBtn.Visible = false
+mobileActionBtn.Parent = screenGui
+local mobileBtnFace = mobileActionBtn:FindFirstChild("Face") :: Frame?
+local mobileBtnGrad = if mobileBtnFace then mobileBtnFace:FindFirstChildOfClass("UIGradient") else nil
+local mobileBtnCorner = mobileActionBtn:FindFirstChildOfClass("UICorner")
+if mobileBtnCorner then
+	mobileBtnCorner.CornerRadius = UDim.new(0.5, 0)
+end
+if mobileBtnFace then
+	local fc = mobileBtnFace:FindFirstChildOfClass("UICorner")
+	if fc then
+		fc.CornerRadius = UDim.new(0.5, 0)
+	end
+end
+
+local MOBILE_PALETTE_RAMPS: { [string]: { Top: Color3, Bot: Color3, Bevel: Color3 } } = {
+	Green = { Top = UITheme.Colors.GlossGreen, Bot = UITheme.Colors.GlossGreenBot, Bevel = UITheme.Colors.GlossGreenDark },
+	Orange = { Top = UITheme.Colors.GlossOrange, Bot = UITheme.Colors.GlossOrangeBot, Bevel = UITheme.Colors.GlossOrangeDark },
+	Blue = { Top = UITheme.Colors.GlossBlue, Bot = UITheme.Colors.GlossBlueBot, Bevel = UITheme.Colors.GlossBlueDark },
+	Gold = { Top = UITheme.Colors.GlossGold, Bot = UITheme.Colors.GlossGoldBot, Bevel = UITheme.Colors.GlossGoldDark },
+}
+
 local function bindStudPress(btn: TextButton)
 	local face = btn:FindFirstChild("Face")
 	if not (face and face:IsA("Frame")) then
@@ -133,20 +171,27 @@ local function popWidgetScale(peak: number)
 end
 
 local function setBigButtonStyle(text: string, palette: UITheme.GlossyColor)
-	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-	local cleanText = text:gsub("%[SPACE%]", if isTouch then "[FIRE]" else "[SPACE]")
+	local isTouch = isMobileTouch()
+	local shortVerb = text:gsub("%s*%[SPACE%]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local cleanText = if isTouch then ("TAP " .. shortVerb) else text
+	if activeKind == "Engine" and isTouch then
+		cleanText = "HOLD BUTTON!"
+	end
 	if actionHintLbl then
 		actionHintLbl.Text = cleanText
 	end
 	if actionHintPill then
-		if palette == "Green" then
-			actionHintPill.BackgroundColor3 = UITheme.Colors.GlossGreenBot
-		elseif palette == "Orange" then
-			actionHintPill.BackgroundColor3 = UITheme.Colors.GlossOrangeBot
-		elseif palette == "Blue" then
-			actionHintPill.BackgroundColor3 = UITheme.Colors.GlossBlueBot
-		elseif palette == "Gold" then
-			actionHintPill.BackgroundColor3 = UITheme.Colors.GlossGoldBot
+		local ramp = MOBILE_PALETTE_RAMPS[palette]
+		if ramp then
+			actionHintPill.BackgroundColor3 = ramp.Bot
+		end
+	end
+	mobileActionLbl.Text = if activeKind == "Engine" then "HOLD!" else shortVerb
+	local ramp = MOBILE_PALETTE_RAMPS[palette]
+	if ramp then
+		mobileActionBtn.BackgroundColor3 = ramp.Bevel
+		if mobileBtnGrad then
+			mobileBtnGrad.Color = ColorSequence.new(ramp.Top, ramp.Bot)
 		end
 	end
 end
@@ -222,10 +267,19 @@ local MODE_TIPS: { [string]: string } = {
 	Pump = "TAP [SPACE] IN GREEN",
 }
 
+local MODE_TIPS_TOUCH: { [string]: string } = {
+	Patch = "TAP SLAM IN RING",
+	Engine = "HOLD BUTTON IN GREEN",
+	Electrical = "TAP FLIP IN GREEN",
+	Pump = "TAP CRANK IN GREEN",
+}
+
 local function refreshHeader()
 	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
 	local comboTxt = if comboStreak >= 2 then string.format(" x%d!", comboStreak) else ""
-	local tip = MODE_TIPS[activeKind] or "TAP [SPACE]"
+	local tip = if isMobileTouch()
+		then (MODE_TIPS_TOUCH[activeKind] or "TAP ACTION")
+		else (MODE_TIPS[activeKind] or "TAP [SPACE]")
 	titleLabel.Text = string.format("%s %d%%%s • %s", string.upper(activeKind), math.floor(progress + 0.5), comboTxt, tip)
 end
 
@@ -441,7 +495,7 @@ local function buildModeUI(kind: string)
 		engineTickAcc = 0
 		engineSweetStreak = 0
 		engineCooldownUntil = 0
-		setBigButtonStyle("HOLD / FEATHER!", "Blue")
+		setBigButtonStyle("HOLD [SPACE]!", "Blue")
 
 		local gaugeLbl = UITheme.MakeOutlinedText(workArea, "KEEP BAR IN GREEN BAND!", 14, UITheme.Colors.GlossGreen, 2.5)
 		gaugeLbl.Size = UDim2.new(1, 0, 0, 24)
@@ -714,9 +768,9 @@ local function buildModeUI(kind: string)
 	end
 end
 
--- Unified Space (PC) + TouchGui JumpButton (Mobile) Action Handler with Jump Lock (ZERO camera jitter!)
+-- Unified Space (PC) + Gamepad ButtonA + Dedicated Mobile Action Button (bottom-right) with Jump Lock
 local jumpSinkBound = false
-local touchJumpConns: { RBXScriptConnection } = {}
+local activeMobileInput: InputObject? = nil
 local savedJumpPower: number? = nil
 local savedJumpHeight: number? = nil
 local savedUseJumpPower: boolean? = nil
@@ -738,33 +792,37 @@ local function fireMinigameInput(isBegin: boolean)
 	end
 end
 
-local function bindJumpButtonObj(jumpBtn: GuiObject)
-	jumpBtn.Visible = true
-	table.insert(touchJumpConns, jumpBtn.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+-- Permanent bindings for dedicated mobileActionBtn (tracks InputObject globally so Engine HOLD never sticks!)
+mobileActionBtn.InputBegan:Connect(function(inp: InputObject)
+	if not screenGui.Enabled then
+		return
+	end
+	if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+		if activeMobileInput == nil then
+			activeMobileInput = inp
 			fireMinigameInput(true)
 		end
-	end))
-	table.insert(touchJumpConns, jumpBtn.InputEnded:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-			fireMinigameInput(false)
-		end
-	end))
-end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(inp: InputObject)
+	if activeMobileInput ~= nil and inp == activeMobileInput then
+		activeMobileInput = nil
+		fireMinigameInput(false)
+	end
+end)
 
 local function setJumpLocked(locked: boolean)
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	if hum then
-		-- Keep Jumping state ENABLED so Roblox TouchGui.JumpButton stays VISIBLE on mobile!
-		-- Zero JumpPower/JumpHeight instead so pressing Space/JumpButton causes ZERO physical jump or camera jitter.
+		-- Zero JumpPower/JumpHeight so Space/Jump causes zero jump or camera jitter (native TouchGui JumpButton hides cleanly while our dedicated MobileActionBtn takes its bottom-right slot).
 		if locked then
 			if savedJumpPower == nil then
 				savedUseJumpPower = hum.UseJumpPower
 				savedJumpPower = hum.JumpPower
 				savedJumpHeight = hum.JumpHeight
 			end
-			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 			hum.JumpPower = 0
 			hum.JumpHeight = 0
 			hum.Jump = false
@@ -782,6 +840,13 @@ local function setJumpLocked(locked: boolean)
 			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 		end
 	end
+
+	-- Always sync dedicated mobile button visibility (even on re-entry without prior Close)
+	mobileActionBtn.Visible = locked and isMobileTouch()
+	if not locked then
+		activeMobileInput = nil
+	end
+
 	if locked and not jumpSinkBound then
 		jumpSinkBound = true
 		ContextActionService:BindActionAtPriority(
@@ -799,46 +864,9 @@ local function setJumpLocked(locked: boolean)
 			Enum.KeyCode.Space,
 			Enum.KeyCode.ButtonA
 		)
-		-- Bind mobile WeaponActionZone.Btn_Fire (bottom-right) so mobile players tap/hold Fire button to play minigame!
-		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-			local toolHud = playerGui:FindFirstChild("VS05_ToolHUD")
-			local wz = if toolHud then toolHud:FindFirstChild("WeaponActionZone") else nil
-			local fBtn = if wz then wz:FindFirstChild("Btn_Fire") else nil
-			local rBtn = if wz then wz:FindFirstChild("Btn_Reload") else nil
-			if wz and wz:IsA("GuiObject") and fBtn and fBtn:IsA("GuiObject") then
-				wz.Visible = true
-				if rBtn and rBtn:IsA("GuiObject") then rBtn.Visible = false end
-				if fBtn:IsA("TextButton") then fBtn.Text = "ACTION!" end
-				table.insert(touchJumpConns, fBtn.InputBegan:Connect(function(inp)
-					if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-						fireMinigameInput(true)
-					end
-				end))
-				table.insert(touchJumpConns, fBtn.InputEnded:Connect(function(inp)
-					if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-						fireMinigameInput(false)
-					end
-				end))
-			end
-		end
 	elseif not locked and jumpSinkBound then
 		jumpSinkBound = false
 		ContextActionService:UnbindAction("VS05_MinigameJumpSink")
-		for _, c in ipairs(touchJumpConns) do
-			c:Disconnect()
-		end
-		table.clear(touchJumpConns)
-		if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
-			local toolHud = playerGui:FindFirstChild("VS05_ToolHUD")
-			local wz = if toolHud then toolHud:FindFirstChild("WeaponActionZone") else nil
-			local fBtn = if wz then wz:FindFirstChild("Btn_Fire") else nil
-			local rBtn = if wz then wz:FindFirstChild("Btn_Reload") else nil
-			if fBtn and fBtn:IsA("TextButton") then fBtn.Text = "FIRE" end
-			if rBtn and rBtn:IsA("GuiObject") then rBtn.Visible = true end
-			if wz and wz:IsA("GuiObject") then
-				wz.Visible = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon")
-			end
-		end
 	end
 end
 

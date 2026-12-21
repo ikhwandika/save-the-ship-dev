@@ -130,9 +130,9 @@ local function isRateLimited(player: Player): boolean
 end
 
 local function placeCharacterOnDeck(player: Player, character: Model)
-	-- Clear stale overboard / ragdoll state on fresh respawn
+	-- Clear stale overboard / ragdoll state on fresh respawn & grant generous grace during streaming/placement
 	ShipPhysicsRagdollService.ClearPlayerState(player)
-	character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 1.0)
+	character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 4.0)
 	local hrp = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
 	if not hrp or player.Character ~= character then
 		return
@@ -150,13 +150,18 @@ local function placeCharacterOnDeck(player: Player, character: Model)
 			hrp.AssemblyLinearVelocity = Vector3.zero
 			return
 		end
+		character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 4.0)
 		pcall(function()
 			player:RequestStreamAroundAsync(ShipConfig.StartCFrame.Position)
 		end)
+		if not hrp.Parent or player.Character ~= character then
+			return
+		end
 		hrp.Anchored = false
 		character:PivotTo(ShipPhysicsRagdollService.GetDeckSpawnCFrame(slot))
 		hrp.AssemblyLinearVelocity = ShipPhysicsRagdollService.GetShipLinearVelocity()
 		hrp.AssemblyAngularVelocity = Vector3.zero
+		character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 1.5)
 	end
 
 	task.wait(0.08)

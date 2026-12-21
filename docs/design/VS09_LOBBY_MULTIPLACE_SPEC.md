@@ -9,7 +9,7 @@
 ---
 
 ## 1. Topology & Development Bypass (`ADR-002`)
-- **Place A — Start Place (`Social Dock Lobby`):** 20–30 players, social gathering, physical signpost from Spawn to 3 transparent boarding boxes, role/how-to-play stand, group & code redeem stand, and locked Shop / Voyage Pass `"Coming Soon"` stands.
+- **Place A — Start Place (`Social Dock Lobby`):** Up to 50 players (`Players.MaxPlayers = 50`), social gathering, physical signpost from Spawn to 3 transparent boarding boxes, role/how-to-play stand, group & code redeem stand, and locked Shop / Voyage Pass `"Coming Soon"` stands.
 - **Place B — Gameplay Sub-Place (`86179772544852`):** 1–6 players (`Closed Round Roster`), isolated `ReserveServer` instance running `VS-01`..`VS-08`.
 - **Studio Dev Start Bypass:** When running Play Solo or Local Server inside Studio (`RunService:IsStudio()` or empty `TeleportData`), Gameplay Sub-Place bypasses roster rejection and starts normally with the local player(s).
 

@@ -823,15 +823,14 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		-- Enhanced Forward Sonar Scanner (< 110 studs ahead along ship heading) for Reefs, Sea Mines, & Cliffs
 		local reefWarnDir = 0
 		local closestAhead = 110
-		local yawRad = math.rad(_headingDeg)
-		local fwdX, fwdZ = -math.sin(yawRad), -math.cos(yawRad)
-		local rightX, rightZ = math.cos(yawRad), -math.sin(yawRad)
+		local sFwdX, sFwdZ = -math.sin(_yaw), -math.cos(_yaw)
+		local sRightX, sRightZ = -sFwdZ, sFwdX
 		local function scanCircle(ox: number, oz: number, radius: number)
 			local dx = ox - _x
 			local dz = oz - _z
-			local ahead = dx * fwdX + dz * fwdZ
+			local ahead = dx * sFwdX + dz * sFwdZ
 			if ahead > 18 and ahead < closestAhead then
-				local side = dx * rightX + dz * rightZ
+				local side = dx * sRightX + dz * sRightZ
 				if math.abs(side) < (radius + 26) then
 					closestAhead = ahead
 					reefWarnDir = if side <= 0 then -1 else 1

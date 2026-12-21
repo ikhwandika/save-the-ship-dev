@@ -32,6 +32,9 @@ local function refreshAllScales()
 end
 
 function UIManager.RegisterScreenGui(gui: ScreenGui)
+	if not gui then
+		return
+	end
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	local uiScale = gui:FindFirstChildOfClass("UIScale")

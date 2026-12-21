@@ -21,7 +21,12 @@ local selectToolRemote = remotes:WaitForChild("VS05_SelectTool") :: RemoteEvent
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 local bailRemote = remotes:WaitForChild("VS03_RequestBucketBail") :: RemoteEvent
 
-local screenGui = playerGui:WaitForChild("VS05_ToolHUD", 15) :: ScreenGui
+local screenGuiInst = playerGui:WaitForChild("VS05_ToolHUD", 15)
+if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
+	warn("[VS05ToolClient] Missing VS05_ToolHUD; aborting UI bind.")
+	return
+end
+local screenGui = screenGuiInst
 UIManager.RegisterScreenGui(screenGui)
 
 local dock = screenGui:WaitForChild("ActiveToolBar") :: Frame

@@ -23,7 +23,12 @@ local alertRemote = remotes:WaitForChild("VS06_DisasterAlert") :: RemoteEvent
 local braceRemote = remotes:WaitForChild("VS06_SetBracing") :: RemoteEvent
 
 -- Bind to rebuilt physical StarterGui.VS06_DisasterHUD
-local disGui = playerGui:WaitForChild("VS06_DisasterHUD", 15) :: ScreenGui
+local disGuiInst = playerGui:WaitForChild("VS06_DisasterHUD", 15)
+if not (disGuiInst and disGuiInst:IsA("ScreenGui")) then
+	warn("[VS06DisasterClient] Missing VS06_DisasterHUD; aborting UI bind.")
+	return
+end
+local disGui = disGuiInst
 local routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
 local objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
 local topPill = disGui:WaitForChild("TopAlertPill") :: Frame
@@ -1238,6 +1243,8 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
+	local z = if root then root.Position.Z else 0
+
 	-- Live Act 1 Harbor Control Radar rotation & Overhead Departure Board status sync!
 	if z > -600 then
 		local gp = Workspace:FindFirstChild("Gameplay")
@@ -1287,20 +1294,24 @@ RunService.RenderStepped:Connect(function()
 	local lowGfx = localPlayer:GetAttribute("VS08_LowSettings") == true
 	if root then
 		if not cachedBowPart or cachedBowPart.Parent ~= root then
-			cachedBowPart = root:FindFirstChild("VS08_BowWakePart") :: BasePart?
+			local existingBow = root:FindFirstChild("VS08_BowWakePart")
+			cachedBowPart = if existingBow and existingBow:IsA("BasePart") then existingBow else nil
 		end
-		local bowPart = cachedBowPart
-		if not bowPart then
-			bowPart = Instance.new("Part")
-			bowPart.Name = "VS08_BowWakePart"
-			bowPart.Size = Vector3.new(6, 1, 6)
-			bowPart.Transparency = 1
-			bowPart.Anchored = true
-			bowPart.CanCollide = false
-			bowPart.CanQuery = false
-			bowPart.CanTouch = false
-			bowPart.Parent = root
-			cachedBowPart = bowPart
+		local bowPart: BasePart
+		if cachedBowPart then
+			bowPart = cachedBowPart
+		else
+			local createdBow = Instance.new("Part")
+			createdBow.Name = "VS08_BowWakePart"
+			createdBow.Size = Vector3.new(6, 1, 6)
+			createdBow.Transparency = 1
+			createdBow.Anchored = true
+			createdBow.CanCollide = false
+			createdBow.CanQuery = false
+			createdBow.CanTouch = false
+			createdBow.Parent = root
+			cachedBowPart = createdBow
+			bowPart = createdBow
 
 			local wakeEm = Instance.new("ParticleEmitter")
 			wakeEm.Name = "WakeEmitter"
@@ -1323,7 +1334,6 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	-- Track 4-Act Maritime Biome at 4 Hz & Rotate Grand Lighthouse Beam ONLY when visible (Z < -2600)
-	local z = if root then root.Position.Z else 0
 	if now - lastBiomeCheckAt >= 0.25 then
 		lastBiomeCheckAt = now
 		if root then

@@ -96,8 +96,11 @@ UIManager.RegisterScreenGui(screenGui)
 
 local flashFrame = screenGui:WaitForChild("HazardFlash") :: Frame
 local floatShell = screenGui:WaitForChild("DiegeticRepairWidget") :: Frame
-local floatScale = floatShell:FindFirstChildOfClass("UIScale")
-if not floatScale then
+local existingFloatScale = floatShell:FindFirstChildOfClass("UIScale")
+local floatScale: UIScale
+if existingFloatScale then
+	floatScale = existingFloatScale
+else
 	local sc = Instance.new("UIScale")
 	sc.Parent = floatShell
 	floatScale = sc
@@ -226,18 +229,23 @@ local function spawnPopText(text: string, color: Color3, textSize: number?)
 	end)
 end
 
-local needToastGui = playerGui:WaitForChild("VS05_NeedToolToastHUD", 15) :: ScreenGui
-local needToast = needToastGui:WaitForChild("NeedToolToast") :: TextLabel
+local needToastGuiInst = playerGui:WaitForChild("VS05_NeedToolToastHUD", 15)
+local needToastGui = if needToastGuiInst and needToastGuiInst:IsA("ScreenGui") then needToastGuiInst else nil
+local needToastInst = if needToastGui then needToastGui:FindFirstChild("NeedToolToast") else nil
+local needToast: TextLabel? = if needToastInst and needToastInst:IsA("TextLabel") then needToastInst else nil
 local needToastToken = 0
 
 local function showToast(text: string, color: Color3?, duration: number?)
+	if not needToast then
+		return
+	end
 	needToastToken += 1
 	local myToken = needToastToken
 	needToast.Text = text
 	needToast.BackgroundColor3 = color or UITheme.Colors.GlossRedBot
 	needToast.Visible = true
 	task.delay(duration or 2.2, function()
-		if needToastToken == myToken then
+		if needToastToken == myToken and needToast then
 			needToast.Visible = false
 		end
 	end)

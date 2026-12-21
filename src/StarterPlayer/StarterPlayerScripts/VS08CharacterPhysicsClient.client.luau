@@ -53,10 +53,6 @@ end
 local function bindCharacter(char: Model)
 	cachedRootJoint = nil
 	slopeRayParams.FilterDescendantsInstances = { char }
-	local lowerTorso = char:WaitForChild("LowerTorso", 5)
-	if lowerTorso then
-		cachedRootJoint = lowerTorso:FindFirstChildOfClass("Motor6D")
-	end
 	local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
 	if not hum then return end
 	hum.StateChanged:Connect(function(_old, newState)
@@ -65,6 +61,24 @@ local function bindCharacter(char: Model)
 			if hrp then spawnLandingPuff(hrp.Position) end
 		end
 	end)
+
+	local lowerTorso = char:FindFirstChild("LowerTorso")
+	if lowerTorso then
+		cachedRootJoint = lowerTorso:FindFirstChildOfClass("Motor6D")
+	else
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		local r6Joint = if hrp then hrp:FindFirstChild("RootJoint") else nil
+		if r6Joint and r6Joint:IsA("Motor6D") then
+			cachedRootJoint = r6Joint
+		else
+			task.spawn(function()
+				local lt = char:WaitForChild("LowerTorso", 5)
+				if lt and char.Parent and localPlayer.Character == char then
+					cachedRootJoint = lt:FindFirstChildOfClass("Motor6D")
+				end
+			end)
+		end
+	end
 end
 
 if localPlayer.Character then task.spawn(bindCharacter, localPlayer.Character) end

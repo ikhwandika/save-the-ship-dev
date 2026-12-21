@@ -27,7 +27,12 @@ local returnLobbyRemote = remotes:WaitForChild("VS09_ReturnToLobby") :: RemoteEv
 local devOutcomeRemote = remotes:WaitForChild("VS07_RequestTestOutcome") :: RemoteEvent
 local skipRemote = remotes:WaitForChild("VS07_SkipCutscene") :: RemoteEvent
 
-local newsGui = playerGui:WaitForChild("VS07_NewspaperHUD", 15) :: ScreenGui
+local newsGuiInst = playerGui:WaitForChild("VS07_NewspaperHUD", 15)
+if not (newsGuiInst and newsGuiInst:IsA("ScreenGui")) then
+	warn("[VS07EvacNewspaperClient] Missing VS07_NewspaperHUD; aborting UI bind.")
+	return
+end
+local newsGui = newsGuiInst
 local shoutBtn = newsGui:WaitForChild("Btn_ShoutHurry") :: TextButton
 local backdrop = newsGui:WaitForChild("NewspaperBackdrop") :: Frame
 local paper = backdrop:WaitForChild("PaperSheet") :: Frame

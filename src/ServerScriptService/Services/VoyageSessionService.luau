@@ -292,6 +292,11 @@ function VoyageSessionService.StartRound()
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "RoundOutcome", { Outcome = "PONR", WaterLevel = snap.WaterLevel or 0 })
 		end
 		LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, snap.Arrived == true)
+		if not LifeboatPONRService.IsActive() then
+			-- Always step Monsters & Disasters even while Docked so [DEV] / early spawns never freeze!
+			MonsterEventService.Step(dt, PacingDirectorService.GetPreset())
+			DisasterEventService.Step(dt)
+		end
 		if not LifeboatPONRService.IsActive() and not snap.Docked then
 			PacingDirectorService.Step(
 				dt,

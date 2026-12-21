@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
@@ -143,19 +144,23 @@ local function refreshToolUI()
 	end
 
 	local isToolSlot = localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon"
+	if (not isToolSlot or name ~= "Extinguisher") and localPlayer:GetAttribute("VS05_Spraying") == true then
+		localPlayer:SetAttribute("VS05_Spraying", false)
+	end
+	local sprayingNow = isToolSlot and name == "Extinguisher" and (localPlayer:GetAttribute("VS05_Spraying") == true)
 	canBail = isToolSlot and (name == "Bucket" and currentWater >= 10)
 	local isExtinguisher = isToolSlot and (name == "Extinguisher")
 	local isBucket = isToolSlot and (name == "Bucket")
 	actionBtn.Visible = isToolSlot and (isExtinguisher or isBucket)
 	if isExtinguisher then
-		actionLbl.Text = "SPRAY [LMB/F]"
+		actionLbl.Text = if sprayingNow then "STOP SPRAY" else "SPRAY [LMB/F]"
 		actionBtn.BackgroundTransparency = 0
 	elseif isBucket then
 		actionLbl.Text = if canBail then "BAIL [LMB/F]" else "WATER <10%"
 		actionBtn.BackgroundTransparency = if canBail then 0 else 0.45
 	end
 
-	-- Dedicated chunky right-thumb Mobile/Touch Tool Action Button (matches MiniGame & Weapon Fire button!)
+	-- Dedicated chunky right-thumb Mobile/Touch Tool Action Button (UIScale-safe left of JumpButton!)
 	local mobileBtn = screenGui:FindFirstChild("Btn_MobileToolAction") :: TextButton?
 	if not mobileBtn then
 		local mb = Instance.new("TextButton")
@@ -176,23 +181,16 @@ local function refreshToolUI()
 		st.Color = UITheme.Colors.OutlineBlack
 		st.Thickness = 4
 		st.Parent = mb
-		mb.InputBegan:Connect(function(inp: InputObject)
-			if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-				if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
-				local t = localPlayer:GetAttribute("VS05_ActiveTool")
-				if t == "Extinguisher" then
-					localPlayer:SetAttribute("VS05_Spraying", true)
-				elseif t == "Bucket" and canBail then
-					localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
-					bailRemote:FireServer()
-				end
-			end
-		end)
-		mb.InputEnded:Connect(function(inp: InputObject)
-			if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-				if localPlayer:GetAttribute("VS05_Spraying") == true then
-					localPlayer:SetAttribute("VS05_Spraying", false)
-				end
+		-- Tap-toggle on mobile so player can move freely with left thumb while spraying!
+		mb.Activated:Connect(function()
+			if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
+			local t = localPlayer:GetAttribute("VS05_ActiveTool")
+			if t == "Extinguisher" then
+				local nextSpray = not (localPlayer:GetAttribute("VS05_Spraying") == true)
+				localPlayer:SetAttribute("VS05_Spraying", nextSpray)
+			elseif t == "Bucket" and canBail then
+				localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
+				bailRemote:FireServer()
 			end
 		end)
 		mobileBtn = mb
@@ -204,9 +202,23 @@ local function refreshToolUI()
 		local showMobile = isTouch and isToolSlot and not inMiniGame and not isHelmsman and (isExtinguisher or isBucket)
 		mobileBtn.Visible = showMobile
 		if showMobile then
+			local uiScale = screenGui:FindFirstChildOfClass("UIScale")
+			local scaleVal = if uiScale and uiScale.Scale > 0.05 then uiScale.Scale else 1.0
+			local tg = playerGui:FindFirstChild("TouchGui")
+			local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
+			local cam = Workspace.CurrentCamera
+			local vpX = if cam then cam.ViewportSize.X else 1280
+			if jb and jb:IsA("GuiObject") and jb.Visible and jb.AbsoluteSize.X > 10 and jb.AbsolutePosition.X > vpX * 0.55 then
+				local guiOrigin = screenGui.AbsolutePosition
+				local relRight = ((jb.AbsolutePosition.X - guiOrigin.X) - 14) / scaleVal
+				local relBottom = ((jb.AbsolutePosition.Y + jb.AbsoluteSize.Y) - guiOrigin.Y) / scaleVal
+				mobileBtn.Position = UDim2.fromOffset(relRight, relBottom)
+			else
+				mobileBtn.Position = UDim2.new(1, -155, 1, -24)
+			end
 			if isExtinguisher then
-				mobileBtn.Text = "HOLD\nSPRAY"
-				mobileBtn.BackgroundColor3 = Color3.fromRGB(235, 88, 52)
+				mobileBtn.Text = if sprayingNow then "STOP\nSPRAY" else "TAP\nSPRAY"
+				mobileBtn.BackgroundColor3 = if sprayingNow then Color3.fromRGB(56, 206, 128) else Color3.fromRGB(235, 88, 52)
 				mobileBtn.BackgroundTransparency = 0
 			elseif isBucket then
 				mobileBtn.Text = if canBail then "TAP\nBAIL" else "NO\nWATER"
@@ -218,6 +230,7 @@ local function refreshToolUI()
 end
 
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(refreshToolUI)
+localPlayer:GetAttributeChangedSignal("VS05_Spraying"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(refreshToolUI)
@@ -248,7 +261,11 @@ actionBtn.MouseButton1Up:Connect(stopSprayBtn)
 actionBtn.MouseLeave:Connect(stopSprayBtn)
 
 actionBtn.Activated:Connect(function()
-	if canBail then
+	if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
+	local t = localPlayer:GetAttribute("VS05_ActiveTool")
+	if t == "Extinguisher" and (UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch) then
+		localPlayer:SetAttribute("VS05_Spraying", not (localPlayer:GetAttribute("VS05_Spraying") == true))
+	elseif canBail then
 		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
 		bailRemote:FireServer()
 	end

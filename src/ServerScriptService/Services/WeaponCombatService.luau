@@ -180,7 +180,7 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 			local excludeList = table.clone(baseExclude)
 			local params = RaycastParams.new()
 			params.FilterType = Enum.RaycastFilterType.Exclude
-			for _ = 1, 5 do
+			for _ = 1, 16 do
 				params.FilterDescendantsInstances = excludeList
 				local res = workspace:Raycast(rayOrigin, rayDir, params)
 				if not res then
@@ -213,17 +213,40 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 			local resolvedTarget: BasePart? = nil
 			local resolvedPos = endPos
 
-			-- 1. Direct server raycast along aim vector (passes through transparent/non-collidable ship colliders)
-			local directRes = raycastCombat(origin, aimUnit * maxRange, baseExclude, nil, nil)
-			if directRes then
-				endPos = directRes.Position
-				if directRes.Instance:IsA("BasePart") then
-					resolvedTarget = directRes.Instance
-					resolvedPos = directRes.Position
+			-- 0. Direct Include-only raycast against Monsters, SeaMines & SupplyBarrels (never blocked by transparent colliders!)
+			local combatInclude: { Instance } = {}
+			local monstersFolder = workspace:FindFirstChild("VS06_ActiveMonsters")
+			if monstersFolder then table.insert(combatInclude, monstersFolder) end
+			local ocRef = workspace:FindFirstChild("OceanReference")
+			local minesFolder = ocRef and ocRef:FindFirstChild("SeaMines")
+			local barrelsFolder = ocRef and ocRef:FindFirstChild("SupplyBarrels")
+			if minesFolder then table.insert(combatInclude, minesFolder) end
+			if barrelsFolder then table.insert(combatInclude, barrelsFolder) end
+			if #combatInclude > 0 then
+				local incParams = RaycastParams.new()
+				incParams.FilterType = Enum.RaycastFilterType.Include
+				incParams.FilterDescendantsInstances = combatInclude
+				local incRes = workspace:Raycast(origin, aimUnit * maxRange, incParams)
+				if incRes and incRes.Instance:IsA("BasePart") then
+					resolvedTarget = incRes.Instance
+					resolvedPos = incRes.Position
+					endPos = incRes.Position
 				end
 			end
 
-			-- 2. If direct ray didn't hit a valid target, allow soft aim-assist ONLY if within cone & clear server LOS
+			-- 1. Fallback Exclude raycast along aim vector
+			if not resolvedTarget then
+				local directRes = raycastCombat(origin, aimUnit * maxRange, baseExclude, nil, nil)
+				if directRes then
+					endPos = directRes.Position
+					if directRes.Instance:IsA("BasePart") then
+						resolvedTarget = directRes.Instance
+						resolvedPos = directRes.Position
+					end
+				end
+			end
+
+			-- 2. Apply hit or soft aim-assist fallback for valid combat targets within cone
 			if resolvedTarget then
 				hitMonster = _hitCallback(player, resolvedTarget, resolvedPos, def.Damage, def.Knockback)
 			end
@@ -231,26 +254,10 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 				local toTarget = targetInst.Position - origin
 				local distToTarget = toTarget.Magnitude
 				local maxConeCos = math.cos(math.rad((def.AimAssistDeg or 8) + 8))
-				if distToTarget > 0.1 and distToTarget <= (maxRange + 10) and aimUnit:Dot(toTarget.Unit) >= maxConeCos then
-					local targetModel = targetInst:FindFirstAncestorOfClass("Model")
-					local losRes = raycastCombat(
-						origin,
-						toTarget.Unit * math.min(distToTarget + 4, maxRange + 12),
-						baseExclude,
-						targetInst,
-						targetModel
-					)
-					if
-						losRes
-						and (
-							losRes.Instance == targetInst
-							or (targetModel ~= nil and losRes.Instance:IsDescendantOf(targetModel))
-						)
-					then
-						hitMonster = _hitCallback(player, targetInst, losRes.Position, def.Damage, def.Knockback)
-						if hitMonster then
-							endPos = losRes.Position
-						end
+				if distToTarget > 0.1 and distToTarget <= (maxRange + 12) and aimUnit:Dot(toTarget.Unit) >= maxConeCos and isCombatTargetPart(targetInst) then
+					hitMonster = _hitCallback(player, targetInst, targetInst.Position, def.Damage, def.Knockback)
+					if hitMonster then
+						endPos = targetInst.Position
 					end
 				end
 			end

@@ -262,15 +262,10 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 		local bestDist = 22
 		for _, st in pairs(_fireStations) do
 			if st.Burning then
-				local toFire = st.Part.Position - hrp.Position
-				local d = toFire.Magnitude
+				local d = (st.Part.Position - hrp.Position).Magnitude
 				if d <= bestDist then
-					local flatDir = Vector3.new(toFire.X, 0, toFire.Z)
-					local facingOk = d < 9 or (flatDir.Magnitude > 0.01 and hrp.CFrame.LookVector:Dot(flatDir.Unit) > 0.15)
-					if facingOk then
-						bestDist = d
-						best = st
-					end
+					bestDist = d
+					best = st
 				end
 			end
 		end

@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
 
@@ -98,6 +99,7 @@ local reloadDur = 1.5
 local isReloading = false
 local isAdsHeld = false
 local hitMarkerToken = 0
+local mouseLockedByWeapon = false
 
 local function bindStudPress(btn: TextButton)
 	local face = btn:FindFirstChild("Face")
@@ -453,6 +455,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 		or (tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "")
 	local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon") and not isBlocked
 	aimCrosshair.Visible = isWeapon
+	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local shouldLockMouse = isWeapon and not isTouch and UserInputService.MouseEnabled and not UIManager.IsAnyModalOpen() and UserInputService:GetFocusedTextBox() == nil
+	if shouldLockMouse then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		UserInputService.MouseIconEnabled = false
+		mouseLockedByWeapon = true
+	elseif mouseLockedByWeapon then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+		mouseLockedByWeapon = false
+	end
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil

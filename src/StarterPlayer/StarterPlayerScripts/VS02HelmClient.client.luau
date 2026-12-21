@@ -323,6 +323,7 @@ end
 
 local function sendHelmInput()
 	if not isHelmsman() then return end
+	sendClock = 0
 	local steer = math.clamp(keySteer + buttonSteer, -1, 1)
 	helmInput:FireServer(steer, throttleFrac)
 end
@@ -609,6 +610,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if holding and not wasHelmsman then
 		wasHelmsman = true
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
 		throttleFrac = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
 		updateViewButtonLabel()
 		if cam and root then
@@ -635,14 +638,28 @@ RunService.RenderStepped:Connect(function(dt: number)
 		restoreDefaultCamera()
 	end
 
-	-- 2. Smooth W/S Keyboard Throttle Glide & Periodic Send
+	-- 2. Live Keyboard Poll (prevents stuck/missed key events) + Smooth Throttle Glide & Periodic Send
 	if holding then
+		if UserInputService:GetFocusedTextBox() == nil then
+			local leftDown = UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left)
+			local rightDown = UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right)
+			local liveSteer = (if rightDown then 1 else 0) - (if leftDown then 1 else 0)
+			if liveSteer ~= keySteer then
+				keySteer = liveSteer
+				sendHelmInput()
+			end
+			local upDown = UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up)
+			local downDown = UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down)
+			keyThrottleDir = (if upDown then 1 else 0) - (if downDown then 1 else 0)
+		else
+			keySteer = 0
+			keyThrottleDir = 0
+		end
 		if keyThrottleDir ~= 0 and not draggingSlider then
 			setThrottleFrac(throttleFrac + keyThrottleDir * 1.15 * dt)
 		end
 		sendClock += dt
 		if sendClock >= 0.08 then
-			sendClock = 0
 			sendHelmInput()
 		end
 	end

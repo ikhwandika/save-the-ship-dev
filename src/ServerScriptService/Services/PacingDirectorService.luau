@@ -189,9 +189,6 @@ local function countTechCrises(floodState: HullFloodingService.FloodState, crisi
 end
 
 function PacingDirectorService.Step(dt: number, progressPct: number, arrived: boolean, floodState: HullFloodingService.FloodState, crisisState: CrisisSystemsService.CrisisState)
-	MonsterEventService.Step(dt, _preset)
-	DisasterEventService.Step(dt)
-
 	if arrived then
 		return
 	end

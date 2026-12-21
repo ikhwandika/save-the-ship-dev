@@ -263,12 +263,25 @@ local function refreshHelmStaticLabels()
 	if hornLbl and hornLbl:IsA("TextLabel") then hornLbl.Text = Localization.T("HELM_HORN") end
 	local exitLbl = exitBtn:FindFirstChild("Label", true)
 	if exitLbl and exitLbl:IsA("TextLabel") then exitLbl.Text = Localization.T("HELM_ANCHOR") end
+	local viewLbl = viewBtn:FindFirstChild("Label", true)
+	if viewLbl and viewLbl:IsA("TextLabel") then viewLbl.Text = getCamLabel(CAM_ORDER[1]) end
 	local wheelHint = steerDeck:FindFirstChild("HintLabel", true)
 	if wheelHint and wheelHint:IsA("TextLabel") then wheelHint.Text = Localization.T("HELM_HINT_WHEEL") end
 	local telHint = telFace:FindFirstChild("HintLabel", true)
 	if telHint and telHint:IsA("TextLabel") then telHint.Text = Localization.T("HELM_HINT_LEVER") end
 	local heatLbl = telFace:FindFirstChild("HeatLabel", true)
 	if heatLbl and heatLbl:IsA("TextLabel") then heatLbl.Text = Localization.T("HELM_HEAT") end
+	for tagName, locKey in pairs({
+		Tag_OD = "HELM_TAG_OD",
+		Tag_CRUISE = "HELM_TAG_CRUISE",
+		Tag_STOP = "HELM_TAG_STOP",
+		Tag_REV = "HELM_TAG_REV",
+	}) do
+		local tLbl = telFace:FindFirstChild(tagName, true)
+		if tLbl and tLbl:IsA("TextLabel") then
+			tLbl.Text = Localization.T(locKey)
+		end
+	end
 end
 refreshHelmStaticLabels()
 Localization.OnChanged(refreshHelmStaticLabels)
@@ -1003,7 +1016,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
 	local hdgDeg = if latestSnap then math.floor((tonumber(latestSnap.HeadingDeg) or 0) + 0.5) else 0
-	headLbl.Text = string.format("HDG %+d°  •  %.0f KN  •  %s", hdgDeg, math.abs(speed), zName)
+	headLbl.Text = Localization.T("HELM_HDG", hdgDeg, math.abs(speed), zName)
 	headLbl.TextColor3 = zCol
 
 	-- Crystal-Clear Captain Ship-Status Diagnostic Banner (answers WHY ship is slow/stopped!)

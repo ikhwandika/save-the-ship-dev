@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local ToolsFolder = ReplicatedStorage:WaitForChild("Tools")
 local AnimsFolder = ReplicatedStorage:WaitForChild("Animations")
@@ -503,7 +504,7 @@ local function updateFire3DRing(active: boolean, char: Model?)
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextSize = 13
 		lbl.TextColor3 = Color3.new(1, 1, 1)
-		lbl.Text = "FOAM 0%"
+		lbl.Text = Localization.T("FOAM_PCT", 0)
 		lbl.ZIndex = 2
 		lbl.Parent = bg
 		fireRingGui = bb
@@ -520,7 +521,7 @@ local function updateFire3DRing(active: boolean, char: Model?)
 		fireRingFill.Size = UDim2.fromScale(math.clamp(pct / 100, 0, 1), 1)
 	end
 	if fireRingLbl then
-		fireRingLbl.Text = string.format("FOAM %d%%", math.floor(pct))
+		fireRingLbl.Text = Localization.T("FOAM_PCT", math.floor(pct))
 	end
 end
 

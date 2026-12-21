@@ -661,7 +661,7 @@ local function setBracing(val: boolean)
 			startBracePulse()
 		end
 	end
-	braceLabel.Text = if val then "BRACING! SAFE!" else "HOLD BRACE [E]"
+	braceLabel.Text = if val then Localization.T("DIS_BRACE_SAFE") else Localization.T("DIS_BRACE")
 	braceBtn.BackgroundColor3 = if val then Color3.fromRGB(64, 214, 108) else Color3.fromRGB(250, 188, 32)
 end
 
@@ -955,7 +955,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 			local phase = tonumber(payload.Phase) or 1
 			local lbl = bb:FindFirstChild("Title") :: TextLabel?
 			if lbl then
-				lbl.Text = string.format("KRAKEN • PHASE %d  (%d/%d)", phase, hp, maxHp)
+				lbl.Text = Localization.T("BB_KRAKEN_HP", phase, hp, maxHp)
 				lbl.TextColor3 = if phase >= 2 then Color3.fromRGB(255, 76, 76) else Color3.fromRGB(255, 166, 92)
 			end
 			local tr = bb:FindFirstChild("Track")
@@ -1401,12 +1401,12 @@ RunService.RenderStepped:Connect(function()
 				if isDocked then
 					cachedDepStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
 					cachedDepStatus.Text = if Localization.GetLang() == "id"
-						then string.format("PRAKIRAAN: %s  •  NAIK ANJUNGAN [E] & DORONG GAS [W]!", string.upper(forecast))
+						then string.format("CUACA: %s  •  PEGANG KEMUDI [E] & DORONG GAS [W]!", string.upper(forecast))
 						else string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
 				else
 					cachedDepStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
 					cachedDepStatus.Text = if Localization.GetLang() == "id"
-						then string.format("BERLAYAR!  PRAKIRAAN: %s  •  SEMOGA SELAMAT, KAPTEN!", string.upper(forecast))
+						then string.format("BERLAYAR!  CUACA: %s  •  HATI-HATI DI LAUT, KAPTEN!", string.upper(forecast))
 						else string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
 				end
 			end

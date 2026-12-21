@@ -385,9 +385,18 @@ end
 returnLobbyRemote.OnClientEvent:Connect(function(info)
 	if type(info) == "table" and info.Status == "StudioBypass" and lobbyBtn then
 		lobbyBtn.Active = true
-		if lobbyLbl then lobbyLbl.Text = "STUDIO: LOBBY OK" end
+		if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_STUDIO_LOBBY") end
 	end
 end)
+
+local function refreshStaticNewspaperLabels()
+	if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_RETURN_LOBBY") end
+	if skipBtn then skipBtn.Text = Localization.T("NEWS_SKIP") end
+	local shLbl = shoutBtn:FindFirstChild("Label")
+	if shLbl and shLbl:IsA("TextLabel") then shLbl.Text = Localization.T("NEWS_SHOUT") end
+end
+refreshStaticNewspaperLabels()
+Localization.OnChanged(refreshStaticNewspaperLabels)
 
 evacRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then return end
@@ -423,7 +432,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 		Sfx.play("ship_horn", nil, 0.08); spawnRescueFlare(payload.Pos, false)
 	elseif act == "ChestEvent" then
 		Sfx.play("ui_perfect", nil, 0.06)
-		if topPill and pillText then pillText.Text = tostring(payload.Text or "GOLDEN CHEST!"); topPill.Visible = true end
+		if topPill and pillText then pillText.Text = Localization.TranslateText(tostring(payload.Text or "GOLDEN CHEST!")); topPill.Visible = true end
 	elseif act == "LifeboatLaunch" then
 		ponrActive = false; shoutBtn.Visible = false; stopSiren()
 		if topPill then topPill.Visible = false end
@@ -465,7 +474,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	-- 1. Update PONR Countdown & Sinking Ship VFX
 	if ponrActive and root then
 		local left = math.max(0, ponrEndAt - now)
-		if topPill and pillText then pillText.Text = string.format("ABANDON SHIP! BOARD LIFEBOAT • %.1fs", left) end
+		if topPill and pillText then pillText.Text = Localization.T("PONR_COUNTDOWN", left) end
 		local pulse = 0.5 + 0.5 * math.sin(now * 9.0)
 		local lights = vessel and vessel:FindFirstChild("VS07_RedEmergencyLights")
 		if lights then

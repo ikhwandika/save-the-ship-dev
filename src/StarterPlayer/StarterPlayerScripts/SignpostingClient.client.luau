@@ -9,6 +9,7 @@
 -- 5) Dynamic ProximityPrompts + Blocked Pump explanation billboards + Trove-managed lifecycle cleanup.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -273,7 +274,7 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	local wLbl = Instance.new("TextLabel")
 	wLbl.Name = "Label"; wLbl.Size = UDim2.new(1, -20, 1, 0); wLbl.Position = UDim2.fromOffset(18, 0)
 	wLbl.BackgroundTransparency = 1; wLbl.Font = Enum.Font.FredokaOne; wLbl.TextScaled = true
-	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = "HELM"
+	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = Localization.T("BB_HELM")
 	wLbl.Parent = wpPill
 	local wts = Instance.new("UIStroke"); wts.Thickness = 2.5; wts.Color = Color3.fromRGB(12, 16, 26); wts.Parent = wLbl
 
@@ -553,11 +554,58 @@ local function rebuildVesselCache(vessel: Model)
 	end
 end
 
+local function localizePrompt(pr: ProximityPrompt)
+	local origAct = pr:GetAttribute("VS08_OrigAction")
+	if type(origAct) ~= "string" then
+		origAct = pr.ActionText
+		pr:SetAttribute("VS08_OrigAction", origAct)
+	end
+	local origObj = pr:GetAttribute("VS08_OrigObject")
+	if type(origObj) ~= "string" then
+		origObj = pr.ObjectText
+		pr:SetAttribute("VS08_OrigObject", origObj)
+	end
+	local locAct = Localization.TranslateText(origAct)
+	local locObj = Localization.TranslateText(origObj)
+	if pr.ActionText ~= locAct then
+		pr.ActionText = locAct
+	end
+	if pr.ObjectText ~= locObj then
+		pr.ObjectText = locObj
+	end
+	prevPromptText[pr] = locAct
+end
+
+ProximityPromptService.PromptShown:Connect(localizePrompt)
+
+Localization.OnChanged(function()
+	for pr in pairs(prevPromptText) do
+		if pr and pr.Parent then
+			localizePrompt(pr)
+		else
+			prevPromptText[pr] = nil
+		end
+	end
+end)
+
 local function setPromptTextCached(pr: ProximityPrompt?, text: string)
+	if not pr then return end
+	if pr:GetAttribute("VS08_OrigAction") ~= text then
+		pr:SetAttribute("VS08_OrigAction", text)
+	end
+	local origObj = pr:GetAttribute("VS08_OrigObject")
+	if type(origObj) ~= "string" then
+		origObj = pr.ObjectText
+		pr:SetAttribute("VS08_OrigObject", origObj)
+	end
 	local loc = Localization.TranslateText(text)
-	if pr and prevPromptText[pr] ~= loc then
+	if prevPromptText[pr] ~= loc or pr.ActionText ~= loc then
 		prevPromptText[pr] = loc
 		pr.ActionText = loc
+	end
+	local locObj = Localization.TranslateText(origObj)
+	if pr.ObjectText ~= locObj then
+		pr.ObjectText = locObj
 	end
 end
 
@@ -839,7 +887,7 @@ local function updateSignposting(now: number)
 			table.insert(activeBreaches, entry.Part)
 			setPromptTextCached(pr, if myTool == "Hammer" then "Patch Breach" else "Need Hammer (Tool Rack)")
 			if entry.Label and hrp then
-				entry.Label.Text = string.format("! LEAK • %.0fm", (entry.Part.Position - myPos).Magnitude)
+				entry.Label.Text = Localization.T("BB_LEAK", (entry.Part.Position - myPos).Magnitude)
 			end
 			setTechnicalHighlight(entry.Key, entry.Part, Colors.Breach, pulseAlpha)
 		else
@@ -892,7 +940,7 @@ local function updateSignposting(now: number)
 		if showHeat then
 			local l = hs:FindFirstChild("Label") :: TextLabel?
 			if l then
-				l.Text = string.format("! OVERHEAT %d%% • [F] VENT • %.0fm", math.floor(boilerHeat + 0.5), (cachedEnginePart.Position - myPos).Magnitude)
+				l.Text = Localization.T("BB_OVERHEAT", math.floor(boilerHeat + 0.5), (cachedEnginePart.Position - myPos).Magnitude)
 			end
 		end
 	end
@@ -943,11 +991,11 @@ local function updateSignposting(now: number)
 				local dist = (cachedPumpPart.Position - myPos).Magnitude
 				if pumpBlocked then
 					l.TextColor3 = Colors.PumpBlocked
-					local reasonTag = if pumpBlockReason ~= "" then string.upper(pumpBlockReason) else "BLOCKED"
-					l.Text = string.format("! PUMP %s • %.0fm", reasonTag, dist)
+					local reasonTag = Localization.TranslateText(if pumpBlockReason ~= "" then string.upper(pumpBlockReason) else "BLOCKED")
+					l.Text = Localization.T("BB_PUMP_BLOCKED", reasonTag, dist)
 				else
 					l.TextColor3 = Colors.Pump
-					l.Text = string.format("! BILGE PUMP • %.0fm", dist)
+					l.Text = Localization.T("BB_BILGE_PUMP", dist)
 				end
 			end
 		end

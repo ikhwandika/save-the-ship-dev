@@ -12,45 +12,47 @@ local Localization = {}
 
 local STRINGS: { [string]: { en: string, id: string } } = {
 	-- HUD / Voyage
-	DOCKED_READY = { en = "DOCKED • READY TO CAST OFF", id = "BERSANDAR • SIAP BERLAYAR" },
+	DOCKED_READY = { en = "DOCKED • READY TO CAST OFF", id = "DI DERMAGA • SIAP BERLAYAR" },
 	ANCHOR_DROPPED = { en = "ANCHOR DROPPED", id = "JANGKAR TURUN" },
 	STORM_TIMER = { en = "STORM %02d:%02d", id = "BADAI %02d:%02d" },
-	HARBOR_REACHED = { en = "HARBOR REACHED!", id = "PELABUHAN TERCAPAI!" },
-	SMOOTH_BERTH = { en = "SMOOTH BERTH! (+200)", id = "SANDAR MULUS! (+200)" },
-	CRASH_DOCKED = { en = "CRASH DOCKED! (+50)", id = "TABRAK DERMAGA! (+50)" },
-	SALVAGE_SUMMARY = { en = "%s  •  Loot: %d (%d)", id = "%s  •  Jarahan: %d (%d)" },
+	HARBOR_REACHED = { en = "HARBOR REACHED!", id = "SAMPAI PELABUHAN!" },
+	SMOOTH_BERTH = { en = "SMOOTH BERTH! (+200)", id = "SANDAR RAPI! (+200)" },
+	CRASH_DOCKED = { en = "CRASH DOCKED! (+50)", id = "NABRAK DERMAGA! (+50)" },
+	SALVAGE_SUMMARY = { en = "%s  •  Loot: %d (%d)", id = "%s  •  Harta: %d (%d)" },
 
 	-- Ship Status Badges (clear plain-language labels for new players)
 	WATER_OK = { en = "WATER %d%%", id = "AIR %d%%" },
 	WATER_PUMP = { en = "WATER %d%% • START PUMP", id = "AIR %d%% • NYALAKAN POMPA" },
-	WATER_CRIT = { en = "WATER %d%%! • BAIL / PUMP!", id = "AIR %d%%! • CIDUK / POMPA!" },
-	LOOT_COUNT = { en = "LOOT %d", id = "JARAHAN %d" },
+	WATER_CRIT = { en = "WATER %d%%! • BAIL / PUMP!", id = "AIR %d%%! • KURAS / POMPA!" },
+	LOOT_COUNT = { en = "LOOT %d", id = "HARTA %d" },
 	FIRE_HAVE = { en = "%d FIRE! • SPRAY [LMB/F]", id = "%d API! • SEMPROT [LMB/F]" },
 	FIRE_GRAB = { en = "%d FIRE! • GRAB EXTINGUISHER", id = "%d API! • AMBIL PEMADAM" },
 	LEAK_HAVE = { en = "%d LEAK • PATCH BELOW", id = "%d BOCOR • TAMBAL DI BAWAH" },
 	LEAK_GRAB = { en = "%d LEAK • GRAB HAMMER", id = "%d BOCOR • AMBIL PALU" },
 	ENG_PWR_HAVE = { en = "ENG+PWR • FIX BELOW", id = "MESIN+LISTRIK • PERBAIKI" },
 	ENG_PWR_GRAB = { en = "ENG+PWR • GRAB WRENCH", id = "MESIN+LISTRIK • AMBIL KUNCI" },
-	PWR_HAVE = { en = "POWER OFF • FIX PANEL", id = "LISTRIK MATI • PERBAIKI PANEL" },
+	PWR_HAVE = { en = "POWER OFF • FIX PANEL", id = "LISTRIK MATI • CEK PANEL" },
 	PWR_GRAB = { en = "POWER OFF • GRAB WRENCH", id = "LISTRIK MATI • AMBIL KUNCI" },
-	ENG_HAVE = { en = "ENGINE FAIL • FIX BOILER", id = "MESIN RUSAK • PERBAIKI BOILER" },
+	ENG_HAVE = { en = "ENGINE FAIL • FIX BOILER", id = "MESIN RUSAK • CEK MESIN" },
 	ENG_GRAB = { en = "ENGINE FAIL • GRAB WRENCH", id = "MESIN RUSAK • AMBIL KUNCI" },
 
 	-- Settings Modal
-	SET_SHAKE_PCT = { en = "CAMERA SHAKE: %d%%", id = "GETAR KAMERA: %d%%" },
-	SET_SHAKE_OFF = { en = "CAMERA SHAKE: OFF", id = "GETAR KAMERA: MATI" },
+	SET_SHAKE_PCT = { en = "CAMERA SHAKE: %d%%", id = "GETAR LAYAR: %d%%" },
+	SET_SHAKE_OFF = { en = "CAMERA SHAKE: OFF", id = "GETAR LAYAR: MATI" },
 	SET_FLASH_ON = { en = "REDUCE FLASHING: ON", id = "KURANGI KILAT: AKTIF" },
 	SET_FLASH_OFF = { en = "REDUCE FLASHING: OFF", id = "KURANGI KILAT: MATI" },
-	SET_GFX_ON = { en = "LOW GRAPHICS: ON", id = "GRAFIS RENDAH: AKTIF" },
-	SET_GFX_OFF = { en = "LOW GRAPHICS: OFF", id = "GRAFIS RENDAH: MATI" },
-	SET_SFX_PCT = { en = "SFX VOLUME: %d%%", id = "VOLUME SFX: %d%%" },
-	SET_SFX_MUTE = { en = "SFX VOLUME: MUTED", id = "VOLUME SFX: BISU" },
+	SET_GFX_ON = { en = "LOW GRAPHICS: ON", id = "GRAFIS RINGAN: AKTIF" },
+	SET_GFX_OFF = { en = "LOW GRAPHICS: OFF", id = "GRAFIS RINGAN: MATI" },
+	SET_SFX_PCT = { en = "SFX VOLUME: %d%%", id = "SUARA SFX: %d%%" },
+	SET_SFX_MUTE = { en = "SFX VOLUME: MUTED", id = "SUARA SFX: MATI" },
 	SET_LANG = { en = "LANGUAGE: ENGLISH", id = "BAHASA: INDONESIA" },
 
 	-- Forecasts
 	["SQUALL WATCH"] = { en = "SQUALL WATCH", id = "WASPADA BADAI" },
-	["CRAB MIGRATION"] = { en = "CRAB MIGRATION", id = "MIGRASI KEPITING" },
-	["ABYSSAL HUNT"] = { en = "ABYSSAL HUNT", id = "BURUAN KRAKEN" },
+	["CRAB MIGRATION"] = { en = "CRAB MIGRATION", id = "SERBUAN KEPITING" },
+	["ABYSSAL HUNT"] = { en = "ABYSSAL HUNT", id = "KRAKEN BERBURU" },
+	["CLEAR SEAS"] = { en = "CLEAR SEAS", id = "LAUT CERAH" },
+	["VOYAGE"] = { en = "VOYAGE", id = "PELAYARAN" },
 
 	-- Tools & Weapons
 	NO_TOOL = { en = "NO TOOL", id = "KOSONG" },
@@ -63,68 +65,79 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	BADGE_PATCH = { en = "PATCH", id = "TAMBAL" },
 	BADGE_ENGINE = { en = "ENGINE", id = "MESIN" },
 	BADGE_FIRE = { en = "FIRE", id = "API" },
-	BADGE_BAIL = { en = "BAIL", id = "CIDUK" },
+	BADGE_BAIL = { en = "BAIL", id = "KURAS" },
 	BTN_SPRAY = { en = "SPRAY [F]", id = "SEMPROT [F]" },
-	BTN_STOP = { en = "STOP", id = "BERHENTI" },
-	BTN_BAIL = { en = "BAIL [F]", id = "CIDUK [F]" },
+	BTN_STOP = { en = "STOP", id = "STOP" },
+	BTN_BAIL = { en = "BAIL [F]", id = "KURAS [F]" },
 	BTN_LOW_WATER = { en = "WATER <10%", id = "AIR <10%" },
 	MOB_TAP_SPRAY = { en = "TAP\nSPRAY", id = "TAP\nSEMPROT" },
 	MOB_STOP_SPRAY = { en = "STOP\nSPRAY", id = "STOP\nSEMPROT" },
-	MOB_TAP_BAIL = { en = "TAP\nBAIL", id = "TAP\nCIDUK" },
-	MOB_NO_WATER = { en = "NO\nWATER", id = "AIR\nKURANG" },
+	MOB_TAP_BAIL = { en = "TAP\nBAIL", id = "TAP\nKURAS" },
+	MOB_NO_WATER = { en = "NO\nWATER", id = "AIR\nDIKIT" },
 	WEAPON_FLINTLOCKPISTOL = { en = "FLINTLOCK", id = "PISTOL" },
-	RELOADING = { en = "RELOADING...", id = "ISI ULANG..." },
+	RELOADING = { en = "RELOADING...", id = "ISI PELURU..." },
 	BTN_FIRE = { en = "FIRE!", id = "TEMBAK!" },
 	BTN_RELOAD = { en = "RELOAD", id = "ISI ULANG" },
+	FOAM_PCT = { en = "FOAM %d%%", id = "BUSA %d%%" },
 
 	-- Objectives (SignpostingClient)
-	OBJ_IN_LIFEBOAT = { en = "SECURED IN LIFEBOAT! HOLD ON FOR LAUNCH!", id = "AMAN DI SEKOCI! BERSIAP MELUNCUR!" },
-	OBJ_ABANDON = { en = "ABANDON SHIP! BOARD THE STERN LIFEBOAT!", id = "TINGGALKAN KAPAL! NAIK SEKOCI DI BURITAN!" },
-	OBJ_PUSH_THROTTLE = { en = "PUSH THROTTLE UP [W] TO CAST OFF!", id = "DORONG TUAS GAS [W] UNTUK BERLAYAR!" },
-	OBJ_BOARD_BRIDGE = { en = "BOARD THE BRIDGE [E] & PUSH THROTTLE TO CAST OFF!", id = "NAIK ANJUNGAN [E] & DORONG GAS UNTUK BERLAYAR!" },
-	OBJ_CRABS_PWR = { en = "CRABS CUT POWER! EQUIP FLINTLOCK [2] & CLEAR FIRST!", id = "KEPITING PUTUS LISTRIK! PAKAI PISTOL [2] DULU!" },
-	OBJ_CRABS = { en = "CRABS ON DECK! EQUIP FLINTLOCK [2] & CLEAR THEM!", id = "KEPITING DI DEK! BASMI DENGAN PISTOL [2]!" },
+	OBJ_IN_LIFEBOAT = { en = "SECURED IN LIFEBOAT! HOLD ON FOR LAUNCH!", id = "AMAN DI SEKOCI! SIAP MELUNCUR!" },
+	OBJ_ABANDON = { en = "ABANDON SHIP! BOARD THE STERN LIFEBOAT!", id = "TINGGALKAN KAPAL! LARI KE SEKOCI BELAKANG!" },
+	OBJ_PUSH_THROTTLE = { en = "PUSH THROTTLE UP [W] TO CAST OFF!", id = "DORONG TUAS GAS [W] BIAR JALAN!" },
+	OBJ_BOARD_BRIDGE = { en = "BOARD THE BRIDGE [E] & PUSH THROTTLE TO CAST OFF!", id = "PEGANG KEMUDI [E] & DORONG GAS BIAR BERLAYAR!" },
+	OBJ_CRABS_PWR = { en = "CRABS CUT POWER! EQUIP FLINTLOCK [2] & CLEAR FIRST!", id = "KEPITING PUTUS LISTRIK! TEMBAK PAKAI PISTOL [2] DULU!" },
+	OBJ_CRABS = { en = "CRABS ON DECK! EQUIP FLINTLOCK [2] & CLEAR THEM!", id = "KEPITING NAIK DEK! TEMBAK PAKAI PISTOL [2]!" },
 	OBJ_FIRE_GRAB = { en = "FIRE BELOW! GRAB EXTINGUISHER AT TOOL RACK!", id = "KEBAKARAN! AMBIL PEMADAM DI RAK ALAT!" },
-	OBJ_FIRE_DO = { en = "EXTINGUISH THE FIRE!", id = "PADAMKAN API SEKARANG!" },
-	OBJ_ELEC_WATER_GRAB = { en = "WATER ELECTRIFIED! GRAB WRENCH AT TOOL RACK!", id = "AIR BERLISTRIK! AMBIL KUNCI DI RAK ALAT!" },
-	OBJ_ELEC_WATER_DO = { en = "WATER ELECTRIFIED! RESTORE BREAKER PANEL!", id = "AIR BERLISTRIK! PERBAIKI PANEL LISTRIK!" },
-	OBJ_BOILER_HELM = { en = "BOILER OVERHEATING! EASE THROTTLE OR VENT BELOW!", id = "BOILER TERLALU PANAS! TURUNKAN GAS ATAU BUKA KATUP!" },
-	OBJ_BOILER_VENT = { en = "BOILER CRITICAL! PRESS [F] VENT STEAM AT ENGINE!", id = "BOILER KRITIS! TEKAN [F] BUANG UAP DI MESIN!" },
-	OBJ_LEAK_HELM = { en = "LEAK BELOW DECK! PRESS [F] DROP ANCHOR & PATCH!", id = "KEBOCORAN DI BAWAH! TEKAN [F] JANGKAR & TAMBAL!" },
-	OBJ_LEAK_GRAB = { en = "HULL LEAK! GRAB HAMMER AT TOOL RACK!", id = "LAMBUNG BOCOR! AMBIL PALU DI RAK ALAT!" },
-	OBJ_LEAK_DO = { en = "GO BELOW DECK & PATCH THE HULL LEAK!", id = "TURUN KE DEK BAWAH & TAMBAL KEBOCORAN!" },
-	OBJ_ENG_GRAB = { en = "ENGINE FAILED! GRAB WRENCH AT TOOL RACK!", id = "MESIN RUSAK! AMBIL KUNCI DI RAK ALAT!" },
-	OBJ_ENG_DO = { en = "REPAIR ENGINE BOILER BELOW DECK!", id = "PERBAIKI BOILER MESIN DI DEK BAWAH!" },
-	OBJ_PWR_GRAB = { en = "POWER OFF! GRAB WRENCH AT TOOL RACK!", id = "LISTRIK MATI! AMBIL KUNCI DI RAK ALAT!" },
-	OBJ_PWR_DO = { en = "RESTORE ELECTRICAL BREAKER PANEL!", id = "PERBAIKI PANEL PEMUTUS LISTRIK!" },
-	OBJ_KRAKEN = { en = "THE KRAKEN ATTACKS! SHOOT IT WITH FLINTLOCK [2]!", id = "KRAKEN MENYERANG! TEMBAK DENGAN PISTOL [2]!" },
-	OBJ_PUMP_BUCKET = { en = "BAIL WATER [F] OR START BILGE PUMP BELOW!", id = "CIDUK AIR [F] ATAU NYALAKAN POMPA BILGE!" },
-	OBJ_PUMP_ONLY = { en = "START THE BILGE PUMP BELOW DECK!", id = "NYALAKAN POMPA BILGE DI DEK BAWAH!" },
-	OBJ_BAIL_ONLY = { en = "PRESS [F] TO BAIL FLOOD WATER WITH BUCKET!", id = "TEKAN [F] UNTUK MENCIDUK AIR DENGAN EMBER!" },
-	OBJ_HARBOR_AHEAD = { en = "HARBOR AHEAD! SLOW DOWN [S] FOR SMOOTH BERTH (+200)!", id = "PELABUHAN DI DEPAN! PELANKAN [S] UNTUK SANDAR MULUS (+200)!" },
-	OBJ_STEER_BAY = { en = "STEER THROUGH BAY EXIT • GRAB GOLDEN SALVAGE!", id = "KEMUDIKAN KELUAR TELUK • AMBIL PETI EMAS!" },
+	OBJ_FIRE_DO = { en = "EXTINGUISH THE FIRE!", id = "PADAMKAN APINYA SEKARANG!" },
+	OBJ_ELEC_WATER_GRAB = { en = "WATER ELECTRIFIED! GRAB WRENCH AT TOOL RACK!", id = "AIR NYETRUM! AMBIL KUNCI INGGRIS DI RAK ALAT!" },
+	OBJ_ELEC_WATER_DO = { en = "WATER ELECTRIFIED! RESTORE BREAKER PANEL!", id = "AIR NYETRUM! PERBAIKI PANEL LISTRIK!" },
+	OBJ_BOILER_HELM = { en = "BOILER OVERHEATING! EASE THROTTLE OR VENT BELOW!", id = "MESIN OVERHEAT! TURUNKAN GAS ATAU BUANG UAP!" },
+	OBJ_BOILER_VENT = { en = "BOILER CRITICAL! PRESS [F] VENT STEAM AT ENGINE!", id = "MESIN OVERHEAT! TEKAN [F] BUANG UAP DI MESIN!" },
+	OBJ_LEAK_HELM = { en = "LEAK BELOW DECK! PRESS [F] DROP ANCHOR & PATCH!", id = "KAPAL BOCOR! TEKAN [F] JANGKAR & TURUN TAMBAL!" },
+	OBJ_LEAK_GRAB = { en = "HULL LEAK! GRAB HAMMER AT TOOL RACK!", id = "KAPAL BOCOR! AMBIL PALU DI RAK ALAT!" },
+	OBJ_LEAK_DO = { en = "GO BELOW DECK & PATCH THE HULL LEAK!", id = "TURUN KE DEK BAWAH & TAMBAL YANG BOCOR!" },
+	OBJ_ENG_GRAB = { en = "ENGINE FAILED! GRAB WRENCH AT TOOL RACK!", id = "MESIN MATI! AMBIL KUNCI INGGRIS DI RAK ALAT!" },
+	OBJ_ENG_DO = { en = "REPAIR ENGINE BOILER BELOW DECK!", id = "PERBAIKI MESIN DI DEK BAWAH!" },
+	OBJ_PWR_GRAB = { en = "POWER OFF! GRAB WRENCH AT TOOL RACK!", id = "LISTRIK MATI! AMBIL KUNCI INGGRIS DI RAK ALAT!" },
+	OBJ_PWR_DO = { en = "RESTORE ELECTRICAL BREAKER PANEL!", id = "PERBAIKI PANEL LISTRIK DI DEK BAWAH!" },
+	OBJ_KRAKEN = { en = "THE KRAKEN ATTACKS! SHOOT IT WITH FLINTLOCK [2]!", id = "KRAKEN MENYERANG! TEMBAK PAKAI PISTOL [2]!" },
+	OBJ_PUMP_BUCKET = { en = "BAIL WATER [F] OR START BILGE PUMP BELOW!", id = "KURAS AIR [F] ATAU NYALAKAN POMPA DI BAWAH!" },
+	OBJ_PUMP_ONLY = { en = "START THE BILGE PUMP BELOW DECK!", id = "NYALAKAN POMPA AIR DI DEK BAWAH!" },
+	OBJ_BAIL_ONLY = { en = "PRESS [F] TO BAIL FLOOD WATER WITH BUCKET!", id = "TEKAN [F] UNTUK KURAS AIR PAKAI EMBER!" },
+	OBJ_HARBOR_AHEAD = { en = "HARBOR AHEAD! SLOW DOWN [S] FOR SMOOTH BERTH (+200)!", id = "DERMAGA DI DEPAN! PELANKAN [S] BIAR SANDAR RAPI (+200)!" },
+	OBJ_STEER_BAY = { en = "STEER THROUGH BAY EXIT • GRAB GOLDEN SALVAGE!", id = "ARAHKAN KAPAL KELUAR TELUK • AMBIL PETI EMAS!" },
+
+	-- World Billboards (SignpostingClient / MonsterEvent)
+	BB_HELM = { en = "HELM", id = "KEMUDI" },
+	BB_LEAK = { en = "! LEAK • %.0fm", id = "! BOCOR • %.0fm" },
+	BB_OVERHEAT = { en = "! OVERHEAT %d%% • [F] VENT • %.0fm", id = "! PANAS %d%% • [F] BUANG UAP • %.0fm" },
+	BB_PUMP_BLOCKED = { en = "! PUMP %s • %.0fm", id = "! POMPA %s • %.0fm" },
+	BB_BILGE_PUMP = { en = "! BILGE PUMP • %.0fm", id = "! POMPA AIR • %.0fm" },
+	BB_KRAKEN_HP = { en = "KRAKEN • PHASE %d  (%d/%d)", id = "KRAKEN • FASE %d  (%d/%d)" },
 
 	-- Cutscenes & Newspaper
 	CUT_PONR_T = { en = "ABANDON SHIP!", id = "TINGGALKAN KAPAL!" },
-	CUT_PONR_S = { en = "HULL FLOODED 100% • REACH THE STERN LIFEBOAT!", id = "KAPAL BANJIR 100% • MENUJU SEKOCI DI BURITAN!" },
-	CUT_LIFEBOAT_T = { en = "ESCAPE FROM S.S. MAYDAY", id = "SELAMAT DARI S.S. MAYDAY" },
-	CUT_LIFEBOAT_S = { en = "LIFEBOAT LAUNCHED • CREW ROWING TO SAFETY", id = "SEKOCI MELUNCUR • KRU MENDAYUNG MENJAUH" },
-	CUT_WIN_T = { en = "SAFE HARBOR REACHED!", id = "SAMPAI DI PELABUHAN!" },
-	CUT_WIN_S = { en = "S.S. MAYDAY RETURNS IN TRIUMPH", id = "S.S. MAYDAY BERHASIL SANDAR DENGAN SELAMAT" },
+	CUT_PONR_S = { en = "HULL FLOODED 100% • REACH THE STERN LIFEBOAT!", id = "KAPAL PENUH AIR • LARI KE SEKOCI BELAKANG!" },
+	CUT_LIFEBOAT_T = { en = "ESCAPE FROM S.S. MAYDAY", id = "LOLOS DARI S.S. MAYDAY" },
+	CUT_LIFEBOAT_S = { en = "LIFEBOAT LAUNCHED • CREW ROWING TO SAFETY", id = "SEKOCI MELUNCUR • KRU SELAMAT MENJAUH" },
+	CUT_WIN_T = { en = "SAFE HARBOR REACHED!", id = "SAMPAI PELABUHAN!" },
+	CUT_WIN_S = { en = "S.S. MAYDAY RETURNS IN TRIUMPH", id = "S.S. MAYDAY SELAMAT SAMPAI DERMAGA" },
 	CUT_LOST_T = { en = "LOST TO THE ABYSS", id = "KAPAL TENGGELAM" },
-	CUT_LOST_S = { en = "S.S. MAYDAY SINKS BENEATH THE WAVES", id = "S.S. MAYDAY KARAM DITELAN OMBAK" },
+	CUT_LOST_S = { en = "S.S. MAYDAY SINKS BENEATH THE WAVES", id = "S.S. MAYDAY TENGGELAM DI LAUTAN" },
+	PONR_COUNTDOWN = { en = "ABANDON SHIP! BOARD LIFEBOAT • %.1fs", id = "TINGGALKAN KAPAL! NAIK SEKOCI • %.1fd" },
 	NEWS_EDITION = { en = "EDITION #%d  •  5¢", id = "EDISI #%d  •  5¢" },
-	NEWS_AWARDS_HDR = { en = "CREW HONORS & SLAPSTICK AWARDS", id = "PENGHARGAAN KRU & MOMEN KOCAK" },
-	AWARD_KRAKEN = { en = "KRAKEN SLAYER", id = "PEMBASMI KRAKEN" },
-	AWARD_PLUMBER = { en = "MASTER PLUMBER", id = "AHLI TAMBAL" },
-	AWARD_RAGDOLL = { en = "HUMAN RAGDOLL", id = "RAJA TERPELESET" },
-	AWARD_PIRATE = { en = "GREEDY PIRATE", id = "PEMBURU HARTA" },
-	NEWS_STATS = { en = "CREW SAVED: %d / %d\nSALVAGE: +%d\nBOSS BOUNTY: +%d\nCHEST BONUS: +%d\nTOTAL SCORE: %d", id = "KRU SELAMAT: %d / %d\nJARAHAN: +%d\nHADIAH BOS: +%d\nBONUS PETI: +%d\nTOTAL SKOR: %d" },
+	NEWS_AWARDS_HDR = { en = "CREW HONORS & SLAPSTICK AWARDS", id = "GELAR KRU & MOMEN SERU" },
+	AWARD_KRAKEN = { en = "KRAKEN SLAYER", id = "PEMBURU KRAKEN" },
+	AWARD_PLUMBER = { en = "MASTER PLUMBER", id = "TUKANG TAMBAL" },
+	AWARD_RAGDOLL = { en = "HUMAN RAGDOLL", id = "RAJA TERPENTAL" },
+	AWARD_PIRATE = { en = "GREEDY PIRATE", id = "BAJAK LAUT RAKUS" },
+	NEWS_STATS = { en = "CREW SAVED: %d / %d\nSALVAGE: +%d\nBOSS BOUNTY: +%d\nCHEST BONUS: +%d\nTOTAL SCORE: %d", id = "KRU SELAMAT: %d / %d\nHARTA: +%d\nBONUS BOS: +%d\nBONUS PETI: +%d\nTOTAL SKOR: %d" },
 	NEWS_SAIL_AGAIN = { en = "SAIL AGAIN!", id = "BERLAYAR LAGI!" },
 	NEWS_SAIL_COOP = { en = "SAIL AGAIN! (0/N READY)", id = "BERLAYAR LAGI! (0/N SIAP)" },
 	NEWS_READY = { en = "READY TO SAIL!", id = "SIAP BERLAYAR!" },
-	NEWS_TO_LOBBY = { en = "HEADING TO DOCK...", id = "KEMBALI KE DERMAGA..." },
+	NEWS_TO_LOBBY = { en = "HEADING TO DOCK...", id = "OTW DERMAGA..." },
 	NEWS_RETURN_LOBBY = { en = "RETURN TO LOBBY", id = "KEMBALI KE LOBI" },
+	NEWS_STUDIO_LOBBY = { en = "STUDIO: LOBBY OK", id = "STUDIO: LOBI OK" },
 	NEWS_SKIP = { en = "SKIP [SPACE] ▶", id = "LEWATI [SPASI] ▶" },
 	NEWS_SHOUT = { en = "SHOUT [Q]", id = "TERIAK [Q]" },
 	NEWS_READY_UPD = { en = "READY %d/%d  (AUTO %ds)", id = "SIAP %d/%d  (OTOMATIS %dd)" },
@@ -135,7 +148,23 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	HDR_TOOL_RACK = { en = "TOOL RACK", id = "RAK ALAT" },
 	MG_REPAIR_PCT = { en = "REPAIR  %d%%", id = "PERBAIKI  %d%%" },
 	MG_HINT_SPACE = { en = "PRESS [SPACE] / JUMP", id = "TEKAN [SPASI] / LOMPAT" },
-	MG_NEED_TOOL = { en = "Need %s! Grab at Tool Rack (Lower Bow)", id = "Butuh %s! Ambil di Rak Alat (Haluan Bawah)" },
+	MG_NEED_TOOL = { en = "Need %s! Grab at Tool Rack (Lower Bow)", id = "Butuh %s! Ambil di Rak Alat (Dek Bawah)" },
+	MG_HOLD_BTN = { en = "HOLD!", id = "TAHAN!" },
+	MG_NAILS = { en = "NAILS\n%d / 5", id = "PAKU\n%d / 5" },
+	MG_SW_ON = { en = "ON", id = "NYALA" },
+	MG_ENG_COOL = { en = "STEAM COOLING...", id = "MENDINGINKAN UAP..." },
+	MG_ENG_DANGER = { en = "OVERHEAT DANGER!", id = "AWAS OVERHEAT!" },
+	MG_ENG_TURBO = { en = "TURBO LOCKED!", id = "PAS! TURBO!" },
+	MG_ENG_GREEN = { en = "IN GREEN BAND!", id = "PAS DI HIJAU!" },
+	MG_ENG_KEEP = { en = "KEEP NEEDLE IN GREEN!", id = "TAHAN DI AREA HIJAU!" },
+	MG_PUMP_JAM = { en = "VALVE JAMMED!", id = "KATUP MACET!" },
+	MG_PUMP_TURBO = { en = "TURBO PUMP!", id = "POMPA NGEBUT!" },
+	MG_PUMP_OK = { en = "PUMPING!", id = "MEMOMPA!" },
+	MG_PUMP_KEEP = { en = "PACE TAPS IN GREEN!", id = "KETUK DI AREA HIJAU!" },
+	MG_POP_BULLSEYE = { en = "BULLSEYE x%d! +%d%%", id = "TEPAT x%d! +%d%%" },
+	MG_POP_GOOD = { en = "GOOD! +%d%%", id = "BAGUS! +%d%%" },
+	MG_POP_TURBO = { en = "TURBO x%d! +%d%%", id = "TURBO x%d! +%d%%" },
+	MG_POP_LOCKED = { en = "LOCKED +%d%%", id = "PAS! +%d%%" },
 
 	-- Helm Cockpit
 	HELM_HORN = { en = "HORN [H]", id = "KLAKSON [H]" },
@@ -143,32 +172,38 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	HELM_HINT_WHEEL = { en = "DRAG WHEEL • [A/D]", id = "PUTAR KEMUDI • [A/D]" },
 	HELM_HINT_LEVER = { en = "DRAG LEVER • [W/S]", id = "GESER GAS • [W/S]" },
 	HELM_HEAT = { en = "HEAT", id = "PANAS" },
-	HELM_CAM_CHASE = { en = "CHASE [C]", id = "KEJAR [C]" },
-	HELM_CAM_BOW = { en = "BOW [C]", id = "HALUAN [C]" },
-	HELM_CAM_BRIDGE = { en = "BRIDGE [C]", id = "ANJUNGAN [C]" },
+	HELM_HDG = { en = "HDG %+d°  •  %.0f KN  •  %s", id = "ARAH %+d°  •  %.0f KN  •  %s" },
+	HELM_CAM_CHASE = { en = "CHASE [C]", id = "BELAKANG [C]" },
+	HELM_CAM_BOW = { en = "BOW [C]", id = "DEPAN [C]" },
+	HELM_CAM_BRIDGE = { en = "BRIDGE [C]", id = "KOKPIT [C]" },
+	HELM_TAG_OD = { en = "OVER", id = "POL" },
+	HELM_TAG_CRUISE = { en = "CRUISE", id = "NORMAL" },
+	HELM_TAG_STOP = { en = "STOP", id = "STOP" },
+	HELM_TAG_REV = { en = "REV", id = "MUNDUR" },
 	THR_OVERDRIVE = { en = "OVERDRIVE!", id = "GAS POL!" },
-	THR_CRUISE = { en = "CRUISE", id = "JELAJAH" },
+	THR_CRUISE = { en = "CRUISE", id = "NORMAL" },
 	THR_SLOW = { en = "SLOW", id = "PELAN" },
-	THR_STOP = { en = "STOP", id = "BERHENTI" },
+	THR_STOP = { en = "STOP", id = "STOP" },
 	THR_REV = { en = "REVERSE", id = "MUNDUR" },
 	RUD_CENTER = { en = "CENTER", id = "LURUS" },
 	RUD_PORT = { en = "◀ PORT %d%%", id = "◀ KIRI %d%%" },
 	RUD_STBD = { en = "STBD %d%% ▶", id = "KANAN %d%% ▶" },
 	DIAG_FLOOD = { en = "FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", id = "BANJIR PARAH (%d%%)! TEKAN [F] JANGKAR & TAMBAL!" },
-	DIAG_ENG = { en = "ENGINE BROKEN! SPEED -85% - REPAIR BOILER!", id = "MESIN RUSAK! KECEPATAN TURUN - PERBAIKI BOILER!" },
+	DIAG_ENG = { en = "ENGINE BROKEN! SPEED -85% - REPAIR BOILER!", id = "MESIN RUSAK! KAPAL LAMBAT, PERBAIKI MESIN!" },
 	DIAG_KRAKEN = { en = "KRAKEN GRIPPING HULL! SPEED REDUCED - SHOOT IT!", id = "KRAKEN MENAHAN KAPAL! TEMBAK SEKARANG!" },
 	DIAG_REEF_L = { en = "REEF AHEAD (LEFT)! STEER RIGHT [D]", id = "KARANG DI KIRI! BELOK KANAN [D]" },
 	DIAG_REEF_R = { en = "REEF AHEAD (RIGHT)! STEER LEFT [A]", id = "KARANG DI KANAN! BELOK KIRI [A]" },
-	DIAG_HEAT = { en = "BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", id = "BOILER TERLALU PANAS (%d%%)! TURUNKAN GAS [S]!" },
-	DIAG_LEAK = { en = "HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR!", id = "BOCOR DI BAWAH (%d%% AIR)! TEKAN [F] JANGKAR!" },
-	DIAG_STOP = { en = "THROTTLE AT STOP - DRAG LEVER UP [W] TO SAIL!", id = "GAS BERHENTI - DORONG TUAS [W] UNTUK BERLAYAR!" },
+	DIAG_HEAT = { en = "BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", id = "MESIN OVERHEAT (%d%%)! TURUNKAN GAS [S]!" },
+	DIAG_LEAK = { en = "HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR!", id = "KAPAL BOCOR (%d%% AIR)! TEKAN [F] JANGKAR!" },
+	DIAG_STOP = { en = "THROTTLE AT STOP - DRAG LEVER UP [W] TO SAIL!", id = "GAS MATI, DORONG TUAS [W] BIAR JALAN!" },
 
 	-- Disaster HUD
-	DIS_BRACE = { en = "HOLD BRACE [E]", id = "TAHAN PEGANGAN [E]" },
-	DIS_WAVE_PILL = { en = "ROGUE WAVE! HOLD BRACE [E] • %.1fs", id = "OMBAK BESAR! TAHAN [E] • %.1fd" },
-	DIS_WAVE_HIT = { en = "ROGUE WAVE IMPACT!", id = "OMBAK MENGHANTAM KAPAL!" },
+	DIS_BRACE = { en = "HOLD BRACE [E]", id = "PEGANGAN [E]" },
+	DIS_BRACE_SAFE = { en = "BRACING! SAFE!", id = "AMAN! TERUS TAHAN!" },
+	DIS_WAVE_PILL = { en = "ROGUE WAVE! HOLD BRACE [E] • %.1fs", id = "OMBAK GEDE! TAHAN [E] • %.1fd" },
+	DIS_WAVE_HIT = { en = "ROGUE WAVE IMPACT!", id = "OMBAK MENGHANTAM!" },
 	DIS_LIGHTNING = { en = "LIGHTNING SQUALL! DODGE THE RINGS!", id = "BADAI PETIR! HINDARI LINGKARAN!" },
-	DIS_OVERBOARD = { en = "MAN OVERBOARD! PULLING ABOARD...", id = "TERJATUH KE LAUT! DITARIK NAIK..." },
+	DIS_OVERBOARD = { en = "MAN OVERBOARD! PULLING ABOARD...", id = "JATUH KE LAUT! DITARIK NAIK..." },
 }
 
 local PHRASE_ID: { [string]: string } = {
@@ -181,63 +216,121 @@ local PHRASE_ID: { [string]: string } = {
 	["HARBOR"] = "DERMAGA",
 	["HARBOR APPROACH"] = "MENUJU DERMAGA",
 
-	-- ProximityPrompts
+	-- ProximityPrompt ActionText
 	["Open Tool Rack"] = "Buka Rak Alat",
 	["Take the Helm"] = "Pegang Kemudi",
 	["Leave the Helm"] = "Lepas Kemudi",
 	["Repair Engine"] = "Perbaiki Mesin",
 	["Vent Steam (-35% Heat)"] = "Buang Uap (-35% Panas)",
 	["Repair Electrical"] = "Perbaiki Listrik",
+	["Restore Power"] = "Nyalakan Listrik",
 	["Extinguish Fire"] = "Padamkan Api",
-	["Patch Hull"] = "Tambal Lambung",
+	["Patch Hull"] = "Tambal Kapal",
+	["Patch Breach"] = "Tambal Bocor",
 	["Operate Bilge Pump"] = "Nyalakan Pompa",
+	["Start Bilge Pump"] = "Nyalakan Pompa Air",
+	["Bilge Pump Running"] = "Pompa Air Menyala",
+	["Pump Blocked"] = "Pompa Terhambat",
+	["Need Hammer (Tool Rack)"] = "Butuh Palu (Rak Alat)",
+	["Need Wrench (Tool Rack)"] = "Butuh Kunci Inggris (Rak Alat)",
+	["Need Extinguisher (Tool Rack)"] = "Butuh Pemadam (Rak Alat)",
+	["Kill Crabs First!"] = "Tembak Kepiting Dulu!",
+	["BOARD LIFEBOAT"] = "NAIK SEKOCI",
 	["Board Lifeboat"] = "Naik Sekoci",
+	["CLIMB ABOARD (SWIM RESCUE!)"] = "NAIK SEKOCI!",
+	["GRAB GOLDEN CHEST (+150)"] = "AMBIL PETI EMAS (+150)",
 	["Grab Golden Chest"] = "Ambil Peti Emas",
 	["Hold [E] Repair"] = "Tahan [E] Perbaiki",
 	["Hold [E] Pump"] = "Tahan [E] Pompa",
 	["Hold [E] Patch"] = "Tahan [E] Tambal",
 	["Hold [E] Board"] = "Tahan [E] Naik",
 
-	-- MiniGame Tips & Popups
-	["HIT [SPACE] IN RING"] = "TEKAN [SPASI] DI LINGKARAN",
+	-- ProximityPrompt ObjectText & Pump Block Reasons
+	["Tool Rack"] = "Rak Alat",
+	["Ship's Wheel"] = "Kemudi Kapal",
+	["Engine Boiler"] = "Mesin Kapal",
+	["Boiler Vent Valve"] = "Katup Uap Mesin",
+	["Electrical Panel"] = "Panel Listrik",
+	["Hull Leak"] = "Lambung Bocor",
+	["Bilge Pump"] = "Pompa Air",
+	["Bilge Pump (Blocked)"] = "Pompa Air (Macet)",
+	["Shared Rescue Boat"] = "Sekoci Penyelamat",
+	["Captain's Treasure"] = "Peti Emas Kapten",
+	["Engine Fire"] = "Api di Mesin",
+	["Electrical Fire"] = "Api di Panel Listrik",
+	["Pump Fire"] = "Api di Pompa Air",
+	["NO POWER"] = "LISTRIK MATI",
+	["ON FIRE"] = "TERBAKAR",
+	["BLOCKED"] = "MACET",
+
+	-- MiniGame Buttons, Tips, Popups & Toasts
+	["SLAM! [SPACE]"] = "PUKUL! [SPASI]",
+	["HOLD [SPACE]!"] = "TAHAN [SPASI]!",
+	["FLIP! [SPACE]"] = "CEKLEK! [SPASI]",
+	["CRANK! [SPACE]"] = "PUTAR! [SPASI]",
+	["HIT [SPACE] IN RING"] = "TEKAN [SPASI] PAS DI LINGKARAN",
 	["HOLD [SPACE] IN GREEN"] = "TAHAN [SPASI] DI AREA HIJAU",
 	["HIT [SPACE] IN GREEN"] = "TEKAN [SPASI] DI AREA HIJAU",
-	["TAP [SPACE] IN GREEN"] = "TEKAN [SPASI] DI AREA HIJAU",
-	["TAP SLAM IN RING"] = "KETUK SAAT DI LINGKARAN",
+	["TAP [SPACE] IN GREEN"] = "KETUK [SPASI] DI AREA HIJAU",
+	["TAP SLAM IN RING"] = "KETUK PAS DI LINGKARAN",
 	["HOLD BUTTON IN GREEN"] = "TAHAN TOMBOL DI AREA HIJAU",
-	["TAP FLIP IN GREEN"] = "KETUK SAAT DI AREA HIJAU",
+	["TAP FLIP IN GREEN"] = "KETUK PAS DI AREA HIJAU",
 	["TAP CRANK IN GREEN"] = "KETUK PUTAR DI AREA HIJAU",
 	["HOLD BUTTON!"] = "TAHAN TOMBOL!",
+	["SPLASH! MISS!"] = "MELESET!",
+	["STEAM OVERHEAT!"] = "UAP TERLALU PANAS!",
+	["ZAP! RELOCATING!"] = "KESETRUM! PINDAH!",
+	["VALVE JAMMED!"] = "KATUP MACET!",
 	["PERFECT!"] = "SEMPURNA!",
 	["GOOD!"] = "BAGUS!",
 	["MISS!"] = "MELESET!",
 	["JAMMED!"] = "MACET!",
 	["FIXED!"] = "BERES!",
+	["SPRAYING FOAM! AIM AT THE FIRE!"] = "NYEMPROT BUSA! ARAHKAN KE API!",
+	["AIM & HOLD [LMB / F / SPRAY] ON FIRE!"] = "ARAHKAN & TAHAN [KLIK / F / SEMPROT] KE API!",
 
-	-- Server Banners & Newspaper Summaries
-	["FORECAST: SQUALL WATCH — EXPECT HEAVY LIGHTNING & WAVES!"] = "PRAKIRAAN: WASPADA BADAI, PETIR & OMBAK BESAR!",
-	["FORECAST: CRAB MIGRATION — KEEP FLINTLOCK [2] READY!"] = "PRAKIRAAN: MIGRASI KEPITING, SIAPKAN PISTOL [2]!",
-	["FORECAST: ABYSSAL HUNT — THE KRAKEN PROWLS EARLY!"] = "PRAKIRAAN: BURUAN KRAKEN, KRAKEN MUNCUL LEBIH AWAL!",
-	["SUPERSTORM CLOSING IN — 3:00 LEFT TO REACH HARBOR!"] = "BADAI BESAR MENDEKAT, SISA 3:00 KE PELABUHAN!",
-	["SUPERSTORM CLOSING IN — 1:00 LEFT! PUSH OVERDRIVE!"] = "BADAI BESAR MENDEKAT, SISA 1:00! GAS POL!",
-	["SUPERSTORM IMMINENT — 0:30 LEFT TO HARBOR!"] = "BADAI BESAR SEGERA TIBA, SISA 0:30!",
-	["SUPERSTORM HIT! REACH HARBOR BEFORE THE HULL BREAKS!"] = "BADAI BESAR TIBA! KE PELABUHAN SEBELUM KAPAL KARAM!",
-	["HULL STRAIN! A PLANK SPRUNG A LEAK!"] = "LAMBUNG RETAK! ADA KEBOCORAN!",
-	["ENGINE OVERWORKED! WRENCH NEEDED IN ENGINE ROOM!"] = "MESIN KELELAHAN! BUTUH KUNCI INGGRIS DI MESIN!",
-	["ELECTRICAL SPARK IGNITED A FIRE!"] = "PERCIKAN LISTRIK MEMICU KEBAKARAN!",
-	["ABYSSAL KRAKEN SLAIN! +250 BOUNTY!"] = "KRAKEN BERHASIL DIKALAHKAN! +250 HADIAH!",
-	["TENTACLE SLAM INTERRUPTED! NICE SHOT!"] = "SERANGAN TENTAKEL DIGAGALKAN! TEMBAKAN JITU!",
-	["PHASE 2: ABYSSAL ENRAGE! INK & CRABS!"] = "FASE 2: KRAKEN MENGAMUK! TINTA & KEPITING!",
-	["CRAB CHEWING POWER PANEL (5s)!"] = "KEPITING MENGGIGIT PANEL LISTRIK (5d)!",
-	["CRAB CUT POWER! KILL CRAB -> FIX PANEL!"] = "KEPITING MEMUTUS LISTRIK! BASMI LALU PERBAIKI!",
-	["ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!"] = "JANGKAR TURUN! KAPAL BERHENTI, BERESKAN MASALAH!",
+	-- Server Banners & Events
+	["FORECAST: SQUALL WATCH — EXPECT HEAVY LIGHTNING & WAVES!"] = "CUACA: WASPADA BADAI! HATI-HATI PETIR & OMBAK GEDE!",
+	["FORECAST: CRAB MIGRATION — KEEP FLINTLOCK [2] READY!"] = "CUACA: SERBUAN KEPITING! SIAPKAN PISTOL [2]!",
+	["FORECAST: ABYSSAL HUNT — THE KRAKEN PROWLS EARLY!"] = "CUACA: KRAKEN BERBURU! SIAP-SIAP DISERANG LEBIH CEPAT!",
+	["SUPERSTORM CLOSING IN — 3:00 LEFT TO REACH HARBOR!"] = "BADAI BESAR MENDEKAT! SISA 3:00 KE PELABUHAN!",
+	["SUPERSTORM CLOSING IN — 1:00 LEFT! PUSH OVERDRIVE!"] = "BADAI BESAR MAKIN DEKAT! SISA 1:00, GAS POL!",
+	["SUPERSTORM IMMINENT — 0:30 LEFT TO HARBOR!"] = "BADAI BESAR SEBENTAR LAGI! SISA 0:30!",
+	["SUPERSTORM HIT! REACH HARBOR BEFORE THE HULL BREAKS!"] = "BADAI BESAR TIBA! CEPAT KE PELABUHAN SEBELUM KARAM!",
+	["HULL STRAIN! A PLANK SPRUNG A LEAK!"] = "LAMBUNG RETAK! KAPAL MULAI BOCOR!",
+	["ENGINE OVERWORKED! WRENCH NEEDED IN ENGINE ROOM!"] = "MESIN JEBOL! AMBIL KUNCI INGGRIS & PERBAIKI!",
+	["ELECTRICAL SPARK IGNITED A FIRE!"] = "KORSLET! ADA API DI KAPAL!",
+	["THE ABYSSAL KRAKEN RISES! FIRE [2]!"] = "KRAKEN MUNCUL! TEMBAK PAKAI PISTOL [2]!",
+	["ABYSSAL CRABS ON DECK! SHOOT [2]!"] = "KEPITING NAIK DEK! TEMBAK PAKAI PISTOL [2]!",
+	["ABYSSAL KRAKEN SLAIN! +250 BOUNTY!"] = "KRAKEN KALAH! +250 BONUS!",
+	["TENTACLE SLAM INTERRUPTED! NICE SHOT!"] = "TENTAKEL KENA TEMBAK! MANTAP!",
+	["PHASE 2: ABYSSAL ENRAGE! INK & CRABS!"] = "FASE 2: KRAKEN NGAMUK! AWAS TINTA & KEPITING!",
+	["CRAB CHEWING POWER PANEL (5s)!"] = "KEPITING MERUSAK PANEL LISTRIK (5d)!",
+	["CRAB CUT POWER! KILL CRAB -> FIX PANEL!"] = "LISTRIK PUTUS GARA-GARA KEPITING! TEMBAK DULU!",
+	["ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!"] = "JANGKAR TURUN! KAPAL BERHENTI, BERESKAN DULU!",
+	["SEA MINE HIT THE HULL! PATCH THE BREACH!"] = "KENA RANJAU LAUT! CEPAT TAMBAL YANG BOCOR!",
+	["REEF IMPACT! HULL BREACHED BELOW DECK!"] = "NABRAK KARANG! KAPAL BOCOR DI DEK BAWAH!",
+	["GOLDEN CHEST SECURED IN LIFEBOAT! +150 SALVAGE!"] = "PETI EMAS AMAN DI SEKOCI! +150 HARTA!",
+	["THE GOLDEN CHEST SLID OVERBOARD!"] = "PETI EMAS JATUH KE LAUT!",
+	["GOLDEN CHEST!"] = "PETI EMAS!",
+
+	-- Newspaper Headlines, SubHeadlines & Awards
 	["S.S. MAYDAY TRIUMPHS! SAFE IN HARBOR!"] = "S.S. MAYDAY SELAMAT SAMPAI PELABUHAN!",
-	["Crew battles sea monsters and limps into harbor with treasure intact!"] = "Kru bertarung melawan monster laut dan berhasil sandar dengan harta!",
+	["CREW ESCAPES ON LIFEBOAT AS SHIP SINKS!"] = "KRU LOLOS NAIK SEKOCI SAAT KAPAL KARAM!",
+	["TRAGEDY AT SEA! S.S. MAYDAY LOST TO THE ABYSS!"] = "TRAGEDI DI LAUT! S.S. MAYDAY TENGGELAM!",
+	["VOYAGE COMPLETE!"] = "PELAYARAN SELESAI!",
+	["Crew battles sea monsters and limps into harbor with treasure intact!"] = "Kru melawan monster laut dan berhasil sandar sambil bawa harta!",
+	["Zero sailors made it to the lifeboat in time. Harbor search boats dispatched!"] = "Tidak ada kru yang sempat naik sekoci. Tim penyelamat langsung dikerahkan!",
 	["PERFECT VOYAGE!"] = "PELAYARAN SEMPURNA!",
 	["LOW DAMAGE!"] = "KERUSAKAN MINIM!",
-	["SURVIVED!"] = "BERHASIL SELAMAT!",
+	["SURVIVED!"] = "SELAMAT!",
 	["LOST CONTACT"] = "HILANG KONTAK",
 	["No record yet"] = "Belum ada catatan",
+	["No monsters shot"] = "Belum menembak monster",
+	["Kept hands dry"] = "Tangan tetap bersih",
+	["Unshakeable sea legs"] = "Kaki kokoh di dek",
+	["Escaped with Captain's Chest (+150)!"] = "Kabur bawa Peti Emas Kapten (+150)!",
+	["Left the gold behind"] = "Meninggalkan peti emas",
 }
 
 function Localization.TranslateText(raw: string): string
@@ -248,18 +341,62 @@ function Localization.TranslateText(raw: string): string
 	if direct then
 		return direct
 	end
+
 	-- Pattern translations for dynamic server/UI strings
 	local num1 = string.match(raw, "^SMOOTH BERTH! %+(%d+) GOLD!$")
 	if num1 then
-		return string.format("SANDAR MULUS! +%s EMAS!", num1)
+		return string.format("SANDAR RAPI! +%s EMAS!", num1)
 	end
 	local num2 = string.match(raw, "^CRASH DOCKED! %+(%d+) GOLD %(STILL WIN!%)$")
 	if num2 then
-		return string.format("TABRAK DERMAGA! +%s EMAS (TETAP MENANG!)", num2)
+		return string.format("NABRAK DERMAGA! +%s EMAS (TETAP MENANG!)", num2)
+	end
+	local helmOwner = string.match(raw, "^Helm: (.+)$")
+	if helmOwner then
+		return "Kemudi: " .. helmOwner
 	end
 	if string.find(raw, "MAN OVERBOARD", 1, true) then
-		return "TERJATUH KE LAUT! SEDANG DITARIK NAIK..."
+		return "JATUH KE LAUT! DITARIK NAIK..."
 	end
+
+	-- Dynamic Newspaper SubHeadlines & Award Details
+	local w1, s1 = string.match(raw, "^Crew reaches harbor with (%d+)%% hull flooding and (%d+) total score!$")
+	if w1 and s1 then
+		return string.format("Kru sampai pelabuhan dengan air %s%% dan total skor %s!", w1, s1)
+	end
+	local w2 = string.match(raw, "^Crew slays The Abyssal Kraken and docks safely with (%d+)%% flooded hull!$")
+	if w2 then
+		return string.format("Kru mengalahkan Kraken dan sandar selamat dengan air %s%%!", w2)
+	end
+	local w3 = string.match(raw, "^Miracle docking! Vessel limps into port at (%d+)%% water!$")
+	if w3 then
+		return string.format("Hampir karam! Kapal nekat sandar saat air sudah %s%%!", w3)
+	end
+	local p1, d1 = string.match(raw, "^(.+) fumbled the Golden Chest (%d+)x before diving into the lifeboat!$")
+	if p1 and d1 then
+		return string.format("%s sempat menjatuhkan Peti Emas %sx sebelum lompat ke sekoci!", p1, d1)
+	end
+	local p2 = string.match(raw, "^(.+) shamelessly looted the Captain's Golden Chest %(%+150%) while abandoning ship!$")
+	if p2 then
+		return string.format("%s masih sempat bawa kabur Peti Emas Kapten (+150) saat kapal karam!", p2)
+	end
+	local sv, tc = string.match(raw, "^(%d+) of (%d+) sailors survived the Titanic plunge aboard the rescue lifeboat!$")
+	if sv and tc then
+		return string.format("%s dari %s kru berhasil selamat naik sekoci!", sv, tc)
+	end
+	local mHits = string.match(raw, "^(%d+) direct monster hits$")
+	if mHits then
+		return string.format("%s tembakan tepat ke monster", mHits)
+	end
+	local cRep = string.match(raw, "^(%d+) crises repaired$")
+	if cRep then
+		return string.format("%s kerusakan dibereskan", cRep)
+	end
+	local flg = string.match(raw, "^Flung (%d+) times on deck!$")
+	if flg then
+		return string.format("Terpental %s kali di dek!", flg)
+	end
+
 	return raw
 end
 

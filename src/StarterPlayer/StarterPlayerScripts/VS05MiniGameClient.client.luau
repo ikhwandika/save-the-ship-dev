@@ -200,7 +200,7 @@ local function setBigButtonStyle(text: string, palette: UITheme.GlossyColor)
 			actionHintPill.BackgroundColor3 = ramp.Bot
 		end
 	end
-	mobileActionLbl.Text = if activeKind == "Engine" then "HOLD!" else shortVerb
+	mobileActionLbl.Text = if activeKind == "Engine" then Localization.T("MG_HOLD_BTN") else shortVerb
 	local ramp = MOBILE_PALETTE_RAMPS[palette]
 	if ramp then
 		mobileActionBtn.BackgroundColor3 = ramp.Bevel
@@ -243,7 +243,7 @@ local function showToast(text: string, color: Color3?, duration: number?)
 	end
 	needToastToken += 1
 	local myToken = needToastToken
-	needToast.Text = text
+	needToast.Text = Localization.TranslateText(text)
 	needToast.BackgroundColor3 = color or UITheme.Colors.GlossRedBot
 	needToast.Visible = true
 	task.delay(duration or 2.2, function()
@@ -327,7 +327,7 @@ local function fireStep(q: string)
 		if s then
 			s.PlaybackSpeed = math.min(1.5, 1.0 + (comboStreak - 1) * 0.09)
 		end
-		spawnPopText(string.format("BULLSEYE x%d! +%d%%", comboStreak, gain), UITheme.Colors.GlossGold, 25)
+		spawnPopText(Localization.T("MG_POP_BULLSEYE", comboStreak, gain), UITheme.Colors.GlossGold, 25)
 	elseif q == "Good" then
 		addTrauma(0.24)
 		popWidgetScale(1.08)
@@ -335,7 +335,7 @@ local function fireStep(q: string)
 		if s then
 			s.PlaybackSpeed = math.min(1.35, 0.95 + (comboStreak - 1) * 0.07)
 		end
-		spawnPopText(string.format("GOOD! +%d%%", gain), UITheme.Colors.GlossGreen, 22)
+		spawnPopText(Localization.T("MG_POP_GOOD", gain), UITheme.Colors.GlossGreen, 22)
 	elseif q == "TurboTick" then
 		addTrauma(0.20)
 		popWidgetScale(1.09)
@@ -343,11 +343,11 @@ local function fireStep(q: string)
 		if s then
 			s.PlaybackSpeed = math.min(1.45, 1.0 + comboStreak * 0.06)
 		end
-		spawnPopText(string.format("TURBO x%d! +%d%%", comboStreak, gain), UITheme.Colors.GlossGold, 23)
+		spawnPopText(Localization.T("MG_POP_TURBO", comboStreak, gain), UITheme.Colors.GlossGold, 23)
 	else
 		addTrauma(0.12)
 		popWidgetScale(1.05)
-		spawnPopText(string.format("LOCKED +%d%%", gain), UITheme.Colors.GlossGreen, 20)
+		spawnPopText(Localization.T("MG_POP_LOCKED", gain), UITheme.Colors.GlossGreen, 20)
 	end
 
 	stepRemote:FireServer("Hit", q)
@@ -487,7 +487,7 @@ local function buildModeUI(kind: string)
 				nailCount += 1
 				nailSpeed = math.min(1.68, nailSpeed + 0.16)
 				if uiNailCountLbl then
-					uiNailCountLbl.Text = string.format("NAILS\n%d / 5", math.min(5, nailCount))
+					uiNailCountLbl.Text = Localization.T("MG_NAILS", math.min(5, nailCount))
 				end
 				nailRingScale = 1.0
 				fireStep("Perfect")
@@ -495,7 +495,7 @@ local function buildModeUI(kind: string)
 				nailCount += 1
 				nailSpeed = math.min(1.68, nailSpeed + 0.12)
 				if uiNailCountLbl then
-					uiNailCountLbl.Text = string.format("NAILS\n%d / 5", math.min(5, nailCount))
+					uiNailCountLbl.Text = Localization.T("MG_NAILS", math.min(5, nailCount))
 				end
 				nailRingScale = 1.0
 				fireStep("Good")
@@ -628,7 +628,7 @@ local function buildModeUI(kind: string)
 					elseif isCur then UITheme.Colors.GlossOrangeBot
 					else Color3.fromRGB(48, 56, 78)
 				sw.Handle.Position = if done then UDim2.new(0.5, -12, 0, 5) else UDim2.new(0.5, -12, 1, -21)
-				sw.Lbl.Text = if done then "ON" elseif isCur then tostring(i) else "-"
+				sw.Lbl.Text = if done then Localization.T("MG_SW_ON") elseif isCur then tostring(i) else "-"
 			end
 		end
 
@@ -1205,10 +1205,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 			if uiEngineHeatLbl then
 				uiEngineHeatLbl.Text = if cooling
-					then "STEAM COOLING..."
-					elseif engineHeat >= 0.78 then "OVERHEAT DANGER!"
-					elseif inSweet then (if engineSweetStreak >= 2 then "TURBO LOCKED!" else "IN GREEN BAND!")
-					else "KEEP NEEDLE IN GREEN!"
+					then Localization.T("MG_ENG_COOL")
+					elseif engineHeat >= 0.78 then Localization.T("MG_ENG_DANGER")
+					elseif inSweet then (if engineSweetStreak >= 2 then Localization.T("MG_ENG_TURBO") else Localization.T("MG_ENG_GREEN"))
+					else Localization.T("MG_ENG_KEEP")
 				uiEngineHeatLbl.TextColor3 = if cooling or engineHeat >= 0.78
 					then UITheme.Colors.GlossRed
 					elseif inSweet then UITheme.Colors.GlossGreen
@@ -1251,9 +1251,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local inSweet = not jammed and math.abs(pumpRpm - pumpZoneCenter) <= (pumpZoneWidth * 0.52)
 		if uiPumpRpmLbl then
 			uiPumpRpmLbl.Text = if jammed
-				then "VALVE JAMMED!"
-				elseif inSweet then (if pumpSweetStreak >= 2 then "TURBO PUMP!" else "PUMPING!")
-				else "PACE TAPS IN GREEN!"
+				then Localization.T("MG_PUMP_JAM")
+				elseif inSweet then (if pumpSweetStreak >= 2 then Localization.T("MG_PUMP_TURBO") else Localization.T("MG_PUMP_OK"))
+				else Localization.T("MG_PUMP_KEEP")
 			uiPumpRpmLbl.TextColor3 = if jammed
 				then UITheme.Colors.GlossRed
 				elseif inSweet then UITheme.Colors.GlossGreen

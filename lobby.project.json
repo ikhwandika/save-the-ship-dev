@@ -1,5 +1,7 @@
 {
   "name": "save-the-ship-lobby",
+  "servePlaceIds": [138030655940625],
+  "servePort": 34873,
   "tree": {
     "$className": "DataModel",
     "$ignoreUnknownInstances": true,

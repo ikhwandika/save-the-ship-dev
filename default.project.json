@@ -1,5 +1,7 @@
 {
   "name": "save-the-ship-gameplay",
+  "servePlaceIds": [86179772544852],
+  "servePort": 34872,
   "tree": {
     "$className": "DataModel",
     "$ignoreUnknownInstances": true,

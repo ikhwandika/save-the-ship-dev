@@ -35,7 +35,42 @@ local dimBackdrop = settingsGui:WaitForChild("DimBackdrop") :: TextButton
 local modal = settingsGui:WaitForChild("SettingsModal") :: Frame
 local modalScale = modal:WaitForChild("ModalScale") :: UIScale
 local closeBtn = modal:WaitForChild("Btn_Close") :: TextButton
-local buttonList = modal:FindFirstChild("ButtonList", true) :: Frame
+local rawButtonList = modal:FindFirstChild("ButtonList", true) :: GuiObject
+
+-- Upgrade ButtonList into a clean ScrollingFrame so 5+ settings buttons never overflow on PC or Mobile
+local buttonList: GuiObject = rawButtonList
+if rawButtonList:IsA("Frame") and rawButtonList.Parent then
+	local sf = Instance.new("ScrollingFrame")
+	sf.Name = "ButtonList"
+	sf.Position = rawButtonList.Position
+	sf.Size = rawButtonList.Size
+	sf.AnchorPoint = rawButtonList.AnchorPoint
+	sf.BackgroundTransparency = 1
+	sf.BorderSizePixel = 0
+	sf.ClipsDescendants = true
+	sf.ScrollingDirection = Enum.ScrollingDirection.Y
+	sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	sf.CanvasSize = UDim2.new(0, 0, 0, 0)
+	sf.ScrollBarThickness = 6
+	sf.ScrollBarImageColor3 = Color3.fromRGB(220, 232, 250)
+	sf.ScrollBarImageTransparency = 0.25
+	sf.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+	sf.ZIndex = rawButtonList.ZIndex
+	sf.Parent = rawButtonList.Parent
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 4)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, 4)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.Parent = sf
+
+	for _, child in ipairs(rawButtonList:GetChildren()) do
+		child.Parent = sf
+	end
+	rawButtonList:Destroy()
+	buttonList = sf
+end
 
 local shakeBtn = buttonList:WaitForChild("Btn_Shake") :: TextButton
 local flashBtn = buttonList:WaitForChild("Btn_Flash") :: TextButton

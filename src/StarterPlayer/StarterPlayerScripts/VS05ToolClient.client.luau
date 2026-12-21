@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -126,7 +127,7 @@ local function refreshToolUI()
 	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
 	local name = if type(tool) == "string" and tool ~= "" then tool else ""
 	activeIco.Image = if name ~= "" then IconRegistry.GetToolIcon(name) else ""
-	activeName.Text = if name ~= "" then string.upper(name) else "NO TOOL"
+	activeName.Text = if name ~= "" then Localization.T("TOOL_" .. string.upper(name)) else Localization.T("NO_TOOL")
 
 	for toolName, defaultBadge in pairs(TOOL_BADGES) do
 		local isEq = (toolName == name)
@@ -138,9 +139,38 @@ local function refreshToolUI()
 			st.Thickness = if isEq or isNeeded then 4.5 else 3.5
 		end
 		if bdg then
-			bdg.Text = if isEq then "EQUIPPED" elseif isNeeded then "NEEDED!" else defaultBadge
+			bdg.Text = if isEq then Localization.T("BADGE_EQUIPPED") elseif isNeeded then Localization.T("BADGE_NEEDED") else Localization.T("BADGE_" .. defaultBadge)
 			bdg.TextColor3 = if isNeeded then Color3.fromRGB(255, 232, 92) else Color3.fromRGB(255, 255, 255)
 		end
+	end
+
+	-- Clean unequip ("×") button on ActiveToolBar so player can drop/holster tool anytime
+	local dropBtn = dockFace:FindFirstChild("Btn_DropTool") :: TextButton?
+	if not dropBtn then
+		local db = Instance.new("TextButton")
+		db.Name = "Btn_DropTool"
+		db.Size = UDim2.fromOffset(22, 22)
+		db.AnchorPoint = Vector2.new(1, 0)
+		db.Position = UDim2.new(1, -4, 0, -8)
+		db.BackgroundColor3 = Color3.fromRGB(218, 58, 58)
+		db.Font = Enum.Font.GothamBlack
+		db.Text = "×"
+		db.TextSize = 15
+		db.TextColor3 = Color3.new(1, 1, 1)
+		db.ZIndex = 10
+		db.Parent = dockFace
+		Instance.new("UICorner", db).CornerRadius = UDim.new(0.5, 0)
+		local st = Instance.new("UIStroke")
+		st.Color = UITheme.Colors.OutlineBlack
+		st.Thickness = 2
+		st.Parent = db
+		db.Activated:Connect(function()
+			selectToolRemote:FireServer("None")
+		end)
+		dropBtn = db
+	end
+	if dropBtn then
+		dropBtn.Visible = (name ~= "")
 	end
 
 	local isToolSlot = localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon"
@@ -151,12 +181,25 @@ local function refreshToolUI()
 	canBail = isToolSlot and (name == "Bucket" and currentWater >= 10)
 	local isExtinguisher = isToolSlot and (name == "Extinguisher")
 	local isBucket = isToolSlot and (name == "Bucket")
-	actionBtn.Visible = isToolSlot and (isExtinguisher or isBucket)
+	local showInlineAction = isToolSlot and (isExtinguisher or isBucket)
+	actionBtn.Visible = showInlineAction
+	-- Expand ActiveToolBar cleanly when ActionBtn is visible so ActionBtn NEVER overlaps NameLabel!
+	if showInlineAction then
+		dock.Size = UDim2.fromOffset(304, 54)
+		dock.Position = UDim2.new(0.5, -134, 1, -10)
+		activeName.Size = UDim2.fromOffset(124, 42)
+		actionBtn.Position = UDim2.new(1, -110, 0.5, -21)
+		actionBtn.Size = UDim2.fromOffset(102, 42)
+	else
+		dock.Size = UDim2.fromOffset(196, 54)
+		dock.Position = UDim2.new(0.5, -80, 1, -10)
+		activeName.Size = UDim2.fromOffset(136, 42)
+	end
 	if isExtinguisher then
-		actionLbl.Text = if sprayingNow then "STOP SPRAY" else "SPRAY [LMB/F]"
+		actionLbl.Text = if sprayingNow then Localization.T("BTN_STOP") else Localization.T("BTN_SPRAY")
 		actionBtn.BackgroundTransparency = 0
 	elseif isBucket then
-		actionLbl.Text = if canBail then "BAIL [LMB/F]" else "WATER <10%"
+		actionLbl.Text = if canBail then Localization.T("BTN_BAIL") else Localization.T("BTN_LOW_WATER")
 		actionBtn.BackgroundTransparency = if canBail then 0 else 0.45
 	end
 
@@ -166,8 +209,8 @@ local function refreshToolUI()
 		local mb = Instance.new("TextButton")
 		mb.Name = "Btn_MobileToolAction"
 		mb.AnchorPoint = Vector2.new(1, 1)
-		mb.Position = UDim2.new(1, -155, 1, -24)
-		mb.Size = UDim2.fromOffset(124, 124)
+		mb.Position = UDim2.new(1, -175, 1, -24)
+		mb.Size = UDim2.fromOffset(118, 118)
 		mb.BackgroundColor3 = UITheme.Colors.GlossOrange
 		mb.Font = Enum.Font.FredokaOne
 		mb.TextSize = 20
@@ -205,11 +248,11 @@ local function refreshToolUI()
 			mobileBtn.AnchorPoint = Vector2.new(1, 1)
 			mobileBtn.Position = UDim2.new(1, -175, 1, -24)
 			if isExtinguisher then
-				mobileBtn.Text = if sprayingNow then "STOP\nSPRAY" else "TAP\nSPRAY"
+				mobileBtn.Text = if sprayingNow then Localization.T("MOB_STOP_SPRAY") else Localization.T("MOB_TAP_SPRAY")
 				mobileBtn.BackgroundColor3 = if sprayingNow then Color3.fromRGB(56, 206, 128) else Color3.fromRGB(235, 88, 52)
 				mobileBtn.BackgroundTransparency = 0
 			elseif isBucket then
-				mobileBtn.Text = if canBail then "TAP\nBAIL" else "NO\nWATER"
+				mobileBtn.Text = if canBail then Localization.T("MOB_TAP_BAIL") else Localization.T("MOB_NO_WATER")
 				mobileBtn.BackgroundColor3 = if canBail then Color3.fromRGB(48, 158, 240) else Color3.fromRGB(92, 108, 128)
 				mobileBtn.BackgroundTransparency = if canBail then 0 else 0.35
 			end
@@ -222,6 +265,7 @@ localPlayer:GetAttributeChangedSignal("VS05_Spraying"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(refreshToolUI)
+Localization.OnChanged(refreshToolUI)
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshToolUI)
 playerGui.ChildAdded:Connect(function(ch)
 	if ch.Name == "TouchGui" then
@@ -272,6 +316,10 @@ end)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if input.KeyCode == Enum.KeyCode.Escape and rackRoot.Visible then
 		setModalVisible(false)
+		return
+	end
+	if not processed and input.KeyCode == Enum.KeyCode.Backspace and localPlayer:GetAttribute("VS05_ActiveTool") ~= "" then
+		selectToolRemote:FireServer("None")
 		return
 	end
 	if not processed and canBail and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true and (input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1) then

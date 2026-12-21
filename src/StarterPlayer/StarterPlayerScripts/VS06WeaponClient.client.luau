@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -76,8 +77,12 @@ local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
 local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
 local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
 
--- Unify Fire button shape with MiniGame chunky circular action button!
-fireBtn.Size = UDim2.fromOffset(124, 124)
+-- Expand WeaponActionZone height so Btn_Reload sits cleanly ABOVE circular Btn_Fire with zero overlap!
+weaponZone.Size = UDim2.fromOffset(220, 174)
+reloadBtn.Position = UDim2.new(1, 0, 0, 0)
+reloadBtn.Size = UDim2.fromOffset(132, 42)
+fireBtn.Size = UDim2.fromOffset(116, 116)
+fireBtn.Position = UDim2.new(1, 0, 1, 0)
 local fireCorner = fireBtn:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireBtn)
 fireCorner.CornerRadius = UDim.new(0.5, 0)
 local fireFace = fireBtn:FindFirstChild("Face")
@@ -208,8 +213,12 @@ local function refreshWeaponUI()
 	local ammo = tonumber(localPlayer:GetAttribute("VS06_Ammo")) or wDef.MagSize
 	local reloading = localPlayer:GetAttribute("VS06_Reloading") == true
 
-	weaponNameLbl.Text = wDef.DisplayName
-	ammoLbl.Text = if reloading then "RELOADING..." else string.format("%d / %d", ammo, wDef.MagSize)
+	weaponNameLbl.Text = Localization.T("WEAPON_" .. string.upper(wDef.Id or "FlintlockPistol"))
+	ammoLbl.Text = if reloading then Localization.T("RELOADING") else string.format("%d / %d", ammo, wDef.MagSize)
+	local fireLbl = fireBtn:FindFirstChild("Label", true)
+	if fireLbl and fireLbl:IsA("TextLabel") then fireLbl.Text = Localization.T("BTN_FIRE") end
+	local reloadLbl = reloadBtn:FindFirstChild("Label", true)
+	if reloadLbl and reloadLbl:IsA("TextLabel") then reloadLbl.Text = Localization.T("BTN_RELOAD") end
 	ammoLbl.TextColor3 = if reloading then UITheme.Colors.GlossGold elseif ammo == 0 then UITheme.Colors.GlossRed else UITheme.Colors.White
 
 	local isWeapon = (slot == "Weapon")
@@ -252,6 +261,7 @@ localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshWeaponUI
 localPlayer:GetAttributeChangedSignal("VS06_Ammo"):Connect(refreshWeaponUI)
 localPlayer:GetAttributeChangedSignal("VS06_Reloading"):Connect(refreshWeaponUI)
 localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshWeaponUI)
+Localization.OnChanged(refreshWeaponUI)
 refreshWeaponUI()
 
 -- Resolve primary shootable BasePart on any Dark Abyssal Blender monster model

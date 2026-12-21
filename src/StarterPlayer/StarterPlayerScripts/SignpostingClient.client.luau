@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local SignpostingConfig = require(Shared:WaitForChild("SignpostingConfig"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
@@ -67,6 +68,7 @@ end
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(markDirty)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(markDirty)
 localPlayer:GetAttributeChangedSignal("VS07_InLifeboat"):Connect(markDirty)
+Localization.OnChanged(markDirty)
 for _, attrName in ipairs({
 	"VS08_VoyagePhase",
 	"VS07_PONRActive",
@@ -969,7 +971,7 @@ local function updateSignposting(now: number)
 		priorityAdornee = lb
 		priorityColor = Colors.PONR
 		forceBeam = not inLifeboat
-		objText = if inLifeboat then "SECURED IN LIFEBOAT! HOLD ON FOR LAUNCH!" else "ABANDON SHIP! BOARD THE STERN LIFEBOAT!"
+		objText = if inLifeboat then Localization.T("OBJ_IN_LIFEBOAT") else Localization.T("OBJ_ABANDON")
 
 		-- Secondary highlight on Captain's Golden Chest if still unclaimed on deck
 		local chest = if evacFolder then evacFolder:FindFirstChild("ActiveGoldenChest") :: Model? else nil
@@ -986,77 +988,77 @@ local function updateSignposting(now: number)
 			priorityAdornee = adorneeHelm
 			priorityColor = Colors.Helm
 			forceBeam = not isHelmsman
-			objText = if isHelmsman then "PUSH THROTTLE UP [W] TO CAST OFF!" else "BOARD THE BRIDGE [E] & PUSH THROTTLE TO CAST OFF!"
+			objText = if isHelmsman then Localization.T("OBJ_PUSH_THROTTLE") else Localization.T("OBJ_BOARD_BRIDGE")
 		elseif hasCrabs and monsterPart and (powerCutByCrab or pwrBad or activeCrabsAttr > 0) then
 			priorityTarget = monsterPart
 			priorityAdornee = monsterModel
 			priorityColor = Colors.Monster
 			forceBeam = not isHelmsman
-			objText = if powerCutByCrab or pwrBad then "CRABS CUT POWER! EQUIP FLINTLOCK [2] & CLEAR FIRST!" else "CRABS ON DECK! EQUIP FLINTLOCK [2] & CLEAR THEM!"
+			objText = if powerCutByCrab or pwrBad then Localization.T("OBJ_CRABS_PWR") else Localization.T("OBJ_CRABS")
 		elseif fires > 0 then
 			priorityTarget = findNearestPart(activeFires, myPos)
 			priorityIsTechnical = true
 			priorityColor = Colors.Fire
 			requiredTool = "Extinguisher"
-			objText = if myTool ~= "Extinguisher" then "FIRE BELOW! GRAB EXTINGUISHER AT TOOL RACK!" else "EXTINGUISH THE FIRE!"
+			objText = if myTool ~= "Extinguisher" then Localization.T("OBJ_FIRE_GRAB") else Localization.T("OBJ_FIRE_DO")
 		elseif electrified or (pwrBad and water >= 35) then
 			priorityTarget = cachedElecPart
 			priorityIsTechnical = true
 			priorityColor = Colors.Electrified
 			requiredTool = "Wrench"
 			forceBeam = true
-			objText = if myTool ~= "Wrench" then "WATER ELECTRIFIED! GRAB WRENCH AT TOOL RACK!" else "WATER ELECTRIFIED! RESTORE BREAKER PANEL!"
+			objText = if myTool ~= "Wrench" then Localization.T("OBJ_ELEC_WATER_GRAB") else Localization.T("OBJ_ELEC_WATER_DO")
 		elseif boilerHeat >= Thresholds.BoilerHeatCritical and not engBad and cachedEnginePart then
 			priorityTarget = cachedEnginePart
 			priorityIsTechnical = true
 			priorityColor = Colors.BoilerOverheat
 			forceBeam = true
-			objText = if isHelmsman then "BOILER OVERHEATING! EASE THROTTLE OR VENT BELOW!" else "BOILER CRITICAL! PRESS [F] VENT STEAM AT ENGINE!"
+			objText = if isHelmsman then Localization.T("OBJ_BOILER_HELM") else Localization.T("OBJ_BOILER_VENT")
 		elseif breaches > 0 then
 			priorityTarget = findNearestPart(activeBreaches, myPos)
 			priorityIsTechnical = true
 			priorityColor = Colors.Breach
 			requiredTool = "Hammer"
 			if isHelmsman then
-				objText = "LEAK BELOW DECK! PRESS [F] DROP ANCHOR & PATCH!"
+				objText = Localization.T("OBJ_LEAK_HELM")
 			elseif myTool ~= "Hammer" then
-				objText = "HULL LEAK! GRAB HAMMER AT TOOL RACK!"
+				objText = Localization.T("OBJ_LEAK_GRAB")
 			else
-				objText = "GO BELOW DECK & PATCH THE HULL LEAK!"
+				objText = Localization.T("OBJ_LEAK_DO")
 			end
 		elseif engBad then
 			priorityTarget = cachedEnginePart
 			priorityIsTechnical = true
 			priorityColor = Colors.Engine
 			requiredTool = "Wrench"
-			objText = if myTool ~= "Wrench" then "ENGINE FAILED! GRAB WRENCH AT TOOL RACK!" else "REPAIR ENGINE BOILER BELOW DECK!"
+			objText = if myTool ~= "Wrench" then Localization.T("OBJ_ENG_GRAB") else Localization.T("OBJ_ENG_DO")
 		elseif pwrBad then
 			priorityTarget = cachedElecPart
 			priorityIsTechnical = true
 			priorityColor = Colors.Power
 			requiredTool = "Wrench"
-			objText = if myTool ~= "Wrench" then "POWER OFF! GRAB WRENCH AT TOOL RACK!" else "RESTORE ELECTRICAL BREAKER PANEL!"
+			objText = if myTool ~= "Wrench" then Localization.T("OBJ_PWR_GRAB") else Localization.T("OBJ_PWR_DO")
 		elseif hasCrabs and monsterPart then
 			priorityTarget = monsterPart
 			priorityAdornee = monsterModel
 			priorityColor = Colors.Monster
-			objText = "CRABS ON DECK! EQUIP FLINTLOCK [2] & CLEAR THEM!"
+			objText = Localization.T("OBJ_CRABS")
 		elseif hasKraken and monsterPart then
 			priorityTarget = monsterPart
 			priorityAdornee = monsterModel
 			priorityColor = Colors.Monster
-			objText = "THE KRAKEN ATTACKS! SHOOT IT WITH FLINTLOCK [2]!"
+			objText = Localization.T("OBJ_KRAKEN")
 		elseif water >= Thresholds.PumpAlertWaterPct and not pumpOn and not pumpBlocked and cachedPumpPart then
 			priorityTarget = cachedPumpPart
 			priorityIsTechnical = true
 			priorityColor = Colors.Pump
-			objText = if myTool == "Bucket" then "BAIL WATER [F] OR START BILGE PUMP BELOW!" else "START THE BILGE PUMP BELOW DECK!"
+			objText = if myTool == "Bucket" then Localization.T("OBJ_PUMP_BUCKET") else Localization.T("OBJ_PUMP_ONLY")
 		elseif water >= Thresholds.BailMinWaterPct and myTool == "Bucket" and not isHelmsman then
-			objText = "PRESS [F] TO BAIL FLOOD WATER WITH BUCKET!"
+			objText = Localization.T("OBJ_BAIL_ONLY")
 		elseif pct >= Thresholds.HarborApproachPct and phase == "VOYAGE" then
-			objText = "HARBOR AHEAD! SLOW DOWN [S] FOR SMOOTH BERTH (+200)!"
+			objText = Localization.T("OBJ_HARBOR_AHEAD")
 		elseif pct > 0 and pct < 12 and phase == "VOYAGE" and not onboardingDone then
-			objText = "STEER THROUGH BAY EXIT • GRAB GOLDEN SALVAGE!"
+			objText = Localization.T("OBJ_STEER_BAY")
 		end
 	end
 

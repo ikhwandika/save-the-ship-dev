@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 
 local localPlayer = Players.LocalPlayer
@@ -237,14 +238,14 @@ local function startCutscene(mode: CutsceneMode, duration: number, lb: Model?)
 	ProximityPromptService.Enabled = false
 
 	if mode == "PONRIntro" then
-		setLetterbox(true, "ABANDON SHIP!", "HULL FLOODED 100% • REACH THE STERN LIFEBOAT!")
+		setLetterbox(true, Localization.T("CUT_PONR_T"), Localization.T("CUT_PONR_S"))
 	elseif mode == "LifeboatEscape" then
-		setLetterbox(true, "ESCAPE FROM S.S. MAYDAY", "LIFEBOAT LAUNCHED • CREW ROWING TO SAFETY")
+		setLetterbox(true, Localization.T("CUT_LIFEBOAT_T"), Localization.T("CUT_LIFEBOAT_S"))
 		if lb then attachLifeboatWake(lb) end
 	elseif mode == "HarborWin" then
-		setLetterbox(true, "SAFE HARBOR REACHED!", "S.S. MAYDAY RETURNS IN TRIUMPH")
+		setLetterbox(true, Localization.T("CUT_WIN_T"), Localization.T("CUT_WIN_S"))
 	elseif mode == "ShipLost" then
-		setLetterbox(true, "LOST TO THE ABYSS", "S.S. MAYDAY SINKS BENEATH THE WAVES")
+		setLetterbox(true, Localization.T("CUT_LOST_T"), Localization.T("CUT_LOST_S"))
 	end
 end
 
@@ -333,7 +334,7 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	}
 	stampFrame.BackgroundColor3 = sColors[stars] or Color3.fromRGB(214, 42, 42)
 	stampFrame.Visible = false
-	sailLbl.Text = if isCoop then "SAIL AGAIN! (0/N READY)" else "SAIL AGAIN!"
+	sailLbl.Text = if isCoop then Localization.T("NEWS_SAIL_COOP") else Localization.T("NEWS_SAIL_AGAIN")
 	sailBtn.BackgroundColor3 = Color3.fromRGB(54, 198, 92)
 
 	local cam = Workspace.CurrentCamera
@@ -354,13 +355,13 @@ end
 shoutBtn.Activated:Connect(function() if inLifeboat then shoutRemote:FireServer() end end)
 sailBtn.Activated:Connect(function()
 	Sfx.play("ui_click", nil, 0.08); sailBtn.BackgroundColor3 = Color3.fromRGB(38, 148, 72)
-	sailLbl.Text = "READY TO SAIL!"; readyRemote:FireServer()
+	sailLbl.Text = Localization.T("NEWS_READY"); readyRemote:FireServer()
 end)
 if lobbyBtn then
 	lobbyBtn.Activated:Connect(function()
 		Sfx.play("ui_click", nil, 0.08)
 		lobbyBtn.Active = false
-		if lobbyLbl then lobbyLbl.Text = "HEADING TO DOCK..." end
+		if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_TO_LOBBY") end
 		returnLobbyRemote:FireServer()
 	end)
 end
@@ -424,7 +425,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 	elseif act == "ShowNewspaper" and type(payload.Summary) == "table" then
 		showSpinningNewspaper(payload.Summary, payload.IsCoop == true)
 	elseif act == "ReadyUpdate" then
-		sailLbl.Text = string.format("READY %d/%d  (AUTO %ds)", tonumber(payload.ReadyCount) or 0, tonumber(payload.TotalCrew) or 1, tonumber(payload.AutoStartLeft) or 0)
+		sailLbl.Text = Localization.T("NEWS_READY_UPD", tonumber(payload.ReadyCount) or 0, tonumber(payload.TotalCrew) or 1, tonumber(payload.AutoStartLeft) or 0)
 	end
 end)
 

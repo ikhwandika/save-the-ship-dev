@@ -127,6 +127,9 @@ end
 
 local function equipToolForPlayer(player: Player)
 	clearEquippedTool(player)
+	if player:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		return
+	end
 	local toolName = player:GetAttribute("VS05_ActiveTool")
 	if type(toolName) ~= "string" or toolName == "" then
 		return
@@ -206,6 +209,13 @@ local function hookPlayer(player: Player)
 	table.insert(conns, player:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(function()
 		equipToolForPlayer(player)
 		if player == localPlayer then
+			localPlayer:SetAttribute("VS05_Spraying", false)
+			stopSprayTrack()
+		end
+	end))
+	table.insert(conns, player:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function()
+		equipToolForPlayer(player)
+		if player == localPlayer and player:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 			localPlayer:SetAttribute("VS05_Spraying", false)
 			stopSprayTrack()
 		end

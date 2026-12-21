@@ -66,7 +66,7 @@ function ToolRoleService.Init(remotesFolder: Folder)
 	end
 
 	(selectTool :: RemoteEvent).OnServerEvent:Connect(function(player: Player, toolName: unknown)
-		if typeof(toolName) ~= "string" or not VALID_TOOLS[toolName] then
+		if typeof(toolName) ~= "string" then
 			return
 		end
 		local now = os.clock()
@@ -74,6 +74,17 @@ function ToolRoleService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastSelect[player] = now
+		if toolName == "" or toolName == "None" then
+			ToolRoleService.ClearPlayerTool(player)
+			player:SetAttribute("VS06_ActiveSlot", "Tool")
+			if _rackStateRemote then
+				_rackStateRemote:FireClient(player, false)
+			end
+			return
+		end
+		if not VALID_TOOLS[toolName] then
+			return
+		end
 		if not isPlayerAble(player) or not isNearAnyToolRack(player) then
 			return
 		end

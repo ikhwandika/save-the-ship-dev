@@ -4,6 +4,7 @@
 -- 3-View Ship-Local Captain Cam (TacticalChase / BowCam / BridgeCockpit + Free-Look Peek),
 -- 60 Hz 3D Wheel & Telegraph animation, Captain Ship-Status Diagnostic Pill, Reef Sonar Ping & Horn.
 
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -328,10 +329,10 @@ local function sendHelmInput()
 	helmInput:FireServer(steer, throttleFrac)
 end
 
-local function setThrottleFrac(newVal: number)
+local function setThrottleFrac(newVal: number, snapNeutral: boolean?)
 	throttleFrac = math.clamp(newVal, -1.0, 1.3)
-	-- Soft snap near STOP (0) so finding neutral is effortless
-	if math.abs(throttleFrac) < 0.035 then
+	-- Soft snap near STOP (0) ONLY when dragging slider (never on keyboard W/S ramp at 60+ FPS!)
+	if snapNeutral and math.abs(throttleFrac) < 0.035 then
 		throttleFrac = 0
 	end
 	local zName = getThrottleZone(throttleFrac)
@@ -346,7 +347,7 @@ local function updateSliderFromY(absY: number)
 	local h = math.max(1, sliderTrack.AbsoluteSize.Y)
 	local yFrac = math.clamp((absY - topY) / h, 0, 1)
 	-- yFrac = 0 (top) -> +1.3 OVERDRIVE; yFrac = 1 (bottom) -> -1.0 REV
-	setThrottleFrac(1.3 - yFrac * 2.3)
+	setThrottleFrac(1.3 - yFrac * 2.3, true)
 	sendHelmInput()
 end
 
@@ -481,7 +482,46 @@ end)
 hornBtn.Activated:Connect(function() if isHelmsman() then hornRemote:FireServer() end end)
 exitBtn.Activated:Connect(function() if isHelmsman() then leaveRemote:FireServer() end end)
 
--- Keyboard & Free-Look Peek Controls (A/D steer, W/S throttle, F anchor, C cycle 3 cams, H horn, X leave, RMB/Touch peek)
+-- ContextActionService Helm Key Bindings (high priority so PlayerModule/tools never steal WASD or F!)
+local helmKeysBound = false
+local function bindHelmActions(bind: boolean)
+	if bind and not helmKeysBound then
+		helmKeysBound = true
+		ContextActionService:BindActionAtPriority(
+			"VS02_HelmKeys",
+			function(_name: string, state: Enum.UserInputState, input: InputObject)
+				if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then
+					return Enum.ContextActionResult.Pass
+				end
+				if state == Enum.UserInputState.Begin then
+					if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
+						leaveRemote:FireServer()
+						return Enum.ContextActionResult.Sink
+					elseif input.KeyCode == Enum.KeyCode.C then
+						Sfx.play("ui_click", nil, 0.08)
+						cycleCamView()
+						return Enum.ContextActionResult.Sink
+					elseif input.KeyCode == Enum.KeyCode.H then
+						hornRemote:FireServer()
+						return Enum.ContextActionResult.Sink
+					end
+				end
+				-- Sink WASD/Arrow keys so PlayerModule doesn't fight Helm polling
+				return Enum.ContextActionResult.Sink
+			end,
+			false,
+			Enum.ContextActionPriority.High.Value + 50,
+			Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
+			Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right,
+			Enum.KeyCode.F, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.H
+		)
+	elseif not bind and helmKeysBound then
+		helmKeysBound = false
+		ContextActionService:UnbindAction("VS02_HelmKeys")
+	end
+end
+
+-- Free-Look Peek Controls (RMB/Touch peek)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then return end
 	if processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
@@ -489,23 +529,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		peeking = true
 		lastPeekPos = Vector2.new(input.Position.X, input.Position.Y)
 		lastPeekAt = os.clock()
-		return
-	end
-	if input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.Left then
-		keySteer = -1; sendHelmInput()
-	elseif input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.Right then
-		keySteer = 1; sendHelmInput()
-	elseif input.KeyCode == Enum.KeyCode.W or input.KeyCode == Enum.KeyCode.Up then
-		keyThrottleDir = 1
-	elseif input.KeyCode == Enum.KeyCode.S or input.KeyCode == Enum.KeyCode.Down then
-		keyThrottleDir = -1
-	elseif input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
-		leaveRemote:FireServer()
-	elseif input.KeyCode == Enum.KeyCode.C then
-		Sfx.play("ui_click", nil, 0.08)
-		cycleCamView()
-	elseif input.KeyCode == Enum.KeyCode.H then
-		hornRemote:FireServer()
 	end
 end)
 UserInputService.InputChanged:Connect(function(input: InputObject)
@@ -525,15 +548,6 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 	if input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.Touch then
 		peeking = false
 		lastPeekPos = nil
-	end
-	if input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.Left then
-		if keySteer < 0 then keySteer = 0; sendHelmInput() end
-	elseif input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.Right then
-		if keySteer > 0 then keySteer = 0; sendHelmInput() end
-	elseif input.KeyCode == Enum.KeyCode.W or input.KeyCode == Enum.KeyCode.Up then
-		if keyThrottleDir > 0 then keyThrottleDir = 0 end
-	elseif input.KeyCode == Enum.KeyCode.S or input.KeyCode == Enum.KeyCode.Down then
-		if keyThrottleDir < 0 then keyThrottleDir = 0 end
 	end
 end)
 
@@ -617,6 +631,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if holding and not wasHelmsman then
 		wasHelmsman = true
+		bindHelmActions(true)
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		UserInputService.MouseIconEnabled = true
 		throttleFrac = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
@@ -640,6 +655,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	elseif not holding and wasHelmsman then
 		wasHelmsman = false
+		bindHelmActions(false)
 		keySteer = 0; buttonSteer = 0; keyThrottleDir = 0; draggingSlider = false
 		if helmTrack and helmTrack.IsPlaying then helmTrack:Stop(0.15) end
 		restoreDefaultCamera()

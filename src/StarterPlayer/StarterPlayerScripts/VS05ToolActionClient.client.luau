@@ -406,7 +406,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	if processed then
 		return
 	end
-	if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+	if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
 		return
 	end
 	if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then

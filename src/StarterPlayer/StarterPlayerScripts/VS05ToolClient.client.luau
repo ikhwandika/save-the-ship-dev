@@ -280,7 +280,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		setModalVisible(false)
 		return
 	end
-	if not processed and canBail and (input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1) then
+	if not processed and canBail and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true and (input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1) then
 		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
 		bailRemote:FireServer()
 	end

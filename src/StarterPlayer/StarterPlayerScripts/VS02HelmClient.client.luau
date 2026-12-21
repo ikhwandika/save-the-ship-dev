@@ -248,6 +248,7 @@ local lastZoneName = "CRUISE"
 local lastSonarPingAt = 0
 
 type CamViewMode = "TacticalChase" | "BowCam" | "BridgeCockpit"
+local CAM_ORDER: { CamViewMode } = { "TacticalChase", "BowCam", "BridgeCockpit" }
 local function getCamLabel(mode: CamViewMode): string
 	if mode == "TacticalChase" then
 		return Localization.T("HELM_CAM_CHASE")

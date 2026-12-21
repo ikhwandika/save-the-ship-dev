@@ -229,6 +229,14 @@ local function applySettings()
 		styleStudButton(langBtn, Localization.T("SET_LANG"),
 			UITheme.Colors.GlossBlue, UITheme.Colors.GlossBlueBot, UITheme.Colors.GlossBlueDark)
 	end
+	local hdr = modal:FindFirstChild("HeaderTitle", true)
+	if hdr and hdr:IsA("TextLabel") then
+		hdr.Text = Localization.T("HDR_SETTINGS")
+	end
+	local openLbl = openBtn:FindFirstChild("Label", true)
+	if openLbl and openLbl:IsA("TextLabel") then
+		openLbl.Text = Localization.T("BTN_OPTS")
+	end
 end
 
 if langBtn then

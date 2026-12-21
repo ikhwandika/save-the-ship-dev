@@ -300,16 +300,33 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	setLetterbox(false, nil, nil)
 	if skipBtn then skipBtn.Visible = false end
 
-	mastMeta.Text = string.format("EDITION #%d  •  5¢", tonumber(summary.RoundId) or 1)
+	mastMeta.Text = Localization.T("NEWS_EDITION", tonumber(summary.RoundId) or 1)
 	headlineLbl.Text = tostring(summary.Headline or "VOYAGE COMPLETE!")
 	subHeadLbl.Text = tostring(summary.SubHeadline or "")
 	photoCaption.Text = tostring(summary.PhotoCaption or "")
-	statsText.Text = string.format(
-		"CREW SAVED: %d / %d\nSALVAGE: +%d\nBOSS BOUNTY: +%d\nCHEST BONUS: +%d\nTOTAL SCORE: %d",
+	statsText.Text = Localization.T(
+		"NEWS_STATS",
 		tonumber(summary.SurvivedCount) or 0, tonumber(summary.TotalCrew) or 1,
 		tonumber(summary.SalvageScore) or 0, tonumber(summary.BossBounty) or 0,
 		tonumber(summary.ChestBonus) or 0, tonumber(summary.TotalScore) or 0
 	)
+	local awTitle = paper:FindFirstChild("TextLabel")
+	if awTitle and awTitle:IsA("TextLabel") then awTitle.Text = Localization.T("NEWS_AWARDS_HDR") end
+	local awMap = {
+		Award_KrakenSlayer = "AWARD_KRAKEN",
+		Award_MasterPlumber = "AWARD_PLUMBER",
+		Award_HumanRagdoll = "AWARD_RAGDOLL",
+		Award_GreedyPirate = "AWARD_PIRATE",
+	}
+	for cName, key in pairs(awMap) do
+		local c = awardsGrid:FindFirstChild(cName)
+		local t = if c then c:FindFirstChild("Title", true) else nil
+		if t and t:IsA("TextLabel") then t.Text = Localization.T(key) end
+	end
+	if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_RETURN_LOBBY") end
+	if skipBtn then skipBtn.Text = Localization.T("NEWS_SKIP") end
+	local shLbl = shoutBtn:FindFirstChild("Label")
+	if shLbl and shLbl:IsA("TextLabel") then shLbl.Text = Localization.T("NEWS_SHOUT") end
 	local aw = summary.Awards or {}
 	if aw.KrakenSlayer then setAwardCard("Award_KrakenSlayer", aw.KrakenSlayer.Winner, aw.KrakenSlayer.Detail) end
 	if aw.MasterPlumber then setAwardCard("Award_MasterPlumber", aw.MasterPlumber.Winner, aw.MasterPlumber.Detail) end

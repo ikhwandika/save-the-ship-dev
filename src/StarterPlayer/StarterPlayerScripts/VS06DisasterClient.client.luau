@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 
 local localPlayer = Players.LocalPlayer
@@ -1092,7 +1093,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		local dur = tonumber(payload.Duration) or 3.0
 		Sfx.play("wave_crash", nil, 0.05)
 		triggerShake(0.45, 0.9)
-		showTopPill(tostring(payload.Text or "MAN OVERBOARD! PULLING ABOARD (3s)..."), dur, Color3.fromRGB(36, 168, 232))
+		showTopPill(Localization.T("DIS_OVERBOARD"), dur, Color3.fromRGB(36, 168, 232))
 		inkOverlay.BackgroundColor3 = Color3.fromRGB(18, 126, 196)
 		TweenService:Create(inkOverlay, TweenInfo.new(0.25), { BackgroundTransparency = 0.46 }):Play()
 		task.delay(dur, function()
@@ -1102,7 +1103,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 	elseif act == "LightningTelegraph" and typeof(payload.Pos) == "Vector3" then
 		local idx = tonumber(payload.StrikeIndex) or 1
 		if idx == 1 then
-			showTopPill("LIGHTNING SQUALL! DODGE THE RINGS!", 5.5, Color3.fromRGB(72, 204, 255))
+			showTopPill(Localization.T("DIS_LIGHTNING"), 5.5, Color3.fromRGB(72, 204, 255))
 		end
 		spawnTelegraphRing(payload.Pos, 12, Color3.fromRGB(110, 232, 255), tonumber(payload.Duration) or 2.0)
 
@@ -1117,7 +1118,9 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		waveStartAt = os.clock()
 		waveDuration = cd
 		showBraceButton()
-		showTopPill(string.format("ROGUE WAVE! HOLD BRACE [E] • %.1fs", cd), cd, Color3.fromRGB(250, 188, 32), 3)
+		local bLbl = braceBtn:FindFirstChild("Label")
+		if bLbl and bLbl:IsA("TextLabel") then bLbl.Text = Localization.T("DIS_BRACE") end
+		showTopPill(Localization.T("DIS_WAVE_PILL", cd), cd, Color3.fromRGB(250, 188, 32), 3)
 		startSculptedWaveApproach(side, cd)
 		if sirenSound then pcall(function() sirenSound:Stop(); sirenSound:Destroy() end) end
 		sirenSound = Sfx.play("brace_siren", Workspace, 0.02)
@@ -1142,7 +1145,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 				inkOverlay.BackgroundColor3 = Color3.fromRGB(6, 10, 16)
 			end)
 		end)
-		showTopPill("ROGUE WAVE IMPACT!", 1.8, Color3.fromRGB(58, 162, 235), 3)
+		showTopPill(Localization.T("DIS_WAVE_HIT"), 1.8, Color3.fromRGB(58, 162, 235), 3)
 		-- Let wave wash past briefly then destroy cleanly so it never stays stuck on deck
 		local wm = waveModel
 		waveModel = nil
@@ -1253,7 +1256,7 @@ RunService.RenderStepped:Connect(function()
 	if waveActive and root then
 		local elapsed = now - waveStartAt
 		local left = math.max(0, waveDuration - elapsed)
-		pillText.Text = string.format("ROGUE WAVE! HOLD BRACE [E] • %.1fs", left)
+		pillText.Text = Localization.T("DIS_WAVE_PILL", left)
 		if waveModel and waveModel.Parent then
 			local t = math.clamp(elapsed / math.max(0.1, waveDuration), 0, 1)
 			-- Approach from -waveSide * 175 -> -waveSide * 12 (crashing into beam!)

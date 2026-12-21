@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 
@@ -247,12 +248,29 @@ local lastZoneName = "CRUISE"
 local lastSonarPingAt = 0
 
 type CamViewMode = "TacticalChase" | "BowCam" | "BridgeCockpit"
-local CAM_ORDER: { CamViewMode } = { "TacticalChase", "BowCam", "BridgeCockpit" }
-local CAM_LABELS: { [CamViewMode]: string } = {
-	TacticalChase = "CHASE [C]",
-	BowCam = "BOW [C]",
-	BridgeCockpit = "BRIDGE [C]",
-}
+local function getCamLabel(mode: CamViewMode): string
+	if mode == "TacticalChase" then
+		return Localization.T("HELM_CAM_CHASE")
+	elseif mode == "BowCam" then
+		return Localization.T("HELM_CAM_BOW")
+	end
+	return Localization.T("HELM_CAM_BRIDGE")
+end
+
+local function refreshHelmStaticLabels()
+	local hornLbl = hornBtn:FindFirstChild("Label", true)
+	if hornLbl and hornLbl:IsA("TextLabel") then hornLbl.Text = Localization.T("HELM_HORN") end
+	local exitLbl = exitBtn:FindFirstChild("Label", true)
+	if exitLbl and exitLbl:IsA("TextLabel") then exitLbl.Text = Localization.T("HELM_ANCHOR") end
+	local wheelHint = steerDeck:FindFirstChild("HintLabel", true)
+	if wheelHint and wheelHint:IsA("TextLabel") then wheelHint.Text = Localization.T("HELM_HINT_WHEEL") end
+	local telHint = telFace:FindFirstChild("HintLabel", true)
+	if telHint and telHint:IsA("TextLabel") then telHint.Text = Localization.T("HELM_HINT_LEVER") end
+	local heatLbl = telFace:FindFirstChild("HeatLabel", true)
+	if heatLbl and heatLbl:IsA("TextLabel") then heatLbl.Text = Localization.T("HELM_HEAT") end
+end
+refreshHelmStaticLabels()
+Localization.OnChanged(refreshHelmStaticLabels)
 
 local camViewIdx = 1
 local camViewMode: CamViewMode = CAM_ORDER[camViewIdx]
@@ -305,15 +323,15 @@ end
 
 local function getThrottleZone(f: number): (string, Color3)
 	if f > 1.02 then
-		return "OVERDRIVE!", Color3.fromRGB(255, 86, 62)
+		return Localization.T("THR_OVERDRIVE"), Color3.fromRGB(255, 86, 62)
 	elseif f > 0.65 then
-		return "CRUISE", Color3.fromRGB(82, 234, 128)
+		return Localization.T("THR_CRUISE"), Color3.fromRGB(82, 234, 128)
 	elseif f > 0.06 then
-		return "SLOW", Color3.fromRGB(82, 192, 255)
+		return Localization.T("THR_SLOW"), Color3.fromRGB(82, 192, 255)
 	elseif f >= -0.06 then
-		return "STOP", Color3.fromRGB(195, 202, 218)
+		return Localization.T("THR_STOP"), Color3.fromRGB(195, 202, 218)
 	else
-		return "REVERSE", Color3.fromRGB(246, 92, 82)
+		return Localization.T("THR_REV"), Color3.fromRGB(246, 92, 82)
 	end
 end
 
@@ -423,7 +441,7 @@ end
 local function updateViewButtonLabel()
 	local lbl = viewBtn:FindFirstChild("Label", true)
 	if lbl and lbl:IsA("TextLabel") then
-		lbl.Text = CAM_LABELS[camViewMode] or "VIEW [C]"
+		lbl.Text = getCamLabel(camViewMode)
 	end
 end
 
@@ -971,13 +989,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if rudderStatus then
 		local pctSteer = math.floor(math.abs(smoothSteer) * 100 + 0.5)
 		if pctSteer < 5 then
-			rudderStatus.Text = "CENTER"
+			rudderStatus.Text = Localization.T("RUD_CENTER")
 			rudderStatus.TextColor3 = Color3.fromRGB(255, 236, 120)
 		elseif smoothSteer < 0 then
-			rudderStatus.Text = string.format("◀ PORT %d%%", pctSteer)
+			rudderStatus.Text = Localization.T("RUD_PORT", pctSteer)
 			rudderStatus.TextColor3 = Color3.fromRGB(110, 218, 255)
 		else
-			rudderStatus.Text = string.format("STBD %d%% ▶", pctSteer)
+			rudderStatus.Text = Localization.T("RUD_STBD", pctSteer)
 			rudderStatus.TextColor3 = Color3.fromRGB(255, 178, 72)
 		end
 	end
@@ -998,22 +1016,22 @@ RunService.RenderStepped:Connect(function(dt: number)
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 34, 34)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
-		diagLbl.Text = string.format("FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
+		diagLbl.Text = Localization.T("DIAG_FLOOD", math.floor(waterPct))
 	elseif engFailed then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(204, 44, 38)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
-		diagLbl.Text = "ENGINE BROKEN! SPEED -85% - REPAIR BOILER!"
+		diagLbl.Text = Localization.T("DIAG_ENG")
 	elseif krakenFactor < 0.99 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(168, 28, 48)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
-		diagLbl.Text = "KRAKEN GRIPPING HULL! SPEED REDUCED - SHOOT IT!"
+		diagLbl.Text = Localization.T("DIAG_KRAKEN")
 	elseif reefWarn ~= 0 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(218, 124, 24)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 186, 56)
-		diagLbl.Text = if reefWarn < 0 then "REEF AHEAD (LEFT)! STEER RIGHT [D]" else "REEF AHEAD (RIGHT)! STEER LEFT [A]"
+		diagLbl.Text = if reefWarn < 0 then Localization.T("DIAG_REEF_L") else Localization.T("DIAG_REEF_R")
 		if (now - lastSonarPingAt) >= 1.2 then
 			lastSonarPingAt = now
 			Sfx.play("ui_click", nil, 0.02)
@@ -1022,17 +1040,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 62, 28)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
-		diagLbl.Text = string.format("BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", math.floor(heat))
+		diagLbl.Text = Localization.T("DIAG_HEAT", math.floor(heat))
 	elseif activeBreaches > 0 and waterPct >= 15 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(36, 112, 198)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 196, 68)
-		diagLbl.Text = string.format("HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR!", math.floor(waterPct))
+		diagLbl.Text = Localization.T("DIAG_LEAK", math.floor(waterPct))
 	elseif math.abs(throttleFrac) < 0.05 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(186, 134, 24)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 224, 102)
-		diagLbl.Text = "THROTTLE AT STOP - DRAG LEVER UP [W] TO SAIL!"
+		diagLbl.Text = Localization.T("DIAG_STOP")
 	else
 		diagPill.Visible = false
 	end

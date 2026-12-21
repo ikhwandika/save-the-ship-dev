@@ -129,11 +129,20 @@ local function refreshToolUI()
 	activeIco.Image = if name ~= "" then IconRegistry.GetToolIcon(name) else ""
 	activeName.Text = if name ~= "" then Localization.T("TOOL_" .. string.upper(name)) else Localization.T("NO_TOOL")
 
+	local rackHdr = rackRoot:FindFirstChild("HeaderTitle", true)
+	if rackHdr and rackHdr:IsA("TextLabel") then
+		rackHdr.Text = Localization.T("HDR_TOOL_RACK")
+	end
 	for toolName, defaultBadge in pairs(TOOL_BADGES) do
 		local isEq = (toolName == name)
 		local isNeeded = (toolName == neededTool and not isEq)
 		local st = cardStrokes[toolName]
 		local bdg = cardBadges[toolName]
+		local card = rackBody:FindFirstChild("Btn_" .. toolName)
+		local titleLbl = if card then card:FindFirstChild("Title", true) else nil
+		if titleLbl and titleLbl:IsA("TextLabel") then
+			titleLbl.Text = Localization.T("TOOL_" .. string.upper(toolName))
+		end
 		if st then
 			st.Color = if isEq then UITheme.Colors.GlossGreen elseif isNeeded then Color3.fromRGB(255, 214, 56) else UITheme.Colors.OutlineBlack
 			st.Thickness = if isEq or isNeeded then 4.5 else 3.5

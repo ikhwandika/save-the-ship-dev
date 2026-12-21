@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -1034,8 +1035,11 @@ stateRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then
 		return
 	end
+	if actionHintLbl then
+		actionHintLbl.Text = Localization.T("MG_HINT_SPACE")
+	end
 	if payload.Action == "NeedTool" then
-		showToast(string.format("Need %s! Grab at Tool Rack (Lower Bow)", tostring(payload.RequiredTool or "Tool")), UITheme.Colors.GlossRedBot, 2.4)
+		showToast(Localization.T("MG_NEED_TOOL", Localization.T("TOOL_" .. string.upper(tostring(payload.RequiredTool or "Tool")))), UITheme.Colors.GlossRedBot, 2.4)
 	elseif payload.Action == "Open" then
 		local kind = tostring(payload.Kind or "Patch")
 		if kind == "Fire" then

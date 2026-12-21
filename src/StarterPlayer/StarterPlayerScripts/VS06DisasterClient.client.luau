@@ -1157,6 +1157,17 @@ local cachedLhPivot: BasePart? = nil
 local cachedLhCones: { BasePart } = {}
 local cachedJumpBtn: GuiObject? = nil
 local cachedBowPart: BasePart? = nil
+local cachedVesselRef: Model? = nil
+local cachedOceanTex1: Texture? = nil
+local cachedOceanTex2: Texture? = nil
+local cachedFloodFolder: Instance? = nil
+local cachedFloodFirstStrip: BasePart? = nil
+local cachedFloodTexes: { Texture } = {}
+local cachedFloodsFolder: Instance? = nil
+local cachedHarborRadar: BasePart? = nil
+local cachedHarborRadarBar: BasePart? = nil
+local cachedDepStatus: TextLabel? = nil
+local lastDepBoardAt = 0
 local lastBiomeCheckAt = 0
 
 RunService.RenderStepped:Connect(function()
@@ -1180,8 +1191,12 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	-- Drive sculpted Blender Rogue Wave approaching beam of ship
-	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
-	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+	if not cachedVesselRef or not cachedVesselRef.Parent then
+		local v = Workspace:FindFirstChild("SaveTheShip_Vessel")
+		cachedVesselRef = if v and v:IsA("Model") then v else nil
+	end
+	local vessel = cachedVesselRef
+	local root = if vessel then vessel.PrimaryPart else nil
 	if waveActive and root then
 		local elapsed = now - waveStartAt
 		local left = math.max(0, waveDuration - elapsed)
@@ -1209,7 +1224,10 @@ RunService.RenderStepped:Connect(function()
 
 	-- Keep Ship Marine Searchlights & Lanterns locked to the moving vessel
 	if vessel and root then
-		local floods = vessel:FindFirstChild("VS06_ShipFloodlights")
+		if not cachedFloodsFolder or not cachedFloodsFolder.Parent then
+			cachedFloodsFolder = vessel:FindFirstChild("VS06_ShipFloodlights")
+		end
+		local floods = cachedFloodsFolder
 		if floods then
 			for _, lamp in ipairs(floods:GetChildren()) do
 				if lamp:IsA("BasePart") then
@@ -1245,33 +1263,47 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	-- Animate Stylized Cartoon Ocean & Interior Ship Flood Water scrolling wave/foam textures!
-	local ocFolder = Workspace:FindFirstChild("OceanReference")
-	local ocPlane = ocFolder and ocFolder:FindFirstChild("OceanPlane")
-	if ocPlane then
-		local wt1 = ocPlane:FindFirstChild("OceanWaveTex1")
-		if wt1 and wt1:IsA("Texture") then
-			wt1.OffsetStudsU = (now * 4.5) % 64
-			wt1.OffsetStudsV = (now * 3.2) % 64
-		end
-		local wt2 = ocPlane:FindFirstChild("OceanWaveTex2")
-		if wt2 and wt2:IsA("Texture") then
-			wt2.OffsetStudsU = (32 - now * 2.6) % 110
-			wt2.OffsetStudsV = (now * 2.1) % 110
+	if not cachedOceanTex1 or not cachedOceanTex1.Parent then
+		local ocFolder = Workspace:FindFirstChild("OceanReference")
+		local ocPlane = ocFolder and ocFolder:FindFirstChild("OceanPlane")
+		if ocPlane then
+			local t1 = ocPlane:FindFirstChild("OceanWaveTex1")
+			local t2 = ocPlane:FindFirstChild("OceanWaveTex2")
+			cachedOceanTex1 = if t1 and t1:IsA("Texture") then t1 else nil
+			cachedOceanTex2 = if t2 and t2:IsA("Texture") then t2 else nil
 		end
 	end
+	if cachedOceanTex1 then
+		cachedOceanTex1.OffsetStudsU = (now * 4.5) % 64
+		cachedOceanTex1.OffsetStudsV = (now * 3.2) % 64
+	end
+	if cachedOceanTex2 then
+		cachedOceanTex2.OffsetStudsU = (32 - now * 2.6) % 110
+		cachedOceanTex2.OffsetStudsV = (now * 2.1) % 110
+	end
 	if vessel then
-		local fw = vessel:FindFirstChild("FloodWaterVolumes")
-		if fw then
-			local firstStrip = fw:FindFirstChild("WaterStrip_1")
-			if firstStrip and firstStrip:IsA("BasePart") and firstStrip.Transparency < 0.98 then
-				local uOff = (now * 2.4) % 22
-				local vOff = (now * 1.8) % 22
-				for _, strip in ipairs(fw:GetChildren()) do
+		if not cachedFloodFolder or not cachedFloodFolder.Parent then
+			cachedFloodFolder = vessel:FindFirstChild("FloodWaterVolumes")
+			cachedFloodFirstStrip = nil
+			table.clear(cachedFloodTexes)
+			if cachedFloodFolder then
+				local fs = cachedFloodFolder:FindFirstChild("WaterStrip_1")
+				cachedFloodFirstStrip = if fs and fs:IsA("BasePart") then fs else nil
+				for _, strip in ipairs(cachedFloodFolder:GetChildren()) do
 					local ft = strip:FindFirstChild("FloodWaveTex1")
 					if ft and ft:IsA("Texture") then
-						ft.OffsetStudsU = uOff
-						ft.OffsetStudsV = vOff
+						table.insert(cachedFloodTexes, ft)
 					end
+				end
+			end
+		end
+		if cachedFloodFirstStrip and cachedFloodFirstStrip.Parent and cachedFloodFirstStrip.Transparency < 0.98 then
+			local uOff = (now * 2.4) % 22
+			local vOff = (now * 1.8) % 22
+			for _, ft in ipairs(cachedFloodTexes) do
+				if ft.Parent then
+					ft.OffsetStudsU = uOff
+					ft.OffsetStudsV = vOff
 				end
 			end
 		end
@@ -1279,31 +1311,39 @@ RunService.RenderStepped:Connect(function()
 
 	local z = if root then root.Position.Z else 0
 
-	-- Live Act 1 Harbor Control Radar rotation & Overhead Departure Board status sync!
+	-- Live Act 1 Harbor Control Radar rotation & 4 Hz Overhead Departure Board status sync!
 	if z > -600 then
-		local gp = Workspace:FindFirstChild("Gameplay")
-		local radar = gp and gp:FindFirstChild("HarborRadarPivot")
-		if radar and radar:IsA("BasePart") then
-			local bar = radar:FindFirstChild("RadarBar")
-			local ang = now * 1.15
-			if bar and bar:IsA("BasePart") then
-				bar.CFrame = CFrame.new(radar.Position + Vector3.new(0, 3.0, 0)) * CFrame.Angles(0, ang, 0)
-			end
+		if not cachedHarborRadar or not cachedHarborRadar.Parent then
+			local gp = Workspace:FindFirstChild("Gameplay")
+			local radar = gp and gp:FindFirstChild("HarborRadarPivot")
+			cachedHarborRadar = if radar and radar:IsA("BasePart") then radar else nil
+			local bar = if cachedHarborRadar then cachedHarborRadar:FindFirstChild("RadarBar") else nil
+			cachedHarborRadarBar = if bar and bar:IsA("BasePart") then bar else nil
 		end
-		local dockFolder = gp and gp:FindFirstChild("DockParts")
-		local depBoard = dockFolder and dockFolder:FindFirstChild("DepartureBoardGantry")
-		local dGui = depBoard and depBoard:FindFirstChild("DepartureGui")
-		local dStatus = dGui and dGui:FindFirstChild("Status")
-		if dStatus and dStatus:IsA("TextLabel") then
-			local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
-			local isDocked = (phaseAttr == "DOCKED")
-			local forecast = tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS")
-			if isDocked then
-				dStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
-				dStatus.Text = string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
-			else
-				dStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
-				dStatus.Text = string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+		if cachedHarborRadar and cachedHarborRadarBar and cachedHarborRadarBar.Parent then
+			cachedHarborRadarBar.CFrame = CFrame.new(cachedHarborRadar.Position + Vector3.new(0, 3.0, 0)) * CFrame.Angles(0, now * 1.15, 0)
+		end
+		if now - lastDepBoardAt >= 0.25 then
+			lastDepBoardAt = now
+			if not cachedDepStatus or not cachedDepStatus.Parent then
+				local gp = Workspace:FindFirstChild("Gameplay")
+				local dockFolder = gp and gp:FindFirstChild("DockParts")
+				local depBoard = dockFolder and dockFolder:FindFirstChild("DepartureBoardGantry")
+				local dGui = depBoard and depBoard:FindFirstChild("DepartureGui")
+				local st = dGui and dGui:FindFirstChild("Status")
+				cachedDepStatus = if st and st:IsA("TextLabel") then st else nil
+			end
+			if cachedDepStatus then
+				local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
+				local isDocked = (phaseAttr == "DOCKED")
+				local forecast = tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS")
+				if isDocked then
+					cachedDepStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
+					cachedDepStatus.Text = string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
+				else
+					cachedDepStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
+					cachedDepStatus.Text = string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+				end
 			end
 		end
 	end

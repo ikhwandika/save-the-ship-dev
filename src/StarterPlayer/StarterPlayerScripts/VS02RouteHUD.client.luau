@@ -208,6 +208,8 @@ if pubgTape then
 	end
 
 	local cachedShipRoot: BasePart? = nil
+	local lastCompassHeading = -999
+	local lastCompassPosZ = 999999
 	RunService.RenderStepped:Connect(function()
 		local cam = Workspace.CurrentCamera
 		if not cam then return end
@@ -220,6 +222,12 @@ if pubgTape then
 			then cachedShipRoot.CFrame.LookVector
 			else cam.CFrame.LookVector
 		local heading = (math.deg(math.atan2(look.X, -look.Z)) + 360) % 360
+		local pos = if cachedShipRoot then cachedShipRoot.Position else cam.CFrame.Position
+		if math.abs(heading - lastCompassHeading) < 0.15 and math.abs(pos.Z - lastCompassPosZ) < 2 then
+			return
+		end
+		lastCompassHeading = heading
+		lastCompassPosZ = pos.Z
 		local pxPerDeg = 3.2
 
 		for _, item in ipairs(compassTicks) do
@@ -235,11 +243,6 @@ if pubgTape then
 		end
 
 		if harborPin then
-			if not cachedShipRoot or not cachedShipRoot.Parent then
-				local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
-				cachedShipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
-			end
-			local pos = if cachedShipRoot then cachedShipRoot.Position else cam.CFrame.Position
 			local toHarbor = Vector3.new(0 - pos.X, 0, -ShipConfig.RouteLength - pos.Z)
 			local hDeg = (math.deg(math.atan2(toHarbor.X, -toHarbor.Z)) + 360) % 360
 			local diff = ((hDeg - heading + 540) % 360) - 180

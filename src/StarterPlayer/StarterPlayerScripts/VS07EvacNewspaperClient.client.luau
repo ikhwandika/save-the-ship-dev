@@ -436,6 +436,9 @@ end
 
 -- Render Loop: Pure-Function-of-t Shot-List Cutscene Director (Clean 180-deg Film Cuts, Wide Distances!)
 RunService.RenderStepped:Connect(function(dt: number)
+	if camMode == "None" and not ponrActive and trauma <= 0.001 then
+		return
+	end
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")

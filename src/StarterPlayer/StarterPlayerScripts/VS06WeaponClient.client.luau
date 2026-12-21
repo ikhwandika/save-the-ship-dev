@@ -443,6 +443,10 @@ fxRemote.OnClientEvent:Connect(function(payload)
 end)
 
 local cachedMonsterFolder: Instance? = nil
+local cachedWeaponOcRef: Instance? = nil
+local cachedWeaponMinesFolder: Instance? = nil
+local cachedWeaponBarrelsFolder: Instance? = nil
+local lastAimScanAt = 0
 
 RunService.RenderStepped:Connect(function(dt: number)
 	if isReloading then
@@ -501,38 +505,51 @@ RunService.RenderStepped:Connect(function(dt: number)
 			hrp.CFrame = hrp.CFrame:Lerp(goalRoot, math.min(1, dt * 14))
 		end
 
-		local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
-		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
-		local locked = false
-		if not cachedMonsterFolder or not cachedMonsterFolder.Parent then
-			cachedMonsterFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
-		end
-		local function checkLock(tp: BasePart?): boolean
-			if not tp then return false end
-			local toT = tp.Position - cam.CFrame.Position
-			return toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos
-		end
-		local mFolder = cachedMonsterFolder
-		if mFolder then
-			for _, m in ipairs(mFolder:GetChildren()) do
-				if checkLock(getMonsterAimPart(m)) then locked = true; break end
+		local now = os.clock()
+		if now - lastAimScanAt >= 0.066 then
+			lastAimScanAt = now
+			local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
+			local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
+			local locked = false
+			if not cachedMonsterFolder or not cachedMonsterFolder.Parent then
+				cachedMonsterFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
 			end
-		end
-		if not locked then
-			local ocRef = Workspace:FindFirstChild("OceanReference")
-			for _, subName in ipairs({ "SeaMines", "SupplyBarrels" }) do
-				local sub = ocRef and ocRef:FindFirstChild(subName)
-				if sub then
-					for _, item in ipairs(sub:GetChildren()) do
-						local p = if item:IsA("BasePart") then item elseif item:IsA("Model") then (item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart")) else nil
-						if p and p.Transparency < 0.9 and checkLock(p) then locked = true; break end
+			local function checkLock(tp: BasePart?): boolean
+				if not tp then return false end
+				local toT = tp.Position - cam.CFrame.Position
+				return toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos
+			end
+			local mFolder = cachedMonsterFolder
+			if mFolder then
+				for _, m in ipairs(mFolder:GetChildren()) do
+					if checkLock(getMonsterAimPart(m)) then locked = true; break end
+				end
+			end
+			if not locked then
+				if not cachedWeaponOcRef or not cachedWeaponOcRef.Parent then
+					cachedWeaponOcRef = Workspace:FindFirstChild("OceanReference")
+				end
+				if cachedWeaponOcRef then
+					if not cachedWeaponMinesFolder or not cachedWeaponMinesFolder.Parent then
+						cachedWeaponMinesFolder = cachedWeaponOcRef:FindFirstChild("SeaMines")
+					end
+					if not cachedWeaponBarrelsFolder or not cachedWeaponBarrelsFolder.Parent then
+						cachedWeaponBarrelsFolder = cachedWeaponOcRef:FindFirstChild("SupplyBarrels")
 					end
 				end
-				if locked then break end
+				for _, sub in ipairs({ cachedWeaponMinesFolder, cachedWeaponBarrelsFolder }) do
+					if sub then
+						for _, item in ipairs(sub:GetChildren()) do
+							local p = if item:IsA("BasePart") then item elseif item:IsA("Model") then (item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart")) else nil
+							if p and p.Transparency < 0.9 and checkLock(p) then locked = true; break end
+						end
+					end
+					if locked then break end
+				end
 			end
+			local c = if locked then UITheme.Colors.GlossGold else UITheme.Colors.White
+			aimDot.BackgroundColor3 = c
+			aimRingStroke.Color = c
 		end
-		local c = if locked then UITheme.Colors.GlossGold else UITheme.Colors.White
-		aimDot.BackgroundColor3 = c
-		aimRingStroke.Color = c
 	end
 end)

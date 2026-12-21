@@ -570,6 +570,13 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	end
 end)
 
+local lastMinimapAt = 0
+local cachedMmOcRef: Instance? = nil
+local cachedMmMinesFolder: Instance? = nil
+local cachedMmSalvageFolder: Instance? = nil
+local cachedMmBarrelsFolder: Instance? = nil
+local cachedMmMonstersFolder: Instance? = nil
+
 -- 60 Hz Render Loop: Cockpit UI, Dual-View Captain Cam, 3D Wheel & Telegraph Rotation, Diagnostic Pill!
 RunService.RenderStepped:Connect(function(dt: number)
 	local now = os.clock()
@@ -689,8 +696,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- Update Live Top-Down ViewportFrame Minimap for ALL players (captain & crew!)
-	if root and radarFrame and radarFrame.Visible and radarScope then
+	-- Update Live Top-Down ViewportFrame Minimap at 20 Hz (cuts ViewportFrame & scan cost by ~66%!)
+	if root and radarFrame and radarFrame.Visible and radarScope and (now - lastMinimapAt >= 0.05) then
+		lastMinimapAt = now
 		local sx, sz = root.Position.X, root.Position.Z
 		local fwd = root.CFrame.LookVector
 		local fwdFlat = Vector3.new(fwd.X, 0, fwd.Z)
@@ -782,10 +790,23 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 
 		-- Detect ALL Sea Objects: Reefs (orange), World Cliffs/Islands (slate), Active Sea Mines (red), & Monsters (purple)!
-		local ocRef = Workspace:FindFirstChild("OceanReference")
-		local minesFolder = ocRef and ocRef:FindFirstChild("SeaMines")
-		local salvageFolder = ocRef and ocRef:FindFirstChild("SalvageCrates")
-		local barrelsFolder = ocRef and ocRef:FindFirstChild("SupplyBarrels")
+		if not cachedMmOcRef or not cachedMmOcRef.Parent then
+			cachedMmOcRef = Workspace:FindFirstChild("OceanReference")
+		end
+		if cachedMmOcRef then
+			if not cachedMmMinesFolder or not cachedMmMinesFolder.Parent then
+				cachedMmMinesFolder = cachedMmOcRef:FindFirstChild("SeaMines")
+			end
+			if not cachedMmSalvageFolder or not cachedMmSalvageFolder.Parent then
+				cachedMmSalvageFolder = cachedMmOcRef:FindFirstChild("SalvageCrates")
+			end
+			if not cachedMmBarrelsFolder or not cachedMmBarrelsFolder.Parent then
+				cachedMmBarrelsFolder = cachedMmOcRef:FindFirstChild("SupplyBarrels")
+			end
+		end
+		local minesFolder = cachedMmMinesFolder
+		local salvageFolder = cachedMmSalvageFolder
+		local barrelsFolder = cachedMmBarrelsFolder
 
 		local function isVisualActive(folder: Instance?, id: string): boolean
 			if not folder then return true end
@@ -841,7 +862,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 		-- 4. Active Kraken / Monsters (neon purple blips!)
-		local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		if not cachedMmMonstersFolder or not cachedMmMonstersFolder.Parent then
+			cachedMmMonstersFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		end
+		local mFolder = cachedMmMonstersFolder
 		if mFolder then
 			for _, m in ipairs(mFolder:GetChildren()) do
 				if hIdx >= #radarHazardDots then break end

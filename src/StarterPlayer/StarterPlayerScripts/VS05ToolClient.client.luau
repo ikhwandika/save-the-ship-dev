@@ -192,14 +192,15 @@ local function refreshToolUI()
 	local mobileBtn = screenGui:FindFirstChild("Btn_MobileToolAction") :: TextButton?
 	if not mobileBtn then
 		local mb = Instance.new("TextButton")
+		local mobCfg = UITheme.Layout.MobileAction
 		mb.Name = "Btn_MobileToolAction"
 		mb.AnchorPoint = Vector2.new(1, 1)
-		mb.Position = UDim2.new(1, -175, 1, -24)
-		mb.Size = UDim2.fromOffset(118, 118)
+		mb.Position = mobCfg.ToolBtnPos
+		mb.Size = mobCfg.ToolBtnSize
 		mb.BackgroundColor3 = UITheme.Colors.GlossOrange
-		mb.Font = Enum.Font.FredokaOne
+		mb.Font = UITheme.Fonts.Display
 		mb.TextSize = 20
-		mb.TextColor3 = Color3.new(1, 1, 1)
+		mb.TextColor3 = UITheme.Colors.White
 		mb.TextWrapped = true
 		mb.AutoButtonColor = false
 		mb.ZIndex = 12
@@ -207,7 +208,7 @@ local function refreshToolUI()
 		Instance.new("UICorner", mb).CornerRadius = UDim.new(0.5, 0)
 		local st = Instance.new("UIStroke")
 		st.Color = UITheme.Colors.OutlineBlack
-		st.Thickness = 4
+		st.Thickness = mobCfg.StrokeThickness
 		st.Parent = mb
 		-- Tap-toggle on mobile so player can move freely with left thumb while spraying!
 		mb.Activated:Connect(function()
@@ -230,15 +231,18 @@ local function refreshToolUI()
 		local showMobile = isTouch and isToolSlot and not inMiniGame and not isHelmsman and (isExtinguisher or isBucket)
 		mobileBtn.Visible = showMobile
 		if showMobile then
-			mobileBtn.AnchorPoint = Vector2.new(1, 1)
-			mobileBtn.Position = UDim2.new(1, -175, 1, -24)
+			local mobCfg = UITheme.Layout.MobileAction
+			if mobileBtn:GetAttribute("CustomLayout") ~= true then
+				mobileBtn.AnchorPoint = Vector2.new(1, 1)
+				mobileBtn.Position = mobCfg.ToolBtnPos
+			end
 			if isExtinguisher then
 				mobileBtn.Text = if sprayingNow then Localization.T("MOB_STOP_SPRAY") else Localization.T("MOB_TAP_SPRAY")
-				mobileBtn.BackgroundColor3 = if sprayingNow then Color3.fromRGB(56, 206, 128) else Color3.fromRGB(235, 88, 52)
+				mobileBtn.BackgroundColor3 = if sprayingNow then mobCfg.SprayActiveColor else mobCfg.SprayIdleColor
 				mobileBtn.BackgroundTransparency = 0
 			elseif isBucket then
 				mobileBtn.Text = if canBail then Localization.T("MOB_TAP_BAIL") else Localization.T("MOB_NO_WATER")
-				mobileBtn.BackgroundColor3 = if canBail then Color3.fromRGB(48, 158, 240) else Color3.fromRGB(92, 108, 128)
+				mobileBtn.BackgroundColor3 = if canBail then mobCfg.BailReadyColor else mobCfg.BailEmptyColor
 				mobileBtn.BackgroundTransparency = if canBail then 0 else 0.35
 			end
 		end

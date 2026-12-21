@@ -17,6 +17,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -164,8 +165,8 @@ if minimapVp and minimapWorld then
 	task.spawn(function()
 		if minimapBuilt then return end
 		minimapBuilt = true
-		-- Use ViewportFrame background for uniform ocean color across all 4,800+ studs (avoids Roblox 2048-stud Part size clamp!)
-		minimapVp.BackgroundColor3 = Color3.fromRGB(22, 82, 136)
+		-- Use ViewportFrame background for uniform ocean color from UITheme.Layout.Minimap
+		minimapVp.BackgroundColor3 = UITheme.Layout.Minimap.OceanColor
 		minimapVp.BackgroundTransparency = 0
 
 		-- Guaranteed deterministic 3D landmarks from RouteCourse (works even with StreamingEnabled!)
@@ -803,24 +804,24 @@ RunService.RenderStepped:Connect(function(dt: number)
 			if inScope and rIdx < #radarRouteDots then
 				rIdx += 1
 				local d = radarRouteDots[rIdx]
-				d.BackgroundColor3 = Color3.fromRGB(92, 248, 178)
+				d.BackgroundColor3 = UITheme.Layout.Minimap.RouteDotColor
 				d.Size = UDim2.fromOffset(if i <= 3 then 6 else 5, if i <= 3 then 6 else 5)
 				d.Position = UDim2.fromScale(ux, uy)
 				d.Visible = true
 			end
 		end
 		-- Show alternate Fork branch in amber so Captain sees the Safe vs Risky split ahead!
-		if sz < -1650 and sz > -3800 then
+		if sz < RouteCourse.Zones.ForkPreviewStartZ and sz > RouteCourse.Zones.ForkEndZ then
 			local altBiasX = if sx >= 0 then -120 else 120
 			for i = 1, 6 do
 				local sampleZ = sz - i * 52
-				if sampleZ <= -2000 and sampleZ >= -3800 and rIdx < #radarRouteDots then
+				if RouteCourse.IsInFork(sampleZ) and rIdx < #radarRouteDots then
 					local altX = RouteCourse.GetBounds(sampleZ, altBiasX)
 					local ux, uy, inScope = toMinimap(altX, sampleZ)
 					if inScope then
 						rIdx += 1
 						local d = radarRouteDots[rIdx]
-						d.BackgroundColor3 = Color3.fromRGB(255, 196, 68)
+						d.BackgroundColor3 = UITheme.Layout.Minimap.AltForkDotColor
 						d.Size = UDim2.fromOffset(4, 4)
 						d.Position = UDim2.fromScale(ux, uy)
 						d.Visible = true

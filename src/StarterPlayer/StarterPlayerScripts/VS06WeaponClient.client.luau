@@ -225,8 +225,9 @@ local function refreshWeaponUI()
 	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 	weaponZone.Visible = isWeapon and isTouch and not inMiniGame
-	if isWeapon and isTouch and not inMiniGame then
-		-- Anchor cleanly in UIScale-safe right-thumb zone (same exact spot as MiniGame & Mobile Tool button!)
+	if isWeapon and isTouch and not inMiniGame and weaponZone:GetAttribute("CustomLayout") ~= true then
+		-- Anchor cleanly in UIScale-safe right-thumb zone (configurable via UITheme.Layout.MobileAction!)
+		local mobCfg = UITheme.Layout.MobileAction
 		weaponZone.AnchorPoint = Vector2.new(1, 1)
 		local uiScale = toolGui:FindFirstChildOfClass("UIScale")
 		local scaleVal = if uiScale and uiScale.Scale > 0.05 then uiScale.Scale else 1.0
@@ -236,25 +237,26 @@ local function refreshWeaponUI()
 		local vpX = if cam then cam.ViewportSize.X else 1280
 		if jb and jb:IsA("GuiObject") and jb.Visible and jb.AbsoluteSize.X > 10 and jb.AbsolutePosition.X > vpX * 0.55 then
 			local guiOrigin = toolGui.AbsolutePosition
-			local relRight = ((jb.AbsolutePosition.X - guiOrigin.X) - 14) / scaleVal
+			local relRight = ((jb.AbsolutePosition.X - guiOrigin.X) - mobCfg.JumpButtonGapPx) / scaleVal
 			local relBottom = ((jb.AbsolutePosition.Y + jb.AbsoluteSize.Y) - guiOrigin.Y) / scaleVal
 			weaponZone.Position = UDim2.fromOffset(relRight, relBottom)
 		else
-			weaponZone.Position = UDim2.new(1, -155, 1, -24)
+			weaponZone.Position = mobCfg.WeaponZoneFallbackPos
 		end
 	end
 	aimCrosshair.Visible = isWeapon and not inMiniGame
 	if not isWeapon then
 		isAdsHeld = false
 	end
+	local hbCfg = UITheme.Layout.Hotbar
 	if dock1Stroke then
 		local isTool = (slot == "Tool")
 		dock1Stroke.Color = if isTool then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
-		dock1Stroke.Thickness = if isTool then 4.5 else 4
+		dock1Stroke.Thickness = if isTool then hbCfg.SelectedStrokeThickness else hbCfg.IdleStrokeThickness
 	end
 	if slot2Stroke then
 		slot2Stroke.Color = if isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
-		slot2Stroke.Thickness = if isWeapon then 4.5 else 4
+		slot2Stroke.Thickness = if isWeapon then hbCfg.SelectedStrokeThickness else hbCfg.IdleStrokeThickness
 	end
 end
 

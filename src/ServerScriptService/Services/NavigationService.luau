@@ -602,38 +602,38 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 
 	if not _arrived then
 		-- Weighty Steering Momentum (smooth inertia toward helm steer input!)
-		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * 6.8, 0, 1)
+		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * ShipConfig.SteerResponseRate, 0, 1)
 
-		-- Boiler Heat / Steam Pressure in OVERDRIVE (> 1.02) — ~15.4s full overdrive window!
-		local inOverdrive = (_throttle > 1.02) and ((engineFactor or 1) > 0.5)
+		-- Boiler Heat / Steam Pressure in OVERDRIVE (driven by ShipConfig)
+		local inOverdrive = (_throttle > ShipConfig.OverdriveThreshold) and ((engineFactor or 1) > 0.5)
 		if inOverdrive then
-			_boilerHeat = math.min(100, _boilerHeat + 6.5 * dt)
+			_boilerHeat = math.min(100, _boilerHeat + ShipConfig.BoilerHeatRatePerSec * dt)
 			if _boilerHeat >= 100 then
 				-- Overheated! Trigger Engine Fault (+25% Fire) & step throttle down
-				_boilerHeat = 40
-				_throttle = 0.65
+				_boilerHeat = ShipConfig.BoilerOverheatResetHeat
+				_throttle = ShipConfig.BoilerOverheatThrottle
 				CrisisSystemsService.TriggerCrisis("Engine")
 				if math.random() < 0.25 then
 					CrisisSystemsService.TriggerCrisis("Fire")
 				end
 			end
 		else
-			_boilerHeat = math.max(0, _boilerHeat - 15.0 * dt)
+			_boilerHeat = math.max(0, _boilerHeat - ShipConfig.BoilerCoolRatePerSec * dt)
 		end
 
-		-- Continuous Target Speed: -1.0 (-9 st/s REV) .. 0 (STOP) .. 1.0 (16.5 st/s CRUISE) .. 1.3 (22.5 st/s OVERDRIVE!)
+		-- Continuous Target Speed (driven by ShipConfig)
 		local baseTarget: number
 		if _throttle < -0.04 then
-			baseTarget = _throttle * 9.0
+			baseTarget = _throttle * ShipConfig.ReverseMaxSpeed
 		elseif _throttle <= 0.04 then
 			baseTarget = 0
 		elseif _throttle <= 1.0 then
-			baseTarget = _throttle * 16.5
+			baseTarget = _throttle * ShipConfig.CruiseMaxSpeed
 		else
-			baseTarget = 16.5 + (_throttle - 1.0) * 20.0
+			baseTarget = ShipConfig.CruiseMaxSpeed + (_throttle - 1.0) * ShipConfig.OverdriveExtraPerFrac
 		end
 
-		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * 0.35
+		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * ShipConfig.WaterDragMaxPenalty
 		local krakenDrag = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0
 		local targetSpeed = if _anchorDropped then 0 else (baseTarget * waterDrag * (engineFactor or 1) * krakenDrag)
 		local isReverseBrake = (_throttle < -0.05 and _speed > 0.1)
@@ -825,9 +825,9 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Enhanced Forward Sonar Scanner (< 110 studs ahead along ship heading) for Reefs, Sea Mines, & Cliffs
+		-- Enhanced Forward Sonar Scanner (range from ShipConfig.SonarRangeStuds)
 		local reefWarnDir = 0
-		local closestAhead = 110
+		local closestAhead = ShipConfig.SonarRangeStuds
 		local sFwdX, sFwdZ = -math.sin(_yaw), -math.cos(_yaw)
 		local sRightX, sRightZ = -sFwdZ, sFwdX
 		local function scanCircle(ox: number, oz: number, radius: number)

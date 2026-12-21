@@ -30,20 +30,49 @@ local RouteCourse = {}
 
 RouteCourse.RouteLength = 6800
 
+-- Single Source of Truth for all Route Zone boundaries (edit here -> updates Bounds, Buoys, Minimap & Lighting!)
+local ACT4_SHIFT_Z = -(RouteCourse.RouteLength - 4800)
+RouteCourse.Zones = {
+	BayEndZ = -800,
+	SCurveEndZ = -2000,
+	ForkEndZ = -3800,
+	AbyssalEndZ = -3800 + ACT4_SHIFT_Z, -- -5800 at 6,800 RouteLength
+	ForkSignZ = -1960,
+	ForkBuoyStartZ = -2060,
+	ForkBuoyEndZ = -3740,
+	ForkPreviewStartZ = -1650,
+}
+
+function RouteCourse.GetActIndex(z: number): number
+	if z > RouteCourse.Zones.BayEndZ then
+		return 1
+	elseif z > RouteCourse.Zones.SCurveEndZ then
+		return 2
+	elseif z > RouteCourse.Zones.AbyssalEndZ then
+		return 3
+	end
+	return 4
+end
+
+function RouteCourse.IsInFork(z: number): boolean
+	return z <= RouteCourse.Zones.SCurveEndZ and z >= RouteCourse.Zones.ForkEndZ
+end
+
 function RouteCourse.GetBounds(z: number, currentX: number): (number, number, number, number, string)
-	if z > -800 then
-		-- Gentle curve past the Departure Port exit gate (-180..-800) for natural early steering onboarding
-		local t = math.clamp((-180 - z) / 620, 0, 1)
+	local Z = RouteCourse.Zones
+	if z > Z.BayEndZ then
+		-- Gentle curve past the Departure Port exit gate (-180..BayEndZ) for natural early steering onboarding
+		local t = math.clamp((-180 - z) / math.max(1, -180 - Z.BayEndZ), 0, 1)
 		local centerX = 28 * math.sin(math.pi * t)
 		local halfW = 115
 		return centerX, centerX - halfW, centerX + halfW, halfW, "BAY"
-	elseif z > -2000 then
-		local t = math.clamp((-800 - z) / 1200, 0, 1)
+	elseif z > Z.SCurveEndZ then
+		local t = math.clamp((Z.BayEndZ - z) / math.max(1, Z.BayEndZ - Z.SCurveEndZ), 0, 1)
 		local centerX = 95 * math.sin(2 * math.pi * t)
 		local halfW = 115
 		return centerX, centerX - halfW, centerX + halfW, halfW, "S-CURVE"
-	elseif z > -3800 then
-		local t = math.clamp((-2000 - z) / 1800, 0, 1)
+	elseif z > Z.ForkEndZ then
+		local t = math.clamp((Z.SCurveEndZ - z) / math.max(1, Z.SCurveEndZ - Z.ForkEndZ), 0, 1)
 		local s = math.sin(math.pi * t)
 		local islandHalf = 48 * s
 		local innerPad = 8 * s
@@ -60,9 +89,9 @@ function RouteCourse.GetBounds(z: number, currentX: number): (number, number, nu
 			local halfW = (maxX - minX) * 0.5
 			return centerX, minX, maxX, halfW, "SAFE"
 		end
-	elseif z > -5800 then
-		-- Abyssal Reach (-3800 .. -5800): wide sweeping ocean trench with reefs, sea mines & high-value salvage
-		local t = math.clamp((-3800 - z) / 2000, 0, 1)
+	elseif z > Z.AbyssalEndZ then
+		-- Abyssal Reach (ForkEndZ .. AbyssalEndZ): wide sweeping ocean trench with reefs, sea mines & high-value salvage
+		local t = math.clamp((Z.ForkEndZ - z) / math.max(1, Z.ForkEndZ - Z.AbyssalEndZ), 0, 1)
 		local centerX = 105 * math.sin(2 * math.pi * t)
 		local halfW = 120
 		return centerX, centerX - halfW, centerX + halfW, halfW, "ABYSSAL"
@@ -100,10 +129,10 @@ RouteCourse.Reefs = {
 	{ Id = "Reef_Ab4", X = -126, Z = -5240, Radius = 18, Height = 15, Kind = "Reef" },
 	{ Id = "Reef_Ab5", X = -42,  Z = -5560, Radius = 16, Height = 13, Kind = "Reef" },
 
-	-- Final Harbor Sprint (-5800 .. -6800)
-	{ Id = "Reef_Sprint1", X = -55, Z = -6050, Radius = 16, Height = 12, Kind = "Reef" },
-	{ Id = "Reef_Sprint2", X = 55, Z = -6350, Radius = 16, Height = 12, Kind = "Reef" },
-	{ Id = "Reef_Sprint3", X = 0, Z = -6600, Radius = 15, Height = 12, Kind = "Reef" },
+	-- Final Harbor Sprint (auto-aligned to RouteLength via ACT4_SHIFT_Z!)
+	{ Id = "Reef_Sprint1", X = -55, Z = -4050 + ACT4_SHIFT_Z, Radius = 16, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Sprint2", X = 55, Z = -4350 + ACT4_SHIFT_Z, Radius = 16, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Sprint3", X = 0, Z = -4600 + ACT4_SHIFT_Z, Radius = 15, Height = 12, Kind = "Reef" },
 } :: { ReefDef }
 
 RouteCourse.SalvageCrates = {
@@ -118,7 +147,7 @@ RouteCourse.SalvageCrates = {
 	{ Id = "Salvage_Ab1", X = 95, Z = -4280, Points = 150 },
 	{ Id = "Salvage_Ab2", X = -10, Z = -4800, Points = 175 },
 	{ Id = "Salvage_Ab3", X = -95, Z = -5360, Points = 200 },
-	{ Id = "Salvage_Sprint1", X = 0, Z = -6220, Points = 100 },
+	{ Id = "Salvage_Sprint1", X = 0, Z = -4220 + ACT4_SHIFT_Z, Points = 100 },
 } :: { SalvageDef }
 
 -- Shootable Naval Sea Mines in Act 3 Risky Lane (steer around OR shoot with Flintlock for +50!)
@@ -159,11 +188,11 @@ RouteCourse.WorldBoxObstacles = {
 	-- Act 1 Twin Timber Wharfs & Warehouses
 	{ Id = "Wharf_Port", MinX = -96, MaxX = -55, MinZ = -120, MaxZ = 116 },
 	{ Id = "Wharf_Stbd", MinX = 55, MaxX = 96, MinZ = -120, MaxZ = 116 },
-	-- Act 4 Twin Stone Breakwaters (shifted -2000 for 6,800-stud voyage)
-	{ Id = "Breakwater_Port", MinX = -146, MaxX = -110, MinZ = -6750, MaxZ = -6275 },
-	{ Id = "Breakwater_Stbd", MinX = 110, MaxX = 146, MinZ = -6750, MaxZ = -6275 },
-	-- Act 4 Harbor Quay / Village Backstop (Z < -6865)
-	{ Id = "Harbor_QuayWall", MinX = -220, MaxX = 220, MinZ = -7100, MaxZ = -6865 },
+	-- Act 4 Twin Stone Breakwaters (auto-aligned to RouteLength!)
+	{ Id = "Breakwater_Port", MinX = -146, MaxX = -110, MinZ = -4750 + ACT4_SHIFT_Z, MaxZ = -4275 + ACT4_SHIFT_Z },
+	{ Id = "Breakwater_Stbd", MinX = 110, MaxX = 146, MinZ = -4750 + ACT4_SHIFT_Z, MaxZ = -4275 + ACT4_SHIFT_Z },
+	-- Act 4 Harbor Quay / Village Backstop
+	{ Id = "Harbor_QuayWall", MinX = -220, MaxX = 220, MinZ = -5100 + ACT4_SHIFT_Z, MaxZ = -4865 + ACT4_SHIFT_Z },
 } :: { WorldBoxDef }
 
 RouteCourse.WorldCircleObstacles = {
@@ -196,10 +225,10 @@ RouteCourse.WorldCircleObstacles = {
 	{ Id = "SafePillar_4", X = 268, Z = -2900, Radius = 12 },
 	{ Id = "SafePillar_5", X = 80, Z = -3260, Radius = 12 },
 	{ Id = "SafePillar_6", X = 248, Z = -3360, Radius = 12 },
-	-- Act 4 Welcome Arch Piers & Lighthouse Headland
-	{ Id = "WelcomePier_Port", X = -96, Z = -6740, Radius = 13 },
-	{ Id = "WelcomePier_Stbd", X = 96, Z = -6740, Radius = 13 },
-	{ Id = "Lighthouse_Headland", X = 148, Z = -6740, Radius = 44 },
+	-- Act 4 Welcome Arch Piers & Lighthouse Headland (auto-aligned to RouteLength!)
+	{ Id = "WelcomePier_Port", X = -96, Z = -4740 + ACT4_SHIFT_Z, Radius = 13 },
+	{ Id = "WelcomePier_Stbd", X = 96, Z = -4740 + ACT4_SHIFT_Z, Radius = 13 },
+	{ Id = "Lighthouse_Headland", X = 148, Z = -4740 + ACT4_SHIFT_Z, Radius = 44 },
 } :: { { Id: string, X: number, Z: number, Radius: number } }
 
 return table.freeze(RouteCourse)

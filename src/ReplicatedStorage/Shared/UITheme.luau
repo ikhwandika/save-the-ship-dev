@@ -65,6 +65,33 @@ UITheme.Fonts = {
 	Body = Enum.Font.GothamBold,
 }
 
+-- Centralized UI Layout & Visual Tokens (edit here to customize HUD sizing/colors across all scripts!)
+-- Tip: Set attribute `CustomLayout = true` on any StarterGui Frame/Button in Studio to keep manual Studio edits.
+UITheme.Layout = {
+	MobileAction = {
+		ToolBtnSize = UDim2.fromOffset(118, 118),
+		ToolBtnPos = UDim2.new(1, -175, 1, -24),
+		WeaponZoneFallbackPos = UDim2.new(1, -155, 1, -24),
+		JumpButtonGapPx = 14,
+		SprayIdleColor = Color3.fromRGB(235, 88, 52),
+		SprayActiveColor = Color3.fromRGB(56, 206, 128),
+		BailReadyColor = Color3.fromRGB(48, 158, 240),
+		BailEmptyColor = Color3.fromRGB(92, 108, 128),
+		StrokeThickness = 4,
+	},
+	Hotbar = {
+		SelectedStrokeThickness = 4.5,
+		IdleStrokeThickness = 4,
+	},
+	Minimap = {
+		OceanColor = Color3.fromRGB(22, 82, 136),
+		RouteDotColor = Color3.fromRGB(92, 248, 178),
+		AltForkDotColor = Color3.fromRGB(255, 196, 68),
+		HazardDotColor = Color3.fromRGB(255, 52, 68),
+		LootDotColor = Color3.fromRGB(255, 224, 72),
+	},
+}
+
 export type GlossyColor = "Green" | "Orange" | "Red" | "Blue" | "Purple" | "Gold"
 
 local BUTTON_PALETTES: { [string]: { Top: Color3, Bot: Color3, Bevel: Color3 } } = {

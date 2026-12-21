@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
+local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 
 local localPlayer = Players.LocalPlayer
@@ -1446,7 +1447,7 @@ RunService.RenderStepped:Connect(function()
 	if now - lastBiomeCheckAt >= 0.25 then
 		lastBiomeCheckAt = now
 		if root then
-			local nextAct = if z > -800 then 1 elseif z > -2000 then 2 elseif z > -5800 then 3 else 4
+			local nextAct = RouteCourse.GetActIndex(z)
 			if nextAct ~= currentAct then
 				currentAct = nextAct
 				applyUnifiedAtmosphere(4.5)

@@ -203,7 +203,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	local stepZ = 120
 	for i = 0, math.ceil(RouteCourse.RouteLength / stepZ) do
 		local zPos = 60 - i * stepZ
-		if zPos <= -2060 and zPos >= -3740 then
+		if zPos <= RouteCourse.Zones.ForkBuoyStartZ and zPos >= RouteCourse.Zones.ForkBuoyEndZ then
 			local _, rMin, rMax = RouteCourse.GetBounds(zPos, -80)
 			local _, sMin, sMax = RouteCourse.GetBounds(zPos, 80)
 			makeBuoy(folder, string.format("Buoy_RL_%d", i), rMin, zPos, Color3.fromRGB(242, 82, 68))
@@ -224,7 +224,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	local signBoard = createPart({
 		Name = "ForkSign",
 		Size = Vector3.new(44, 10, 2),
-		CFrame = CFrame.new(0, ShipConfig.OceanY + 14, -1960),
+		CFrame = CFrame.new(0, ShipConfig.OceanY + 14, RouteCourse.Zones.ForkSignZ),
 		Color = Color3.fromRGB(28, 38, 58),
 		Material = Enum.Material.SmoothPlastic,
 		Transparency = 0,

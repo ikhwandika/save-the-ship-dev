@@ -52,6 +52,7 @@ local _helmPart: BasePart? = nil
 local _prompt: ProximityPrompt? = nil
 local _hornRemote: RemoteEvent? = nil
 local _lastHornAt: { [Player]: number } = {}
+local _lastLeaveAt: { [Player]: number } = {}
 local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = nil
 local _lastInputAt: { [Player]: number } = {}
 
@@ -227,6 +228,9 @@ function NavigationService.Init(remotesFolder: Folder)
 
 	leaveRemote.OnServerEvent:Connect(function(player: Player)
 		if player == _helmsman then
+			local now = os.clock()
+			if (now - (_lastLeaveAt[player] or 0)) < 0.5 then return end
+			_lastLeaveAt[player] = now
 			dropAnchorAndRelease(true)
 		end
 	end)
@@ -246,6 +250,7 @@ function NavigationService.Init(remotesFolder: Folder)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastInputAt[player] = nil
 		_lastHornAt[player] = nil
+		_lastLeaveAt[player] = nil
 		if _helmsman == player then
 			releaseHelm()
 		end

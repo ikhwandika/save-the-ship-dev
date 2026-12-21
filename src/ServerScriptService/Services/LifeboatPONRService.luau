@@ -75,6 +75,8 @@ local _blastsFired = { false, false, false }
 local _readyPlayers: { [Player]: boolean } = {}
 local _autoRestartAt = 0
 local _lastShoutAt: { [Player]: number } = {}
+local _lastSkipAt: { [Player]: number } = {}
+local _lastReadyAt: { [Player]: number } = {}
 
 local function getVS07Asset(name: string): Model?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
@@ -503,9 +505,12 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 	local devRemote = getRemote("VS07_RequestTestOutcome")
 	local skipRemote = getRemote("VS07_SkipCutscene")
 
-	skipRemote.OnServerEvent:Connect(function(_player: Player)
+	skipRemote.OnServerEvent:Connect(function(player: Player)
 		if _state ~= "LAUNCHING" then return end
 		if _launchElapsed < 1.8 then return end
+		local now = os.clock()
+		if (now - (_lastSkipAt[player] or 0)) < 0.5 then return end
+		_lastSkipAt[player] = now
 		if #Players:GetPlayers() <= 1 then
 			if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
 			if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end
@@ -535,6 +540,9 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 	-- SAIL AGAIN! (Instant in Solo, Ready-Vote + 12s auto-start in Co-op)
 	_readyRemote.OnServerEvent:Connect(function(player: Player)
 		if _state ~= "SETTLED" then return end
+		local now = os.clock()
+		if (now - (_lastReadyAt[player] or 0)) < 0.5 then return end
+		_lastReadyAt[player] = now
 		local total = math.max(1, #Players:GetPlayers())
 		if total <= 1 then
 			if _onRestartCb then _onRestartCb() end
@@ -575,6 +583,8 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 		_boarded[player] = nil
 		_readyPlayers[player] = nil
 		_lastShoutAt[player] = nil
+		_lastSkipAt[player] = nil
+		_lastReadyAt[player] = nil
 		updateLifeboatCounter()
 	end)
 end
@@ -609,6 +619,8 @@ function LifeboatPONRService.Reset(roundId: number)
 	table.clear(_boarded)
 	table.clear(_readyPlayers)
 	table.clear(_lastShoutAt)
+	table.clear(_lastSkipAt)
+	table.clear(_lastReadyAt)
 	clearCarryVisual()
 
 	local folder = Workspace:FindFirstChild("VS07_ActiveEvac")

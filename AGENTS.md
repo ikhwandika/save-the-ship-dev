@@ -12,3 +12,7 @@
 4. **ADR Gate:** [`ADR_001_DYNAMIC_OCEAN_AND_MOVING_SHIP.md`](docs/architecture/ADR_001_DYNAMIC_OCEAN_AND_MOVING_SHIP.md) (`REQUIRES REVALIDATION`) and planned `ADR-002` (Multi-Place Architecture) must be formally updated/approved before implementation authorization.
 5. **Reference Repo Isolation:** `ikhwandika/dont-wake-the-baby-dev` is **STRICTLY READ-ONLY**. Never modify, branch, commit, PR, or copy game code/assets from it.
 6. **GitHub Workflow:** Never work directly on `main`. Use short-lived `docs/`, `feat/`, `fix/` branches and PRs; verify actual remote state before claiming completion. Never merge without Owner approval.
+7. **Rojo Sync & Place Isolation:** Always edit Luau scripts in `src/` and sync to Roblox Studio via **Rojo** (do not hand-edit scripts directly in Studio via MCP unless explicitly requested for emergency cleanup). Maintain strict place isolation:
+   - **Gameplay** (`SaveTheShip_Permainan`, `placeId: 86179772544852`) → `rojo serve default.project.json` (port `34872`, `servePlaceIds: [86179772544852]`).
+   - **Lobby** (`Selamatkan Kapal`, `placeId: 138030655940625`) → `rojo serve lobby.project.json` (port `34873`, `servePlaceIds: [138030655940625]`).
+   Never sync `default.project.json` into the Lobby place or `lobby.project.json` into the Gameplay place; always verify the target `placeId` before syncing or running MCP commands.

@@ -59,7 +59,7 @@ local function refreshStormTimer()
 	if not (stormPill and stormLabel) then
 		return
 	end
-	local secLeft = math.max(0, math.floor((tonumber(workspace:GetAttribute("VS08_StormTimeLeft")) or 450) + 0.5))
+	local secLeft = math.max(0, math.floor((tonumber(workspace:GetAttribute("VS08_StormTimeLeft")) or 600) + 0.5))
 	local mins = math.floor(secLeft / 60)
 	local secs = secLeft % 60
 	stormLabel.Text = Localization.T("STORM_TIMER", mins, secs)

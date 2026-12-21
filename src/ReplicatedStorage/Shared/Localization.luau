@@ -213,6 +213,8 @@ local PHRASE_ID: { [string]: string } = {
 	["S-CURVE"] = "SELAT KARANG",
 	["SAFE"] = "JALUR AMAN",
 	["RISKY"] = "JALUR BERISIKO",
+	["ABYSSAL"] = "LAUTAN DALAM",
+	["SPRINT"] = "MENUJU DERMAGA",
 	["HARBOR"] = "DERMAGA",
 	["HARBOR APPROACH"] = "MENUJU DERMAGA",
 

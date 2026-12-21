@@ -1446,7 +1446,7 @@ RunService.RenderStepped:Connect(function()
 	if now - lastBiomeCheckAt >= 0.25 then
 		lastBiomeCheckAt = now
 		if root then
-			local nextAct = if z > -800 then 1 elseif z > -2000 then 2 elseif z > -3800 then 3 else 4
+			local nextAct = if z > -800 then 1 elseif z > -2000 then 2 elseif z > -5800 then 3 else 4
 			if nextAct ~= currentAct then
 				currentAct = nextAct
 				applyUnifiedAtmosphere(4.5)

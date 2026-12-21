@@ -28,7 +28,7 @@ export type SeaMineDef = {
 
 local RouteCourse = {}
 
-RouteCourse.RouteLength = 4800
+RouteCourse.RouteLength = 6800
 
 function RouteCourse.GetBounds(z: number, currentX: number): (number, number, number, number, string)
 	if z > -800 then
@@ -60,6 +60,12 @@ function RouteCourse.GetBounds(z: number, currentX: number): (number, number, nu
 			local halfW = (maxX - minX) * 0.5
 			return centerX, minX, maxX, halfW, "SAFE"
 		end
+	elseif z > -5800 then
+		-- Abyssal Reach (-3800 .. -5800): wide sweeping ocean trench with reefs, sea mines & high-value salvage
+		local t = math.clamp((-3800 - z) / 2000, 0, 1)
+		local centerX = 105 * math.sin(2 * math.pi * t)
+		local halfW = 120
+		return centerX, centerX - halfW, centerX + halfW, halfW, "ABYSSAL"
 	else
 		return 0, -120, 120, 120, "SPRINT"
 	end
@@ -87,10 +93,17 @@ RouteCourse.Reefs = {
 	{ Id = "Reef_Safe1", X = 185, Z = -2650, Radius = 15, Height = 12, Kind = "Reef" },
 	{ Id = "Reef_Safe2", X = 135, Z = -3200, Radius = 15, Height = 12, Kind = "Reef" },
 
-	-- Final Harbor Sprint (-3800 .. -4800)
-	{ Id = "Reef_Sprint1", X = -55, Z = -4050, Radius = 16, Height = 12, Kind = "Reef" },
-	{ Id = "Reef_Sprint2", X = 55, Z = -4350, Radius = 16, Height = 12, Kind = "Reef" },
-	{ Id = "Reef_Sprint3", X = 0, Z = -4600, Radius = 15, Height = 12, Kind = "Reef" },
+	-- Abyssal Reach Reefs (-3800 .. -5800)
+	{ Id = "Reef_Ab1", X = 52,   Z = -4120, Radius = 17, Height = 14, Kind = "Reef" },
+	{ Id = "Reef_Ab2", X = 128,  Z = -4480, Radius = 18, Height = 15, Kind = "Reef" },
+	{ Id = "Reef_Ab3", X = -28,  Z = -4860, Radius = 17, Height = 14, Kind = "Reef" },
+	{ Id = "Reef_Ab4", X = -126, Z = -5240, Radius = 18, Height = 15, Kind = "Reef" },
+	{ Id = "Reef_Ab5", X = -42,  Z = -5560, Radius = 16, Height = 13, Kind = "Reef" },
+
+	-- Final Harbor Sprint (-5800 .. -6800)
+	{ Id = "Reef_Sprint1", X = -55, Z = -6050, Radius = 16, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Sprint2", X = 55, Z = -6350, Radius = 16, Height = 12, Kind = "Reef" },
+	{ Id = "Reef_Sprint3", X = 0, Z = -6600, Radius = 15, Height = 12, Kind = "Reef" },
 } :: { ReefDef }
 
 RouteCourse.SalvageCrates = {
@@ -102,7 +115,10 @@ RouteCourse.SalvageCrates = {
 	{ Id = "Salvage_Risky3", X = -115, Z = -3100, Points = 150 },
 	{ Id = "Salvage_Risky4", X = -120, Z = -3480, Points = 150 },
 	{ Id = "Salvage_Safe1", X = 210, Z = -2950, Points = 100 },
-	{ Id = "Salvage_Sprint1", X = 0, Z = -4220, Points = 100 },
+	{ Id = "Salvage_Ab1", X = 95, Z = -4280, Points = 150 },
+	{ Id = "Salvage_Ab2", X = -10, Z = -4800, Points = 175 },
+	{ Id = "Salvage_Ab3", X = -95, Z = -5360, Points = 200 },
+	{ Id = "Salvage_Sprint1", X = 0, Z = -6220, Points = 100 },
 } :: { SalvageDef }
 
 -- Shootable Naval Sea Mines in Act 3 Risky Lane (steer around OR shoot with Flintlock for +50!)
@@ -112,6 +128,9 @@ RouteCourse.SeaMines = {
 	{ Id = "SeaMine_R3", X = -96,  Z = -2960, Radius = 11, BonusPoints = 50 },
 	{ Id = "SeaMine_R4", X = -128, Z = -3240, Radius = 11, BonusPoints = 50 },
 	{ Id = "SeaMine_R5", X = -104, Z = -3490, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_Ab1", X = 88,  Z = -4360, Radius = 11, BonusPoints = 60 },
+	{ Id = "SeaMine_Ab2", X = -18, Z = -4940, Radius = 11, BonusPoints = 60 },
+	{ Id = "SeaMine_Ab3", X = -92, Z = -5420, Radius = 11, BonusPoints = 60 },
 } :: { SeaMineDef }
 
 -- Shootable Floating Supply Barrels across Acts 1-3 (+40 Gold, -10% Water, -20% Boiler Heat)
@@ -122,6 +141,9 @@ RouteCourse.SupplyBarrels = {
 	{ Id = "Barrel_Fork1",  X = 12,   Z = -2020, Radius = 10, BonusPoints = 40 },
 	{ Id = "Barrel_Safe1",  X = 165,  Z = -2820, Radius = 10, BonusPoints = 40 },
 	{ Id = "Barrel_Risky1", X = -118, Z = -3390, Radius = 10, BonusPoints = 40 },
+	{ Id = "Barrel_Ab1",    X = 76,   Z = -4180, Radius = 10, BonusPoints = 50 },
+	{ Id = "Barrel_Ab2",    X = -58,  Z = -5040, Radius = 10, BonusPoints = 50 },
+	{ Id = "Barrel_Ab3",    X = 24,   Z = -5680, Radius = 10, BonusPoints = 50 },
 } :: { SeaMineDef }
 
 -- Large MaritimeWorld Landmarks & Structures (Act 1 Wharfs/Beacons, Act 2 Wrecks/Cliffs, Act 3 Arches/Fork/Pillars, Act 4 Breakwaters)
@@ -137,11 +159,11 @@ RouteCourse.WorldBoxObstacles = {
 	-- Act 1 Twin Timber Wharfs & Warehouses
 	{ Id = "Wharf_Port", MinX = -96, MaxX = -55, MinZ = -120, MaxZ = 116 },
 	{ Id = "Wharf_Stbd", MinX = 55, MaxX = 96, MinZ = -120, MaxZ = 116 },
-	-- Act 4 Twin Stone Breakwaters
-	{ Id = "Breakwater_Port", MinX = -146, MaxX = -110, MinZ = -4750, MaxZ = -4275 },
-	{ Id = "Breakwater_Stbd", MinX = 110, MaxX = 146, MinZ = -4750, MaxZ = -4275 },
-	-- Act 4 Harbor Quay / Village Backstop (Z < -4865)
-	{ Id = "Harbor_QuayWall", MinX = -220, MaxX = 220, MinZ = -5100, MaxZ = -4865 },
+	-- Act 4 Twin Stone Breakwaters (shifted -2000 for 6,800-stud voyage)
+	{ Id = "Breakwater_Port", MinX = -146, MaxX = -110, MinZ = -6750, MaxZ = -6275 },
+	{ Id = "Breakwater_Stbd", MinX = 110, MaxX = 146, MinZ = -6750, MaxZ = -6275 },
+	-- Act 4 Harbor Quay / Village Backstop (Z < -6865)
+	{ Id = "Harbor_QuayWall", MinX = -220, MaxX = 220, MinZ = -7100, MaxZ = -6865 },
 } :: { WorldBoxDef }
 
 RouteCourse.WorldCircleObstacles = {
@@ -175,9 +197,9 @@ RouteCourse.WorldCircleObstacles = {
 	{ Id = "SafePillar_5", X = 80, Z = -3260, Radius = 12 },
 	{ Id = "SafePillar_6", X = 248, Z = -3360, Radius = 12 },
 	-- Act 4 Welcome Arch Piers & Lighthouse Headland
-	{ Id = "WelcomePier_Port", X = -96, Z = -4740, Radius = 13 },
-	{ Id = "WelcomePier_Stbd", X = 96, Z = -4740, Radius = 13 },
-	{ Id = "Lighthouse_Headland", X = 148, Z = -4740, Radius = 44 },
+	{ Id = "WelcomePier_Port", X = -96, Z = -6740, Radius = 13 },
+	{ Id = "WelcomePier_Stbd", X = 96, Z = -6740, Radius = 13 },
+	{ Id = "Lighthouse_Headland", X = 148, Z = -6740, Radius = 44 },
 } :: { { Id: string, X: number, Z: number, Radius: number } }
 
 return table.freeze(RouteCourse)

@@ -44,7 +44,7 @@ local ShipConfig = {
 	RemoteCooldownSec = 1.0,
 
 	-- VS-02 navigation: Helm + Reverse + Momentum Coasting/Anchor + Reef/Salvage.
-	RouteLength = 4800,
+	RouteLength = 6800,
 	CorridorHalfWidth = 120,
 	ThrottleSpeeds = { -6, 0, 6, 12, 18 }, -- REV, STOP, SLOW, CRUISE, FULL (index = level + 1)
 	DefaultThrottle = 3,

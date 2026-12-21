@@ -68,7 +68,7 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 		end
 
 		local code = if type(payload) == "string" then payload elseif type(payload) == "table" and type(payload.Code) == "string" then payload.Code else nil
-		if not code then return end
+		if not code or #code > 64 then return end
 
 		local clean = string.upper((string.gsub(code, "%s+", "")))
 		local reward = PROMO_CODES[clean]

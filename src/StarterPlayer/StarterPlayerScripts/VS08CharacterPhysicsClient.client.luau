@@ -12,9 +12,21 @@ local Workspace = game:GetService("Workspace")
 
 local localPlayer = Players.LocalPlayer
 local sprinting = false
-local baseRootC0: CFrame? = nil
 local cachedRootJoint: Motor6D? = nil
+local cachedShipRoot: BasePart? = nil
 local currentLeanRad = 0
+
+local slopeRayParams = RaycastParams.new()
+slopeRayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+local function getShipRoot(): BasePart?
+	if cachedShipRoot and cachedShipRoot.Parent then
+		return cachedShipRoot
+	end
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	cachedShipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+	return cachedShipRoot
+end
 
 local function spawnLandingPuff(pos: Vector3)
 	local p = Instance.new("Part")
@@ -39,8 +51,12 @@ local function spawnLandingPuff(pos: Vector3)
 end
 
 local function bindCharacter(char: Model)
-	baseRootC0 = nil
 	cachedRootJoint = nil
+	slopeRayParams.FilterDescendantsInstances = { char }
+	local lowerTorso = char:WaitForChild("LowerTorso", 5)
+	if lowerTorso then
+		cachedRootJoint = lowerTorso:FindFirstChildOfClass("Motor6D")
+	end
 	local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
 	if not hum then return end
 	hum.StateChanged:Connect(function(_old, newState)
@@ -51,7 +67,7 @@ local function bindCharacter(char: Model)
 	end)
 end
 
-if localPlayer.Character then bindCharacter(localPlayer.Character) end
+if localPlayer.Character then task.spawn(bindCharacter, localPlayer.Character) end
 localPlayer.CharacterAdded:Connect(bindCharacter)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
@@ -62,6 +78,35 @@ end)
 UserInputService.InputEnded:Connect(function(input: InputObject)
 	if input.KeyCode == Enum.KeyCode.LeftShift then
 		sprinting = false
+	end
+end)
+
+-- Physics impulse runs on Heartbeat (post-physics step) instead of RenderStepped
+RunService.Heartbeat:Connect(function(dt: number)
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not (char and hum and hrp and hum.Health > 0) then return end
+
+	local isHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+	local isBoat = localPlayer:GetAttribute("VS07_InLifeboat") == true
+	local isRag = char:GetAttribute("VS01_Ragdolled") == true
+	local isRepair = localPlayer:GetAttribute("VS05_Repairing") == true
+
+	local shipRoot = getShipRoot()
+	if shipRoot and not isHelm and not isBoat and not isRag and not isRepair then
+		local rightY = shipRoot.CFrame.RightVector.Y
+		local rollDeg = math.deg(math.asin(math.clamp(rightY, -1, 1)))
+		if math.abs(rollDeg) > 10 and hum.FloorMaterial ~= Enum.Material.Air then
+			local slopeDir = Vector3.new(shipRoot.CFrame.RightVector.X, 0, shipRoot.CFrame.RightVector.Z)
+			if slopeDir.Magnitude > 0.1 then
+				local strength = math.clamp((math.abs(rollDeg) - 10) * 0.24, 0, 4.0)
+				local driftDir = slopeDir.Unit * (if rollDeg > 0 then -1 else 1)
+				if not Workspace:Raycast(hrp.Position, driftDir * 2.5, slopeRayParams) then
+					hrp:ApplyImpulse(driftDir * strength * hrp.AssemblyMass * dt * 8)
+				end
+			end
+		end
 	end
 end)
 
@@ -94,34 +139,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- 2. Controlled Slope Gravity Drift + Dynamic Sea-Legs Lean
-	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
-	local shipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+	-- 2. Dynamic Sea-Legs Balance Lean (strictly Motor6D.Transform using cachedRootJoint)
+	local shipRoot = getShipRoot()
 	if shipRoot and not isHelm and not isBoat and not isRag and not isRepair then
-		-- Extract ship roll angle from RightVector.Y
 		local rightY = shipRoot.CFrame.RightVector.Y
 		local rollDeg = math.deg(math.asin(math.clamp(rightY, -1, 1)))
-
-		-- Controlled Slope Gravity Drift when ship heels > 10 deg (physics-safe impulse, NEVER clips walls/floors!)
-		if math.abs(rollDeg) > 10 and hum.FloorMaterial ~= Enum.Material.Air then
-			local slopeDir = Vector3.new(shipRoot.CFrame.RightVector.X, 0, shipRoot.CFrame.RightVector.Z)
-			if slopeDir.Magnitude > 0.1 then
-				local strength = math.clamp((math.abs(rollDeg) - 10) * 0.24, 0, 4.0)
-				local driftDir = slopeDir.Unit * (if rollDeg > 0 then -1 else 1)
-				local params = RaycastParams.new()
-				params.FilterType = Enum.RaycastFilterType.Exclude
-				params.FilterDescendantsInstances = { char }
-				-- Only nudge if no wall/railing within 2.5 studs in drift direction
-				if not Workspace:Raycast(hrp.Position, driftDir * 2.5, params) then
-					hrp:ApplyImpulse(driftDir * strength * hrp.AssemblyMass * dt * 8)
-				end
-			end
-		end
-
-		-- Dynamic Sea-Legs Balance Lean (strictly Motor6D.Transform — never throws read-only C0 error!)
-		local lowerTorso = char:FindFirstChild("LowerTorso")
-		local rootJoint = if lowerTorso then lowerTorso:FindFirstChildOfClass("Motor6D") else nil
-		if rootJoint and rootJoint:IsA("Motor6D") then
+		local rootJoint = cachedRootJoint
+		if rootJoint and rootJoint.Parent then
 			local targetLean = math.rad(math.clamp(-rollDeg * 0.35, -8, 8))
 			currentLeanRad += (targetLean - currentLeanRad) * math.min(1, dt * 7)
 			pcall(function()

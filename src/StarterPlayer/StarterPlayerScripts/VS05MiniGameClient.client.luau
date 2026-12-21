@@ -86,12 +86,22 @@ local uiPumpSweetBand: Frame? = nil
 local uiPumpRpmLbl: TextLabel? = nil
 
 -- Bind directly to StarterGui-authored ScreenGuis
-local screenGui = playerGui:WaitForChild("VS05_MiniGameHUD", 15) :: ScreenGui
+local screenGuiInst = playerGui:WaitForChild("VS05_MiniGameHUD", 15)
+if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
+	warn("[VS05MiniGameClient] Missing VS05_MiniGameHUD; aborting UI bind.")
+	return
+end
+local screenGui = screenGuiInst
 UIManager.RegisterScreenGui(screenGui)
 
 local flashFrame = screenGui:WaitForChild("HazardFlash") :: Frame
 local floatShell = screenGui:WaitForChild("DiegeticRepairWidget") :: Frame
-local floatScale = floatShell:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", floatShell)
+local floatScale = floatShell:FindFirstChildOfClass("UIScale")
+if not floatScale then
+	local sc = Instance.new("UIScale")
+	sc.Parent = floatShell
+	floatScale = sc
+end
 local floatBody = floatShell:WaitForChild("InnerBody") :: Frame
 local hdrStrip = floatBody:WaitForChild("HeaderStrip") :: Frame
 local titleLabel = hdrStrip:WaitForChild("HeaderTitle") :: TextLabel

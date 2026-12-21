@@ -30,8 +30,9 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 
-local routeHud = playerGui:WaitForChild("VS02_RouteHUD", 15) :: ScreenGui
-local objPill = routeHud:FindFirstChild("ObjectivePill") :: Frame?
+local routeHudInst = playerGui:WaitForChild("VS02_RouteHUD", 15)
+local routeHud = if routeHudInst and routeHudInst:IsA("ScreenGui") then routeHudInst else nil
+local objPill = if routeHud then routeHud:FindFirstChild("ObjectivePill") :: Frame? else nil
 local objAccent = if objPill then objPill:FindFirstChild("AccentBar") :: Frame? else nil
 local objLbl = if objPill then objPill:FindFirstChild("ObjectiveText") :: TextLabel? else nil
 

@@ -441,10 +441,16 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		end
 	end)
 
+	local _lastInviteAt: { [Player]: number } = {}
+	local _lastRejoinAt: { [Player]: number } = {}
+
 	_partyRemote.OnServerEvent:Connect(function(player: Player, payload: any)
 		if type(payload) ~= "table" then return end
 		local act = payload.Action
 		if act == "InvitePlayer" and typeof(payload.TargetUserId) == "number" then
+			local now = os.clock()
+			if now - (_lastInviteAt[player] or 0) < 2.0 then return end
+			_lastInviteAt[player] = now
 			local room = _playerRoom[player]
 			if not room or room.Kind ~= "Party" or room.Captain ~= player then return end
 			local target = Players:GetPlayerByUserId(payload.TargetUserId)
@@ -475,6 +481,9 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 	end)
 
 	_rejoinRemote.OnServerEvent:Connect(function(player: Player)
+		local now = os.clock()
+		if now - (_lastRejoinAt[player] or 0) < 3.0 then return end
+		_lastRejoinAt[player] = now
 		local sess = _activeSessions[player.UserId]
 		if not sess then return end
 		local tpOptions = Instance.new("TeleportOptions")
@@ -488,9 +497,14 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 	Players.PlayerAdded:Connect(function(p: Player)
 		task.spawn(checkReconnectSession, p)
 	end)
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(checkReconnectSession, p)
+	end
 	Players.PlayerRemoving:Connect(function(p: Player)
 		_activeSessions[p.UserId] = nil
 		_pendingInvites[p.UserId] = nil
+		_lastInviteAt[p] = nil
+		_lastRejoinAt[p] = nil
 		removePlayerFromRoom(p)
 	end)
 

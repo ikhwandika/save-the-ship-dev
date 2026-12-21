@@ -25,7 +25,12 @@ local hornRemote = remotes:WaitForChild("VS08_ShipHorn") :: RemoteEvent
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 
 -- Bind directly to rebuilt physical StarterGui.VS02_HelmHUD
-local screenGui = playerGui:WaitForChild("VS02_HelmHUD", 15) :: ScreenGui
+local screenGuiInst = playerGui:WaitForChild("VS02_HelmHUD", 15)
+if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
+	warn("[VS02HelmClient] Missing VS02_HelmHUD; aborting UI bind.")
+	return
+end
+local screenGui = screenGuiInst
 screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 local helmRoot = screenGui:WaitForChild("HUD_Helm") :: Frame
 local headPill = helmRoot:WaitForChild("HeadingPill") :: Frame

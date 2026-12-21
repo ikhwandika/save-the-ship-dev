@@ -323,7 +323,12 @@ end)
 
 -- Bind directly to physical StarterGui.VS01_DebugHUD (Studio + Owner only!)
 local isDevUser = FeatureFlags.IsDevAuthorized(localPlayer)
-local screenGui = playerGui:WaitForChild("VS01_DebugHUD", 15) :: ScreenGui
+local screenGuiInst = playerGui:WaitForChild("VS01_DebugHUD", 15)
+if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
+	warn("[VS01ClientController] Missing VS01_DebugHUD; skipping debug HUD bind.")
+	return
+end
+local screenGui = screenGuiInst
 local statusLabel: TextLabel? = nil
 
 if not isDevUser then

@@ -22,7 +22,12 @@ local queueRemote = remotes:WaitForChild("VS09_BerthQueue") :: RemoteEvent
 local rejoinRemote = remotes:WaitForChild("VS09_RejoinVoyage") :: RemoteEvent
 local codeRemote = remotes:WaitForChild("VS09_RedeemCode") :: RemoteEvent
 
-local hud = playerGui:WaitForChild("VS09_LobbyHUD", 15) :: ScreenGui
+local hudInst = playerGui:WaitForChild("VS09_LobbyHUD", 15)
+if not (hudInst and hudInst:IsA("ScreenGui")) then
+	warn("[LobbyClient] Missing VS09_LobbyHUD; aborting UI bind.")
+	return
+end
+local hud = hudInst
 local roomPanel = hud:WaitForChild("RoomPanel") :: Frame
 local roomScale = roomPanel:FindFirstChildOfClass("UIScale") :: UIScale?
 local roomTitle = roomPanel:WaitForChild("RoomTitle") :: TextLabel

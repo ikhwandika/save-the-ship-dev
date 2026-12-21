@@ -1,9 +1,16 @@
 --!strict
 -- FeatureFlags: Vertical Slice safety & isolation flags (GDI-L3-Q08, L5-Q05).
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local _devAuthCache: { [number]: boolean } = {}
+
+if RunService:IsServer() then
+	Players.PlayerRemoving:Connect(function(player: Player)
+		_devAuthCache[player.UserId] = nil
+	end)
+end
 
 local FeatureFlags = {
 	DataStoreEnabled = false,

@@ -1121,6 +1121,8 @@ end)
 -- =====================================================================
 local cachedLhPivot: BasePart? = nil
 local cachedLhCones: { BasePart } = {}
+local cachedJumpBtn: GuiObject? = nil
+local cachedBowPart: BasePart? = nil
 local lastBiomeCheckAt = 0
 
 RunService.RenderStepped:Connect(function()
@@ -1266,12 +1268,15 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	if braceBtn and braceBtn.Visible then
-		local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		if isTouch then
-			local tg = playerGui:FindFirstChild("TouchGui")
-			local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
-			if jb and jb:IsA("GuiObject") then
-				local p, s = jb.AbsolutePosition, jb.AbsoluteSize
+			if not cachedJumpBtn or not cachedJumpBtn.Parent then
+				local tg = playerGui:FindFirstChild("TouchGui")
+				local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
+				cachedJumpBtn = if jb and jb:IsA("GuiObject") then jb else nil
+			end
+			if cachedJumpBtn then
+				local p, s = cachedJumpBtn.AbsolutePosition, cachedJumpBtn.AbsoluteSize
 				braceBtn.AnchorPoint = Vector2.new(1, 1)
 				braceBtn.Position = UDim2.fromOffset(p.X + s.X, p.Y - 14)
 			end
@@ -1281,7 +1286,10 @@ RunService.RenderStepped:Connect(function()
 	-- Dynamic Bow Foam & Sea Spray Motes (disabled automatically in VS08_LowSettings!)
 	local lowGfx = localPlayer:GetAttribute("VS08_LowSettings") == true
 	if root then
-		local bowPart = root:FindFirstChild("VS08_BowWakePart") :: BasePart?
+		if not cachedBowPart or cachedBowPart.Parent ~= root then
+			cachedBowPart = root:FindFirstChild("VS08_BowWakePart") :: BasePart?
+		end
+		local bowPart = cachedBowPart
 		if not bowPart then
 			bowPart = Instance.new("Part")
 			bowPart.Name = "VS08_BowWakePart"
@@ -1292,6 +1300,7 @@ RunService.RenderStepped:Connect(function()
 			bowPart.CanQuery = false
 			bowPart.CanTouch = false
 			bowPart.Parent = root
+			cachedBowPart = bowPart
 
 			local wakeEm = Instance.new("ParticleEmitter")
 			wakeEm.Name = "WakeEmitter"

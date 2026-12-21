@@ -60,6 +60,7 @@ type CrabEntry = {
 	MaxHP: number,
 	Age: number,
 	LastBumpAt: number,
+	SabotageWarned: boolean?,
 }
 
 local _vessel: Model? = nil

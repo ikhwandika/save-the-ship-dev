@@ -554,9 +554,10 @@ local function rebuildVesselCache(vessel: Model)
 end
 
 local function setPromptTextCached(pr: ProximityPrompt?, text: string)
-	if pr and prevPromptText[pr] ~= text then
-		prevPromptText[pr] = text
-		pr.ActionText = text
+	local loc = Localization.TranslateText(text)
+	if pr and prevPromptText[pr] ~= loc then
+		prevPromptText[pr] = loc
+		pr.ActionText = loc
 	end
 end
 
@@ -1103,7 +1104,9 @@ local function updateSignposting(now: number)
 		if showRack then
 			local l = rs:FindFirstChild("Label") :: TextLabel?
 			if l and requiredTool then
-				l.Text = string.format("GRAB %s • %.0fm", string.upper(requiredTool), (nearestRack.Position - myPos).Magnitude)
+				local tName = Localization.T("TOOL_" .. string.upper(requiredTool))
+				local verb = if Localization.GetLang() == "id" then "AMBIL" else "GRAB"
+				l.Text = string.format("%s %s • %.0fm", verb, tName, (nearestRack.Position - myPos).Magnitude)
 			end
 		end
 	end

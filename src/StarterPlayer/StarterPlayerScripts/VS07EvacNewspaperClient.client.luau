@@ -293,7 +293,7 @@ local function setAwardCard(cardName: string, winner: string, detail: string)
 	if not card then return end
 	local w = card:FindFirstChild("Winner"); local d = card:FindFirstChild("Detail")
 	if w and w:IsA("TextLabel") then w.Text = winner end
-	if d and d:IsA("TextLabel") then d.Text = detail end
+	if d and d:IsA("TextLabel") then d.Text = Localization.TranslateText(detail) end
 end
 
 local function showSpinningNewspaper(summary: any, isCoop: boolean)
@@ -301,9 +301,9 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	if skipBtn then skipBtn.Visible = false end
 
 	mastMeta.Text = Localization.T("NEWS_EDITION", tonumber(summary.RoundId) or 1)
-	headlineLbl.Text = tostring(summary.Headline or "VOYAGE COMPLETE!")
-	subHeadLbl.Text = tostring(summary.SubHeadline or "")
-	photoCaption.Text = tostring(summary.PhotoCaption or "")
+	headlineLbl.Text = Localization.TranslateText(tostring(summary.Headline or "VOYAGE COMPLETE!"))
+	subHeadLbl.Text = Localization.TranslateText(tostring(summary.SubHeadline or ""))
+	photoCaption.Text = Localization.TranslateText(tostring(summary.PhotoCaption or ""))
 	statsText.Text = Localization.T(
 		"NEWS_STATS",
 		tonumber(summary.SurvivedCount) or 0, tonumber(summary.TotalCrew) or 1,
@@ -341,7 +341,7 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 
 	local stars = math.clamp(math.floor(tonumber(summary.Stars) or 0), 0, 3)
 	local starIcons = string.rep("★", stars) .. string.rep("☆", 3 - stars)
-	local starSub = tostring(summary.StarLabel or (if stars == 3 then "PERFECT VOYAGE!" elseif stars == 2 then "LOW DAMAGE!" elseif stars == 1 then "SURVIVED!" else "LOST CONTACT"))
+	local starSub = Localization.TranslateText(tostring(summary.StarLabel or (if stars == 3 then "PERFECT VOYAGE!" elseif stars == 2 then "LOW DAMAGE!" elseif stars == 1 then "SURVIVED!" else "LOST CONTACT")))
 	stampLbl.Text = string.format("%s\n%s", starIcons, starSub)
 	local sColors = {
 		[3] = Color3.fromRGB(238, 178, 28),

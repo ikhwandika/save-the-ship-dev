@@ -86,7 +86,7 @@ local function renderShipStatus()
 	local snap = latestSnap
 	if not snap then return end
 	local pct = math.clamp(snap.ProgressPct or 0, 0, 100)
-	local lane = tostring(snap.LaneName or "BAY")
+	local lane = Localization.TranslateText(tostring(snap.LaneName or "BAY"))
 	local salvageCount = snap.SalvageCount or 0
 	local salvageScore = snap.SalvageScore or 0
 

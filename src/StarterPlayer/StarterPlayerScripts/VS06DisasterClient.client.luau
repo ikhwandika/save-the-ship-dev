@@ -495,6 +495,7 @@ local function hideTopPill(immediate: boolean?)
 end
 
 local function showTopPill(text: string, duration: number, accentColor: Color3, priority: number?)
+	text = Localization.TranslateText(text)
 	local prio = priority or 1
 	local now = os.clock()
 	if prio < currentPillPriority and now < pillExpiresAt then
@@ -1396,13 +1397,17 @@ RunService.RenderStepped:Connect(function()
 			if cachedDepStatus then
 				local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
 				local isDocked = (phaseAttr == "DOCKED")
-				local forecast = tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS")
+				local forecast = Localization.T(tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS"))
 				if isDocked then
 					cachedDepStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
-					cachedDepStatus.Text = string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
+					cachedDepStatus.Text = if Localization.GetLang() == "id"
+						then string.format("PRAKIRAAN: %s  •  NAIK ANJUNGAN [E] & DORONG GAS [W]!", string.upper(forecast))
+						else string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
 				else
 					cachedDepStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
-					cachedDepStatus.Text = string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+					cachedDepStatus.Text = if Localization.GetLang() == "id"
+						then string.format("BERLAYAR!  PRAKIRAAN: %s  •  SEMOGA SELAMAT, KAPTEN!", string.upper(forecast))
+						else string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
 				end
 			end
 		end

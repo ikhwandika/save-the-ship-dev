@@ -185,10 +185,11 @@ end
 
 local function setBigButtonStyle(text: string, palette: UITheme.GlossyColor)
 	local isTouch = isMobileTouch()
-	local shortVerb = text:gsub("%s*%[SPACE%]", ""):gsub("^%s+", ""):gsub("%s+$", "")
-	local cleanText = if isTouch then ("TAP " .. shortVerb) else text
+	local locText = Localization.TranslateText(text)
+	local shortVerb = locText:gsub("%s*%[SPACE%]", ""):gsub("%s*%[SPASI%]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local cleanText = if isTouch then ((if Localization.GetLang() == "id" then "KETUK " else "TAP ") .. shortVerb) else locText
 	if activeKind == "Engine" and isTouch then
-		cleanText = "HOLD BUTTON!"
+		cleanText = Localization.TranslateText("HOLD BUTTON!")
 	end
 	if actionHintLbl then
 		actionHintLbl.Text = cleanText
@@ -210,7 +211,7 @@ local function setBigButtonStyle(text: string, palette: UITheme.GlossyColor)
 end
 
 local function spawnPopText(text: string, color: Color3, textSize: number?)
-	local pop = UITheme.MakeOutlinedText(screenGui, text, textSize or 23, color, 3.5)
+	local pop = UITheme.MakeOutlinedText(screenGui, Localization.TranslateText(text), textSize or 23, color, 3.5)
 	pop.Size = UDim2.fromOffset(280, 42)
 	pop.AnchorPoint = Vector2.new(0.5, 0.5)
 	pop.Position = floatShell.Position + UDim2.fromOffset(math.random(-26, 26), -86)
@@ -295,10 +296,12 @@ local MODE_TIPS_TOUCH: { [string]: string } = {
 local function refreshHeader()
 	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
 	local comboTxt = if comboStreak >= 2 then string.format(" x%d!", comboStreak) else ""
-	local tip = if isMobileTouch()
+	local rawTip = if isMobileTouch()
 		then (MODE_TIPS_TOUCH[activeKind] or "TAP ACTION")
 		else (MODE_TIPS[activeKind] or "TAP [SPACE]")
-	titleLabel.Text = string.format("%s %d%%%s • %s", string.upper(activeKind), math.floor(progress + 0.5), comboTxt, tip)
+	local tip = Localization.TranslateText(rawTip)
+	local kindLabel = if Localization.GetLang() == "id" then "PERBAIKI" else string.upper(activeKind)
+	titleLabel.Text = string.format("%s %d%%%s • %s", kindLabel, math.floor(progress + 0.5), comboTxt, tip)
 end
 
 local function fireStep(q: string)

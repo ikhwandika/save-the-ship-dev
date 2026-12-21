@@ -171,6 +171,98 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	DIS_OVERBOARD = { en = "MAN OVERBOARD! PULLING ABOARD...", id = "TERJATUH KE LAUT! DITARIK NAIK..." },
 }
 
+local PHRASE_ID: { [string]: string } = {
+	-- Route Zones
+	["PORT"] = "PELABUHAN",
+	["BAY"] = "TELUK",
+	["S-CURVE"] = "SELAT KARANG",
+	["SAFE"] = "JALUR AMAN",
+	["RISKY"] = "JALUR BERISIKO",
+	["HARBOR"] = "DERMAGA",
+	["HARBOR APPROACH"] = "MENUJU DERMAGA",
+
+	-- ProximityPrompts
+	["Open Tool Rack"] = "Buka Rak Alat",
+	["Take the Helm"] = "Pegang Kemudi",
+	["Leave the Helm"] = "Lepas Kemudi",
+	["Repair Engine"] = "Perbaiki Mesin",
+	["Vent Steam (-35% Heat)"] = "Buang Uap (-35% Panas)",
+	["Repair Electrical"] = "Perbaiki Listrik",
+	["Extinguish Fire"] = "Padamkan Api",
+	["Patch Hull"] = "Tambal Lambung",
+	["Operate Bilge Pump"] = "Nyalakan Pompa",
+	["Board Lifeboat"] = "Naik Sekoci",
+	["Grab Golden Chest"] = "Ambil Peti Emas",
+	["Hold [E] Repair"] = "Tahan [E] Perbaiki",
+	["Hold [E] Pump"] = "Tahan [E] Pompa",
+	["Hold [E] Patch"] = "Tahan [E] Tambal",
+	["Hold [E] Board"] = "Tahan [E] Naik",
+
+	-- MiniGame Tips & Popups
+	["HIT [SPACE] IN RING"] = "TEKAN [SPASI] DI LINGKARAN",
+	["HOLD [SPACE] IN GREEN"] = "TAHAN [SPASI] DI AREA HIJAU",
+	["HIT [SPACE] IN GREEN"] = "TEKAN [SPASI] DI AREA HIJAU",
+	["TAP [SPACE] IN GREEN"] = "TEKAN [SPASI] DI AREA HIJAU",
+	["TAP SLAM IN RING"] = "KETUK SAAT DI LINGKARAN",
+	["HOLD BUTTON IN GREEN"] = "TAHAN TOMBOL DI AREA HIJAU",
+	["TAP FLIP IN GREEN"] = "KETUK SAAT DI AREA HIJAU",
+	["TAP CRANK IN GREEN"] = "KETUK PUTAR DI AREA HIJAU",
+	["HOLD BUTTON!"] = "TAHAN TOMBOL!",
+	["PERFECT!"] = "SEMPURNA!",
+	["GOOD!"] = "BAGUS!",
+	["MISS!"] = "MELESET!",
+	["JAMMED!"] = "MACET!",
+	["FIXED!"] = "BERES!",
+
+	-- Server Banners & Newspaper Summaries
+	["FORECAST: SQUALL WATCH — EXPECT HEAVY LIGHTNING & WAVES!"] = "PRAKIRAAN: WASPADA BADAI, PETIR & OMBAK BESAR!",
+	["FORECAST: CRAB MIGRATION — KEEP FLINTLOCK [2] READY!"] = "PRAKIRAAN: MIGRASI KEPITING, SIAPKAN PISTOL [2]!",
+	["FORECAST: ABYSSAL HUNT — THE KRAKEN PROWLS EARLY!"] = "PRAKIRAAN: BURUAN KRAKEN, KRAKEN MUNCUL LEBIH AWAL!",
+	["SUPERSTORM CLOSING IN — 3:00 LEFT TO REACH HARBOR!"] = "BADAI BESAR MENDEKAT, SISA 3:00 KE PELABUHAN!",
+	["SUPERSTORM CLOSING IN — 1:00 LEFT! PUSH OVERDRIVE!"] = "BADAI BESAR MENDEKAT, SISA 1:00! GAS POL!",
+	["SUPERSTORM IMMINENT — 0:30 LEFT TO HARBOR!"] = "BADAI BESAR SEGERA TIBA, SISA 0:30!",
+	["SUPERSTORM HIT! REACH HARBOR BEFORE THE HULL BREAKS!"] = "BADAI BESAR TIBA! KE PELABUHAN SEBELUM KAPAL KARAM!",
+	["HULL STRAIN! A PLANK SPRUNG A LEAK!"] = "LAMBUNG RETAK! ADA KEBOCORAN!",
+	["ENGINE OVERWORKED! WRENCH NEEDED IN ENGINE ROOM!"] = "MESIN KELELAHAN! BUTUH KUNCI INGGRIS DI MESIN!",
+	["ELECTRICAL SPARK IGNITED A FIRE!"] = "PERCIKAN LISTRIK MEMICU KEBAKARAN!",
+	["ABYSSAL KRAKEN SLAIN! +250 BOUNTY!"] = "KRAKEN BERHASIL DIKALAHKAN! +250 HADIAH!",
+	["TENTACLE SLAM INTERRUPTED! NICE SHOT!"] = "SERANGAN TENTAKEL DIGAGALKAN! TEMBAKAN JITU!",
+	["PHASE 2: ABYSSAL ENRAGE! INK & CRABS!"] = "FASE 2: KRAKEN MENGAMUK! TINTA & KEPITING!",
+	["CRAB CHEWING POWER PANEL (5s)!"] = "KEPITING MENGGIGIT PANEL LISTRIK (5d)!",
+	["CRAB CUT POWER! KILL CRAB -> FIX PANEL!"] = "KEPITING MEMUTUS LISTRIK! BASMI LALU PERBAIKI!",
+	["ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!"] = "JANGKAR TURUN! KAPAL BERHENTI, BERESKAN MASALAH!",
+	["S.S. MAYDAY TRIUMPHS! SAFE IN HARBOR!"] = "S.S. MAYDAY SELAMAT SAMPAI PELABUHAN!",
+	["Crew battles sea monsters and limps into harbor with treasure intact!"] = "Kru bertarung melawan monster laut dan berhasil sandar dengan harta!",
+	["PERFECT VOYAGE!"] = "PELAYARAN SEMPURNA!",
+	["LOW DAMAGE!"] = "KERUSAKAN MINIM!",
+	["SURVIVED!"] = "BERHASIL SELAMAT!",
+	["LOST CONTACT"] = "HILANG KONTAK",
+	["No record yet"] = "Belum ada catatan",
+}
+
+function Localization.TranslateText(raw: string): string
+	if Localization.GetLang() ~= "id" or raw == "" then
+		return raw
+	end
+	local direct = PHRASE_ID[raw]
+	if direct then
+		return direct
+	end
+	-- Pattern translations for dynamic server/UI strings
+	local num1 = string.match(raw, "^SMOOTH BERTH! %+(%d+) GOLD!$")
+	if num1 then
+		return string.format("SANDAR MULUS! +%s EMAS!", num1)
+	end
+	local num2 = string.match(raw, "^CRASH DOCKED! %+(%d+) GOLD %(STILL WIN!%)$")
+	if num2 then
+		return string.format("TABRAK DERMAGA! +%s EMAS (TETAP MENANG!)", num2)
+	end
+	if string.find(raw, "MAN OVERBOARD", 1, true) then
+		return "TERJATUH KE LAUT! SEDANG DITARIK NAIK..."
+	end
+	return raw
+end
+
 local function detectInitialLang(): LangCode
 	local lp = Players.LocalPlayer
 	if lp then

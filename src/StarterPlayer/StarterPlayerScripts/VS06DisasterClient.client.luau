@@ -225,54 +225,40 @@ local function ensureRain(): ParticleEmitter
 end
 
 -- UNIFIED ATMOSPHERE CONTROLLER (Phase B — Zero Lighting Conflict, Zero Sudden Night Jump!)
--- Priority Stack: Layer 1 Base Biome (Act 1..4) -> Layer 2 Weather/Kraken Abyssal Eclipse -> Layer 3 Power Outage.
--- ClockTime ONLY flows smoothly with Act 1->4; Kraken/Storm thickens clouds & switches ON Ship Floodlights!
-local BIOME_PROFILES = {
-	[1] = { -- Act 1: Sunlit Departure Port (0..-800)
-		ClockTime = 10.5,
-		Brightness = 1.45,
-		Ambient = Color3.fromRGB(74, 92, 112),
-		OutdoorAmbient = Color3.fromRGB(96, 118, 140),
-		Density = 0.24, Haze = 1.0,
-		AtmosColor = Color3.fromRGB(186, 218, 242),
-		AtmosDecay = Color3.fromRGB(98, 126, 152),
-		Sat = 0.04, Contrast = 0.02, Tint = Color3.fromRGB(255, 255, 255),
-		OceanColor = Color3.fromRGB(22, 132, 178),
-	},
-	[2] = { -- Act 2: Shipwreck Strait (-800..-2000)
-		ClockTime = 15.8,
-		Brightness = 1.32,
-		Ambient = Color3.fromRGB(64, 80, 98),
-		OutdoorAmbient = Color3.fromRGB(84, 102, 120),
-		Density = 0.34, Haze = 1.6,
-		AtmosColor = Color3.fromRGB(122, 148, 168),
-		AtmosDecay = Color3.fromRGB(58, 76, 92),
-		Sat = -0.10, Contrast = 0.05, Tint = Color3.fromRGB(234, 242, 250),
-		OceanColor = Color3.fromRGB(16, 86, 114),
-	},
-	[3] = { -- Act 3: Abyssal Sea-Stack Fork (-2000..-3800)
-		ClockTime = 17.6,
-		Brightness = 1.25,
-		Ambient = Color3.fromRGB(58, 70, 92),
-		OutdoorAmbient = Color3.fromRGB(78, 92, 116),
-		Density = 0.40, Haze = 2.0,
-		AtmosColor = Color3.fromRGB(96, 92, 124),
-		AtmosDecay = Color3.fromRGB(48, 42, 68),
-		Sat = -0.14, Contrast = 0.08, Tint = Color3.fromRGB(232, 224, 246),
-		OceanColor = Color3.fromRGB(11, 52, 86),
-	},
-	[4] = { -- Act 4: Grand Lighthouse Harbor (-3800..-4800)
-		ClockTime = 18.2,
-		Brightness = 1.38,
-		Ambient = Color3.fromRGB(82, 76, 86),
-		OutdoorAmbient = Color3.fromRGB(108, 96, 102),
-		Density = 0.30, Haze = 1.4,
-		AtmosColor = Color3.fromRGB(196, 152, 118),
-		AtmosDecay = Color3.fromRGB(88, 62, 54),
-		Sat = 0.06, Contrast = 0.06, Tint = Color3.fromRGB(255, 240, 222),
-		OceanColor = Color3.fromRGB(18, 78, 122),
-	},
-}
+-- Priority Stack: Layer 1 Base Biome (RouteCourse.BiomeProfiles 1..5) -> Layer 2 Weather/Kraken Abyssal Eclipse -> Layer 3 Power Outage.
+-- ClockTime ONLY flows smoothly across zones (wraps forward through midnight from Night -> Dawn!); Kraken/Storm thickens clouds & activates Floodlights.
+local BIOME_PROFILES = RouteCourse.BiomeProfiles
+local clockTweenObj: Tween? = nil
+local clockValConn: RBXScriptConnection? = nil
+local clockVal: NumberValue? = nil
+
+local function tweenClockTimeSmooth(targetClock: number, dur: number)
+	if clockTweenObj then
+		clockTweenObj:Cancel()
+		clockTweenObj = nil
+	end
+	if not clockVal then
+		local nv = Instance.new("NumberValue")
+		nv.Value = Lighting.ClockTime
+		clockVal = nv
+		clockValConn = nv.Changed:Connect(function(v: number)
+			Lighting.ClockTime = v % 24
+		end)
+	end
+	local nv = clockVal :: NumberValue
+	local cur = Lighting.ClockTime
+	local target = targetClock
+	-- Wrap forward across midnight (e.g. Night 21.0 -> Dawn 6.3) so sun never rewinds through noon!
+	if cur >= 19.0 and target <= 8.0 then
+		target = target + 24.0
+	end
+	nv.Value = cur
+	local tw = TweenService:Create(nv, TweenInfo.new(dur, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+		Value = target,
+	})
+	clockTweenObj = tw
+	tw:Play()
+end
 
 local currentAct = 1
 local powerOutageActive = false
@@ -299,7 +285,7 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 	local cont = b.Contrast
 	local tint = b.Tint
 	local rainRate = 0
-	local floodOn = false
+	local floodOn = b.Floodlights == true
 
 	-- Layer 2: Weather / Boss Overlay (NO ClockTime jump — thickens clouds & activates Floodlights!)
 	if mode == "Storm" then
@@ -356,8 +342,8 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 	end
 
 	setShipFloodlights(floodOn)
+	tweenClockTimeSmooth(b.ClockTime, tweenSec or 3.2)
 	TweenService:Create(Lighting, ti, {
-		ClockTime = b.ClockTime,
 		Brightness = bright,
 		Ambient = clampAmbientFloor(amb),
 		OutdoorAmbient = clampAmbientFloor(outAmb),

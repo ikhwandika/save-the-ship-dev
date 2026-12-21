@@ -45,14 +45,81 @@ RouteCourse.Zones = {
 
 function RouteCourse.GetActIndex(z: number): number
 	if z > RouteCourse.Zones.BayEndZ then
-		return 1
+		return 1 -- BAY (Morning)
 	elseif z > RouteCourse.Zones.SCurveEndZ then
-		return 2
+		return 2 -- S-CURVE (Afternoon)
+	elseif z > RouteCourse.Zones.ForkEndZ then
+		return 3 -- FORK (Dusk)
 	elseif z > RouteCourse.Zones.AbyssalEndZ then
-		return 3
+		return 4 -- ABYSSAL (Night + Searchlights)
 	end
-	return 4
+	return 5 -- SPRINT / HARBOR (Warm Dawn)
 end
+
+-- Single Source of Truth for Time-of-Day & Atmosphere per Voyage Zone (1..5)
+-- Edit ClockTime, Colors, or Floodlights here to customize every zone's mood without touching client scripts!
+RouteCourse.BiomeProfiles = {
+	[1] = { -- Zone 1: Sunlit Departure Port (BAY)
+		ClockTime = 10.5,
+		Brightness = 1.45,
+		Ambient = Color3.fromRGB(74, 92, 112),
+		OutdoorAmbient = Color3.fromRGB(96, 118, 140),
+		Density = 0.24, Haze = 1.0,
+		AtmosColor = Color3.fromRGB(186, 218, 242),
+		AtmosDecay = Color3.fromRGB(98, 126, 152),
+		Sat = 0.04, Contrast = 0.02, Tint = Color3.fromRGB(255, 255, 255),
+		OceanColor = Color3.fromRGB(22, 132, 178),
+		Floodlights = false,
+	},
+	[2] = { -- Zone 2: Shipwreck Strait (S-CURVE)
+		ClockTime = 15.8,
+		Brightness = 1.32,
+		Ambient = Color3.fromRGB(64, 80, 98),
+		OutdoorAmbient = Color3.fromRGB(84, 102, 120),
+		Density = 0.34, Haze = 1.6,
+		AtmosColor = Color3.fromRGB(122, 148, 168),
+		AtmosDecay = Color3.fromRGB(58, 76, 92),
+		Sat = -0.10, Contrast = 0.05, Tint = Color3.fromRGB(234, 242, 250),
+		OceanColor = Color3.fromRGB(16, 86, 114),
+		Floodlights = false,
+	},
+	[3] = { -- Zone 3: Sea-Stack Fork (SAFE / RISKY Dusk)
+		ClockTime = 17.6,
+		Brightness = 1.25,
+		Ambient = Color3.fromRGB(58, 70, 92),
+		OutdoorAmbient = Color3.fromRGB(78, 92, 116),
+		Density = 0.40, Haze = 2.0,
+		AtmosColor = Color3.fromRGB(96, 92, 124),
+		AtmosDecay = Color3.fromRGB(48, 42, 68),
+		Sat = -0.14, Contrast = 0.08, Tint = Color3.fromRGB(232, 224, 246),
+		OceanColor = Color3.fromRGB(11, 52, 86),
+		Floodlights = false,
+	},
+	[4] = { -- Zone 4: Abyssal Reach (Deep Night + Auto Ship Searchlights)
+		ClockTime = 21.0,
+		Brightness = 0.85,
+		Ambient = Color3.fromRGB(42, 54, 76),
+		OutdoorAmbient = Color3.fromRGB(52, 66, 92),
+		Density = 0.46, Haze = 2.3,
+		AtmosColor = Color3.fromRGB(48, 62, 92),
+		AtmosDecay = Color3.fromRGB(22, 30, 50),
+		Sat = -0.18, Contrast = 0.10, Tint = Color3.fromRGB(205, 222, 248),
+		OceanColor = Color3.fromRGB(8, 32, 62),
+		Floodlights = true,
+	},
+	[5] = { -- Zone 5: Grand Lighthouse Harbor (Warm Dawn Arrival)
+		ClockTime = 6.3,
+		Brightness = 1.40,
+		Ambient = Color3.fromRGB(84, 78, 92),
+		OutdoorAmbient = Color3.fromRGB(112, 98, 108),
+		Density = 0.28, Haze = 1.3,
+		AtmosColor = Color3.fromRGB(218, 168, 128),
+		AtmosDecay = Color3.fromRGB(96, 68, 62),
+		Sat = 0.06, Contrast = 0.05, Tint = Color3.fromRGB(255, 242, 224),
+		OceanColor = Color3.fromRGB(20, 88, 134),
+		Floodlights = false,
+	},
+}
 
 function RouteCourse.IsInFork(z: number): boolean
 	return z <= RouteCourse.Zones.SCurveEndZ and z >= RouteCourse.Zones.ForkEndZ

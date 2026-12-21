@@ -248,8 +248,9 @@ local function refreshWeaponUI()
 		isAdsHeld = false
 	end
 	if dock1Stroke then
-		dock1Stroke.Color = if not isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
-		dock1Stroke.Thickness = if not isWeapon then 4.5 else 4
+		local isTool = (slot == "Tool")
+		dock1Stroke.Color = if isTool then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+		dock1Stroke.Thickness = if isTool then 4.5 else 4
 	end
 	if slot2Stroke then
 		slot2Stroke.Color = if isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
@@ -352,13 +353,18 @@ local function fireActiveWeapon()
 	fireRemote:FireServer(aimPos, bestTarget)
 end
 
-slot1Click.Activated:Connect(function()
+local function toggleSlot(target: "Tool" | "Weapon")
 	Sfx.play("ui_click", nil, 0.08)
-	slotRemote:FireServer("Tool")
+	local cur = localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool"
+	local nextSlot = if cur == target then "Empty" else target
+	slotRemote:FireServer(nextSlot)
+end
+
+slot1Click.Activated:Connect(function()
+	toggleSlot("Tool")
 end)
 slot2.Activated:Connect(function()
-	Sfx.play("ui_click", nil, 0.08)
-	slotRemote:FireServer("Weapon")
+	toggleSlot("Weapon")
 end)
 fireBtn.Activated:Connect(fireActiveWeapon)
 reloadBtn.Activated:Connect(function() reloadRemote:FireServer() end)
@@ -366,11 +372,9 @@ reloadBtn.Activated:Connect(function() reloadRemote:FireServer() end)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed then return end
 	if input.KeyCode == Enum.KeyCode.One then
-		Sfx.play("ui_click", nil, 0.08)
-		slotRemote:FireServer("Tool")
+		toggleSlot("Tool")
 	elseif input.KeyCode == Enum.KeyCode.Two then
-		Sfx.play("ui_click", nil, 0.08)
-		slotRemote:FireServer("Weapon")
+		toggleSlot("Weapon")
 	elseif input.KeyCode == Enum.KeyCode.R and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 		reloadRemote:FireServer()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then

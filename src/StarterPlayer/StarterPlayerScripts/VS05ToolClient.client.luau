@@ -144,36 +144,12 @@ local function refreshToolUI()
 		end
 	end
 
-	-- Clean unequip ("×") button on ActiveToolBar so player can drop/holster tool anytime
-	local dropBtn = dockFace:FindFirstChild("Btn_DropTool") :: TextButton?
-	if not dropBtn then
-		local db = Instance.new("TextButton")
-		db.Name = "Btn_DropTool"
-		db.Size = UDim2.fromOffset(22, 22)
-		db.AnchorPoint = Vector2.new(1, 0)
-		db.Position = UDim2.new(1, -4, 0, -8)
-		db.BackgroundColor3 = Color3.fromRGB(218, 58, 58)
-		db.Font = Enum.Font.GothamBlack
-		db.Text = "×"
-		db.TextSize = 15
-		db.TextColor3 = Color3.new(1, 1, 1)
-		db.ZIndex = 10
-		db.Parent = dockFace
-		Instance.new("UICorner", db).CornerRadius = UDim.new(0.5, 0)
-		local st = Instance.new("UIStroke")
-		st.Color = UITheme.Colors.OutlineBlack
-		st.Thickness = 2
-		st.Parent = db
-		db.Activated:Connect(function()
-			selectToolRemote:FireServer("None")
-		end)
-		dropBtn = db
-	end
-	if dropBtn then
-		dropBtn.Visible = (name ~= "")
+	local oldDrop = dockFace:FindFirstChild("Btn_DropTool")
+	if oldDrop then
+		oldDrop:Destroy()
 	end
 
-	local isToolSlot = localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon"
+	local isToolSlot = (localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool") == "Tool"
 	if (not isToolSlot or name ~= "Extinguisher") and localPlayer:GetAttribute("VS05_Spraying") == true then
 		localPlayer:SetAttribute("VS05_Spraying", false)
 	end
@@ -316,10 +292,6 @@ end)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if input.KeyCode == Enum.KeyCode.Escape and rackRoot.Visible then
 		setModalVisible(false)
-		return
-	end
-	if not processed and input.KeyCode == Enum.KeyCode.Backspace and localPlayer:GetAttribute("VS05_ActiveTool") ~= "" then
-		selectToolRemote:FireServer("None")
 		return
 	end
 	if not processed and canBail and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true and (input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1) then

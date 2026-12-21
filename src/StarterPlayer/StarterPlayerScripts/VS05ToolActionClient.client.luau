@@ -127,7 +127,8 @@ end
 
 local function equipToolForPlayer(player: Player)
 	clearEquippedTool(player)
-	if player:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+	local slot = player:GetAttribute("VS06_ActiveSlot")
+	if slot ~= nil and slot ~= "Tool" then
 		return
 	end
 	local toolName = player:GetAttribute("VS05_ActiveTool")
@@ -215,7 +216,7 @@ local function hookPlayer(player: Player)
 	end))
 	table.insert(conns, player:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function()
 		equipToolForPlayer(player)
-		if player == localPlayer and player:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		if player == localPlayer and player:GetAttribute("VS06_ActiveSlot") ~= "Tool" then
 			localPlayer:SetAttribute("VS05_Spraying", false)
 			stopSprayTrack()
 		end
@@ -416,7 +417,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	if processed then
 		return
 	end
-	if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
+	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Tool" or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
 		return
 	end
 	if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
@@ -526,7 +527,7 @@ end
 RunService.RenderStepped:Connect(function(dt: number)
 	local char = localPlayer.Character
 	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
-	local slotIsTool = localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon"
+	local slotIsTool = (localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool") == "Tool"
 	local isSpraying = slotIsTool and (char ~= nil) and (tool == "Extinguisher")
 		and (localPlayer:GetAttribute("VS05_Spraying") == true)
 		and (char:GetAttribute("VS01_Ragdolled") ~= true)

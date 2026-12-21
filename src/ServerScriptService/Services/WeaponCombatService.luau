@@ -93,7 +93,7 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 	_fxRemote = getRemote("VS06_WeaponFX")
 
 	slotRemote.OnServerEvent:Connect(function(player: Player, slot: any)
-		if slot ~= "Tool" and slot ~= "Weapon" then
+		if slot ~= "Tool" and slot ~= "Weapon" and slot ~= "Empty" then
 			return
 		end
 		local st = ensureState(player)

@@ -245,7 +245,7 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 		directExt = r
 	end
 	(directExt :: RemoteEvent).OnServerEvent:Connect(function(player: Player)
-		if player:GetAttribute("VS06_ActiveSlot") == "Weapon" or player:GetAttribute("VS05_ActiveTool") ~= "Extinguisher" or not isPlayerAble(player) then
+		if player:GetAttribute("VS06_ActiveSlot") ~= "Tool" or player:GetAttribute("VS05_ActiveTool") ~= "Extinguisher" or not isPlayerAble(player) then
 			return
 		end
 		local now = os.clock()

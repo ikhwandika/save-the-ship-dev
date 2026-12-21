@@ -1039,7 +1039,13 @@ stateRemote.OnClientEvent:Connect(function(payload)
 	elseif payload.Action == "Open" then
 		local kind = tostring(payload.Kind or "Patch")
 		if kind == "Fire" then
-			showToast("AIM & HOLD [LMB / F / SPRAY] ON FIRE!", UITheme.Colors.GlossOrangeBot, 2.2)
+			if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
+				localPlayer:SetAttribute("VS06_ActiveSlot", "Tool")
+				localPlayer:SetAttribute("VS05_Spraying", true)
+				showToast("SPRAYING FOAM! AIM AT THE FIRE!", UITheme.Colors.GlossGreenBot, 1.8)
+			else
+				showToast("AIM & HOLD [LMB / F / SPRAY] ON FIRE!", UITheme.Colors.GlossOrangeBot, 2.2)
+			end
 			stepRemote:FireServer("Cancel")
 			return
 		end

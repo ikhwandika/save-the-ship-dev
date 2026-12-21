@@ -336,10 +336,21 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		rainRate = 320
 	end
 
-	-- Layer 3: Local Crisis (Power Outage) — clamped above mobile visibility floor!
+	-- Layer 3: Local Crisis (Power Outage) — dims interior ShipLights & pauses floodlights, restores immediately when fixed!
 	if powerOutageActive then
 		bright = math.max(0.75, bright - 0.25)
 		amb = amb:Lerp(Color3.fromRGB(38, 48, 66), 0.45)
+		floodOn = false
+	end
+
+	local vesselForLights = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	local shipLights = vesselForLights and vesselForLights:FindFirstChild("ShipLights")
+	if shipLights then
+		for _, desc in ipairs(shipLights:GetDescendants()) do
+			if desc:IsA("Light") then
+				desc.Enabled = not powerOutageActive
+			end
+		end
 	end
 
 	setShipFloodlights(floodOn)
@@ -848,6 +859,14 @@ local function startSculptedWaveApproach(side: number, duration: number)
 	if not (tpl and tpl:IsA("Model")) then return end
 	local clone = tpl:Clone()
 	clone.Name = "VS06_ActiveRogueWave"
+	for _, desc in ipairs(clone:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+		end
+	end
 	clone.Parent = Workspace
 	-- Add churning ocean spray emitter to crest
 	local rp = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
@@ -1124,6 +1143,14 @@ alertRemote.OnClientEvent:Connect(function(payload)
 			end)
 		end)
 		showTopPill("ROGUE WAVE IMPACT!", 1.8, Color3.fromRGB(58, 162, 235), 3)
+		-- Let wave wash past briefly then destroy cleanly so it never stays stuck on deck
+		local wm = waveModel
+		waveModel = nil
+		if wm and wm.Parent then
+			task.delay(0.85, function()
+				if wm.Parent then wm:Destroy() end
+			end)
+		end
 
 	elseif act == "RogueWaveCancel" then
 		waveActive = false
@@ -1138,14 +1165,6 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		if sirenSound then
 			pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
 			sirenSound = nil
-		end
-		-- Let wave wash past the ship then destroy
-		local wm = waveModel
-		waveModel = nil
-		if wm and wm.Parent then
-			task.delay(1.1, function()
-				if wm.Parent then wm:Destroy() end
-			end)
 		end
 	end
 end)
@@ -1169,6 +1188,40 @@ local cachedHarborRadarBar: BasePart? = nil
 local cachedDepStatus: TextLabel? = nil
 local lastDepBoardAt = 0
 local lastBiomeCheckAt = 0
+
+local function ensureBowWakePart(root: BasePart): BasePart
+	if cachedBowPart and cachedBowPart.Parent == root then
+		return cachedBowPart
+	end
+	local existingBow = root:FindFirstChild("VS08_BowWakePart")
+	if existingBow and existingBow:IsA("BasePart") then
+		cachedBowPart = existingBow
+		return existingBow
+	end
+	local createdBow = Instance.new("Part")
+	createdBow.Name = "VS08_BowWakePart"
+	createdBow.Size = Vector3.new(6, 1, 6)
+	createdBow.Transparency = 1
+	createdBow.Anchored = true
+	createdBow.CanCollide = false
+	createdBow.CanQuery = false
+	createdBow.CanTouch = false
+	createdBow.Parent = root
+	cachedBowPart = createdBow
+
+	local wakeEm = Instance.new("ParticleEmitter")
+	wakeEm.Name = "WakeEmitter"
+	wakeEm.Color = ColorSequence.new(Color3.fromRGB(242, 250, 255), Color3.fromRGB(142, 212, 245))
+	wakeEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 7.5) })
+	wakeEm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	wakeEm.Lifetime = NumberRange.new(0.8, 1.5)
+	wakeEm.Speed = NumberRange.new(10, 22)
+	wakeEm.SpreadAngle = Vector2.new(45, 35)
+	wakeEm.Acceleration = Vector3.new(0, -18, 0)
+	wakeEm.Rate = 0
+	wakeEm.Parent = createdBow
+	return createdBow
+end
 
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -1215,6 +1268,10 @@ RunService.RenderStepped:Connect(function()
 			hideTopPill(false)
 			setBracing(false)
 			setRailGlow(false)
+			if waveModel and waveModel.Parent then
+				waveModel:Destroy()
+				waveModel = nil
+			end
 			if sirenSound then
 				pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
 				sirenSound = nil
@@ -1368,38 +1425,7 @@ RunService.RenderStepped:Connect(function()
 	-- Dynamic Bow Foam & Sea Spray Motes (disabled automatically in VS08_LowSettings!)
 	local lowGfx = localPlayer:GetAttribute("VS08_LowSettings") == true
 	if root then
-		if not cachedBowPart or cachedBowPart.Parent ~= root then
-			local existingBow = root:FindFirstChild("VS08_BowWakePart")
-			cachedBowPart = if existingBow and existingBow:IsA("BasePart") then existingBow else nil
-		end
-		local bowPart: BasePart
-		if cachedBowPart then
-			bowPart = cachedBowPart
-		else
-			local createdBow = Instance.new("Part")
-			createdBow.Name = "VS08_BowWakePart"
-			createdBow.Size = Vector3.new(6, 1, 6)
-			createdBow.Transparency = 1
-			createdBow.Anchored = true
-			createdBow.CanCollide = false
-			createdBow.CanQuery = false
-			createdBow.CanTouch = false
-			createdBow.Parent = root
-			cachedBowPart = createdBow
-			bowPart = createdBow
-
-			local wakeEm = Instance.new("ParticleEmitter")
-			wakeEm.Name = "WakeEmitter"
-			wakeEm.Color = ColorSequence.new(Color3.fromRGB(242, 250, 255), Color3.fromRGB(142, 212, 245))
-			wakeEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 7.5) })
-			wakeEm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
-			wakeEm.Lifetime = NumberRange.new(0.8, 1.5)
-			wakeEm.Speed = NumberRange.new(10, 22)
-			wakeEm.SpreadAngle = Vector2.new(45, 35)
-			wakeEm.Acceleration = Vector3.new(0, -18, 0)
-			wakeEm.Rate = 0
-			wakeEm.Parent = bowPart
-		end
+		local bowPart = ensureBowWakePart(root)
 		bowPart.CFrame = root.CFrame * CFrame.new(0, -5.5, -66)
 		local wakeEm = bowPart:FindFirstChild("WakeEmitter") :: ParticleEmitter?
 		if wakeEm then

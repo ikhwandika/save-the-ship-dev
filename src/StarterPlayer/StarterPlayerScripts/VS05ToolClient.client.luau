@@ -196,26 +196,14 @@ local function refreshToolUI()
 		mobileBtn = mb
 	end
 	if mobileBtn then
-		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch or (playerGui:FindFirstChild("TouchGui") ~= nil)
 		local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 		local isHelmsman = localPlayer:GetAttribute("VS02_IsHelmsman") == true
 		local showMobile = isTouch and isToolSlot and not inMiniGame and not isHelmsman and (isExtinguisher or isBucket)
 		mobileBtn.Visible = showMobile
 		if showMobile then
-			local uiScale = screenGui:FindFirstChildOfClass("UIScale")
-			local scaleVal = if uiScale and uiScale.Scale > 0.05 then uiScale.Scale else 1.0
-			local tg = playerGui:FindFirstChild("TouchGui")
-			local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
-			local cam = Workspace.CurrentCamera
-			local vpX = if cam then cam.ViewportSize.X else 1280
-			if jb and jb:IsA("GuiObject") and jb.Visible and jb.AbsoluteSize.X > 10 and jb.AbsolutePosition.X > vpX * 0.55 then
-				local guiOrigin = screenGui.AbsolutePosition
-				local relRight = ((jb.AbsolutePosition.X - guiOrigin.X) - 14) / scaleVal
-				local relBottom = ((jb.AbsolutePosition.Y + jb.AbsoluteSize.Y) - guiOrigin.Y) / scaleVal
-				mobileBtn.Position = UDim2.fromOffset(relRight, relBottom)
-			else
-				mobileBtn.Position = UDim2.new(1, -155, 1, -24)
-			end
+			mobileBtn.AnchorPoint = Vector2.new(1, 1)
+			mobileBtn.Position = UDim2.new(1, -175, 1, -24)
 			if isExtinguisher then
 				mobileBtn.Text = if sprayingNow then "STOP\nSPRAY" else "TAP\nSPRAY"
 				mobileBtn.BackgroundColor3 = if sprayingNow then Color3.fromRGB(56, 206, 128) else Color3.fromRGB(235, 88, 52)
@@ -234,6 +222,12 @@ localPlayer:GetAttributeChangedSignal("VS05_Spraying"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(refreshToolUI)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshToolUI)
+playerGui.ChildAdded:Connect(function(ch)
+	if ch.Name == "TouchGui" then
+		refreshToolUI()
+	end
+end)
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) == "table" then
 		local prevHasWater = currentWater >= 10

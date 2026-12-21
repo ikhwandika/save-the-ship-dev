@@ -401,6 +401,10 @@ function HullFloodingService.Reset()
 	updatePumpVisuals()
 end
 
+function HullFloodingService.GetWaterLevel(): number
+	return _waterLevel
+end
+
 function HullFloodingService.DrainAmount(pct: number)
 	_waterLevel = math.max(0, _waterLevel - math.max(0, pct))
 	updateWaterVisual()

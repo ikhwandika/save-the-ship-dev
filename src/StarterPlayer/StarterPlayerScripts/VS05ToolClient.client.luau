@@ -156,7 +156,7 @@ local function refreshToolUI()
 	end
 
 	-- Dedicated chunky right-thumb Mobile/Touch Tool Action Button (matches MiniGame & Weapon Fire button!)
-	local mobileBtn = gui:FindFirstChild("Btn_MobileToolAction") :: TextButton?
+	local mobileBtn = screenGui:FindFirstChild("Btn_MobileToolAction") :: TextButton?
 	if not mobileBtn then
 		local mb = Instance.new("TextButton")
 		mb.Name = "Btn_MobileToolAction"
@@ -170,7 +170,7 @@ local function refreshToolUI()
 		mb.TextWrapped = true
 		mb.AutoButtonColor = false
 		mb.ZIndex = 12
-		mb.Parent = gui
+		mb.Parent = screenGui
 		Instance.new("UICorner", mb).CornerRadius = UDim.new(0.5, 0)
 		local st = Instance.new("UIStroke")
 		st.Color = UITheme.Colors.OutlineBlack

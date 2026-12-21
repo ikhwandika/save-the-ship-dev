@@ -188,15 +188,29 @@ local function equipToolForPlayer(player: Player)
 	end
 end
 
+local playerConns: { [Player]: { RBXScriptConnection } } = {}
+
+local function disconnectPlayer(player: Player)
+	local list = playerConns[player]
+	if list then
+		for _, conn in ipairs(list) do
+			conn:Disconnect()
+		end
+		playerConns[player] = nil
+	end
+end
+
 local function hookPlayer(player: Player)
-	player:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(function()
+	disconnectPlayer(player)
+	local conns: { RBXScriptConnection } = {}
+	table.insert(conns, player:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(function()
 		equipToolForPlayer(player)
 		if player == localPlayer then
 			localPlayer:SetAttribute("VS05_Spraying", false)
 			stopSprayTrack()
 		end
-	end)
-	player.CharacterAdded:Connect(function()
+	end))
+	table.insert(conns, player.CharacterAdded:Connect(function()
 		if player == localPlayer then
 			cachedAnimator = nil
 			table.clear(cachedTracks)
@@ -207,7 +221,8 @@ local function hookPlayer(player: Player)
 				prewarmAnimations()
 			end
 		end)
-	end)
+	end))
+	playerConns[player] = conns
 	if player.Character then
 		equipToolForPlayer(player)
 		if player == localPlayer then
@@ -221,6 +236,7 @@ for _, p in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerAdded:Connect(hookPlayer)
 Players.PlayerRemoving:Connect(function(p: Player)
+	disconnectPlayer(p)
 	clearEquippedTool(p)
 end)
 

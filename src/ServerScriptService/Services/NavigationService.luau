@@ -54,7 +54,6 @@ local _hornRemote: RemoteEvent? = nil
 local _lastHornAt: { [Player]: number } = {}
 local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = nil
 local _lastInputAt: { [Player]: number } = {}
-local _lastHornAt: { [Player]: number } = {}
 
 local _driftPhase = 0
 local _reefHits = 0

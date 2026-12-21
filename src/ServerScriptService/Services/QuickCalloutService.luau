@@ -46,10 +46,13 @@ local function spawnComicPing(player: Player, text: string, color: Color3)
 	lbl.TextScaled = true
 	lbl.Text = text
 	lbl.Parent = bb
-	Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 8)
-	local st = Instance.new("UIStroke", lbl)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = lbl
+	local st = Instance.new("UIStroke")
 	st.Color = color
 	st.Thickness = 1.6
+	st.Parent = lbl
 
 	Debris:AddItem(bb, 4.0)
 end

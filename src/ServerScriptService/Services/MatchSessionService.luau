@@ -18,6 +18,7 @@ local MatchSessionService = {}
 
 local _initialized = false
 local _matchId: string? = nil
+local _resolvingMatch = false
 local _rosterLocked = false
 local _expectedRosterCount = 0
 local _arrivedCount = 0
@@ -111,8 +112,10 @@ local function validateJoiner(player: Player)
 	local incomingMatchId = if type(tpData) == "table" and type(tpData.MatchId) == "string" then tpData.MatchId else nil
 
 	-- First player arriving sets the authoritative match session from MemoryStore
-	if not _matchId and incomingMatchId then
+	if not _matchId and not _resolvingMatch and incomingMatchId then
+		_resolvingMatch = true
 		local matchMap = getMatchMap()
+		local resolved = false
 		if matchMap then
 			local ok, record = pcall(function()
 				return matchMap:GetAsync(incomingMatchId)
@@ -139,9 +142,18 @@ local function validateJoiner(player: Player)
 				end
 				logEvent(player, "VS09_GameplayArrived")
 				registerActiveSession(player.UserId, incomingMatchId, if type(record.AccessCode) == "string" then record.AccessCode else nil)
-				return
+				resolved = true
 			end
 		end
+		_resolvingMatch = false
+		if resolved then
+			return
+		end
+	end
+	-- If another player is currently resolving the match, wait briefly before checking _rosterLocked
+	local waitStart = os.clock()
+	while _resolvingMatch and (os.clock() - waitStart) < 5.0 do
+		task.wait(0.1)
 	end
 
 	-- Closed Round Roster enforcement for live reserved servers
@@ -185,12 +197,7 @@ function MatchSessionService.WaitForExpectedCrew(timeoutSec: number)
 		if _rosterLocked and _expectedRosterCount > 0 and _arrivedCount >= _expectedRosterCount then
 			break
 		end
-		if not _rosterLocked and #Players:GetPlayers() > 0 then
-			-- Wait briefly for first player's TeleportData to resolve
-			task.wait(0.25)
-		else
-			task.wait(0.25)
-		end
+		task.wait(0.25)
 	end
 end
 

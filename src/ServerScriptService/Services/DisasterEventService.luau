@@ -30,6 +30,11 @@ local _lightningActive = false
 local _lightningTimer = 0
 local _lightningLocalPos = Vector3.zero
 local _weatherClearAt = 0
+local _braceUntil: { [Player]: number } = {}
+local _lastBraceAt: { [Player]: number } = {}
+
+local MAX_BRACE_DURATION_SEC = 6.0
+local BRACE_COOLDOWN_SEC = 1.2
 
 local function pickOpenDeckLocalPos(): Vector3
 	-- Pick open bow (-48..-26) or open stern (+26..+48) so strikes land visibly on open wooden deck
@@ -37,6 +42,14 @@ local function pickOpenDeckLocalPos(): Vector3
 	local z = if useBow then math.random(-46, -26) else math.random(26, 46)
 	local x = math.random(-17, 17)
 	return Vector3.new(x, UPPER_DECK_LOCAL_Y, z)
+end
+
+local function isBraceAllowedNow(): boolean
+	if _waveActive or _lightningActive or _squallRemaining > 0 then
+		return true
+	end
+	local krakenFactor = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0
+	return krakenFactor < 0.99
 end
 
 function DisasterEventService.Init(remotesFolder: Folder)
@@ -54,8 +67,39 @@ function DisasterEventService.Init(remotesFolder: Folder)
 	_alertRemote = getRemote("VS06_DisasterAlert")
 	local braceRemote = getRemote("VS06_SetBracing")
 
-	braceRemote.OnServerEvent:Connect(function(player: Player, isBracing: any)
-		player:SetAttribute("VS06_Bracing", isBracing == true)
+	braceRemote.OnServerEvent:Connect(function(player: Player, isBracing: unknown)
+		local now = os.clock()
+		if isBracing ~= true then
+			_braceUntil[player] = nil
+			player:SetAttribute("VS06_Bracing", false)
+			return
+		end
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if not (char and hum and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true) then
+			_braceUntil[player] = nil
+			player:SetAttribute("VS06_Bracing", false)
+			return
+		end
+		if not isBraceAllowedNow() then
+			_braceUntil[player] = nil
+			player:SetAttribute("VS06_Bracing", false)
+			return
+		end
+		if _braceUntil[player] and now < _braceUntil[player] then
+			return
+		end
+		if now - (_lastBraceAt[player] or 0) < BRACE_COOLDOWN_SEC then
+			return
+		end
+		_lastBraceAt[player] = now
+		_braceUntil[player] = now + MAX_BRACE_DURATION_SEC
+		player:SetAttribute("VS06_Bracing", true)
+	end)
+
+	Players.PlayerRemoving:Connect(function(player: Player)
+		_braceUntil[player] = nil
+		_lastBraceAt[player] = nil
 	end)
 end
 
@@ -78,11 +122,10 @@ function DisasterEventService.Reset()
 	end
 	_lightningTimer = 0
 	_weatherClearAt = 0
+	table.clear(_braceUntil)
+	table.clear(_lastBraceAt)
 	for _, p in ipairs(Players:GetPlayers()) do
 		p:SetAttribute("VS06_Bracing", false)
-	end
-	if _alertRemote then
-		_alertRemote:FireAllClients({ Action = "Weather", Mode = "Clear" })
 	end
 	workspace:SetAttribute("VS06_WaveRollBias", 0)
 end
@@ -228,6 +271,20 @@ function DisasterEventService.Step(dt: number)
 		if not _waveActive and not _lightningActive and _squallRemaining <= 0 and krakenFactor >= 0.99 then
 			if _alertRemote then
 				_alertRemote:FireAllClients({ Action = "Weather", Mode = "Clear" })
+			end
+		end
+	end
+
+	-- Auto-expire bracing windows & clear if ragdolled or no threat active
+	local nowClock = os.clock()
+	local allowBrace = isBraceAllowedNow()
+	for p, untilAt in pairs(_braceUntil) do
+		local char = p.Character
+		local isRag = char ~= nil and char:GetAttribute("VS01_Ragdolled") == true
+		if p.Parent == nil or not allowBrace or isRag or nowClock >= untilAt then
+			_braceUntil[p] = nil
+			if p.Parent ~= nil then
+				p:SetAttribute("VS06_Bracing", false)
 			end
 		end
 	end

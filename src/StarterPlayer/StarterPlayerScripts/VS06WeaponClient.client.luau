@@ -52,7 +52,13 @@ local function getWeaponTrack(animName: string, priority: Enum.AnimationPriority
 end
 
 -- Bind directly to StarterGui instances
-local toolGui = playerGui:WaitForChild("VS05_ToolHUD", 15) :: ScreenGui
+local toolGuiInst = playerGui:WaitForChild("VS05_ToolHUD", 15)
+local disGuiInst = playerGui:WaitForChild("VS06_DisasterHUD", 15)
+if not (toolGuiInst and toolGuiInst:IsA("ScreenGui") and disGuiInst and disGuiInst:IsA("ScreenGui")) then
+	warn("[VS06WeaponClient] Missing VS05_ToolHUD or VS06_DisasterHUD; aborting UI bind.")
+	return
+end
+local toolGui = toolGuiInst
 local dock1 = toolGui:WaitForChild("ActiveToolBar") :: Frame
 local slot1Click = dock1:WaitForChild("SlotClickBtn") :: TextButton
 local dock1Stroke = dock1:FindFirstChildOfClass("UIStroke")
@@ -69,7 +75,7 @@ local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
 local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
 local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
 
-local disGui = playerGui:WaitForChild("VS06_DisasterHUD", 15) :: ScreenGui
+local disGui = disGuiInst
 local hitMarker = disGui:WaitForChild("HitMarker") :: TextLabel
 local aimCrosshair = disGui:WaitForChild("AimCrosshair") :: Frame
 local aimDot = aimCrosshair:WaitForChild("Dot") :: Frame
@@ -156,17 +162,33 @@ local function syncWeaponModel(p: Player)
 	equippedWeaponModels[p] = clone
 end
 
+local playerConns: { [Player]: { RBXScriptConnection } } = {}
+local function disconnectPlayer(p: Player)
+	local list = playerConns[p]
+	if list then
+		for _, c in ipairs(list) do
+			c:Disconnect()
+		end
+		playerConns[p] = nil
+	end
+end
 local function hookPlayer(p: Player)
-	p:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function() syncWeaponModel(p) end)
-	p:GetAttributeChangedSignal("VS06_WeaponId"):Connect(function() syncWeaponModel(p) end)
-	p.CharacterAdded:Connect(function()
-		task.defer(syncWeaponModel, p)
-	end)
+	disconnectPlayer(p)
+	playerConns[p] = {
+		p:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function() syncWeaponModel(p) end),
+		p:GetAttributeChangedSignal("VS06_WeaponId"):Connect(function() syncWeaponModel(p) end),
+		p.CharacterAdded:Connect(function()
+			task.defer(syncWeaponModel, p)
+		end),
+	}
 	if p.Character then syncWeaponModel(p) end
 end
 for _, p in ipairs(Players:GetPlayers()) do hookPlayer(p) end
 Players.PlayerAdded:Connect(hookPlayer)
-Players.PlayerRemoving:Connect(clearWeaponModel)
+Players.PlayerRemoving:Connect(function(p: Player)
+	disconnectPlayer(p)
+	clearWeaponModel(p)
+end)
 
 local function refreshWeaponUI()
 	local slot = localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool"
@@ -387,6 +409,8 @@ fxRemote.OnClientEvent:Connect(function(payload)
 	end
 end)
 
+local cachedMonsterFolder: Instance? = nil
+
 RunService.RenderStepped:Connect(function(dt: number)
 	if isReloading then
 		local frac = math.clamp((os.clock() - reloadStartAt) / math.max(0.1, reloadDur), 0, 1)
@@ -429,7 +453,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
 		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
 		local locked = false
-		local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		if not cachedMonsterFolder or not cachedMonsterFolder.Parent then
+			cachedMonsterFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		end
+		local mFolder = cachedMonsterFolder
 		if mFolder then
 			for _, m in ipairs(mFolder:GetChildren()) do
 				local tp = getMonsterAimPart(m)

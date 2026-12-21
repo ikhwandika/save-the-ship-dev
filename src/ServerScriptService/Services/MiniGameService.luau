@@ -30,7 +30,17 @@ local MATCH_TOOL: { [StationKind]: string? } = {
 local _stations: { [string]: StationEntry } = {}
 local _playerStation: { [Player]: string } = {}
 local _lastStepAt: { [Player]: number } = {}
+local _gainBudget: { [Player]: number } = {}
+local _lastBudgetAt: { [Player]: number } = {}
 local _stateRemote: RemoteEvent? = nil
+
+local STEP_LIMITS: { [StationKind]: { MinInterval: number, MaxPerSec: number, Burst: number } } = {
+	Patch = { MinInterval = 0.22, MaxPerSec = 44, Burst = 28 },
+	Electrical = { MinInterval = 0.22, MaxPerSec = 44, Burst = 28 },
+	Engine = { MinInterval = 0.14, MaxPerSec = 48, Burst = 24 },
+	Pump = { MinInterval = 0.14, MaxPerSec = 48, Burst = 24 },
+	Fire = { MinInterval = 0.20, MaxPerSec = 46, Burst = 25 },
+}
 
 local function sendState(player: Player, payload: { [string]: any })
 	if _stateRemote then
@@ -95,7 +105,7 @@ function MiniGameService.Init(remotesFolder: Folder)
 	_stateRemote = ensureRemote("VS05_MiniGameState")
 	local stepRemote = ensureRemote("VS05_MiniGameStep")
 
-	stepRemote.OnServerEvent:Connect(function(player: Player, action: any, quality: any)
+	stepRemote.OnServerEvent:Connect(function(player: Player, action: unknown, quality: unknown)
 		local sid = _playerStation[player]
 		if not sid then
 			return
@@ -109,18 +119,19 @@ function MiniGameService.Init(remotesFolder: Folder)
 			return
 		end
 
-		local now = os.clock()
-		if now - (_lastStepAt[player] or 0) < 0.07 then
-			return
-		end
-		_lastStepAt[player] = now
-
 		local station = _stations[sid]
 		if not station or not isPlayerValidForStation(player, station) then
 			_playerStation[player] = nil
 			sendState(player, { Action = "Close" })
 			return
 		end
+
+		local limits = STEP_LIMITS[station.Kind]
+		local now = os.clock()
+		if now - (_lastStepAt[player] or 0) < limits.MinInterval then
+			return
+		end
+		_lastStepAt[player] = now
 
 		local missing = missingRequiredTool(player, station.Kind)
 		if missing then
@@ -152,7 +163,18 @@ function MiniGameService.Init(remotesFolder: Folder)
 			elseif quality == "TurboTick" then "TurboTick"
 			elseif quality == "Tick" then "Tick"
 			else "Normal"
-		station.Progress = math.clamp(station.Progress + computeGain(station.Kind, q), 0, 100)
+
+		local rawGain = computeGain(station.Kind, q)
+		local prevBudgetAt = _lastBudgetAt[player] or (now - 1.0)
+		local budget = math.min(limits.Burst, (_gainBudget[player] or limits.Burst) + (now - prevBudgetAt) * limits.MaxPerSec)
+		_lastBudgetAt[player] = now
+		local appliedGain = math.min(rawGain, budget)
+		if appliedGain <= 0.01 then
+			return
+		end
+		_gainBudget[player] = budget - appliedGain
+
+		station.Progress = math.clamp(station.Progress + appliedGain, 0, 100)
 
 		if station.Progress >= 100 then
 			station.Progress = 0
@@ -180,6 +202,8 @@ function MiniGameService.Init(remotesFolder: Folder)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_playerStation[player] = nil
 		_lastStepAt[player] = nil
+		_gainBudget[player] = nil
+		_lastBudgetAt[player] = nil
 	end)
 end
 

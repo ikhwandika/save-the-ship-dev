@@ -109,8 +109,19 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 		startReload(player, st)
 	end)
 
-	fireRemote.OnServerEvent:Connect(function(player: Player, aimPos: any, targetInst: any)
+	fireRemote.OnServerEvent:Connect(function(player: Player, aimPos: unknown, targetInst: unknown)
 		if typeof(aimPos) ~= "Vector3" then
+			return
+		end
+		-- Reject NaN / Inf payloads (SE-12)
+		if
+			aimPos.X ~= aimPos.X
+			or aimPos.Y ~= aimPos.Y
+			or aimPos.Z ~= aimPos.Z
+			or math.abs(aimPos.X) > 1e6
+			or math.abs(aimPos.Y) > 1e6
+			or math.abs(aimPos.Z) > 1e6
+		then
 			return
 		end
 		local char = player.Character
@@ -139,16 +150,108 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 		player:SetAttribute("VS06_Ammo", st.Ammo)
 
 		local origin = hrp.Position + Vector3.new(0, 1.4, 0) + hrp.CFrame.LookVector * 1.5
-		local dir = aimPos - origin
-		local dist = math.min(def.RangeStuds, dir.Magnitude)
-		local endPos = if dir.Magnitude > 0.1 then origin + dir.Unit * dist else origin + hrp.CFrame.LookVector * 30
+		local rawDir = aimPos - origin
+		local aimUnit = if rawDir.Magnitude > 0.1 then rawDir.Unit else hrp.CFrame.LookVector
+		local maxRange = def.RangeStuds
+		local endPos = origin + aimUnit * math.min(maxRange, if rawDir.Magnitude > 0.1 then rawDir.Magnitude else 30)
+
+		local function isCombatTargetPart(inst: BasePart): boolean
+			local monstersFolder = workspace:FindFirstChild("VS06_ActiveMonsters")
+			if monstersFolder and inst:IsDescendantOf(monstersFolder) then
+				return true
+			end
+			if type(inst:GetAttribute("VS08_SeaMineId")) == "string" or type(inst:GetAttribute("VS08_SupplyBarrelId")) == "string" then
+				return true
+			end
+			local pm = inst:FindFirstAncestorOfClass("Model")
+			if pm and (type(pm:GetAttribute("VS08_SeaMineId")) == "string" or type(pm:GetAttribute("VS08_SupplyBarrelId")) == "string") then
+				return true
+			end
+			return false
+		end
+
+		local function raycastCombat(
+			rayOrigin: Vector3,
+			rayDir: Vector3,
+			baseExclude: { Instance },
+			stopAtTarget: BasePart?,
+			stopAtModel: Model?
+		): RaycastResult?
+			local excludeList = table.clone(baseExclude)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			for _ = 1, 5 do
+				params.FilterDescendantsInstances = excludeList
+				local res = workspace:Raycast(rayOrigin, rayDir, params)
+				if not res then
+					return nil
+				end
+				local hitInst = res.Instance
+				if not hitInst:IsA("BasePart") then
+					return res
+				end
+				if
+					hitInst == stopAtTarget
+					or (stopAtModel ~= nil and hitInst:IsDescendantOf(stopAtModel))
+					or isCombatTargetPart(hitInst)
+				then
+					return res
+				end
+				if not hitInst.CanCollide or hitInst.Transparency >= 0.95 then
+					table.insert(excludeList, hitInst)
+					continue
+				end
+				return res
+			end
+			return nil
+		end
+
+		local baseExclude: { Instance } = { char }
 
 		local hitMonster = false
-		if _hitCallback and typeof(targetInst) == "Instance" and targetInst:IsA("BasePart") then
-			if (targetInst.Position - origin).Magnitude <= def.RangeStuds + 12 then
-				hitMonster = _hitCallback(player, targetInst, targetInst.Position, def.Damage, def.Knockback)
-				if hitMonster then
-					endPos = targetInst.Position
+		if _hitCallback then
+			local resolvedTarget: BasePart? = nil
+			local resolvedPos = endPos
+
+			-- 1. Direct server raycast along aim vector (passes through transparent/non-collidable ship colliders)
+			local directRes = raycastCombat(origin, aimUnit * maxRange, baseExclude, nil, nil)
+			if directRes then
+				endPos = directRes.Position
+				if directRes.Instance:IsA("BasePart") then
+					resolvedTarget = directRes.Instance
+					resolvedPos = directRes.Position
+				end
+			end
+
+			-- 2. If direct ray didn't hit a valid target, allow soft aim-assist ONLY if within cone & clear server LOS
+			if resolvedTarget then
+				hitMonster = _hitCallback(player, resolvedTarget, resolvedPos, def.Damage, def.Knockback)
+			end
+			if not hitMonster and typeof(targetInst) == "Instance" and targetInst:IsA("BasePart") and targetInst.Parent then
+				local toTarget = targetInst.Position - origin
+				local distToTarget = toTarget.Magnitude
+				local maxConeCos = math.cos(math.rad((def.AimAssistDeg or 8) + 8))
+				if distToTarget > 0.1 and distToTarget <= (maxRange + 10) and aimUnit:Dot(toTarget.Unit) >= maxConeCos then
+					local targetModel = targetInst:FindFirstAncestorOfClass("Model")
+					local losRes = raycastCombat(
+						origin,
+						toTarget.Unit * math.min(distToTarget + 4, maxRange + 12),
+						baseExclude,
+						targetInst,
+						targetModel
+					)
+					if
+						losRes
+						and (
+							losRes.Instance == targetInst
+							or (targetModel ~= nil and losRes.Instance:IsDescendantOf(targetModel))
+						)
+					then
+						hitMonster = _hitCallback(player, targetInst, losRes.Position, def.Damage, def.Knockback)
+						if hitMonster then
+							endPos = losRes.Position
+						end
+					end
 				end
 			end
 		end

@@ -226,9 +226,12 @@ function VoyageSessionService.StartRound()
 	local castOffLogged = false
 	local actMilestones: { [number]: boolean } = {}
 	local outcomeLogged = false
+	local lastBroadcastSig = ""
+	local lastBroadcastAt = 0
 
 	ShipPhysicsRagdollService.StartSimulation(trove, function(snap)
 		local dt = 1 / ShipConfig.SimTickHz
+		local now = os.clock()
 		if not snap.Docked and not castOffLogged then
 			castOffLogged = true
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "CastOff", { RoundId = _roundId })
@@ -278,7 +281,7 @@ function VoyageSessionService.StartRound()
 				}
 			)
 		end
-		_stateRemote:FireAllClients({
+		local payload = {
 			RoundId = _roundId,
 			Phase = _phase,
 			DistanceZ = snap.DistanceZ,
@@ -307,7 +310,22 @@ function VoyageSessionService.StartRound()
 			ElectricalFailed = snap.ElectricalFailed,
 			ActiveFires = snap.ActiveFires,
 			PowerOnline = snap.PowerOnline,
-		})
+		}
+		-- Dirty-check + 0.5s keepalive to avoid redundant full-table FireAllClients churn when idle
+		local sig = string.format(
+			"%d|%s|%.1f|%.1f|%.1f|%.1f|%d|%.1f|%.2f|%s|%d|%d|%d|%s|%.1f|%d|%s|%s|%s|%s|%d|%s",
+			_roundId, _phase, snap.DistanceZ or 0, snap.Speed or 0, snap.RollDeg or 0, snap.PitchDeg or 0,
+			snap.OOBRecoveries or 0, snap.HeadingDeg or 0, snap.Throttle or 0, tostring(snap.Helmsman or ""),
+			snap.ProgressPct or 0, snap.SalvageCount or 0, snap.ReefHits or 0, tostring(snap.Arrived == true),
+			snap.WaterLevel or 0, snap.ActiveBreaches or 0, tostring(snap.PumpActive == true),
+			tostring(snap.FloodCritical == true), tostring(snap.EngineFailed == true),
+			tostring(snap.ElectricalFailed == true), snap.ActiveFires or 0, tostring(snap.PowerOnline == true)
+		)
+		if sig ~= lastBroadcastSig or (now - lastBroadcastAt) >= 0.5 then
+			lastBroadcastSig = sig
+			lastBroadcastAt = now
+			_stateRemote:FireAllClients(payload)
+		end
 	end)
 end
 

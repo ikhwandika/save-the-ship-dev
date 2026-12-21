@@ -25,7 +25,12 @@ local hornRemote = remotes:WaitForChild("VS08_ShipHorn") :: RemoteEvent
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 
 -- Bind directly to rebuilt physical StarterGui.VS02_HelmHUD
-local screenGui = playerGui:WaitForChild("VS02_HelmHUD", 15) :: ScreenGui
+local screenGuiInst = playerGui:WaitForChild("VS02_HelmHUD", 15)
+if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
+	warn("[VS02HelmClient] Missing VS02_HelmHUD; aborting UI bind.")
+	return
+end
+local screenGui = screenGuiInst
 screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 local helmRoot = screenGui:WaitForChild("HUD_Helm") :: Frame
 local headPill = helmRoot:WaitForChild("HeadingPill") :: Frame
@@ -51,9 +56,11 @@ local sliderTrack = telFace:FindFirstChild("ThrottleSlider", true) :: TextButton
 local throttleKnob = sliderTrack:WaitForChild("ThrottleKnob") :: Frame
 local leverArm = sliderTrack:FindFirstChild("LeverArm") :: Frame?
 local knobGrad = throttleKnob:FindFirstChild("KnobGrad", true) :: UIGradient?
-local routeHudGui = playerGui:WaitForChild("VS02_RouteHUD", 15) :: ScreenGui
-local voyageCompass = routeHudGui:WaitForChild("HUD_VoyageCompass") :: Frame
-local radarFrame = voyageCompass:FindFirstChild("NauticalRadar") :: Frame?
+local routeHudGuiInst = playerGui:WaitForChild("VS02_RouteHUD", 15)
+local routeHudGui = if routeHudGuiInst and routeHudGuiInst:IsA("ScreenGui") then routeHudGuiInst else nil
+local voyageCompassInst = if routeHudGui then routeHudGui:FindFirstChild("HUD_VoyageCompass") else nil
+local voyageCompass: Frame? = if voyageCompassInst and voyageCompassInst:IsA("Frame") then voyageCompassInst else nil
+local radarFrame = if voyageCompass then voyageCompass:FindFirstChild("NauticalRadar") :: Frame? else nil
 local radarScope: Frame? = if radarFrame then radarFrame:FindFirstChild("ScopeClip") :: Frame? else nil
 local minimapVp: ViewportFrame? = if radarScope then radarScope:FindFirstChild("MinimapViewport") :: ViewportFrame? else nil
 local minimapWorld: WorldModel? = if minimapVp then minimapVp:FindFirstChild("WorldModel") :: WorldModel? else nil

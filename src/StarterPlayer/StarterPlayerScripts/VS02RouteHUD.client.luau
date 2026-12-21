@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
@@ -19,7 +20,12 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 
-local screenGui = playerGui:WaitForChild("VS02_RouteHUD", 15) :: ScreenGui
+local screenGuiInst = playerGui:WaitForChild("VS02_RouteHUD", 15)
+if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
+	warn("[VS02RouteHUD] Missing VS02_RouteHUD; aborting UI bind.")
+	return
+end
+local screenGui = screenGuiInst
 UIManager.RegisterScreenGui(screenGui)
 
 local compass = screenGui:WaitForChild("HUD_VoyageCompass") :: Frame
@@ -181,6 +187,7 @@ if pubgTape then
 		harborPin.ZIndex = 6
 	end
 
+	local cachedShipRoot: BasePart? = nil
 	RunService.RenderStepped:Connect(function()
 		local cam = Workspace.CurrentCamera
 		if not cam then return end
@@ -201,10 +208,12 @@ if pubgTape then
 		end
 
 		if harborPin then
-			local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
-			local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
-			local pos = if root then root.Position else cam.CFrame.Position
-			local toHarbor = Vector3.new(0 - pos.X, 0, -4800 - pos.Z)
+			if not cachedShipRoot or not cachedShipRoot.Parent then
+				local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+				cachedShipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+			end
+			local pos = if cachedShipRoot then cachedShipRoot.Position else cam.CFrame.Position
+			local toHarbor = Vector3.new(0 - pos.X, 0, -ShipConfig.RouteLength - pos.Z)
 			local hDeg = (math.deg(math.atan2(toHarbor.X, -toHarbor.Z)) + 360) % 360
 			local diff = ((hDeg - heading + 540) % 360) - 180
 			local clamped = math.clamp(diff, -76, 76)

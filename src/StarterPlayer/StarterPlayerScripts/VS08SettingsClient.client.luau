@@ -20,8 +20,14 @@ local UITheme = require(Shared:WaitForChild("UITheme"))
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
 
-local settingsGui = playerGui:WaitForChild("VS08_SettingsHUD", 15) :: ScreenGui
-local routeGui = playerGui:WaitForChild("VS02_RouteHUD", 15) :: ScreenGui
+local settingsGuiInst = playerGui:WaitForChild("VS08_SettingsHUD", 15)
+local routeGuiInst = playerGui:WaitForChild("VS02_RouteHUD", 15)
+if not (settingsGuiInst and settingsGuiInst:IsA("ScreenGui") and routeGuiInst and routeGuiInst:IsA("ScreenGui")) then
+	warn("[VS08SettingsClient] Missing VS08_SettingsHUD or VS02_RouteHUD; aborting UI bind.")
+	return
+end
+local settingsGui = settingsGuiInst
+local routeGui = routeGuiInst
 UIManager.RegisterScreenGui(settingsGui)
 
 local dimBackdrop = settingsGui:WaitForChild("DimBackdrop") :: TextButton

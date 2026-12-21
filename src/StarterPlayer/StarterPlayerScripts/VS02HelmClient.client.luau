@@ -163,14 +163,9 @@ if minimapVp and minimapWorld then
 	task.spawn(function()
 		if minimapBuilt then return end
 		minimapBuilt = true
-		local ocean = Instance.new("Part")
-		ocean.Name = "MinimapOcean"
-		ocean.Anchored = true
-		ocean.Size = Vector3.new(9000, 2, 9000)
-		ocean.Position = Vector3.new(0, -2, -2500)
-		ocean.Color = Color3.fromRGB(22, 82, 136)
-		ocean.Material = Enum.Material.SmoothPlastic
-		ocean.Parent = minimapWorld
+		-- Use ViewportFrame background for uniform ocean color across all 4,800+ studs (avoids Roblox 2048-stud Part size clamp!)
+		minimapVp.BackgroundColor3 = Color3.fromRGB(22, 82, 136)
+		minimapVp.BackgroundTransparency = 0
 
 		-- Guaranteed deterministic 3D landmarks from RouteCourse (works even with StreamingEnabled!)
 		for _, r in ipairs(RouteCourse.Reefs) do

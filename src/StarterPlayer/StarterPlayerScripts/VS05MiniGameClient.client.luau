@@ -892,13 +892,24 @@ camRayParams.FilterType = Enum.RaycastFilterType.Exclude
 camRayParams.IgnoreWater = true
 
 local function updateRepairCamera(dt: number)
-	if not (camActive and activeStationPart and activeStationPart.Parent) then
+	if not camActive then
 		return
 	end
 	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 	local cam = Workspace.CurrentCamera
-	if not (char and hrp and cam) then
+	if not (activeStationPart and activeStationPart.Parent and char and hrp and hum and hum.Health > 0 and cam) then
+		-- Safety release: never leave camera stuck in Scriptable if station/character vanishes!
+		if camBound then
+			camBound = false
+			RunService:UnbindFromRenderStep("VS05_RepairCamera")
+		end
+		camActive = false
+		camBlend = 0
+		if cam and localPlayer:GetAttribute("VS07_CutsceneActive") ~= true and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
+			cam.CameraType = Enum.CameraType.Custom
+		end
 		return
 	end
 
@@ -965,8 +976,13 @@ local function stopSideCamera()
 	camActive = false
 	camBlend = 0
 	local cam = Workspace.CurrentCamera
-	if cam then
+	if cam and localPlayer:GetAttribute("VS07_CutsceneActive") ~= true and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
 		cam.CameraType = Enum.CameraType.Custom
+		local charNow = localPlayer.Character
+		local humNow = if charNow then charNow:FindFirstChildOfClass("Humanoid") else nil
+		if humNow then
+			cam.CameraSubject = humNow
+		end
 	end
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil

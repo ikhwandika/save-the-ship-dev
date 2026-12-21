@@ -70,6 +70,8 @@ local radarShipDot: Frame? = if radarScope then radarScope:FindFirstChild("ShipD
 local radarRouteDots: { Frame } = {}
 local radarHazardDots: { Frame } = {}
 local radarLootDots: { Frame } = {}
+local radarNorthLbl: TextLabel? = nil
+local radarHarborLbl: TextLabel? = nil
 if radarScope then
 	local function makeDot(name: string, sizePx: number, col: Color3, zIdx: number, corner: UDim?): Frame
 		local d = Instance.new("Frame")
@@ -84,10 +86,58 @@ if radarScope then
 		d.Parent = radarScope
 		return d
 	end
-	for i = 1, 6 do
+	-- Clear upward Bow Arrow chevron on ShipDot so ship heading is unmistakable!
+	if radarShipDot then
+		local arrow = radarShipDot:FindFirstChild("BowArrow") :: TextLabel?
+		if not arrow then
+			local a = Instance.new("TextLabel")
+			a.Name = "BowArrow"
+			a.Size = UDim2.fromOffset(18, 18)
+			a.AnchorPoint = Vector2.new(0.5, 0.5)
+			a.Position = UDim2.fromScale(0.5, 0.45)
+			a.BackgroundTransparency = 1
+			a.Font = Enum.Font.GothamBlack
+			a.Text = "▲"
+			a.TextSize = 15
+			a.TextColor3 = Color3.fromRGB(255, 250, 210)
+			a.TextStrokeTransparency = 0.1
+			a.ZIndex = 7
+			a.Parent = radarShipDot
+		end
+	end
+	-- Rotating North ("N") and Harbor ("⚓") compass rim markers
+	local nLbl = Instance.new("TextLabel")
+	nLbl.Name = "NorthMarker"
+	nLbl.Size = UDim2.fromOffset(16, 16)
+	nLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	nLbl.BackgroundTransparency = 1
+	nLbl.Font = Enum.Font.GothamBlack
+	nLbl.Text = "N"
+	nLbl.TextSize = 11
+	nLbl.TextColor3 = Color3.fromRGB(255, 110, 110)
+	nLbl.TextStrokeTransparency = 0.2
+	nLbl.ZIndex = 6
+	nLbl.Parent = radarScope
+	radarNorthLbl = nLbl
+
+	local hLbl = Instance.new("TextLabel")
+	hLbl.Name = "HarborMarker"
+	hLbl.Size = UDim2.fromOffset(18, 18)
+	hLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	hLbl.BackgroundTransparency = 1
+	hLbl.Font = Enum.Font.GothamBlack
+	hLbl.Text = "⚓"
+	hLbl.TextSize = 13
+	hLbl.TextColor3 = Color3.fromRGB(92, 248, 162)
+	hLbl.TextStrokeTransparency = 0.1
+	hLbl.ZIndex = 6
+	hLbl.Parent = radarScope
+	radarHarborLbl = hLbl
+
+	for i = 1, 16 do
 		radarRouteDots[i] = makeDot("RouteDot_" .. i, 5, Color3.fromRGB(92, 242, 178), 3)
 	end
-	for i = 1, 10 do
+	for i = 1, 24 do
 		local d = makeDot("HazardDot_" .. i, 8, Color3.fromRGB(255, 52, 68), 4)
 		local st = Instance.new("UIStroke")
 		st.Color = Color3.fromRGB(18, 18, 18)
@@ -95,8 +145,8 @@ if radarScope then
 		st.Parent = d
 		radarHazardDots[i] = d
 	end
-	for i = 1, 6 do
-		local d = makeDot("LootDot_" .. i, 6, Color3.fromRGB(255, 224, 72), 4, UDim.new(0, 2))
+	for i = 1, 10 do
+		local d = makeDot("LootDot_" .. i, 7, Color3.fromRGB(255, 224, 72), 4, UDim.new(0, 2))
 		d.Rotation = 45
 		radarLootDots[i] = d
 	end
@@ -390,9 +440,9 @@ local function cycleCamView()
 end
 
 local function isCutsceneActive(): boolean
+	if localPlayer:GetAttribute("VS07_CutsceneActive") == true then return true end
 	if workspace:GetAttribute("VS07_PONRActive") == true then return true end
-	if workspace:GetAttribute("VS07_WinActive") == true then return true end
-	if latestSnap and latestSnap.Phase == "Arrived" then return true end
+	if latestSnap and (latestSnap.Phase == "ARRIVED" or latestSnap.Phase == "Arrived") then return true end
 	return false
 end
 
@@ -636,16 +686,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 			minimapCam.CFrame = CFrame.lookAt(focusPos + Vector3.new(0, camHeight, 0), focusPos, fwdFlat)
 		end
 
+		-- Fixed exact 2D heading-up projection using dot products (matches MinimapViewport 1:1 at every yaw!)
 		local halfSpan = camHeight * math.tan(math.rad(21))
-		local shipYaw = math.atan2(-fwdFlat.X, -fwdFlat.Z)
-		local cosY = math.cos(-shipYaw)
-		local sinY = math.sin(-shipYaw)
+		local rightFlat = Vector3.new(-fwdFlat.Z, 0, fwdFlat.X) -- fwdFlat:Cross(Vector3.yAxis)
 
 		local function toMinimap(wx: number, wz: number): (number, number, boolean)
 			local dx = wx - focusPos.X
 			local dz = wz - focusPos.Z
-			local lx = dx * cosY - dz * sinY
-			local lz = dx * sinY + dz * cosY
+			local lx = dx * rightFlat.X + dz * rightFlat.Z
+			local lz = -(dx * fwdFlat.X + dz * fwdFlat.Z) -- ahead (+fwd) -> top (-uy)
 			local ux = 0.5 + (lx / (2 * halfSpan))
 			local uy = 0.5 + (lz / (2 * halfSpan))
 			local radSq = (ux - 0.5) * (ux - 0.5) + (uy - 0.5) * (uy - 0.5)
@@ -657,22 +706,139 @@ RunService.RenderStepped:Connect(function(dt: number)
 			radarShipDot.Position = UDim2.fromScale(sxU, syU)
 		end
 
-		for i, dot in ipairs(radarRouteDots) do
-			local sampleZ = sz - i * 55
+		-- Update rotating North ("N") and Harbor ("⚓") rim markers
+		if radarNorthLbl then
+			local nx = (0) * rightFlat.X + (-1) * rightFlat.Z
+			local nz = -((0) * fwdFlat.X + (-1) * fwdFlat.Z)
+			radarNorthLbl.Position = UDim2.fromScale(0.5 + nx * 0.42, 0.5 + nz * 0.42)
+		end
+		if radarHarborLbl then
+			local hx, hz = 0 - sx, -RouteCourse.RouteLength - sz
+			local hLen = math.max(1, math.sqrt(hx * hx + hz * hz))
+			local hux, huy, hIn = toMinimap(0, -RouteCourse.RouteLength)
+			if hIn then
+				radarHarborLbl.Position = UDim2.fromScale(hux, huy)
+			else
+				local rx = (hx / hLen) * rightFlat.X + (hz / hLen) * rightFlat.Z
+				local rz = -((hx / hLen) * fwdFlat.X + (hz / hLen) * fwdFlat.Z)
+				radarHarborLbl.Position = UDim2.fromScale(0.5 + rx * 0.42, 0.5 + rz * 0.42)
+			end
+		end
+
+		-- Continuous Path Guide (10 forward centerline nodes + Risky/Safe Fork preview when approaching Fork!)
+		local rIdx = 0
+		for i = 1, 10 do
+			local sampleZ = sz - i * 36
+			if sampleZ < -RouteCourse.RouteLength then break end
 			local cX = RouteCourse.GetBounds(sampleZ, sx)
 			local ux, uy, inScope = toMinimap(cX, sampleZ)
-			dot.Visible = inScope
-			if inScope then dot.Position = UDim2.fromScale(ux, uy) end
+			if inScope and rIdx < #radarRouteDots then
+				rIdx += 1
+				local d = radarRouteDots[rIdx]
+				d.BackgroundColor3 = Color3.fromRGB(92, 248, 178)
+				d.Size = UDim2.fromOffset(if i <= 3 then 6 else 5, if i <= 3 then 6 else 5)
+				d.Position = UDim2.fromScale(ux, uy)
+				d.Visible = true
+			end
+		end
+		-- Show alternate Fork branch in amber so Captain sees the Safe vs Risky split ahead!
+		if sz < -1650 and sz > -3800 then
+			local altBiasX = if sx >= 0 then -120 else 120
+			for i = 1, 6 do
+				local sampleZ = sz - i * 52
+				if sampleZ <= -2000 and sampleZ >= -3800 and rIdx < #radarRouteDots then
+					local altX = RouteCourse.GetBounds(sampleZ, altBiasX)
+					local ux, uy, inScope = toMinimap(altX, sampleZ)
+					if inScope then
+						rIdx += 1
+						local d = radarRouteDots[rIdx]
+						d.BackgroundColor3 = Color3.fromRGB(255, 196, 68)
+						d.Size = UDim2.fromOffset(4, 4)
+						d.Position = UDim2.fromScale(ux, uy)
+						d.Visible = true
+					end
+				end
+			end
+		end
+		for i = rIdx + 1, #radarRouteDots do
+			radarRouteDots[i].Visible = false
+		end
+
+		-- Detect ALL Sea Objects: Reefs (orange), World Cliffs/Islands (slate), Active Sea Mines (red), & Monsters (purple)!
+		local ocRef = Workspace:FindFirstChild("OceanReference")
+		local minesFolder = ocRef and ocRef:FindFirstChild("SeaMines")
+		local salvageFolder = ocRef and ocRef:FindFirstChild("SalvageCrates")
+		local barrelsFolder = ocRef and ocRef:FindFirstChild("SupplyBarrels")
+
+		local function isVisualActive(folder: Instance?, id: string): boolean
+			if not folder then return true end
+			local inst = folder:FindFirstChild(id)
+			if not inst then return true end
+			local part = if inst:IsA("BasePart") then inst elseif inst:IsA("Model") then (inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")) else nil
+			return not (part and part.Transparency >= 0.9)
 		end
 
 		local hIdx = 0
+		-- 1. Reefs (orange obstacle circles)
+		for _, r in ipairs(RouteCourse.Reefs) do
+			if math.abs(r.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots then
+				local ux, uy, inScope = toMinimap(r.X, r.Z)
+				if inScope then
+					hIdx += 1
+					local dot = radarHazardDots[hIdx]
+					local px = math.clamp(math.floor(r.Radius * 0.45), 7, 15)
+					dot.Size = UDim2.fromOffset(px, px)
+					dot.BackgroundColor3 = Color3.fromRGB(255, 138, 42)
+					dot.Position = UDim2.fromScale(ux, uy)
+					dot.Visible = true
+				end
+			end
+		end
+		-- 2. Active Sea Mines (bright red dots — hides detonated mines!)
 		for _, m in ipairs(RouteCourse.SeaMines) do
-			if math.abs(m.Z - sz) < halfSpan * 1.4 and hIdx < #radarHazardDots then
+			if math.abs(m.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots and isVisualActive(minesFolder, m.Id) then
 				local ux, uy, inScope = toMinimap(m.X, m.Z)
 				if inScope then
 					hIdx += 1
-					radarHazardDots[hIdx].Position = UDim2.fromScale(ux, uy)
-					radarHazardDots[hIdx].Visible = true
+					local dot = radarHazardDots[hIdx]
+					dot.Size = UDim2.fromOffset(8, 8)
+					dot.BackgroundColor3 = Color3.fromRGB(255, 42, 62)
+					dot.Position = UDim2.fromScale(ux, uy)
+					dot.Visible = true
+				end
+			end
+		end
+		-- 3. World Circle Obstacles / Cliffs (tan/brown dots)
+		for _, o in ipairs(RouteCourse.WorldCircleObstacles) do
+			if math.abs(o.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots then
+				local ux, uy, inScope = toMinimap(o.X, o.Z)
+				if inScope then
+					hIdx += 1
+					local dot = radarHazardDots[hIdx]
+					local px = math.clamp(math.floor(o.Radius * 0.35), 7, 16)
+					dot.Size = UDim2.fromOffset(px, px)
+					dot.BackgroundColor3 = Color3.fromRGB(168, 148, 122)
+					dot.Position = UDim2.fromScale(ux, uy)
+					dot.Visible = true
+				end
+			end
+		end
+		-- 4. Active Kraken / Monsters (neon purple blips!)
+		local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		if mFolder then
+			for _, m in ipairs(mFolder:GetChildren()) do
+				if hIdx >= #radarHazardDots then break end
+				local p = if m:IsA("BasePart") then m elseif m:IsA("Model") then (m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")) else nil
+				if p then
+					local ux, uy, inScope = toMinimap(p.Position.X, p.Position.Z)
+					if inScope then
+						hIdx += 1
+						local dot = radarHazardDots[hIdx]
+						dot.Size = UDim2.fromOffset(10, 10)
+						dot.BackgroundColor3 = Color3.fromRGB(196, 86, 255)
+						dot.Position = UDim2.fromScale(ux, uy)
+						dot.Visible = true
+					end
 				end
 			end
 		end
@@ -682,7 +848,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 		local lIdx = 0
 		for _, c in ipairs(RouteCourse.SalvageCrates) do
-			if math.abs(c.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
+			if math.abs(c.Z - sz) < halfSpan * 1.45 and lIdx < #radarLootDots and isVisualActive(salvageFolder, c.Id) then
 				local ux, uy, inScope = toMinimap(c.X, c.Z)
 				if inScope then
 					lIdx += 1
@@ -693,7 +859,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 		for _, b in ipairs(RouteCourse.SupplyBarrels) do
-			if math.abs(b.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
+			if math.abs(b.Z - sz) < halfSpan * 1.45 and lIdx < #radarLootDots and isVisualActive(barrelsFolder, b.Id) then
 				local ux, uy, inScope = toMinimap(b.X, b.Z)
 				if inScope then
 					lIdx += 1

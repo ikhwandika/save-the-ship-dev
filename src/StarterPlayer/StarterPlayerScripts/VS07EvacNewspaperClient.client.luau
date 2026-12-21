@@ -225,12 +225,12 @@ end
 local function startCutscene(mode: CutsceneMode, duration: number, lb: Model?)
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
-	if camMode == "None" then savedCamType = cam.CameraType end
 	camMode = mode
 	camStartAt = os.clock()
 	camDuration = duration
 	camLifeboat = lb
 	table.clear(cutsceneEventsFired)
+	localPlayer:SetAttribute("VS07_CutsceneActive", true)
 	cam.CameraType = Enum.CameraType.Scriptable
 	if skipBtn then skipBtn.Visible = false end
 	if topPill then topPill.Visible = false end
@@ -254,12 +254,19 @@ local function stopCutscene()
 	if seatedTrack and seatedTrack.IsPlaying then seatedTrack:Stop(0.15) end
 	if not inLifeboat then ProximityPromptService.Enabled = true end
 	if ponrActive and topPill then topPill.Visible = true end
+	localPlayer:SetAttribute("VS07_CutsceneActive", false)
 	if camMode == "None" then return end
 	camMode = "None"
 	camLifeboat = nil
 	local cam = Workspace.CurrentCamera
-	if cam then
-		cam.CameraType = savedCamType
+	if cam and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
+		-- Always restore Custom + current Humanoid subject (never restore stale Scriptable!)
+		cam.CameraType = Enum.CameraType.Custom
+		local char = localPlayer.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if hum then
+			cam.CameraSubject = hum
+		end
 		TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { FieldOfView = 70 }):Play()
 	end
 end
@@ -577,10 +584,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 
-	elseif cam and ponrActive then
-		local sinkRoll = tonumber(workspace:GetAttribute("VS07_SinkRollDeg")) or 0
-		cam.CFrame = cam.CFrame * CFrame.Angles(0, 0, math.rad(math.clamp(sinkRoll * 0.14, -4.5, 4.5))) * shakeCF
-	elseif cam and shakeMag > 0.01 then
-		cam.CFrame = cam.CFrame * shakeCF
+	elseif cam and cam.CameraType == Enum.CameraType.Custom and shakeMag > 0.01 then
+		-- Translation-only shake avoids rotational drift/spinning in Roblox's default camera!
+		cam.CFrame = cam.CFrame * CFrame.new(shakeCF.Position)
 	end
 end)

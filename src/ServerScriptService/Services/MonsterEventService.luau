@@ -262,6 +262,18 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 	if _boss and not _boss.Sinking then
 		return false
 	end
+	if _boss and _boss.Sinking then
+		-- Clean up previous sinking Kraken before spawning a new one (prevents orphaned models)
+		if _boss.HeadModel and _boss.HeadModel.Parent then
+			_boss.HeadModel:Destroy()
+		end
+		for _, t in ipairs(_boss.Tentacles) do
+			if t.Model and t.Model.Parent then
+				t.Model:Destroy()
+			end
+		end
+		_boss = nil
+	end
 
 	local headTpl = getVS06Asset("AbyssalKrakenHead")
 	local tentTpl = getVS06Asset("AbyssalKrakenTentacle")
@@ -518,7 +530,9 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 				local flat = Vector3.new(away.X, 0, away.Z)
 				if flat.Magnitude > 0.1 then
 					local localPush = _hullRoot.CFrame:VectorToObjectSpace(flat.Unit * 5.0)
-					c.LocalPos += Vector3.new(localPush.X, 0, localPush.Z)
+					local nx = math.clamp(c.LocalPos.X + localPush.X, -21, 21)
+					local nz = math.clamp(c.LocalPos.Z + localPush.Z, -50, 50)
+					c.LocalPos = Vector3.new(nx, c.LocalPos.Y, nz)
 				end
 			end
 			local hpGui = c.RootPart:FindFirstChild("MonsterHP")
@@ -651,7 +665,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 									end
 								end
 							end
-							if math.random() < 0.55 then
+							if math.random() < 0.55 and HullFloodingService.GetWaterLevel() < 82 then
 								HullFloodingService.SpawnBreach()
 							else
 								CrisisSystemsService.TriggerCrisis("Engine")
@@ -680,40 +694,125 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 		end
 	end
 
-	-- 2. Step Abyssal Barnacle Crabs on open upper deck
+	-- 2. Step Abyssal Barnacle Crabs across ALL 3 DECKS (Lower Deck, Main Deck, Bridge Deck via Stairs!)
+	local LOWER_Y = ShipConfig.DeckLowerY -- -2.5
+	local BRIDGE_Y = ShipConfig.DeckBridgeY -- +25.5
+	local MAIN_STAIR_TOP = Vector3.new(0, UPPER_DECK_LOCAL_Y, -14.8)
+	local MAIN_STAIR_BOT = Vector3.new(0, LOWER_Y, 15.8)
+	local BRIDGE_STAIR_BOT = Vector3.new(6.8, UPPER_DECK_LOCAL_Y, -33.4)
+	local BRIDGE_STAIR_TOP = Vector3.new(6.8, BRIDGE_Y, -20.2)
+	local ELEC_PANEL_LOCAL = Vector3.new(-16.5, LOWER_Y, 8.0)
+
+	local function getDeckIndex(y: number): number
+		if y < 5.5 then
+			return 1 -- Lower Deck
+		elseif y > 20.0 then
+			return 3 -- Bridge Deck
+		end
+		return 2 -- Main/Upper Deck
+	end
+
+	local function getDeckY(deck: number): number
+		if deck == 1 then return LOWER_Y end
+		if deck == 3 then return BRIDGE_Y end
+		return UPPER_DECK_LOCAL_Y
+	end
+
 	for _, c in ipairs(_crabs) do
 		if c.Model.Parent then
 			c.Age += dt
-			local targetLocal = Vector3.new(0, UPPER_DECK_LOCAL_Y, if c.LocalPos.Z < 0 then -34 else 34)
+			local crabDeck = getDeckIndex(c.LocalPos.Y)
+			-- Default goal: march down to Electrical Panel on Lower Deck if sabotage is close, else hunt players on ANY deck!
+			local goalPos = ELEC_PANEL_LOCAL
 			local bestDist = 999
+			local chasedPlayer = false
 			for _, p in ipairs(Players:GetPlayers()) do
 				local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if hrp and p.Character and p.Character:GetAttribute("VS01_Ragdolled") ~= true then
 					local lpLocal = root.CFrame:PointToObjectSpace(hrp.Position)
-					if math.abs(lpLocal.Y - UPPER_DECK_LOCAL_Y) < 9 then
-						local d = (Vector3.new(lpLocal.X, 0, lpLocal.Z) - Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z)).Magnitude
-						if d < bestDist then
-							bestDist = d
-							targetLocal = Vector3.new(lpLocal.X, UPPER_DECK_LOCAL_Y, lpLocal.Z)
-						end
-						if d <= 5.2 and (now - c.LastBumpAt) >= 4.5 then
-							c.LastBumpAt = now
-							ShipPhysicsRagdollService.TriggerRagdoll(p, 1.5, Vector3.new(math.random(-22, 22), 18, math.random(-22, 22)))
-						end
+					local pDeck = getDeckIndex(lpLocal.Y)
+					local d3d = (lpLocal - c.LocalPos).Magnitude
+					if d3d < bestDist then
+						bestDist = d3d
+						goalPos = Vector3.new(
+							math.clamp(lpLocal.X, -20, 20),
+							getDeckY(pDeck),
+							math.clamp(lpLocal.Z, -48, 50)
+						)
+						chasedPlayer = true
+					end
+					if d3d <= 5.8 and (now - c.LastBumpAt) >= 4.5 then
+						c.LastBumpAt = now
+						ShipPhysicsRagdollService.TriggerRagdoll(p, 1.5, Vector3.new(math.random(-22, 22), 18, math.random(-22, 22)))
+					end
+				end
+			end
+			-- If sabotage is imminent (last 6s), prioritize Electrical Panel on Lower Deck
+			if c.Age >= math.max(2, preset.CrabSabotageSec - 6.0) then
+				goalPos = ELEC_PANEL_LOCAL
+			elseif not chasedPlayer then
+				goalPos = ELEC_PANEL_LOCAL
+			end
+
+			local goalDeck = getDeckIndex(goalPos.Y)
+			local waypoint = goalPos
+			local onStairs = false
+
+			-- Route across decks via physical staircases (Main Staircase 2<->1, Bridge Staircase 2<->3)
+			if crabDeck ~= goalDeck then
+				if crabDeck == 2 and goalDeck == 1 then
+					-- Main Deck -> Lower Deck via Main Staircase
+					local dTop = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(MAIN_STAIR_TOP.X, 0, MAIN_STAIR_TOP.Z)).Magnitude
+					if dTop > 4.0 and c.LocalPos.Z < -12.0 then
+						waypoint = MAIN_STAIR_TOP
+					else
+						waypoint = MAIN_STAIR_BOT
+						onStairs = true
+					end
+				elseif crabDeck == 1 and goalDeck >= 2 then
+					-- Lower Deck -> Main Deck via Main Staircase
+					local dBot = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(MAIN_STAIR_BOT.X, 0, MAIN_STAIR_BOT.Z)).Magnitude
+					if dBot > 5.0 and c.LocalPos.Z > 12.0 then
+						waypoint = MAIN_STAIR_BOT
+					else
+						waypoint = MAIN_STAIR_TOP
+						onStairs = true
+					end
+				elseif crabDeck == 2 and goalDeck == 3 then
+					-- Main Deck -> Bridge Deck via Bridge Staircase
+					local dBot = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(BRIDGE_STAIR_BOT.X, 0, BRIDGE_STAIR_BOT.Z)).Magnitude
+					if dBot > 4.0 and c.LocalPos.Z > -30.0 then
+						waypoint = BRIDGE_STAIR_BOT
+					else
+						waypoint = BRIDGE_STAIR_TOP
+						onStairs = true
+					end
+				elseif crabDeck == 3 and goalDeck <= 2 then
+					-- Bridge Deck -> Main Deck via Bridge Staircase
+					local dTop = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(BRIDGE_STAIR_TOP.X, 0, BRIDGE_STAIR_TOP.Z)).Magnitude
+					if dTop > 4.0 and c.LocalPos.Z > -18.0 then
+						waypoint = BRIDGE_STAIR_TOP
+					else
+						waypoint = BRIDGE_STAIR_BOT
+						onStairs = true
 					end
 				end
 			end
 
-			local delta = Vector3.new(targetLocal.X - c.LocalPos.X, 0, targetLocal.Z - c.LocalPos.Z)
-			if delta.Magnitude > 1.5 then
-				local step = delta.Unit * math.min(delta.Magnitude, 8.2 * dt)
-				local nx = math.clamp(c.LocalPos.X + step.X, -22, 22)
-				local nz = math.clamp(c.LocalPos.Z + step.Z, -52, 52)
-				c.LocalPos = Vector3.new(nx, UPPER_DECK_LOCAL_Y, nz)
-				-- Blender -Y becomes Roblox +Z front -> face toward movement direction
-				c.Yaw = math.atan2(delta.X, delta.Z)
+			local delta3 = waypoint - c.LocalPos
+			local flatDelta = Vector3.new(delta3.X, 0, delta3.Z)
+			if delta3.Magnitude > 1.2 then
+				local speed = if onStairs then 10.5 else 8.8
+				local step3 = delta3.Unit * math.min(delta3.Magnitude, speed * dt)
+				local nx = math.clamp(c.LocalPos.X + step3.X, -21, 21)
+				local nz = math.clamp(c.LocalPos.Z + step3.Z, -50, 52)
+				local ny = if onStairs then (c.LocalPos.Y + step3.Y) else getDeckY(crabDeck)
+				c.LocalPos = Vector3.new(nx, ny, nz)
+				if flatDelta.Magnitude > 0.05 then
+					c.Yaw = math.atan2(flatDelta.X, flatDelta.Z)
+				end
 			end
-			local skitterBob = math.abs(math.sin(now * 13)) * 0.28
+			local skitterBob = math.abs(math.sin(now * 13)) * 0.25
 			local skitterRoll = math.sin(now * 13) * 0.10
 			c.Model:PivotTo(
 				root.CFrame

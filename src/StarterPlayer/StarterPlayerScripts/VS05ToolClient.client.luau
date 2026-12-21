@@ -142,17 +142,85 @@ local function refreshToolUI()
 		end
 	end
 
-	canBail = (name == "Bucket" and currentWater >= 10)
-	local isExtinguisher = (name == "Extinguisher")
-	actionBtn.Visible = canBail or isExtinguisher
+	local isToolSlot = localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon"
+	canBail = isToolSlot and (name == "Bucket" and currentWater >= 10)
+	local isExtinguisher = isToolSlot and (name == "Extinguisher")
+	local isBucket = isToolSlot and (name == "Bucket")
+	actionBtn.Visible = isToolSlot and (isExtinguisher or isBucket)
 	if isExtinguisher then
-		actionLbl.Text = "SPRAY"
-	elseif canBail then
-		actionLbl.Text = "BAIL [F]"
+		actionLbl.Text = "SPRAY [LMB/F]"
+		actionBtn.BackgroundTransparency = 0
+	elseif isBucket then
+		actionLbl.Text = if canBail then "BAIL [LMB/F]" else "WATER <10%"
+		actionBtn.BackgroundTransparency = if canBail then 0 else 0.45
+	end
+
+	-- Dedicated chunky right-thumb Mobile/Touch Tool Action Button (matches MiniGame & Weapon Fire button!)
+	local mobileBtn = gui:FindFirstChild("Btn_MobileToolAction") :: TextButton?
+	if not mobileBtn then
+		local mb = Instance.new("TextButton")
+		mb.Name = "Btn_MobileToolAction"
+		mb.AnchorPoint = Vector2.new(1, 1)
+		mb.Position = UDim2.new(1, -155, 1, -24)
+		mb.Size = UDim2.fromOffset(124, 124)
+		mb.BackgroundColor3 = UITheme.Colors.GlossOrange
+		mb.Font = Enum.Font.FredokaOne
+		mb.TextSize = 20
+		mb.TextColor3 = Color3.new(1, 1, 1)
+		mb.TextWrapped = true
+		mb.AutoButtonColor = false
+		mb.ZIndex = 12
+		mb.Parent = gui
+		Instance.new("UICorner", mb).CornerRadius = UDim.new(0.5, 0)
+		local st = Instance.new("UIStroke")
+		st.Color = UITheme.Colors.OutlineBlack
+		st.Thickness = 4
+		st.Parent = mb
+		mb.InputBegan:Connect(function(inp: InputObject)
+			if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+				if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
+				local t = localPlayer:GetAttribute("VS05_ActiveTool")
+				if t == "Extinguisher" then
+					localPlayer:SetAttribute("VS05_Spraying", true)
+				elseif t == "Bucket" and canBail then
+					localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
+					bailRemote:FireServer()
+				end
+			end
+		end)
+		mb.InputEnded:Connect(function(inp: InputObject)
+			if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+				if localPlayer:GetAttribute("VS05_Spraying") == true then
+					localPlayer:SetAttribute("VS05_Spraying", false)
+				end
+			end
+		end)
+		mobileBtn = mb
+	end
+	if mobileBtn then
+		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+		local isHelmsman = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+		local showMobile = isTouch and isToolSlot and not inMiniGame and not isHelmsman and (isExtinguisher or isBucket)
+		mobileBtn.Visible = showMobile
+		if showMobile then
+			if isExtinguisher then
+				mobileBtn.Text = "HOLD\nSPRAY"
+				mobileBtn.BackgroundColor3 = Color3.fromRGB(235, 88, 52)
+				mobileBtn.BackgroundTransparency = 0
+			elseif isBucket then
+				mobileBtn.Text = if canBail then "TAP\nBAIL" else "NO\nWATER"
+				mobileBtn.BackgroundColor3 = if canBail then Color3.fromRGB(48, 158, 240) else Color3.fromRGB(92, 108, 128)
+				mobileBtn.BackgroundTransparency = if canBail then 0 else 0.35
+			end
+		end
 	end
 end
 
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(refreshToolUI)
+localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshToolUI)
+localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshToolUI)
+localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(refreshToolUI)
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) == "table" then
 		local prevHasWater = currentWater >= 10
@@ -195,7 +263,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		setModalVisible(false)
 		return
 	end
-	if not processed and canBail and input.KeyCode == Enum.KeyCode.F then
+	if not processed and canBail and (input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1) then
 		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
 		bailRemote:FireServer()
 	end

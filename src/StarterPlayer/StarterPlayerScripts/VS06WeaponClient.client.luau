@@ -75,6 +75,16 @@ local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
 local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
 local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
 
+-- Unify Fire button shape with MiniGame chunky circular action button!
+fireBtn.Size = UDim2.fromOffset(124, 124)
+local fireCorner = fireBtn:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireBtn)
+fireCorner.CornerRadius = UDim.new(0.5, 0)
+local fireFace = fireBtn:FindFirstChild("Face")
+if fireFace and fireFace:IsA("Frame") then
+	local fc = fireFace:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireFace)
+	fc.CornerRadius = UDim.new(0.5, 0)
+end
+
 local disGui = disGuiInst
 local hitMarker = disGui:WaitForChild("HitMarker") :: TextLabel
 local aimCrosshair = disGui:WaitForChild("AimCrosshair") :: Frame
@@ -205,20 +215,21 @@ local function refreshWeaponUI()
 	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 	weaponZone.Visible = isWeapon and isTouch and not inMiniGame
 	if isWeapon and isTouch and not inMiniGame then
-		-- Position WeaponActionZone cleanly LEFT of native TouchGui JumpButton, converting coordinate spaces
-		-- so it never drifts toward the center of the screen under CoreUISafeInsets!
+		-- Anchor cleanly in UIScale-safe right-thumb zone (same exact spot as MiniGame & Mobile Tool button!)
 		weaponZone.AnchorPoint = Vector2.new(1, 1)
+		local uiScale = toolGui:FindFirstChildOfClass("UIScale")
+		local scaleVal = if uiScale and uiScale.Scale > 0.05 then uiScale.Scale else 1.0
 		local tg = playerGui:FindFirstChild("TouchGui")
 		local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
 		local cam = Workspace.CurrentCamera
 		local vpX = if cam then cam.ViewportSize.X else 1280
 		if jb and jb:IsA("GuiObject") and jb.Visible and jb.AbsoluteSize.X > 10 and jb.AbsolutePosition.X > vpX * 0.55 then
 			local guiOrigin = toolGui.AbsolutePosition
-			local relRight = (jb.AbsolutePosition.X - guiOrigin.X) - 12
-			local relBottom = (jb.AbsolutePosition.Y + jb.AbsoluteSize.Y) - guiOrigin.Y
+			local relRight = ((jb.AbsolutePosition.X - guiOrigin.X) - 14) / scaleVal
+			local relBottom = ((jb.AbsolutePosition.Y + jb.AbsoluteSize.Y) - guiOrigin.Y) / scaleVal
 			weaponZone.Position = UDim2.fromOffset(relRight, relBottom)
 		else
-			weaponZone.Position = UDim2.new(1, -110, 1, -24)
+			weaponZone.Position = UDim2.new(1, -155, 1, -24)
 		end
 	end
 	aimCrosshair.Visible = isWeapon and not inMiniGame
@@ -271,34 +282,56 @@ local function fireActiveWeapon()
 	local camPos = cam.CFrame.Position
 	local camDir = cam.CFrame.LookVector
 
-	-- Direct center-screen raycast against active monsters first
+	-- Direct center-screen raycast against active monsters, sea mines, and supply barrels
 	local bestTarget: BasePart? = nil
 	local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
-	if mFolder then
+	local ocRef = Workspace:FindFirstChild("OceanReference")
+	local minesFolder = ocRef and ocRef:FindFirstChild("SeaMines")
+	local barrelsFolder = ocRef and ocRef:FindFirstChild("SupplyBarrels")
+	local includeList: { Instance } = {}
+	if mFolder then table.insert(includeList, mFolder) end
+	if minesFolder then table.insert(includeList, minesFolder) end
+	if barrelsFolder then table.insert(includeList, barrelsFolder) end
+	if #includeList > 0 then
 		local rParams = RaycastParams.new()
 		rParams.FilterType = Enum.RaycastFilterType.Include
-		rParams.FilterDescendantsInstances = { mFolder }
+		rParams.FilterDescendantsInstances = includeList
 		local hit = Workspace:Raycast(camPos, camDir * wDef.RangeStuds, rParams)
 		if hit and hit.Instance:IsA("BasePart") then
 			bestTarget = hit.Instance
 		end
 	end
 
-	-- Fallback Soft Aim-Assist cone
-	if not bestTarget and mFolder then
+	-- Fallback Soft Aim-Assist cone (Monsters + Sea Mines + Supply Barrels)
+	if not bestTarget then
 		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
-		for _, m in ipairs(mFolder:GetChildren()) do
-			local targetPart = getMonsterAimPart(m)
-			if targetPart then
-				local toT = targetPart.Position - camPos
-				local dist = toT.Magnitude
-				if dist <= wDef.RangeStuds and dist > 0.5 then
-					local cosAng = camDir:Dot(toT.Unit)
-					if cosAng > bestCos then
-						bestCos = cosAng
-						bestTarget = targetPart
-					end
+		local function checkCandidate(tp: BasePart?)
+			if not tp then return end
+			local toT = tp.Position - camPos
+			local dist = toT.Magnitude
+			if dist <= wDef.RangeStuds and dist > 0.5 then
+				local cosAng = camDir:Dot(toT.Unit)
+				if cosAng > bestCos then
+					bestCos = cosAng
+					bestTarget = tp
 				end
+			end
+		end
+		if mFolder then
+			for _, m in ipairs(mFolder:GetChildren()) do
+				checkCandidate(getMonsterAimPart(m))
+			end
+		end
+		if minesFolder then
+			for _, m in ipairs(minesFolder:GetChildren()) do
+				local p = if m:IsA("BasePart") then m elseif m:IsA("Model") then (m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")) else nil
+				if p and p.Transparency < 0.9 then checkCandidate(p) end
+			end
+		end
+		if barrelsFolder then
+			for _, b in ipairs(barrelsFolder:GetChildren()) do
+				local p = if b:IsA("BasePart") then b elseif b:IsA("Model") then (b.PrimaryPart or b:FindFirstChildWhichIsA("BasePart")) else nil
+				if p and p.Transparency < 0.9 then checkCandidate(p) end
 			end
 		end
 	end
@@ -330,8 +363,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		reloadRemote:FireServer()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 		fireActiveWeapon()
-	elseif input.UserInputType == Enum.UserInputType.MouseButton2 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
-		isAdsHeld = true
 	end
 end)
 
@@ -427,21 +458,28 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 	local cam = Workspace.CurrentCamera
 
-	-- Smooth Over-the-Shoulder Aim Camera (Humanoid.CameraOffset + FOV zoom)
+	-- Smooth Over-the-Shoulder Aim Camera (Humanoid.CameraOffset + steady FOV without RMB orbit conflict)
 	if hum then
-		local targetOff = if isWeapon then Vector3.new(1.85, 0.55, 0) else Vector3.zero
+		local targetOff = if isWeapon then Vector3.new(1.65, 0.45, 0) else Vector3.zero
 		if (hum.CameraOffset - targetOff).Magnitude > 0.01 then
 			hum.CameraOffset = hum.CameraOffset:Lerp(targetOff, math.min(1, dt * 10))
 		end
+		-- Disable AutoRotate while aiming weapon so Humanoid doesn't fight hrp yaw alignment (fixes spin/jitter!)
+		local shouldFaceCam = isWeapon and char ~= nil and char:GetAttribute("VS01_Ragdolled") ~= true
+		if shouldFaceCam and hum.AutoRotate then
+			hum.AutoRotate = false
+		elseif (not shouldFaceCam) and (not hum.AutoRotate) and tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "" then
+			hum.AutoRotate = true
+		end
 	end
 	if cam and cam.CameraType == Enum.CameraType.Custom and localPlayer:GetAttribute("VS05_Spraying") ~= true then
-		local targetFov = if not isWeapon then 70 elseif isAdsHeld then 52 else 60
+		local targetFov = if isWeapon then 62 else 70
 		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
 			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 10)
 		end
 	end
 
-	-- Face avatar smoothly toward camera aim & tint crosshair GOLD when Soft Aim-Assist locks a monster
+	-- Face avatar smoothly toward camera aim & tint crosshair GOLD when Soft Aim-Assist locks a monster/mine/barrel
 	if isWeapon and cam and hrp and char and char:GetAttribute("VS01_Ragdolled") ~= true then
 		local look = cam.CFrame.LookVector
 		local flat = Vector3.new(look.X, 0, look.Z)
@@ -456,17 +494,28 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if not cachedMonsterFolder or not cachedMonsterFolder.Parent then
 			cachedMonsterFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
 		end
+		local function checkLock(tp: BasePart?): boolean
+			if not tp then return false end
+			local toT = tp.Position - cam.CFrame.Position
+			return toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos
+		end
 		local mFolder = cachedMonsterFolder
 		if mFolder then
 			for _, m in ipairs(mFolder:GetChildren()) do
-				local tp = getMonsterAimPart(m)
-				if tp then
-					local toT = tp.Position - cam.CFrame.Position
-					if toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos then
-						locked = true
-						break
+				if checkLock(getMonsterAimPart(m)) then locked = true; break end
+			end
+		end
+		if not locked then
+			local ocRef = Workspace:FindFirstChild("OceanReference")
+			for _, subName in ipairs({ "SeaMines", "SupplyBarrels" }) do
+				local sub = ocRef and ocRef:FindFirstChild(subName)
+				if sub then
+					for _, item in ipairs(sub:GetChildren()) do
+						local p = if item:IsA("BasePart") then item elseif item:IsA("Model") then (item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart")) else nil
+						if p and p.Transparency < 0.9 and checkLock(p) then locked = true; break end
 					end
 				end
+				if locked then break end
 			end
 		end
 		local c = if locked then UITheme.Colors.GlossGold else UITheme.Colors.White

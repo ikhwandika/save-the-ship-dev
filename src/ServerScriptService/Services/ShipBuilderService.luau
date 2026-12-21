@@ -515,6 +515,7 @@ function ShipBuilderService.BuildVessel(): Model
 
 	local model = Instance.new("Model")
 	model.Name = ShipConfig.VesselName
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 
 	local baseCF = ShipConfig.StartCFrame
 	local partsToWeld: { BasePart } = {}
@@ -682,11 +683,11 @@ function ShipBuilderService.BuildVessel(): Model
 	lightsFolder.Name = "ShipLights"
 	lightsFolder.Parent = model
 	for _, lightSpec in ipairs({
-		{ Name = "LowerFwdLight", Offset = CFrame.new(0, 10.5, -34), Range = 42, Brightness = 0.65 },
-		{ Name = "LowerMidLight", Offset = CFrame.new(0, 10.5, 0), Range = 40, Brightness = 0.55 },
-		{ Name = "LowerAftLight", Offset = CFrame.new(0, 10.5, 44), Range = 42, Brightness = 0.65 },
-		{ Name = "DeckhouseLight", Offset = CFrame.new(0, 23.0, 6), Range = 32, Brightness = 0.35 },
-		{ Name = "BridgeLight", Offset = CFrame.new(0, 33.5, -6), Range = 28, Brightness = 0.35 },
+		{ Name = "LowerFwdLight", Offset = CFrame.new(0, 10.5, -34), Range = 28, Brightness = 0.55 },
+		{ Name = "LowerMidLight", Offset = CFrame.new(0, 10.5, 0), Range = 28, Brightness = 0.50 },
+		{ Name = "LowerAftLight", Offset = CFrame.new(0, 10.5, 44), Range = 28, Brightness = 0.55 },
+		{ Name = "DeckhouseLight", Offset = CFrame.new(0, 23.0, 6), Range = 26, Brightness = 0.32 },
+		{ Name = "BridgeLight", Offset = CFrame.new(0, 33.5, -6), Range = 24, Brightness = 0.32 },
 	}) do
 		local lp = createPart({
 			Name = lightSpec.Name,
@@ -701,7 +702,8 @@ function ShipBuilderService.BuildVessel(): Model
 		local pl = Instance.new("PointLight")
 		pl.Range = lightSpec.Range
 		pl.Brightness = lightSpec.Brightness
-		pl.Color = Color3.fromRGB(255, 236, 198)
+		pl.Shadows = true
+		pl.Color = Color3.fromRGB(255, 232, 190)
 		pl.Parent = lp
 		table.insert(partsToWeld, lp)
 	end
@@ -949,7 +951,9 @@ function ShipBuilderService.BuildVessel(): Model
 end
 
 function ShipBuilderService.EnsureBuilt(): Model
-	ShipBuilderService.BuildOceanReference()
+	if not Workspace:FindFirstChild("OceanReference") then
+		ShipBuilderService.BuildOceanReference()
+	end
 	local existing = Workspace:FindFirstChild(ShipConfig.VesselName)
 	if existing and existing:IsA("Model") and existing.PrimaryPart then
 		return existing

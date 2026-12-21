@@ -406,6 +406,9 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	if processed then
 		return
 	end
+	if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		return
+	end
 	if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.F then
 			mouseHeld = true
@@ -513,7 +516,8 @@ end
 RunService.RenderStepped:Connect(function(dt: number)
 	local char = localPlayer.Character
 	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
-	local isSpraying = (char ~= nil) and (tool == "Extinguisher")
+	local slotIsTool = localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon"
+	local isSpraying = slotIsTool and (char ~= nil) and (tool == "Extinguisher")
 		and (localPlayer:GetAttribute("VS05_Spraying") == true)
 		and (char:GetAttribute("VS01_Ragdolled") ~= true)
 
@@ -531,12 +535,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- Smooth Over-the-Shoulder FOV zoom when spraying Extinguisher
+	-- Smooth Over-the-Shoulder FOV zoom ONLY while spraying Extinguisher (never fights Weapon/Sprint FOV!)
 	local cam = Workspace.CurrentCamera
-	if cam and cam.CameraType == Enum.CameraType.Custom then
-		local targetFov = if isSpraying then 58 else baseFov
-		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
-			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 8)
+	if cam and cam.CameraType == Enum.CameraType.Custom and slotIsTool then
+		if isSpraying then
+			if math.abs(cam.FieldOfView - 58) > 0.15 then
+				cam.FieldOfView = cam.FieldOfView + (58 - cam.FieldOfView) * math.min(1, dt * 8)
+			end
+		elseif wasSpraying then
+			cam.FieldOfView = baseFov
 		end
 	end
 

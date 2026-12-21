@@ -190,7 +190,7 @@ function HullFloodingService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastBailAt[player] = now
-		if ToolRoleService.GetPlayerTool(player) ~= "Bucket" then
+		if player:GetAttribute("VS06_ActiveSlot") == "Weapon" or ToolRoleService.GetPlayerTool(player) ~= "Bucket" then
 			return
 		end
 		local bailAmt = ShipConfig.BucketBailAmount * 2
@@ -385,6 +385,7 @@ end
 
 function HullFloodingService.Reset()
 	_waterLevel = 0
+	_lastVisualWaterLevel = -1
 	_pumpTimeLeft = 0
 	_pumpBlocked = false
 	_pumpBlockReason = ""

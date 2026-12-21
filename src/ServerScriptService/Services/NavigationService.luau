@@ -267,6 +267,11 @@ function NavigationService.AttachVessel(vessel: Model)
 		return
 	end
 	_helmPart = helm
+	for _, old in ipairs(helm:GetChildren()) do
+		if old:IsA("ProximityPrompt") and old.Name == "HelmPrompt" then
+			old:Destroy()
+		end
+	end
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "HelmPrompt"
@@ -815,18 +820,33 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Reef Sonar Scanner (< 95 studs ahead of bow) for Captain Warning
+		-- Enhanced Forward Sonar Scanner (< 110 studs ahead along ship heading) for Reefs, Sea Mines, & Cliffs
 		local reefWarnDir = 0
-		local closestAhead = 95
-		for _, reef in ipairs(RouteCourse.Reefs) do
-			local dzAhead = _z - reef.Z -- positive when reef is ahead (-Z)
-			if dzAhead > 18 and dzAhead < closestAhead then
-				local dxSide = reef.X - _x
-				if math.abs(dxSide) < (reef.Radius + 28) then
-					closestAhead = dzAhead
-					-- If reef is on left (dxSide <= 0), warn -1 (steer right); if right, warn +1 (steer left)
-					reefWarnDir = if dxSide <= 0 then -1 else 1
+		local closestAhead = 110
+		local yawRad = math.rad(_headingDeg)
+		local fwdX, fwdZ = -math.sin(yawRad), -math.cos(yawRad)
+		local rightX, rightZ = math.cos(yawRad), -math.sin(yawRad)
+		local function scanCircle(ox: number, oz: number, radius: number)
+			local dx = ox - _x
+			local dz = oz - _z
+			local ahead = dx * fwdX + dz * fwdZ
+			if ahead > 18 and ahead < closestAhead then
+				local side = dx * rightX + dz * rightZ
+				if math.abs(side) < (radius + 26) then
+					closestAhead = ahead
+					reefWarnDir = if side <= 0 then -1 else 1
 				end
+			end
+		end
+		for _, reef in ipairs(RouteCourse.Reefs) do
+			scanCircle(reef.X, reef.Z, reef.Radius)
+		end
+		for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
+			scanCircle(obs.X, obs.Z, obs.Radius)
+		end
+		for _, mine in ipairs(RouteCourse.SeaMines) do
+			if not _detonatedMines[mine.Id] then
+				scanCircle(mine.X, mine.Z, mine.Radius + 4)
 			end
 		end
 		workspace:SetAttribute("VS08_ReefWarnDir", reefWarnDir)

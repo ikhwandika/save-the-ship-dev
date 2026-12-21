@@ -143,6 +143,16 @@ local function placeCharacterOnDeck(player: Player, character: Model)
 		if not hrp.Parent or player.Character ~= character then
 			return
 		end
+		-- If PONR / Sinking is active, never teleport respawning player onto sunken hull
+		if LifeboatPONRService.IsActive() then
+			hrp.Anchored = true
+			character:PivotTo(CFrame.new(hrp.Position.X, ShipConfig.OceanY + 2.0, hrp.Position.Z))
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			return
+		end
+		pcall(function()
+			player:RequestStreamAroundAsync(ShipConfig.StartCFrame.Position)
+		end)
 		hrp.Anchored = false
 		character:PivotTo(ShipPhysicsRagdollService.GetDeckSpawnCFrame(slot))
 		hrp.AssemblyLinearVelocity = ShipPhysicsRagdollService.GetShipLinearVelocity()
@@ -212,15 +222,34 @@ function VoyageSessionService.StartRound()
 	DisasterEventService.AttachVessel(vessel)
 	DisasterEventService.Reset()
 	PacingDirectorService.Reset()
+	-- Anchor all live players BEFORE destroying the lifeboat/resetting ship so nobody drops into ocean void!
+	for _, player in ipairs(Players:GetPlayers()) do
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			hrp.Anchored = true
+			hrp.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
+
 	LifeboatPONRService.AttachVessel(vessel)
 	LifeboatPONRService.Reset(_roundId)
 	ShipPhysicsRagdollService.ResetShipTransform()
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		ShipPhysicsRagdollService.RecoverRagdoll(player)
-		if player.Character then
-			placeCharacterOnDeck(player, player.Character)
-		end
+		task.spawn(function()
+			local char = player.Character
+			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+			local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+			if not char or not hrp or not hum or hum.Health <= 0 then
+				-- Player died in void while waiting on Newspaper -> force clean respawn on deck!
+				pcall(function()
+					player:LoadCharacter()
+				end)
+			else
+				placeCharacterOnDeck(player, char)
+			end
+		end)
 	end
 
 	local castOffLogged = false

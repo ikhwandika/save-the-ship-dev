@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -58,10 +59,10 @@ local function refreshStormTimer()
 	if not (stormPill and stormLabel) then
 		return
 	end
-	local secLeft = math.max(0, math.floor((tonumber(workspace:GetAttribute("VS08_StormTimeLeft")) or 600) + 0.5))
+	local secLeft = math.max(0, math.floor((tonumber(workspace:GetAttribute("VS08_StormTimeLeft")) or 450) + 0.5))
 	local mins = math.floor(secLeft / 60)
 	local secs = secLeft % 60
-	stormLabel.Text = string.format("STORM %02d:%02d", mins, secs)
+	stormLabel.Text = Localization.T("STORM_TIMER", mins, secs)
 	if secLeft <= 60 then
 		stormLabel.TextColor3 = Color3.fromRGB(255, 86, 86)
 	elseif secLeft <= 180 then
@@ -71,7 +72,7 @@ local function refreshStormTimer()
 	end
 	if forecastLabel then
 		local fc = tostring(workspace:GetAttribute("VS08_VoyageForecast") or "VOYAGE")
-		forecastLabel.Text = fc
+		forecastLabel.Text = Localization.T(fc)
 	end
 end
 
@@ -79,17 +80,18 @@ workspace:GetAttributeChangedSignal("VS08_StormTimeLeft"):Connect(refreshStormTi
 workspace:GetAttributeChangedSignal("VS08_VoyageForecast"):Connect(refreshStormTimer)
 refreshStormTimer()
 
-stateRemote.OnClientEvent:Connect(function(snap)
-	if type(snap) ~= "table" then
-		return
-	end
+local latestSnap: { [string]: any }? = nil
+
+local function renderShipStatus()
+	local snap = latestSnap
+	if not snap then return end
 	local pct = math.clamp(snap.ProgressPct or 0, 0, 100)
 	local lane = tostring(snap.LaneName or "BAY")
 	local salvageCount = snap.SalvageCount or 0
 	local salvageScore = snap.SalvageScore or 0
 
 	if snap.Phase == "DOCKED" then
-		zoneLabel.Text = "DOCKED • READY TO CAST OFF"
+		zoneLabel.Text = Localization.T("DOCKED_READY")
 	else
 		zoneLabel.Text = string.format("%s  •  %d%%", lane, pct)
 	end
@@ -99,7 +101,7 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	local anchorDown = workspace:GetAttribute("VS08_AnchorDropped") == true
 	if anchorDown then
 		autoBadge.Visible = true
-		autoBadge.Text = "ANCHOR DROPPED"
+		autoBadge.Text = Localization.T("ANCHOR_DROPPED")
 	else
 		autoBadge.Visible = false
 	end
@@ -107,49 +109,67 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	if snap.Phase == "ARRIVED" or snap.Arrived == true then
 		arrivalBanner.Visible = true
 		local dockGrade = tostring(workspace:GetAttribute("VS08_DockingGrade") or "")
-		local gradeTag = if dockGrade == "SMOOTH" then "SMOOTH BERTH! (+200)" elseif dockGrade == "CRASH" then "CRASH DOCKED! (+50)" else "HARBOR REACHED!"
-		arrivalLbl.Text = string.format("%s  •  Salvage: %d (%d)", gradeTag, salvageCount, salvageScore)
+		local gradeTag = if dockGrade == "SMOOTH"
+			then Localization.T("SMOOTH_BERTH")
+			elseif dockGrade == "CRASH" then Localization.T("CRASH_DOCKED")
+			else Localization.T("HARBOR_REACHED")
+		arrivalLbl.Text = Localization.T("SALVAGE_SUMMARY", gradeTag, salvageCount, salvageScore)
 	else
 		arrivalBanner.Visible = false
 	end
 
-	local myTool = tostring(localPlayer:GetAttribute("VS05_EquippedTool") or "")
+	-- Fixed attribute name: VS05_ActiveTool (was typo VS05_EquippedTool!) + clear localized labels
+	local myTool = tostring(localPlayer:GetAttribute("VS05_ActiveTool") or "")
 	local pumpOn = snap.PumpActive == true
 	local water = math.clamp(snap.WaterLevel or 0, 0, 100)
 	local leaks = snap.ActiveBreaches or 0
 	local critical = snap.FloodCritical == true
 	if critical then
-		waterVal.Text = string.format("%d%% ! • BAIL / PUMP!", water)
+		waterVal.Text = Localization.T("WATER_CRIT", water)
 	elseif water >= 20 and not pumpOn then
-		waterVal.Text = string.format("%d%% • START PUMP", water)
+		waterVal.Text = Localization.T("WATER_PUMP", water)
 	else
-		waterVal.Text = string.format("%d%%", water)
+		waterVal.Text = Localization.T("WATER_OK", water)
 	end
 	waterVal.TextColor3 = if critical then UITheme.Colors.GlossRed else UITheme.Colors.White
 
-	salvVal.Text = tostring(salvageCount)
+	salvVal.Text = Localization.T("LOOT_COUNT", salvageCount)
 
 	local fires = snap.ActiveFires or 0
 	fireRow.Visible = fires > 0
 	fireVal.Text = if myTool == "Extinguisher"
-		then string.format("%d FIRE! • SPRAY [F]", fires)
-		else string.format("%d FIRE! • GRAB EXTINGUISHER", fires)
+		then Localization.T("FIRE_HAVE", fires)
+		else Localization.T("FIRE_GRAB", fires)
 
 	leakRow.Visible = leaks > 0
 	leakVal.Text = if myTool == "Hammer"
-		then string.format("%d LEAK • PATCH BELOW", leaks)
-		else string.format("%d LEAK • GRAB HAMMER", leaks)
+		then Localization.T("LEAK_HAVE", leaks)
+		else Localization.T("LEAK_GRAB", leaks)
 
 	local elecBad = snap.ElectricalFailed == true
 	local engBad = snap.EngineFailed == true
 	powerRow.Visible = elecBad or engBad
 	if elecBad and engBad then
-		powerVal.Text = if myTool == "Wrench" then "ENG+PWR • FIX BELOW" else "ENG+PWR • GRAB WRENCH"
+		powerVal.Text = if myTool == "Wrench" then Localization.T("ENG_PWR_HAVE") else Localization.T("ENG_PWR_GRAB")
 	elseif elecBad then
-		powerVal.Text = if myTool == "Wrench" then "PWR OFF • FIX PANEL" else "PWR OFF • GRAB WRENCH"
+		powerVal.Text = if myTool == "Wrench" then Localization.T("PWR_HAVE") else Localization.T("PWR_GRAB")
 	elseif engBad then
-		powerVal.Text = if myTool == "Wrench" then "ENG FAIL • FIX BOILER" else "ENG FAIL • GRAB WRENCH"
+		powerVal.Text = if myTool == "Wrench" then Localization.T("ENG_HAVE") else Localization.T("ENG_GRAB")
 	end
+end
+
+stateRemote.OnClientEvent:Connect(function(snap)
+	if type(snap) ~= "table" then
+		return
+	end
+	latestSnap = snap
+	renderShipStatus()
+end)
+
+localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(renderShipStatus)
+Localization.OnChanged(function()
+	refreshStormTimer()
+	renderShipStatus()
 end)
 
 -- PUBG-Style Horizontal Compass Tape (scrolling 0..360° + cardinal labels + Harbor waypoint!)
@@ -191,7 +211,14 @@ if pubgTape then
 	RunService.RenderStepped:Connect(function()
 		local cam = Workspace.CurrentCamera
 		if not cam then return end
-		local look = cam.CFrame.LookVector
+		if not cachedShipRoot or not cachedShipRoot.Parent then
+			local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+			cachedShipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+		end
+		-- Use Ship Heading when helming so camera orbit doesn't spin the navigation compass!
+		local look = if (cachedShipRoot and localPlayer:GetAttribute("VS02_IsHelmsman") == true)
+			then cachedShipRoot.CFrame.LookVector
+			else cam.CFrame.LookVector
 		local heading = (math.deg(math.atan2(look.X, -look.Z)) + 360) % 360
 		local pxPerDeg = 3.2
 

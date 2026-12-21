@@ -122,7 +122,7 @@ local rainPart: Part? = nil
 local rainEmitter: ParticleEmitter? = nil
 local currentWeather = "Clear"
 
--- Ship Emergency Deck Floodlights (auto-activated during Storm & Abyssal Boss so deck & Kraken pop!)
+-- Ship Marine Searchlights (SpotLights aimed OUTWARD onto dark sea & Kraken, plus gentle deck work lights — zero glare!)
 local function setShipFloodlights(enabled: boolean)
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	if not (vessel and vessel:IsA("Model")) then return end
@@ -136,29 +136,56 @@ local function setShipFloodlights(enabled: boolean)
 	folder.Name = "VS06_ShipFloodlights"
 	folder.Parent = vessel
 
-	local mounts = {
-		{ Pos = Vector3.new(0, 26, -24), Color = Color3.fromRGB(255, 226, 170), Range = 72, Bright = 1.8 },
-		{ Pos = Vector3.new(-24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 62, Bright = 1.5 },
-		{ Pos = Vector3.new(24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 62, Bright = 1.5 },
-		{ Pos = Vector3.new(0, 24, 28), Color = Color3.fromRGB(255, 218, 160), Range = 66, Bright = 1.4 },
+	-- 1. Outward Marine Sea Searchlights (illuminate ocean & Kraken without blinding the deck!)
+	local searchlights = {
+		{ Name = "BowSearchlight", CF = CFrame.new(0, 26, -60) * CFrame.Angles(math.rad(-14), 0, 0), Face = Enum.NormalId.Front, Angle = 62, Range = 60, Bright = 3.2, Color = Color3.fromRGB(220, 238, 255) },
+		{ Name = "PortSearchlight", CF = CFrame.new(-26, 22, -16) * CFrame.Angles(0, 0, math.rad(16)), Face = Enum.NormalId.Left, Angle = 68, Range = 60, Bright = 2.8, Color = Color3.fromRGB(205, 232, 255) },
+		{ Name = "StbdSearchlight", CF = CFrame.new(26, 22, -16) * CFrame.Angles(0, 0, math.rad(-16)), Face = Enum.NormalId.Right, Angle = 68, Range = 60, Bright = 2.8, Color = Color3.fromRGB(205, 232, 255) },
 	}
-	for i, m in ipairs(mounts) do
+	for _, s in ipairs(searchlights) do
 		local lamp = Instance.new("Part")
-		lamp.Name = "FloodLamp_" .. tostring(i)
+		lamp.Name = s.Name
 		lamp.Size = Vector3.new(1.2, 1.2, 1.2)
 		lamp.Transparency = 1
 		lamp.Anchored = true
 		lamp.CanCollide = false
 		lamp.CanQuery = false
-		lamp.CFrame = root.CFrame * CFrame.new(m.Pos)
-		lamp:SetAttribute("LocalOffset", m.Pos)
+		lamp.CFrame = root.CFrame * s.CF
+		lamp:SetAttribute("LocalCFrame", s.CF)
+		lamp.Parent = folder
+
+		local sl = Instance.new("SpotLight")
+		sl.Face = s.Face
+		sl.Angle = s.Angle
+		sl.Range = s.Range
+		sl.Brightness = s.Bright
+		sl.Color = s.Color
+		sl.Shadows = true
+		sl.Parent = lamp
+	end
+
+	-- 2. Subtle Warm Deck Lanterns (just enough to see crew & stations without flashbanging white superstructure)
+	local deckLanterns = {
+		{ Name = "DeckLanternBow", CF = CFrame.new(0, 22, -32), Range = 28, Bright = 0.42 },
+		{ Name = "DeckLanternStern", CF = CFrame.new(0, 22, 34), Range = 28, Bright = 0.42 },
+	}
+	for _, d in ipairs(deckLanterns) do
+		local lamp = Instance.new("Part")
+		lamp.Name = d.Name
+		lamp.Size = Vector3.new(1, 1, 1)
+		lamp.Transparency = 1
+		lamp.Anchored = true
+		lamp.CanCollide = false
+		lamp.CanQuery = false
+		lamp.CFrame = root.CFrame * d.CF
+		lamp:SetAttribute("LocalCFrame", d.CF)
 		lamp.Parent = folder
 
 		local pl = Instance.new("PointLight")
-		pl.Color = m.Color
-		pl.Range = m.Range
-		pl.Brightness = m.Bright
-		pl.Shadows = false
+		pl.Color = Color3.fromRGB(255, 222, 170)
+		pl.Range = d.Range
+		pl.Brightness = d.Bright
+		pl.Shadows = true
 		pl.Parent = lamp
 	end
 end
@@ -384,7 +411,9 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 	end
 	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
 	if bloom then
-		TweenService:Create(bloom, ti, { Intensity = if mode == "Clear" then 0.38 else 0.48 }):Play()
+		-- Keep Bloom subtle so white cabin walls & deck NEVER flashbang during Storm/Kraken!
+		bloom.Threshold = 1.85
+		TweenService:Create(bloom, ti, { Intensity = if mode == "Clear" then 0.06 else 0.11 }):Play()
 	end
 end
 
@@ -1178,15 +1207,20 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Keep Ship Emergency Floodlights locked to the moving vessel
+	-- Keep Ship Marine Searchlights & Lanterns locked to the moving vessel
 	if vessel and root then
 		local floods = vessel:FindFirstChild("VS06_ShipFloodlights")
 		if floods then
 			for _, lamp in ipairs(floods:GetChildren()) do
 				if lamp:IsA("BasePart") then
-					local off = lamp:GetAttribute("LocalOffset")
-					if typeof(off) == "Vector3" then
-						lamp.CFrame = root.CFrame * CFrame.new(off)
+					local lcf = lamp:GetAttribute("LocalCFrame")
+					if typeof(lcf) == "CFrame" then
+						lamp.CFrame = root.CFrame * lcf
+					else
+						local off = lamp:GetAttribute("LocalOffset")
+						if typeof(off) == "Vector3" then
+							lamp.CFrame = root.CFrame * CFrame.new(off)
+						end
 					end
 				end
 			end
@@ -1284,8 +1318,9 @@ RunService.RenderStepped:Connect(function()
 			end
 			if cachedJumpBtn then
 				local p, s = cachedJumpBtn.AbsolutePosition, cachedJumpBtn.AbsoluteSize
+				local guiOrigin = disGui.AbsolutePosition
 				braceBtn.AnchorPoint = Vector2.new(1, 1)
-				braceBtn.Position = UDim2.fromOffset(p.X + s.X, p.Y - 14)
+				braceBtn.Position = UDim2.fromOffset((p.X - guiOrigin.X) + s.X, (p.Y - guiOrigin.Y) - 14)
 			end
 		end
 	end
@@ -1369,8 +1404,8 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Camera shake on Kraken roar/slam, Lightning strike, Rogue Wave impact
-	if now < shakeEndAt and cam then
+	-- Camera shake on Kraken roar/slam, Lightning strike, Rogue Wave impact (translation-only on Custom camera)
+	if now < shakeEndAt and cam and cam.CameraType == Enum.CameraType.Custom then
 		local decay = math.clamp((shakeEndAt - now) / 0.6, 0, 1)
 		local a = shakeAmp * decay
 		cam.CFrame = cam.CFrame * CFrame.new(

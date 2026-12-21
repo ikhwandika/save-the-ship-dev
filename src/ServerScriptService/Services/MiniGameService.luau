@@ -35,11 +35,11 @@ local _lastBudgetAt: { [Player]: number } = {}
 local _stateRemote: RemoteEvent? = nil
 
 local STEP_LIMITS: { [StationKind]: { MinInterval: number, MaxPerSec: number, Burst: number } } = {
-	Patch = { MinInterval = 0.22, MaxPerSec = 44, Burst = 28 },
-	Electrical = { MinInterval = 0.22, MaxPerSec = 44, Burst = 28 },
-	Engine = { MinInterval = 0.14, MaxPerSec = 48, Burst = 24 },
-	Pump = { MinInterval = 0.14, MaxPerSec = 48, Burst = 24 },
-	Fire = { MinInterval = 0.20, MaxPerSec = 46, Burst = 25 },
+	Patch = { MinInterval = 0.24, MaxPerSec = 24, Burst = 18 },
+	Electrical = { MinInterval = 0.24, MaxPerSec = 24, Burst = 18 },
+	Engine = { MinInterval = 0.20, MaxPerSec = 24, Burst = 14 },
+	Pump = { MinInterval = 0.20, MaxPerSec = 24, Burst = 14 },
+	Fire = { MinInterval = 0.22, MaxPerSec = 26, Burst = 16 },
 }
 
 local function sendState(player: Player, payload: { [string]: any })
@@ -72,22 +72,22 @@ end
 local function computeGain(kind: StationKind, quality: string): number
 	if quality == "Perfect" then
 		if kind == "Patch" or kind == "Electrical" then
-			return 28
+			return 18
 		end
-		return 24
+		return 16
 	elseif quality == "Tick" then
-		return 13
+		return 9
 	elseif quality == "TurboTick" then
-		return 20
+		return 14
 	end
 	if kind == "Patch" or kind == "Electrical" then
-		return if quality == "Good" then 20 else 12
+		return if quality == "Good" then 13 else 8
 	elseif kind == "Engine" or kind == "Pump" then
-		return if quality == "Good" then 18 else 10
+		return if quality == "Good" then 12 else 7
 	elseif kind == "Fire" then
-		return 25
+		return 14
 	end
-	return 20
+	return 12
 end
 
 function MiniGameService.Init(remotesFolder: Folder)

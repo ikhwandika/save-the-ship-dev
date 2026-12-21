@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -42,6 +43,16 @@ local gfxBtn = buttonList:WaitForChild("Btn_LowGfx") :: TextButton
 local sfxBtn = buttonList:WaitForChild("Btn_SfxVol") :: TextButton
 local openBtn = routeGui:WaitForChild("Btn_Settings") :: TextButton
 
+-- Create Language Toggle (EN / ID) cleanly inside ButtonList using the same Stud style
+local langBtn = buttonList:FindFirstChild("Btn_Language") :: TextButton?
+if not langBtn then
+	local cloned = sfxBtn:Clone()
+	cloned.Name = "Btn_Language"
+	cloned.LayoutOrder = (sfxBtn.LayoutOrder or 4) + 1
+	cloned.Parent = buttonList
+	langBtn = cloned
+end
+
 -- Wire explicit Gamepad focus chain inside modal
 shakeBtn.NextSelectionDown = flashBtn
 flashBtn.NextSelectionUp = shakeBtn
@@ -49,8 +60,15 @@ flashBtn.NextSelectionDown = gfxBtn
 gfxBtn.NextSelectionUp = flashBtn
 gfxBtn.NextSelectionDown = sfxBtn
 sfxBtn.NextSelectionUp = gfxBtn
-sfxBtn.NextSelectionDown = closeBtn
-closeBtn.NextSelectionUp = sfxBtn
+if langBtn then
+	sfxBtn.NextSelectionDown = langBtn
+	langBtn.NextSelectionUp = sfxBtn
+	langBtn.NextSelectionDown = closeBtn
+	closeBtn.NextSelectionUp = langBtn
+else
+	sfxBtn.NextSelectionDown = closeBtn
+	closeBtn.NextSelectionUp = sfxBtn
+end
 
 local function bindStudMotion(btn: TextButton, lipPx: number)
 	local face = btn:FindFirstChild("Face")
@@ -89,6 +107,9 @@ bindStudMotion(shakeBtn, 5)
 bindStudMotion(flashBtn, 5)
 bindStudMotion(gfxBtn, 5)
 bindStudMotion(sfxBtn, 5)
+if langBtn then
+	bindStudMotion(langBtn, 5)
+end
 
 local shakeLevels = { 1.0, 0.5, 0.0 }
 local shakeIdx = 1
@@ -142,32 +163,44 @@ local function applySettings()
 	end
 
 	if shakeVal > 0 then
-		styleStudButton(shakeBtn, string.format("CAMERA SHAKE: %d%%", math.floor(shakeVal * 100)),
+		styleStudButton(shakeBtn, Localization.T("SET_SHAKE_PCT", math.floor(shakeVal * 100)),
 			UITheme.Colors.GlossBlue, UITheme.Colors.GlossBlueBot, UITheme.Colors.GlossBlueDark)
 	else
-		styleStudButton(shakeBtn, "CAMERA SHAKE: OFF", SLATE_TOP, SLATE_BOT, SLATE_LIP)
+		styleStudButton(shakeBtn, Localization.T("SET_SHAKE_OFF"), SLATE_TOP, SLATE_BOT, SLATE_LIP)
 	end
 
 	if reduceFlashing then
-		styleStudButton(flashBtn, "REDUCE FLASHING: ON",
+		styleStudButton(flashBtn, Localization.T("SET_FLASH_ON"),
 			UITheme.Colors.GlossGreen, UITheme.Colors.GlossGreenBot, UITheme.Colors.GlossGreenDark)
 	else
-		styleStudButton(flashBtn, "REDUCE FLASHING: OFF", SLATE_TOP, SLATE_BOT, SLATE_LIP)
+		styleStudButton(flashBtn, Localization.T("SET_FLASH_OFF"), SLATE_TOP, SLATE_BOT, SLATE_LIP)
 	end
 
 	if lowSettings then
-		styleStudButton(gfxBtn, "LOW GRAPHICS: ON",
+		styleStudButton(gfxBtn, Localization.T("SET_GFX_ON"),
 			UITheme.Colors.GlossGreen, UITheme.Colors.GlossGreenBot, UITheme.Colors.GlossGreenDark)
 	else
-		styleStudButton(gfxBtn, "LOW GRAPHICS: OFF", SLATE_TOP, SLATE_BOT, SLATE_LIP)
+		styleStudButton(gfxBtn, Localization.T("SET_GFX_OFF"), SLATE_TOP, SLATE_BOT, SLATE_LIP)
 	end
 
 	if sfxVol > 0 then
-		styleStudButton(sfxBtn, string.format("SFX VOLUME: %d%%", math.floor(sfxVol * 100)),
+		styleStudButton(sfxBtn, Localization.T("SET_SFX_PCT", math.floor(sfxVol * 100)),
 			UITheme.Colors.GlossOrange, UITheme.Colors.GlossOrangeBot, UITheme.Colors.GlossOrangeDark)
 	else
-		styleStudButton(sfxBtn, "SFX VOLUME: MUTED", SLATE_TOP, SLATE_BOT, SLATE_LIP)
+		styleStudButton(sfxBtn, Localization.T("SET_SFX_MUTE"), SLATE_TOP, SLATE_BOT, SLATE_LIP)
 	end
+
+	if langBtn then
+		styleStudButton(langBtn, Localization.T("SET_LANG"),
+			UITheme.Colors.GlossBlue, UITheme.Colors.GlossBlueBot, UITheme.Colors.GlossBlueDark)
+	end
+end
+
+if langBtn then
+	langBtn.Activated:Connect(function()
+		Localization.ToggleLang()
+		applySettings()
+	end)
 end
 
 local function setOpen(open: boolean)

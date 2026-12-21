@@ -78,6 +78,7 @@ function ToolRoleService.Init(remotesFolder: Folder)
 			return
 		end
 		setPlayerTool(player, toolName)
+		player:SetAttribute("VS06_ActiveSlot", "Tool")
 		if _rackStateRemote then
 			_rackStateRemote:FireClient(player, false)
 		end

@@ -984,32 +984,34 @@ local function buildModeUI(kind: string)
 			g.Parent = plank
 		end
 
-		-- Generate 6 well-spaced random positions inside plank
-		local spots: { Vector2 } = {}
-		local tries = 0
-		while #spots < cfg.NailCount and tries < 120 do
-			tries += 1
-			local cand = Vector2.new(math.random(12, 88) / 100, math.random(20, 80) / 100)
-			local ok = true
-			for _, ex in ipairs(spots) do
-				local dx = (cand.X - ex.X) * 364
-				local dy = (cand.Y - ex.Y) * 150
-				if math.sqrt(dx * dx + dy * dy) < 62 then
-					ok = false
-					break
-				end
-			end
-			if ok then table.insert(spots, cand) end
+		-- Jittered 3x2 grid (6 guaranteed non-overlapping spots, shuffled randomly!)
+		local cells = {
+			Vector2.new(0.18, 0.30),
+			Vector2.new(0.50, 0.30),
+			Vector2.new(0.82, 0.30),
+			Vector2.new(0.18, 0.70),
+			Vector2.new(0.50, 0.70),
+			Vector2.new(0.82, 0.70),
+		}
+		for i = #cells, 2, -1 do
+			local j = math.random(1, i)
+			cells[i], cells[j] = cells[j], cells[i]
 		end
-		while #spots < cfg.NailCount do
-			local idx = #spots + 1
-			table.insert(spots, Vector2.new(0.14 + (idx - 1) * 0.14, if idx % 2 == 0 then 0.68 else 0.32))
+		local spots: { Vector2 } = {}
+		for i = 1, cfg.NailCount do
+			local base = cells[((i - 1) % #cells) + 1]
+			local jx = (math.random(-5, 5) / 100)
+			local jy = (math.random(-6, 6) / 100)
+			table.insert(spots, Vector2.new(math.clamp(base.X + jx, 0.12, 0.88), math.clamp(base.Y + jy, 0.22, 0.78)))
 		end
 
 		local function refreshNails()
 			for i, n in ipairs(nailButtons) do
 				local showRing = (i == nailActiveIdx and n.Hits == 1)
 				n.Ring.Visible = showRing
+				n.Btn.ZIndex = if i == nailActiveIdx then 16 else 12
+				n.Head.ZIndex = if i == nailActiveIdx then 17 else 13
+				n.Ring.ZIndex = if i == nailActiveIdx then 16 else 12
 				if n.Hits >= cfg.HitsPerNail then
 					n.Head.Size = UDim2.fromOffset(18, 18)
 					n.Head.BackgroundColor3 = Color3.fromRGB(82, 92, 108)
@@ -1036,11 +1038,7 @@ local function buildModeUI(kind: string)
 
 		local function tapNail(idx: number)
 			local n = nailButtons[idx]
-			if not n or n.Hits >= cfg.HitsPerNail then return end
-			if idx ~= nailActiveIdx then
-				fireSoftMiss("Slip", "BENT NAIL! SLIP!")
-				return
-			end
+			if not n or n.Hits >= cfg.HitsPerNail or idx ~= nailActiveIdx then return end
 			if n.Hits == 0 then
 				n.Hits = 1
 				nailRingScale = 1.0

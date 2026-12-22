@@ -67,86 +67,36 @@ local function createPromptUI(pr: ProximityPrompt, inputType: Enum.ProximityProm
 		return
 	end
 
-	local bb = Instance.new("BillboardGui")
+	local promptTemplate = playerGui:FindFirstChild("VS08_CustomPromptTemplate")
+	if not (promptTemplate and promptTemplate:IsA("BillboardGui")) then
+		return
+	end
+
+	local bb = promptTemplate:Clone()
 	bb.Name = "VS08_CustomPrompt"
 	bb.Adornee = adornee
-	bb.Size = UDim2.fromOffset(210, 52)
-	bb.StudsOffset = Vector3.new(0, 2.2, 0)
-	bb.AlwaysOnTop = true
-	bb.Active = true
-	bb.ResetOnSpawn = false
+	bb.Enabled = true
 	bb.Parent = playerGui
 
-	local card = Instance.new("TextButton")
-	card.Name = "Card"
-	card.Size = UDim2.fromScale(1, 1)
-	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.BorderSizePixel = 0
-	card.Text = ""
-	card.AutoButtonColor = false
-	card.Parent = bb
-	card.BackgroundColor3 = UITheme.Colors.PanelBody
-	card.BackgroundTransparency = 0.06
-	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
-	UITheme.AddStroke(card, UITheme.Colors.GlossGold, 2.5)
-	UITheme.AddStudTile(card, 24, 0.92)
-
-	local scale = Instance.new("UIScale")
+	local card = bb:WaitForChild("Card") :: TextButton
+	local scale = card:WaitForChild("CardScale") :: UIScale
 	scale.Scale = 0.65
-	scale.Parent = card
 	TweenService:Create(scale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 
-	-- Animated Hold Fill Bar along bottom edge
-	local holdTrack = Instance.new("Frame")
-	holdTrack.Size = UDim2.new(1, -12, 0, 4)
-	holdTrack.AnchorPoint = Vector2.new(0.5, 1)
-	holdTrack.Position = UDim2.new(0.5, 0, 1, -4)
-	holdTrack.BackgroundColor3 = Color3.fromRGB(36, 44, 62)
-	holdTrack.BorderSizePixel = 0
-	holdTrack.Parent = card
-	Instance.new("UICorner", holdTrack).CornerRadius = UDim.new(1, 0)
-	local holdFill = Instance.new("Frame")
+	local holdTrack = card:WaitForChild("HoldTrack") :: Frame
+	local holdFill = holdTrack:WaitForChild("HoldFill") :: Frame
 	holdFill.Size = UDim2.fromScale(0, 1)
-	holdFill.BackgroundColor3 = UITheme.Colors.GlossGold
-	holdFill.BorderSizePixel = 0
-	holdFill.Parent = holdTrack
-	Instance.new("UICorner", holdFill).CornerRadius = UDim.new(1, 0)
 
-	-- Key Badge (Left)
-	local keyBox = Instance.new("Frame")
-	keyBox.Size = UDim2.fromOffset(34, 34)
-	keyBox.AnchorPoint = Vector2.new(0, 0.5)
-	keyBox.Position = UDim2.new(0, 8, 0.5, -2)
-	keyBox.BackgroundColor3 = UITheme.Colors.GlossGoldBot
-	keyBox.BorderSizePixel = 0
-	keyBox.Parent = card
-	Instance.new("UICorner", keyBox).CornerRadius = UDim.new(0, 8)
-	UITheme.AddStroke(keyBox, UITheme.Colors.OutlineBlack, 2)
-
+	local keyBox = card:WaitForChild("KeyBox") :: Frame
+	local keyLbl = keyBox:WaitForChild("KeyLabel") :: TextLabel
 	local keyText = if inputType == Enum.ProximityPromptInputType.Touch or isTouchInput()
 		then "TAP"
 		else (pr.KeyboardKeyCode.Name ~= "Unknown" and pr.KeyboardKeyCode.Name or "E")
-	local keyLbl = UITheme.MakeOutlinedText(keyBox, keyText, if #keyText > 1 then 11 else 18, UITheme.Colors.White, 2)
-	keyLbl.Size = UDim2.fromScale(1, 1)
+	keyLbl.Text = keyText
+	keyLbl.TextSize = if #keyText > 1 then 11 else 18
 
-	-- Action + Object Labels
-	local actLbl = UITheme.MakeOutlinedText(card, "", 15, UITheme.Colors.White, 2)
-	actLbl.Size = UDim2.new(1, -56, 0, 20)
-	actLbl.Position = UDim2.fromOffset(48, 6)
-	actLbl.TextXAlignment = Enum.TextXAlignment.Left
-	actLbl.TextTruncate = Enum.TextTruncate.AtEnd
-
-	local objLbl = Instance.new("TextLabel")
-	objLbl.Size = UDim2.new(1, -56, 0, 14)
-	objLbl.Position = UDim2.fromOffset(48, 26)
-	objLbl.BackgroundTransparency = 1
-	objLbl.Font = UITheme.Fonts.Body
-	objLbl.TextSize = 11
-	objLbl.TextColor3 = UITheme.Colors.MutedSlate
-	objLbl.TextXAlignment = Enum.TextXAlignment.Left
-	objLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	objLbl.Parent = card
+	local actLbl = card:WaitForChild("ActionLabel") :: TextLabel
+	local objLbl = card:WaitForChild("ObjectLabel") :: TextLabel
 
 	local function refreshText()
 		local origAct = pr:GetAttribute("VS08_OrigAction")

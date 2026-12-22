@@ -191,17 +191,21 @@ ctrlCol.Parent = mapFrame
 
 local ctrlList = Instance.new("UIListLayout")
 ctrlList.FillDirection = Enum.FillDirection.Vertical
+ctrlList.SortOrder = Enum.SortOrder.LayoutOrder
 ctrlList.Padding = UDim.new(0, 6)
 ctrlList.HorizontalAlignment = Enum.HorizontalAlignment.Center
 ctrlList.Parent = ctrlCol
 
 local zoomInBtn = UITheme.MakeGlossyButton("Btn_ZoomIn", "+", "Blue", UDim2.fromOffset(40, 40), 22)
+zoomInBtn.LayoutOrder = 1
 zoomInBtn.ZIndex = 10
 zoomInBtn.Parent = ctrlCol
 local zoomOutBtn = UITheme.MakeGlossyButton("Btn_ZoomOut", "-", "Blue", UDim2.fromOffset(40, 40), 22)
+zoomOutBtn.LayoutOrder = 2
 zoomOutBtn.ZIndex = 10
 zoomOutBtn.Parent = ctrlCol
-local centerBtn = UITheme.MakeGlossyButton("Btn_Center", "⌖", "Gold", UDim2.fromOffset(40, 40), 20)
+local centerBtn = UITheme.MakeGlossyButton("Btn_Center", "◎", "Gold", UDim2.fromOffset(40, 40), 20)
+centerBtn.LayoutOrder = 3
 centerBtn.ZIndex = 10
 centerBtn.Parent = ctrlCol
 

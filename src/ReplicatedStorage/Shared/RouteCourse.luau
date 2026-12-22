@@ -379,7 +379,7 @@ function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDe
 							local maxY = d.Position.Y + d.Size.Y * 0.5
 							if minY <= 18 and maxY >= -6 then
 								local sx, sz = d.Size.X, d.Size.Z
-								if math.abs(sx - sz) <= 6 and sx <= 180 then
+								if math.abs(sx - sz) <= 10 and sx <= 280 then
 									table.insert(circles, {
 										Id = d.Name,
 										X = d.Position.X,

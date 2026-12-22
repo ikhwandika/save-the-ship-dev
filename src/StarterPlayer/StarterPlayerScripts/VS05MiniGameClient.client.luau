@@ -1,10 +1,10 @@
 --!strict
--- VS05MiniGameClient: Frameless Violence-District/Doors/Pressure Repair Mini-Games
---   + Free-Look 360 Camera + Walk-Away Cancel + Real 3D Station VFX & Physical Feedback!
---   1. Engine     -> Frameless Center-Screen Circular Skill Check (appears ONLY on "DING!") + Passive Progress
---   2. Patch      -> 5-Nail Wood Plank (Click/Tap Glowing Nail or [SPACE]; never soft-locks!)
---   3. Electrical -> 4-Breaker Whack-a-Switch (Click/Tap Green Breaker or [1-4]; NO Space auto-cheat!)
---   4. Pump       -> Hollow-Rim Pressure Valve Hold & Release (Hold to Crank, Release before Red)
+-- VS05MiniGameClient: Frameless Repair Mini-Games per Owner /grill-me spec:
+--   • NO close button (walk away > 0.28s to cancel & flee Crabs/Waves instantly)
+--   • Engine     -> 220x220 Violence District Skill Check (15-18s), Miss = 1.2s shock stun + exit prompt
+--   • Electrical -> Asymmetric Monitor (3-step code) + 4 Neutral Breakers (1-4), Miss = 1.2s stun + exit prompt
+--   • Patch      -> 6 random nails on wood plank, click/tap each 2x (NO Space shortcut!)
+--   • Pump       -> Hybrid Circular Crank (touch/mouse drag + Scroll Wheel + alternating Q/E)
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
@@ -36,13 +36,19 @@ local lastPulseAt = 0
 local lastStepAt = 0
 local walkAwayAccum = 0
 
+-- Stun state (Engine & Electrical Miss = 1.2s shock stun!)
+local stunnedUntil = 0
+local savedStunWalk: number? = nil
+local savedStunJumpP: number? = nil
+local savedStunJumpH: number? = nil
+
 -- Game-Feel state (Free-Look 360 stays enabled!)
 local trauma = 0
 local shakeClock = 0
 local flashOverlayAlpha = 0
 local flashOverlayColor = Color3.fromRGB(255, 255, 255)
 
--- Engine (Frameless Circular Skill Check) state
+-- Engine (220x220 Circular Skill Check) state
 local engState: "Wait" | "Warn" | "Active" = "Wait"
 local engTimer = 1.6
 local engPassiveAcc = 0.0
@@ -54,26 +60,28 @@ local engArcSegments: { { Frame: Frame, Deg: number } } = {}
 local engNeedlePivot: Frame? = nil
 local engRingStroke: UIStroke? = nil
 
--- Patch (5-Nail Board) state
+-- Patch (6 Random Nails, 2x click/tap each) state
+local nailButtons: { { Btn: TextButton, Head: Frame, Glow: UIStroke, Hits: number } } = {}
 local nailActiveIdx = 1
-local nailRingScale = 1.0
-local nailSpeed = 0.88
-local nailButtons: { { Btn: TextButton, Ring: Frame, Stroke: UIStroke, Head: Frame, Done: boolean } } = {}
 
--- Electrical (4-Breaker Whack-a-Switch) state
-local elecActiveIdx = 1
-local elecTimeLeft = 1.6
-local elecWindowMax = 1.6
-local elecSpawnedAt = 0.0
-local elecBreakers: { { Btn: TextButton, Handle: Frame, Led: Frame, TimerFill: Frame } } = {}
+-- Electrical (Asymmetric Monitor + 4 Neutral Breakers) state
+local elecSeq: { number } = {}
+local elecSeqStep = 1
+local elecStepTimeLeft = 2.2
+local elecStepSpawnAt = 0.0
+local elecSlotLbls: { TextLabel } = {}
+local elecSlotFrames: { Frame } = {}
+local elecTimerFill: Frame? = nil
 
--- Pump (Pressure Valve Hold & Release) state
-local pumpHold = false
-local pumpPressure = 0.16
+-- Pump (Hybrid Circular Crank) state
+local pumpRpm = 0.14
 local pumpWheelAngle = 0.0
 local pumpTickAcc = 0.0
 local pumpSweetStreak = 0
 local pumpJamUntil = 0.0
+local pumpDragging = false
+local pumpLastAng = 0.0
+local pumpLastKey = ""
 local uiPumpWheel: Frame? = nil
 local uiPumpNeedle: Frame? = nil
 local uiPumpLbl: TextLabel? = nil
@@ -88,7 +96,6 @@ local screenGui = screenGuiInst
 UIManager.RegisterScreenGui(screenGui)
 
 local flashFrame = screenGui:WaitForChild("HazardFlash") :: Frame
--- Hide legacy bulky opaque box so 90%+ of screen stays open & frameless!
 local legacyWidget = screenGui:FindFirstChild("DiegeticRepairWidget")
 if legacyWidget and legacyWidget:IsA("GuiObject") then
 	legacyWidget.Visible = false
@@ -102,7 +109,7 @@ local function isMobileTouch(): boolean
 	return UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
--- === CLEAN FRAMELESS HUD (Violence District / DBD Style) ===
+-- === CLEAN FRAMELESS HUD (NO CLOSE BUTTON — Walk Away to Cancel!) ===
 local oldClean = screenGui:FindFirstChild("FramelessRepairRoot")
 if oldClean then oldClean:Destroy() end
 
@@ -113,25 +120,25 @@ rootGui.BackgroundTransparency = 1
 rootGui.BorderSizePixel = 0
 rootGui.Parent = screenGui
 
--- 1. Sleek Slim Progress Bar at Bottom-Center (no bulky opaque card!)
+-- 1. Slim Progress Bar at Bottom-Center
 local progWrap = Instance.new("Frame")
 progWrap.Name = "SlimProgressWrap"
-progWrap.Size = UDim2.fromOffset(320, 44)
+progWrap.Size = UDim2.fromOffset(320, 48)
 progWrap.AnchorPoint = Vector2.new(0.5, 1)
 progWrap.Position = UDim2.new(0.5, 0, 1, -86)
 progWrap.BackgroundTransparency = 1
 progWrap.ZIndex = 10
 progWrap.Parent = rootGui
 
-local titleLabel = UITheme.MakeOutlinedText(progWrap, "REPAIR 0%", 15, UITheme.Colors.White, 2.5)
-titleLabel.Size = UDim2.new(1, -34, 0, 22)
+local titleLabel = UITheme.MakeOutlinedText(progWrap, "REPAIR 0%", 14, UITheme.Colors.White, 2.5)
+titleLabel.Size = UDim2.new(1, 0, 0, 20)
 titleLabel.Position = UDim2.fromOffset(0, 0)
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.TextXAlignment = Enum.TextXAlignment.Center
 titleLabel.ZIndex = 11
 
 local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, -34, 0, 12)
-barBg.Position = UDim2.fromOffset(0, 26)
+barBg.Size = UDim2.new(1, 0, 0, 12)
+barBg.Position = UDim2.fromOffset(0, 23)
 barBg.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
 barBg.BackgroundTransparency = 0.20
 barBg.BorderSizePixel = 0
@@ -148,41 +155,30 @@ barFill.ZIndex = 11
 barFill.Parent = barBg
 Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
 
-local closeBtn = Instance.new("TextButton")
-closeBtn.Name = "Btn_CancelClean"
-closeBtn.Size = UDim2.fromOffset(28, 28)
-closeBtn.AnchorPoint = Vector2.new(1, 0.5)
-closeBtn.Position = UDim2.new(1, 0, 0.5, 4)
-closeBtn.BackgroundColor3 = UITheme.Colors.GlossRedBot
-closeBtn.BorderSizePixel = 0
-closeBtn.Font = UITheme.Fonts.Display
-closeBtn.Text = "X"
-closeBtn.TextSize = 15
-closeBtn.TextColor3 = UITheme.Colors.White
-closeBtn.ZIndex = 12
-closeBtn.Parent = progWrap
-Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(1, 0)
-UITheme.AddStroke(closeBtn, UITheme.Colors.OutlineBlack, 2.2)
+local cancelHint = UITheme.MakeOutlinedText(progWrap, Localization.T("MG_WALK_CANCEL"), 10, Color3.fromRGB(190, 206, 228), 1.8)
+cancelHint.Size = UDim2.new(1, 0, 0, 12)
+cancelHint.Position = UDim2.fromOffset(0, 37)
+cancelHint.ZIndex = 11
 
--- 2. Frameless Floating Stage (holds active mode visual cleanly with zero opaque background box!)
+-- 2. Frameless Floating Stage (wide enough for 220x220 dial & asymmetric monitor)
 local stageWrap = Instance.new("Frame")
 stageWrap.Name = "FramelessStage"
-stageWrap.Size = UDim2.fromOffset(360, 180)
+stageWrap.Size = UDim2.fromOffset(390, 240)
 stageWrap.AnchorPoint = Vector2.new(0.5, 0.5)
-stageWrap.Position = UDim2.new(0.5, 0, 0.54, 0)
+stageWrap.Position = UDim2.new(0.5, 0, 0.52, 0)
 stageWrap.BackgroundTransparency = 1
 stageWrap.BorderSizePixel = 0
 stageWrap.ZIndex = 10
 stageWrap.Parent = rootGui
 local stageScale = Instance.new("UIScale")
 stageScale.Parent = stageWrap
-local baseStagePos = UDim2.new(0.5, 0, 0.54, 0)
+local baseStagePos = UDim2.new(0.5, 0, 0.52, 0)
 
--- 3. Dedicated Mobile Action Button (ONLY shown for Engine Skill Check & Pump Hold!)
+-- 3. Dedicated Mobile Action Button (ONLY shown for Engine Skill Check!)
 local mobileActionBtn, mobileActionLbl = UITheme.MakeGlossyButton(
 	"Btn_MobileMiniGameAction",
 	"HIT!",
-	"Orange",
+	"Blue",
 	UDim2.fromOffset(132, 132),
 	24
 )
@@ -191,123 +187,112 @@ mobileActionBtn.Position = UDim2.new(1, -26, 1, -26)
 mobileActionBtn.ZIndex = 20
 mobileActionBtn.Visible = false
 mobileActionBtn.Parent = screenGui
-local mobileBtnFace = mobileActionBtn:FindFirstChild("Face") :: Frame?
-local mobileBtnGrad = if mobileBtnFace then mobileBtnFace:FindFirstChildOfClass("UIGradient") else nil
 local mobileBtnCorner = mobileActionBtn:FindFirstChildOfClass("UICorner")
 if mobileBtnCorner then mobileBtnCorner.CornerRadius = UDim.new(0.5, 0) end
+local mobileBtnFace = mobileActionBtn:FindFirstChild("Face") :: Frame?
 if mobileBtnFace then
 	local fc = mobileBtnFace:FindFirstChildOfClass("UICorner")
 	if fc then fc.CornerRadius = UDim.new(0.5, 0) end
 end
-
-local MOBILE_PALETTE_RAMPS: { [string]: { Top: Color3, Bot: Color3, Bevel: Color3 } } = {
-	Green = { Top = UITheme.Colors.GlossGreen, Bot = UITheme.Colors.GlossGreenBot, Bevel = UITheme.Colors.GlossGreenDark },
-	Orange = { Top = UITheme.Colors.GlossOrange, Bot = UITheme.Colors.GlossOrangeBot, Bevel = UITheme.Colors.GlossOrangeDark },
-	Blue = { Top = UITheme.Colors.GlossBlue, Bot = UITheme.Colors.GlossBlueBot, Bevel = UITheme.Colors.GlossBlueDark },
-	Gold = { Top = UITheme.Colors.GlossGold, Bot = UITheme.Colors.GlossGoldBot, Bevel = UITheme.Colors.GlossGoldDark },
-}
 
 local function popStageScale(peak: number)
 	stageScale.Scale = peak
 	TweenService:Create(stageScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 end
 
-local function setMobileBtnStyle(text: string, palette: UITheme.GlossyColor)
-	mobileActionLbl.Text = Localization.TranslateText(text)
-	local ramp = MOBILE_PALETTE_RAMPS[palette]
-	if ramp then
-		mobileActionBtn.BackgroundColor3 = ramp.Bevel
-		if mobileBtnGrad then mobileBtnGrad.Color = ColorSequence.new(ramp.Top, ramp.Bot) end
-	end
-end
-
 local function spawnPopText(text: string, color: Color3, textSize: number?)
 	local pop = UITheme.MakeOutlinedText(screenGui, Localization.TranslateText(text), textSize or 24, color, 3.2)
-	pop.Size = UDim2.fromOffset(300, 42)
+	pop.Size = UDim2.fromOffset(320, 42)
 	pop.AnchorPoint = Vector2.new(0.5, 0.5)
-	pop.Position = UDim2.new(0.5, math.random(-24, 24), 0.40, 0)
+	pop.Position = UDim2.new(0.5, math.random(-22, 22), 0.36, 0)
 	pop.ZIndex = 18
 	local sc = Instance.new("UIScale")
 	sc.Scale = 0.45
 	sc.Parent = pop
 	TweenService:Create(sc, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.15 }):Play()
-	TweenService:Create(pop, TweenInfo.new(0.72, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+	TweenService:Create(pop, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Position = pop.Position + UDim2.fromOffset(0, -48),
 		TextTransparency = 1,
 	}):Play()
-	task.delay(0.75, function()
+	task.delay(0.78, function()
 		if pop.Parent then pop:Destroy() end
 	end)
 end
 
--- === REAL 3D STATION VFX & PHYSICAL FEEDBACK ===
-local function spawnStationBurst(colorA: Color3, colorB: Color3, count: number, speedMin: number, speedMax: number, sizeStart: number)
-	local part = activeStationPart
+-- === REAL 3D STATION VFX & 1.2s SHOCK STUN ===
+local function spawnStationBurst(part: BasePart?, colorA: Color3, colorB: Color3, count: number, speedMin: number, speedMax: number, sizeStart: number)
 	if not (part and part.Parent) then return end
 	local att = Instance.new("Attachment")
-	att.Position = Vector3.new(0, 1.5, 0)
+	att.Position = Vector3.new(0, 1.6, 0)
 	att.Parent = part
 	local pe = Instance.new("ParticleEmitter")
 	pe.Color = ColorSequence.new(colorA, colorB)
 	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, sizeStart), NumberSequenceKeypoint.new(1, 0) })
-	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
-	pe.Lifetime = NumberRange.new(0.35, 0.75)
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(0.4, 0.85)
 	pe.Speed = NumberRange.new(speedMin, speedMax)
-	pe.SpreadAngle = Vector2.new(65, 65)
+	pe.SpreadAngle = Vector2.new(70, 70)
 	pe.Acceleration = Vector3.new(0, -18, 0)
 	pe.Parent = att
 	pe:Emit(count)
-	task.delay(0.95, function()
+	task.delay(1.0, function()
 		if att.Parent then att:Destroy() end
 	end)
 end
 
-local function applyPhysicalFeedback(kind: string, isMiss: boolean)
+local function applyShockStun(duration: number, stationPart: BasePart?, isElectric: boolean)
 	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if not (char and hum and hrp) then return end
 
-	if kind == "Engine" then
-		if isMiss then
-			spawnStationBurst(Color3.fromRGB(245, 250, 255), Color3.fromRGB(190, 205, 220), 42, 16, 30, 2.2)
-			if hrp and activeStationPart then
-				local away = hrp.Position - activeStationPart.Position
-				local flat = Vector3.new(away.X, 0, away.Z)
-				local dir = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(0, 0, 1)
-				hrp.AssemblyLinearVelocity += dir * 18 + Vector3.new(0, 8, 0)
-			end
-		else
-			spawnStationBurst(Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 110, 30), 22, 10, 22, 0.45)
-		end
-	elseif kind == "Patch" then
-		if isMiss then
-			spawnStationBurst(Color3.fromRGB(160, 225, 255), Color3.fromRGB(70, 160, 230), 26, 12, 24, 0.9)
-		else
-			spawnStationBurst(Color3.fromRGB(185, 130, 72), Color3.fromRGB(115, 76, 40), 16, 8, 18, 0.55)
-			if activeStationPart then
-				local scaleMult = math.clamp(1 - (progress / 100) * 0.75, 0.25, 1)
-				for _, d in ipairs(activeStationPart:GetDescendants()) do
-					if d:IsA("ParticleEmitter") then
-						d.Rate = math.max(8, math.floor(45 * scaleMult))
-					end
-				end
-			end
-		end
-	elseif kind == "Electrical" then
-		if isMiss then
-			spawnStationBurst(Color3.fromRGB(120, 235, 255), Color3.fromRGB(40, 140, 255), 34, 14, 28, 0.65)
-			if hrp then
-				hrp.AssemblyLinearVelocity += Vector3.new(0, 14, 0)
-			end
-		else
-			spawnStationBurst(Color3.fromRGB(140, 255, 180), Color3.fromRGB(60, 220, 120), 14, 8, 16, 0.4)
-		end
-	elseif kind == "Pump" then
-		if isMiss then
-			spawnStationBurst(Color3.fromRGB(255, 180, 120), Color3.fromRGB(200, 210, 220), 30, 12, 24, 1.4)
-		else
-			spawnStationBurst(Color3.fromRGB(160, 230, 255), Color3.fromRGB(230, 248, 255), 14, 10, 18, 0.75)
+	if os.clock() >= stunnedUntil then
+		savedStunWalk = hum.WalkSpeed
+		savedStunJumpP = hum.JumpPower
+		savedStunJumpH = hum.JumpHeight
+	end
+	stunnedUntil = os.clock() + duration
+	hum.WalkSpeed = 0
+	hum.JumpPower = 0
+	hum.JumpHeight = 0
+
+	-- Visual shock recoil: pushback on Engine blast, mini-jolt jump on Electrical zap!
+	if isElectric then
+		hrp.AssemblyLinearVelocity += Vector3.new(0, 16, 0)
+	elseif stationPart then
+		local away = hrp.Position - stationPart.Position
+		local flat = Vector3.new(away.X, 0, away.Z)
+		local dir = if flat.Magnitude > 0.1 then flat.Unit else Vector3.new(0, 0, 1)
+		hrp.AssemblyLinearVelocity += dir * 20 + Vector3.new(0, 9, 0)
+	end
+
+	-- Play brief flinch/brace pose while stunned
+	local anims = ReplicatedStorage:FindFirstChild("Animations")
+	local flinch = anims and anims:FindFirstChild("Anim_Brace_Hold")
+	local animator = hum:FindFirstChildOfClass("Animator")
+	local track: AnimationTrack? = nil
+	if animator and flinch and flinch:IsA("Animation") then
+		local ok, tr = pcall(function() return animator:LoadAnimation(flinch) end)
+		if ok and tr then
+			tr.Priority = Enum.AnimationPriority.Action3
+			tr:Play(0.05)
+			track = tr
 		end
 	end
+
+	task.delay(duration, function()
+		if track and track.IsPlaying then
+			track:Stop(0.15)
+		end
+		if os.clock() >= stunnedUntil - 0.05 and hum.Parent then
+			hum.WalkSpeed = savedStunWalk or 16
+			hum.JumpPower = savedStunJumpP or 50
+			hum.JumpHeight = savedStunJumpH or 7.2
+			savedStunWalk = nil
+			savedStunJumpP = nil
+			savedStunJumpH = nil
+		end
+	end)
 end
 
 local needToastGuiInst = playerGui:WaitForChild("VS05_NeedToolToastHUD", 15)
@@ -342,25 +327,26 @@ end
 
 local MODE_TIPS: { [string]: string } = {
 	Engine = "WATCH FOR SKILL CHECK!",
-	Patch = "TAP GLOWING NAIL",
-	Electrical = "PRESS [1-4] OR CLICK",
-	Pump = "HOLD & RELEASE BEFORE RED",
+	Patch = "HAMMER EACH NAIL 2X",
+	Electrical = "FOLLOW MONITOR [1-4]",
+	Pump = "SPIN WHEEL / [Q][E]",
 }
 
 local function refreshHeader()
 	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
 	local comboTxt = if comboStreak >= 2 then string.format(" x%d!", comboStreak) else ""
-	local tip = Localization.TranslateText(MODE_TIPS[activeKind] or "PRESS [SPACE / CLICK]")
+	local tip = Localization.TranslateText(MODE_TIPS[activeKind] or "")
 	local kindLabel = if Localization.GetLang() == "id" then "PERBAIKI" else string.upper(activeKind)
 	titleLabel.Text = string.format("%s %d%%%s • %s", kindLabel, math.floor(progress + 0.5), comboTxt, tip)
+	cancelHint.Text = Localization.T("MG_WALK_CANCEL")
 end
 
 local function fireStep(q: string, silent: boolean?)
 	local now = os.clock()
 	if not silent then
-		if now - lastStepAt < 0.06 then return end
+		if now - lastStepAt < 0.05 then return end
 		lastStepAt = now
-		if now - lastPulseAt >= 0.12 then
+		if now - lastPulseAt >= 0.10 then
 			lastPulseAt = now
 			localPlayer:SetAttribute("VS05_ToolPulse", activeKind .. "|" .. tostring(now))
 		end
@@ -377,83 +363,67 @@ local function fireStep(q: string, silent: boolean?)
 	comboStreak += 1
 	progress = math.min(99, progress + gain)
 	refreshHeader()
-	applyPhysicalFeedback(activeKind, false)
+
+	if activeKind == "Engine" then
+		spawnStationBurst(activeStationPart, Color3.fromRGB(255, 220, 90), Color3.fromRGB(255, 110, 30), 22, 10, 22, 0.45)
+	elseif activeKind == "Patch" then
+		spawnStationBurst(activeStationPart, Color3.fromRGB(185, 130, 72), Color3.fromRGB(115, 76, 40), if q == "NailFull" then 20 else 10, 8, 18, 0.5)
+		if activeStationPart then
+			local scaleMult = math.clamp(1 - (progress / 100) * 0.80, 0.20, 1)
+			for _, d in ipairs(activeStationPart:GetDescendants()) do
+				if d:IsA("ParticleEmitter") then
+					d.Rate = math.max(6, math.floor(45 * scaleMult))
+				end
+			end
+		end
+	elseif activeKind == "Electrical" then
+		spawnStationBurst(activeStationPart, Color3.fromRGB(140, 255, 180), Color3.fromRGB(60, 220, 120), 12, 8, 16, 0.35)
+	elseif activeKind == "Pump" then
+		spawnStationBurst(activeStationPart, Color3.fromRGB(160, 230, 255), Color3.fromRGB(230, 248, 255), 14, 10, 18, 0.70)
+	end
 
 	if q == "Great" then
-		addTrauma(0.38)
+		addTrauma(0.36)
 		popStageScale(1.12)
 		triggerFlash(UITheme.Colors.GlossGold, 0.20)
 		local s = Sfx.play("ui_perfect", nil, 0.02)
-		if s then s.PlaybackSpeed = math.min(1.55, 1.15 + (comboStreak - 1) * 0.07) end
+		if s then s.PlaybackSpeed = math.min(1.55, 1.2 + (comboStreak - 1) * 0.06) end
 		spawnPopText(Localization.T("MG_POP_GREAT", gain), UITheme.Colors.GlossGold, 26)
-	elseif q == "FastFlip" then
+	elseif q == "SeqFast" then
+		addTrauma(0.24)
+		popStageScale(1.09)
+		local s = Sfx.play("breaker_flip", nil, 0.02)
+		if s then s.PlaybackSpeed = 1.28 end
+		spawnPopText(Localization.T("MG_POP_FAST", gain), UITheme.Colors.GlossGold, 24)
+	elseif q == "NailHalf" then
+		addTrauma(0.14)
+		popStageScale(1.05)
+		local s = Sfx.play("hammer_hit", nil, 0.02)
+		if s then s.PlaybackSpeed = 0.95 end
+		spawnPopText(Localization.T("MG_POP_HALF"), UITheme.Colors.GlossOrange, 20)
+	elseif q == "NailFull" then
 		addTrauma(0.26)
 		popStageScale(1.10)
-		local s = Sfx.play("breaker_flip", nil, 0.02)
-		if s then s.PlaybackSpeed = 1.25 end
-		spawnPopText(Localization.T("MG_POP_FAST", gain), UITheme.Colors.GlossGold, 24)
-	elseif q == "Perfect" then
-		addTrauma(0.30)
-		popStageScale(1.10)
-		local s = Sfx.play("ui_perfect", nil, 0.02)
-		if s then s.PlaybackSpeed = math.min(1.5, 1.0 + (comboStreak - 1) * 0.09) end
-		spawnPopText(Localization.T("MG_POP_BULLSEYE", comboStreak, gain), UITheme.Colors.GlossGold, 24)
-	elseif q == "Good" then
+		local s = Sfx.play("hammer_hit", nil, 0.02)
+		if s then s.PlaybackSpeed = math.min(1.45, 1.15 + (comboStreak - 1) * 0.05) end
+		spawnPopText(Localization.T("MG_POP_NAILED", gain), UITheme.Colors.GlossGreen, 23)
+	elseif q == "Good" or q == "SeqStep" then
 		addTrauma(0.18)
 		popStageScale(1.06)
 		local s = Sfx.play(if activeKind == "Electrical" then "breaker_flip" else "ui_perfect", nil, 0.02)
-		if s then s.PlaybackSpeed = math.min(1.35, 0.96 + (comboStreak - 1) * 0.06) end
+		if s then s.PlaybackSpeed = math.min(1.35, 0.98 + (comboStreak - 1) * 0.05) end
 		spawnPopText(Localization.T("MG_POP_GOOD", gain), UITheme.Colors.GlossGreen, 22)
 	elseif q == "TurboTick" then
-		addTrauma(0.16)
+		addTrauma(0.15)
 		popStageScale(1.06)
-		local s = Sfx.play("ui_perfect", nil, 0.02)
-		if s then s.PlaybackSpeed = math.min(1.45, 1.0 + comboStreak * 0.05) end
-		spawnPopText(Localization.T("MG_POP_TURBO", comboStreak, gain), UITheme.Colors.GlossGold, 22)
+		spawnPopText(Localization.T("MG_POP_TURBO", comboStreak, gain), UITheme.Colors.GlossGold, 21)
 	else
 		addTrauma(0.10)
 		popStageScale(1.04)
-		spawnPopText(Localization.T("MG_POP_LOCKED", gain), UITheme.Colors.GlossGreen, 20)
+		spawnPopText(Localization.T("MG_POP_LOCKED", gain), UITheme.Colors.GlossGreen, 19)
 	end
 
 	stepRemote:FireServer("Hit", q)
-end
-
-local function fireMiss(reason: string, isSevere: boolean?, customPop: string?)
-	local now = os.clock()
-	if now - lastStepAt < 0.10 then return end
-	lastStepAt = now
-	comboStreak = 0
-	popStageScale(0.90)
-	addTrauma(if isSevere then 0.72 else 0.44)
-	applyPhysicalFeedback(activeKind, true)
-
-	if activeKind == "Engine" then
-		triggerFlash(Color3.fromRGB(255, 228, 200), 0.42)
-		Sfx.play("engine_explode", nil, 0.05)
-		spawnPopText(customPop or "STEAM BLAST!", UITheme.Colors.GlossRed, 25)
-	elseif activeKind == "Patch" then
-		triggerFlash(Color3.fromRGB(80, 195, 255), 0.28)
-		local s = Sfx.play("ui_click", nil, 0.04)
-		if s then s.PlaybackSpeed = 0.55 end
-		spawnPopText(customPop or "SPLASH! MISS!", UITheme.Colors.GlossBlue, 23)
-	elseif activeKind == "Electrical" then
-		triggerFlash(Color3.fromRGB(96, 226, 255), 0.36)
-		local s = Sfx.play("breaker_flip", nil, 0.04)
-		if s then s.PlaybackSpeed = 0.62 end
-		spawnPopText(customPop or "WRONG BREAKER!", UITheme.Colors.GlossBlue, 23)
-	else
-		triggerFlash(Color3.fromRGB(255, 196, 86), 0.26)
-		local s = Sfx.play("ui_click", nil, 0.04)
-		if s then s.PlaybackSpeed = 0.50 end
-		spawnPopText(customPop or "VALVE JAMMED!", UITheme.Colors.GlossOrange, 23)
-	end
-
-	localPlayer:SetAttribute("VS05_ToolPulse", "Miss|" .. activeKind .. "|" .. tostring(now))
-	local penalty = if isSevere then MiniGameConfig.MissPenalty.Overheat else MiniGameConfig.MissPenalty.Normal
-	progress = math.max(0, progress - penalty)
-	refreshHeader()
-	stepRemote:FireServer("Miss", reason)
 end
 
 local function clearStage()
@@ -464,19 +434,138 @@ local function clearStage()
 	end
 	table.clear(engArcSegments)
 	table.clear(nailButtons)
-	table.clear(elecBreakers)
+	table.clear(elecSlotLbls)
+	table.clear(elecSlotFrames)
 	engDialWrap = nil
 	engDialScale = nil
 	engNeedlePivot = nil
 	engRingStroke = nil
+	elecTimerFill = nil
 	uiPumpWheel = nil
 	uiPumpNeedle = nil
 	uiPumpLbl = nil
+	pumpDragging = false
 end
 
 local activePrimaryAction: (() -> ())? = nil
-local activeHoldChanged: ((boolean) -> ())? = nil
 local activeNumberKey: ((number) -> ())? = nil
+local jumpSinkBound = false
+
+local function setJumpLocked(locked: boolean)
+	local char = localPlayer.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if hum and os.clock() >= stunnedUntil then
+		if locked then
+			hum.JumpPower = 0
+			hum.JumpHeight = 0
+			hum.Jump = false
+		else
+			hum.JumpPower = 50
+			hum.JumpHeight = 7.2
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+		end
+	end
+
+	-- Only show bottom-right mobile button for Engine Skill Check!
+	mobileActionBtn.Visible = locked and isMobileTouch() and (activeKind == "Engine")
+
+	if locked and activeKind == "Engine" and not jumpSinkBound then
+		jumpSinkBound = true
+		ContextActionService:BindActionAtPriority(
+			"VS05_MinigameJumpSink",
+			function(_name: string, state: Enum.UserInputState, _input: InputObject)
+				if state == Enum.UserInputState.Begin and activePrimaryAction then
+					activePrimaryAction()
+				end
+				return Enum.ContextActionResult.Sink
+			end,
+			false,
+			Enum.ContextActionPriority.High.Value + 50,
+			Enum.KeyCode.Space,
+			Enum.KeyCode.ButtonA
+		)
+	elseif (not locked or activeKind ~= "Engine") and jumpSinkBound then
+		jumpSinkBound = false
+		ContextActionService:UnbindAction("VS05_MinigameJumpSink")
+	end
+end
+
+local function setRepairCameraFocus(active: boolean)
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	if localPlayer:GetAttribute("VS07_CutsceneActive") == true or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
+		return
+	end
+	TweenService:Create(cam, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		FieldOfView = if active then 64 else 70,
+	}):Play()
+end
+
+local function closeOverlay(notifyServer: boolean)
+	local wasOpen = screenGui.Enabled
+	screenGui.Enabled = false
+	pumpDragging = false
+	walkAwayAccum = 0
+	activeKind = ""
+	activeStationPart = nil
+	activePrimaryAction = nil
+	activeNumberKey = nil
+	clearStage()
+	setJumpLocked(false)
+	localPlayer:SetAttribute("VS05_RepairLoop", "")
+	if wasOpen then
+		setRepairCameraFocus(false)
+		UIManager.NotifyModalClosed("MiniGame")
+		if notifyServer then
+			stepRemote:FireServer("Cancel")
+		end
+	end
+end
+
+local function triggerStunClose(kind: string, customPop: string)
+	local stPart = activeStationPart
+	local isElec = (kind == "Electrical")
+	comboStreak = 0
+	addTrauma(0.85)
+	if isElec then
+		triggerFlash(Color3.fromRGB(110, 232, 255), 0.44)
+		spawnStationBurst(stPart, Color3.fromRGB(120, 235, 255), Color3.fromRGB(40, 140, 255), 40, 16, 30, 0.7)
+		local s = Sfx.play("breaker_flip", nil, 0.04)
+		if s then s.PlaybackSpeed = 0.55 end
+	else
+		triggerFlash(Color3.fromRGB(255, 230, 200), 0.44)
+		spawnStationBurst(stPart, Color3.fromRGB(245, 250, 255), Color3.fromRGB(190, 205, 220), 48, 18, 34, 2.4)
+		Sfx.play("engine_explode", nil, 0.05)
+	end
+	localPlayer:SetAttribute("VS05_ToolPulse", "Miss|" .. kind .. "|" .. tostring(os.clock()))
+	spawnPopText(customPop, UITheme.Colors.GlossRed, 26)
+	showToast(Localization.T("MG_ENG_STUN"), UITheme.Colors.GlossRedBot, 1.5)
+	stepRemote:FireServer("Miss", "StunClose")
+	closeOverlay(false)
+	applyShockStun(MiniGameConfig.StunDurationSec, stPart, isElec)
+end
+
+local function fireSoftMiss(reason: string, customPop: string)
+	local now = os.clock()
+	if now - lastStepAt < 0.10 then return end
+	lastStepAt = now
+	comboStreak = 0
+	popStageScale(0.90)
+	addTrauma(0.38)
+	if activeKind == "Patch" then
+		spawnStationBurst(activeStationPart, Color3.fromRGB(160, 225, 255), Color3.fromRGB(70, 160, 230), 22, 12, 22, 0.85)
+		local s = Sfx.play("ui_click", nil, 0.04)
+		if s then s.PlaybackSpeed = 0.55 end
+	elseif activeKind == "Pump" then
+		spawnStationBurst(activeStationPart, Color3.fromRGB(255, 180, 120), Color3.fromRGB(200, 210, 220), 28, 12, 24, 1.3)
+		local s = Sfx.play("ui_click", nil, 0.04)
+		if s then s.PlaybackSpeed = 0.50 end
+	end
+	spawnPopText(customPop, UITheme.Colors.GlossOrange, 23)
+	progress = math.max(0, progress - MiniGameConfig.MissPenalty.Normal)
+	refreshHeader()
+	stepRemote:FireServer("Miss", reason)
+end
 
 local function angleDiff(a: number, b: number): number
 	local d = math.abs((a - b) % 360)
@@ -490,12 +579,12 @@ local function updateEngineArcs()
 		if diff <= cfg.GreatArcDeg * 0.5 then
 			seg.Frame.Visible = true
 			seg.Frame.BackgroundColor3 = UITheme.Colors.White
-			seg.Frame.Size = UDim2.fromOffset(7, 13)
+			seg.Frame.Size = UDim2.fromOffset(9, 15)
 			seg.Frame.ZIndex = 14
 		elseif diff <= cfg.GoodArcDeg * 0.5 then
 			seg.Frame.Visible = true
 			seg.Frame.BackgroundColor3 = UITheme.Colors.GlossGreen
-			seg.Frame.Size = UDim2.fromOffset(6, 9)
+			seg.Frame.Size = UDim2.fromOffset(8, 11)
 			seg.Frame.ZIndex = 13
 		else
 			seg.Frame.Visible = false
@@ -507,8 +596,8 @@ local function setEngineDialVisible(show: boolean)
 	if not (engDialWrap and engDialScale) then return end
 	if show then
 		engDialWrap.Visible = true
-		engDialScale.Scale = 0.65
-		TweenService:Create(engDialScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+		engDialScale.Scale = 0.70
+		TweenService:Create(engDialScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 	else
 		engDialWrap.Visible = false
 	end
@@ -517,23 +606,22 @@ end
 local function buildModeUI(kind: string)
 	clearStage()
 	activePrimaryAction = nil
-	activeHoldChanged = nil
 	activeNumberKey = nil
 	comboStreak = 0
 
 	if kind == "Engine" then
-		-- 1. VIOLENCE DISTRICT / DBD FRAMELESS CIRCULAR SKILL CHECK (Hidden until "DING!"!)
+		-- 1. VIOLENCE DISTRICT 220x220 CIRCULAR SKILL CHECK (Hidden until "DING!"!)
 		local cfg = MiniGameConfig.Tuning.Engine
 		engState = "Wait"
 		engTimer = math.random(math.floor(cfg.CheckIntervalMin * 10), math.floor(cfg.CheckIntervalMax * 10)) / 10
 		engPassiveAcc = 0
 		engNeedleDeg = 0
 		engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
-		setMobileBtnStyle("HIT!", "Blue")
+		mobileActionLbl.Text = Localization.TranslateText("HIT!")
 
 		local dial = Instance.new("Frame")
 		dial.Name = "SkillCheckRing"
-		dial.Size = UDim2.fromOffset(156, 156)
+		dial.Size = UDim2.fromOffset(cfg.DialSizePx, cfg.DialSizePx)
 		dial.AnchorPoint = Vector2.new(0.5, 0.5)
 		dial.Position = UDim2.fromScale(0.5, 0.45)
 		dial.BackgroundTransparency = 1
@@ -546,7 +634,7 @@ local function buildModeUI(kind: string)
 		engDialScale = dScale
 
 		local ring = Instance.new("Frame")
-		ring.Size = UDim2.fromOffset(132, 132)
+		ring.Size = UDim2.fromOffset(cfg.DialRadiusPx * 2, cfg.DialRadiusPx * 2)
 		ring.AnchorPoint = Vector2.new(0.5, 0.5)
 		ring.Position = UDim2.fromScale(0.5, 0.5)
 		ring.BackgroundColor3 = Color3.fromRGB(10, 14, 22)
@@ -555,18 +643,17 @@ local function buildModeUI(kind: string)
 		ring.ZIndex = 11
 		ring.Parent = dial
 		Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
-		engRingStroke = UITheme.AddStroke(ring, Color3.fromRGB(220, 232, 248), 3.5, 0.15)
+		engRingStroke = UITheme.AddStroke(ring, Color3.fromRGB(228, 238, 250), 4, 0.12)
 
-		-- 72 tangential rotated segments for smooth solid curved Green & White Great arcs
-		local radius = 66
+		-- 72 rotated solid-arc segments for crisp curved Green & White Great zones
 		for i = 0, 71 do
 			local deg = i * 5
 			local rad = math.rad(deg - 90)
 			local seg = Instance.new("Frame")
 			seg.AnchorPoint = Vector2.new(0.5, 0.5)
-			seg.Position = UDim2.new(0.5, math.cos(rad) * radius, 0.5, math.sin(rad) * radius)
+			seg.Position = UDim2.new(0.5, math.cos(rad) * cfg.DialRadiusPx, 0.5, math.sin(rad) * cfg.DialRadiusPx)
 			seg.Rotation = deg
-			seg.Size = UDim2.fromOffset(6, 9)
+			seg.Size = UDim2.fromOffset(8, 11)
 			seg.BorderSizePixel = 0
 			seg.Visible = false
 			seg.ZIndex = 13
@@ -575,8 +662,8 @@ local function buildModeUI(kind: string)
 		end
 		updateEngineArcs()
 
-		local keyCap = UITheme.MakeOutlinedText(dial, if isMobileTouch() then "TAP!" else "SPACE", 16, UITheme.Colors.White, 2.5)
-		keyCap.Size = UDim2.fromOffset(80, 26)
+		local keyCap = UITheme.MakeOutlinedText(dial, if isMobileTouch() then "TAP!" else "SPACE", 22, UITheme.Colors.White, 3)
+		keyCap.Size = UDim2.fromOffset(100, 32)
 		keyCap.AnchorPoint = Vector2.new(0.5, 0.5)
 		keyCap.Position = UDim2.fromScale(0.5, 0.5)
 		keyCap.ZIndex = 14
@@ -588,15 +675,15 @@ local function buildModeUI(kind: string)
 		pivot.Visible = false
 		pivot.Parent = dial
 		local needle = Instance.new("Frame")
-		needle.Size = UDim2.fromOffset(4, 22)
+		needle.Size = UDim2.fromOffset(5, 28)
 		needle.AnchorPoint = Vector2.new(0.5, 0.5)
-		needle.Position = UDim2.new(0.5, 0, 0.5, -radius)
-		needle.BackgroundColor3 = Color3.fromRGB(255, 56, 56)
+		needle.Position = UDim2.new(0.5, 0, 0.5, -cfg.DialRadiusPx)
+		needle.BackgroundColor3 = Color3.fromRGB(255, 52, 52)
 		needle.BorderSizePixel = 0
 		needle.ZIndex = 16
 		needle.Parent = pivot
 		Instance.new("UICorner", needle).CornerRadius = UDim.new(1, 0)
-		UITheme.AddStroke(needle, UITheme.Colors.White, 1.2)
+		UITheme.AddStroke(needle, UITheme.Colors.White, 1.5)
 		engNeedlePivot = pivot
 
 		activePrimaryAction = function()
@@ -609,26 +696,190 @@ local function buildModeUI(kind: string)
 
 			if diff <= cfg.GreatArcDeg * 0.5 then
 				fireStep("Great")
+				engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
+				updateEngineArcs()
 			elseif diff <= cfg.GoodArcDeg * 0.5 then
 				fireStep("Good")
+				engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
+				updateEngineArcs()
 			else
-				fireMiss("Overheat", true, "STEAM BLAST!")
+				triggerStunClose("Engine", "STEAM BLAST! STUNNED!")
 			end
-			engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
-			updateEngineArcs()
 		end
 
+	elseif kind == "Electrical" then
+		-- 2. ASYMMETRIC MONITOR (3-step code) + 4 NEUTRAL BREAKERS (1-4)
+		local cfg = MiniGameConfig.Tuning.Electrical
+
+		-- Asymmetric tilted diagnostic monitor offset slightly to the LEFT
+		local monitor = Instance.new("Frame")
+		monitor.Size = UDim2.fromOffset(248, 86)
+		monitor.AnchorPoint = Vector2.new(0.5, 0.5)
+		monitor.Position = UDim2.new(0.42, 0, 0.24, 0)
+		monitor.Rotation = -2.2
+		monitor.BackgroundColor3 = Color3.fromRGB(14, 24, 28)
+		monitor.BorderSizePixel = 0
+		monitor.ZIndex = 11
+		monitor.Parent = stageWrap
+		Instance.new("UICorner", monitor).CornerRadius = UDim.new(0, 10)
+		UITheme.AddStroke(monitor, Color3.fromRGB(82, 168, 148), 2.5)
+
+		local monTag = UITheme.MakeOutlinedText(monitor, Localization.T("MG_ELEC_MON"), 11, Color3.fromRGB(130, 232, 198), 1.5)
+		monTag.Size = UDim2.fromOffset(56, 16)
+		monTag.Position = UDim2.fromOffset(8, 4)
+		monTag.TextXAlignment = Enum.TextXAlignment.Left
+		monTag.ZIndex = 12
+
+		-- Staggered asymmetric 3-code display slots inside monitor
+		local slotSpecs = {
+			{ X = 0.20, Y = 0.58, S = 44, R = -4 },
+			{ X = 0.52, Y = 0.44, S = 40, R = 3 },
+			{ X = 0.81, Y = 0.60, S = 42, R = -2 },
+		}
+		for i, sp in ipairs(slotSpecs) do
+			local f = Instance.new("Frame")
+			f.Size = UDim2.fromOffset(sp.S, sp.S)
+			f.AnchorPoint = Vector2.new(0.5, 0.5)
+			f.Position = UDim2.fromScale(sp.X, sp.Y)
+			f.Rotation = sp.R
+			f.BackgroundColor3 = Color3.fromRGB(22, 38, 44)
+			f.BorderSizePixel = 0
+			f.ZIndex = 12
+			f.Parent = monitor
+			Instance.new("UICorner", f).CornerRadius = UDim.new(0, 8)
+			UITheme.AddStroke(f, Color3.fromRGB(92, 198, 168), 2)
+			local lbl = UITheme.MakeOutlinedText(f, "?", 22, Color3.fromRGB(180, 255, 224), 2)
+			lbl.Size = UDim2.fromScale(1, 1)
+			lbl.ZIndex = 13
+			table.insert(elecSlotFrames, f)
+			table.insert(elecSlotLbls, lbl)
+		end
+
+		local tBg = Instance.new("Frame")
+		tBg.Size = UDim2.new(0.92, 0, 0, 5)
+		tBg.Position = UDim2.new(0.04, 0, 1, -8)
+		tBg.BackgroundColor3 = Color3.fromRGB(26, 36, 44)
+		tBg.BorderSizePixel = 0
+		tBg.ZIndex = 12
+		tBg.Parent = monitor
+		local tFill = Instance.new("Frame")
+		tFill.Size = UDim2.fromScale(1, 1)
+		tFill.BackgroundColor3 = UITheme.Colors.GlossGold
+		tFill.BorderSizePixel = 0
+		tFill.ZIndex = 13
+		tFill.Parent = tBg
+		elecTimerFill = tFill
+
+		-- 4 Neutral Breakers (uniform dark-slate — NO bright green highlight!)
+		local row = Instance.new("Frame")
+		row.Size = UDim2.fromOffset(330, 96)
+		row.AnchorPoint = Vector2.new(0.5, 0.5)
+		row.Position = UDim2.fromScale(0.5, 0.72)
+		row.BackgroundTransparency = 1
+		row.ZIndex = 11
+		row.Parent = stageWrap
+		local list = Instance.new("UIListLayout")
+		list.FillDirection = Enum.FillDirection.Horizontal
+		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		list.VerticalAlignment = Enum.VerticalAlignment.Center
+		list.Padding = UDim.new(0, 10)
+		list.Parent = row
+
+		local function refreshMonitor()
+			for i = 1, cfg.SequenceLength do
+				local f = elecSlotFrames[i]
+				local l = elecSlotLbls[i]
+				if f and l then
+					l.Text = tostring(elecSeq[i] or "?")
+					if i < elecSeqStep then
+						f.BackgroundColor3 = Color3.fromRGB(28, 88, 56)
+						l.TextColor3 = Color3.fromRGB(130, 255, 170)
+					elseif i == elecSeqStep then
+						f.BackgroundColor3 = Color3.fromRGB(168, 128, 28)
+						l.TextColor3 = UITheme.Colors.White
+					else
+						f.BackgroundColor3 = Color3.fromRGB(22, 38, 44)
+						l.TextColor3 = Color3.fromRGB(140, 195, 180)
+					end
+				end
+			end
+		end
+
+		local function generateSequence()
+			table.clear(elecSeq)
+			for _ = 1, cfg.SequenceLength do
+				table.insert(elecSeq, math.random(1, cfg.BreakerCount))
+			end
+			elecSeqStep = 1
+			elecStepTimeLeft = cfg.TimePerStepSec
+			elecStepSpawnAt = os.clock()
+			refreshMonitor()
+		end
+
+		local function pressBreaker(idx: number)
+			local expected = elecSeq[elecSeqStep]
+			if idx ~= expected then
+				triggerStunClose("Electrical", "SHORT CIRCUIT! STUNNED!")
+				return
+			end
+			local elapsed = os.clock() - elecStepSpawnAt
+			local fast = (elapsed <= cfg.FastThresholdSec)
+			elecSeqStep += 1
+			if elecSeqStep > cfg.SequenceLength then
+				generateSequence()
+			else
+				elecStepTimeLeft = cfg.TimePerStepSec
+				elecStepSpawnAt = os.clock()
+				refreshMonitor()
+			end
+			fireStep(if fast then "SeqFast" else "SeqStep")
+		end
+
+		for i = 1, cfg.BreakerCount do
+			local btn = Instance.new("TextButton")
+			btn.Size = UDim2.fromOffset(72, 86)
+			btn.BackgroundColor3 = Color3.fromRGB(46, 54, 70)
+			btn.BorderSizePixel = 0
+			btn.Text = ""
+			btn.AutoButtonColor = true
+			btn.ZIndex = 12
+			btn.Parent = row
+			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
+			UITheme.AddStroke(btn, UITheme.Colors.OutlineBlack, 3)
+
+			local handle = Instance.new("Frame")
+			handle.Size = UDim2.fromOffset(36, 16)
+			handle.AnchorPoint = Vector2.new(0.5, 0)
+			handle.Position = UDim2.new(0.5, 0, 0, 10)
+			handle.BackgroundColor3 = Color3.fromRGB(190, 200, 214)
+			handle.BorderSizePixel = 0
+			handle.ZIndex = 13
+			handle.Parent = btn
+			Instance.new("UICorner", handle).CornerRadius = UDim.new(0, 4)
+			UITheme.AddStroke(handle, UITheme.Colors.OutlineBlack, 2)
+
+			local lbl = UITheme.MakeOutlinedText(btn, tostring(i), 24, UITheme.Colors.White, 2.5)
+			lbl.Size = UDim2.new(1, 0, 0, 32)
+			lbl.Position = UDim2.new(0, 0, 0.5, -2)
+			lbl.ZIndex = 13
+
+			btn.Activated:Connect(function()
+				pressBreaker(i)
+			end)
+		end
+
+		generateSequence()
+		activeNumberKey = pressBreaker
+
 	elseif kind == "Patch" then
-		-- 2. CLEAN 5-NAIL WOOD PLANK (Direct Click/Tap Nail or [SPACE]; NEVER soft-locks!)
+		-- 3. 6 RANDOM NAILS ON WOOD PLANK (2x Click/Tap each, NO Space shortcut!)
 		local cfg = MiniGameConfig.Tuning.Patch
 		nailActiveIdx = 1
-		nailRingScale = 1.0
-		nailSpeed = cfg.StartSpeed
 
 		local plank = Instance.new("Frame")
-		plank.Size = UDim2.fromOffset(340, 114)
+		plank.Size = UDim2.fromOffset(364, 150)
 		plank.AnchorPoint = Vector2.new(0.5, 0.5)
-		plank.Position = UDim2.fromScale(0.5, 0.62)
+		plank.Position = UDim2.fromScale(0.5, 0.56)
 		plank.BackgroundColor3 = Color3.fromRGB(134, 88, 48)
 		plank.BorderSizePixel = 0
 		plank.Active = true
@@ -637,7 +888,7 @@ local function buildModeUI(kind: string)
 		Instance.new("UICorner", plank).CornerRadius = UDim.new(0, 12)
 		UITheme.AddStroke(plank, UITheme.Colors.OutlineBlack, 3)
 
-		for _, yOff in ipairs({ 0.30, 0.68 }) do
+		for _, yOff in ipairs({ 0.30, 0.66 }) do
 			local g = Instance.new("Frame")
 			g.Size = UDim2.new(0.94, 0, 0, 2)
 			g.Position = UDim2.fromScale(0.03, yOff)
@@ -648,60 +899,79 @@ local function buildModeUI(kind: string)
 			g.Parent = plank
 		end
 
-		local function refreshNails()
-			if nailActiveIdx > #nailButtons then
-				nailActiveIdx = 1
-				for _, n in ipairs(nailButtons) do
-					n.Done = false
+		-- Generate 6 well-spaced random positions inside plank
+		local spots: { Vector2 } = {}
+		local tries = 0
+		while #spots < cfg.NailCount and tries < 120 do
+			tries += 1
+			local cand = Vector2.new(math.random(12, 88) / 100, math.random(20, 80) / 100)
+			local ok = true
+			for _, ex in ipairs(spots) do
+				local dx = (cand.X - ex.X) * 364
+				local dy = (cand.Y - ex.Y) * 150
+				if math.sqrt(dx * dx + dy * dy) < 62 then
+					ok = false
+					break
 				end
 			end
+			if ok then table.insert(spots, cand) end
+		end
+		while #spots < cfg.NailCount do
+			local idx = #spots + 1
+			table.insert(spots, Vector2.new(0.14 + (idx - 1) * 0.14, if idx % 2 == 0 then 0.68 else 0.32))
+		end
+
+		local function refreshNails()
 			for i, n in ipairs(nailButtons) do
-				local isCur = (not n.Done) and (i == nailActiveIdx)
-				n.Ring.Visible = isCur
-				if n.Done then
-					n.Head.BackgroundColor3 = Color3.fromRGB(82, 92, 108)
+				if n.Hits >= cfg.HitsPerNail then
 					n.Head.Size = UDim2.fromOffset(18, 18)
-				elseif isCur then
-					n.Head.BackgroundColor3 = UITheme.Colors.GlossGold
+					n.Head.BackgroundColor3 = Color3.fromRGB(82, 92, 108)
+					n.Glow.Color = UITheme.Colors.OutlineBlack
+					n.Glow.Thickness = 2
+				elseif n.Hits == 1 then
 					n.Head.Size = UDim2.fromOffset(26, 26)
+					n.Head.BackgroundColor3 = UITheme.Colors.GlossOrange
+					n.Glow.Color = UITheme.Colors.White
+					n.Glow.Thickness = 3.5
+				elseif i == nailActiveIdx then
+					n.Head.Size = UDim2.fromOffset(30, 30)
+					n.Head.BackgroundColor3 = UITheme.Colors.GlossGold
+					n.Glow.Color = UITheme.Colors.White
+					n.Glow.Thickness = 4
 				else
-					n.Head.BackgroundColor3 = Color3.fromRGB(48, 32, 22)
-					n.Head.Size = UDim2.fromOffset(16, 16)
+					n.Head.Size = UDim2.fromOffset(20, 20)
+					n.Head.BackgroundColor3 = Color3.fromRGB(54, 38, 26)
+					n.Glow.Color = UITheme.Colors.OutlineBlack
+					n.Glow.Thickness = 2.5
 				end
 			end
 		end
 
-		local function hitNail(idx: number)
+		local function tapNail(idx: number)
 			local n = nailButtons[idx]
-			if not n or n.Done then return end
+			if not n or n.Hits >= cfg.HitsPerNail then return end
 			if idx ~= nailActiveIdx then
-				fireMiss("Slip", false, "SPLASH! MISS!")
+				fireSoftMiss("Slip", "SPLASH! MISS!")
 				return
 			end
-			if nailRingScale >= cfg.BullseyeMin and nailRingScale <= cfg.BullseyeMax then
-				n.Done = true
-				nailSpeed = math.min(cfg.MaxSpeed, nailSpeed + cfg.PerfectSpeedStep)
+			n.Hits += 1
+			if n.Hits >= cfg.HitsPerNail then
 				nailActiveIdx += 1
-				nailRingScale = 1.0
+				if nailActiveIdx > #nailButtons then
+					nailActiveIdx = 1
+					for _, x in ipairs(nailButtons) do x.Hits = 0 end
+				end
 				refreshNails()
-				fireStep("Perfect")
-			elseif nailRingScale >= cfg.GoodMin and nailRingScale <= cfg.GoodMax then
-				n.Done = true
-				nailSpeed = math.min(cfg.MaxSpeed, nailSpeed + cfg.GoodSpeedStep)
-				nailActiveIdx += 1
-				nailRingScale = 1.0
-				refreshNails()
-				fireStep("Good")
+				fireStep("NailFull")
 			else
-				nailSpeed = math.max(cfg.StartSpeed, nailSpeed - cfg.MissSpeedDrop)
-				nailRingScale = 1.0
-				fireMiss("Slip", false, "SPLASH! MISS!")
+				refreshNails()
+				fireStep("NailHalf")
 			end
 		end
 
-		for i, pos in ipairs(cfg.NailPositions) do
+		for i, pos in ipairs(spots) do
 			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.fromOffset(62, 62)
+			btn.Size = UDim2.fromOffset(58, 58)
 			btn.AnchorPoint = Vector2.new(0.5, 0.5)
 			btn.Position = UDim2.fromScale(pos.X, pos.Y)
 			btn.BackgroundTransparency = 1
@@ -709,183 +979,57 @@ local function buildModeUI(kind: string)
 			btn.ZIndex = 12
 			btn.Parent = plank
 
-			local ring = Instance.new("Frame")
-			ring.Size = UDim2.fromScale(1, 1)
-			ring.AnchorPoint = Vector2.new(0.5, 0.5)
-			ring.Position = UDim2.fromScale(0.5, 0.5)
-			ring.BackgroundTransparency = 1
-			ring.ZIndex = 13
-			ring.Parent = btn
-			Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
-			local st = UITheme.AddStroke(ring, UITheme.Colors.White, 3.5)
-
 			local head = Instance.new("Frame")
-			head.Size = UDim2.fromOffset(22, 22)
+			head.Size = UDim2.fromOffset(26, 26)
 			head.AnchorPoint = Vector2.new(0.5, 0.5)
 			head.Position = UDim2.fromScale(0.5, 0.5)
 			head.BackgroundColor3 = UITheme.Colors.GlossGold
 			head.BorderSizePixel = 0
-			head.ZIndex = 14
+			head.ZIndex = 13
 			head.Parent = btn
 			Instance.new("UICorner", head).CornerRadius = UDim.new(1, 0)
-			UITheme.AddStroke(head, UITheme.Colors.OutlineBlack, 2.5)
+			local st = UITheme.AddStroke(head, UITheme.Colors.OutlineBlack, 2.5)
 
 			btn.Activated:Connect(function()
-				hitNail(i)
+				tapNail(i)
 			end)
-			table.insert(nailButtons, { Btn = btn, Ring = ring, Stroke = st, Head = head, Done = false })
+			table.insert(nailButtons, { Btn = btn, Head = head, Glow = st, Hits = 0 })
 		end
 		refreshNails()
 
-		activePrimaryAction = function()
-			hitNail(nailActiveIdx)
-		end
-
-	elseif kind == "Electrical" then
-		-- 3. DOORS 4-BREAKER WHACK-A-SWITCH (Click/Tap Green Breaker OR press 1-4; NO Space auto-cheat!)
-		local cfg = MiniGameConfig.Tuning.Electrical
-
-		local row = Instance.new("Frame")
-		row.Size = UDim2.fromOffset(324, 108)
-		row.AnchorPoint = Vector2.new(0.5, 0.5)
-		row.Position = UDim2.fromScale(0.5, 0.62)
-		row.BackgroundTransparency = 1
-		row.ZIndex = 10
-		row.Parent = stageWrap
-		local list = Instance.new("UIListLayout")
-		list.FillDirection = Enum.FillDirection.Horizontal
-		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
-		list.VerticalAlignment = Enum.VerticalAlignment.Center
-		list.Padding = UDim.new(0, 10)
-		list.Parent = row
-
-		local function pickNextBreaker()
-			local nextIdx = math.random(1, cfg.BreakerCount)
-			if cfg.BreakerCount > 1 and nextIdx == elecActiveIdx then
-				nextIdx = (nextIdx % cfg.BreakerCount) + 1
-			end
-			elecActiveIdx = nextIdx
-			local pctFrac = math.clamp(progress / 100, 0, 1)
-			elecWindowMax = cfg.StartWindowSec - (cfg.StartWindowSec - cfg.MinWindowSec) * pctFrac
-			elecTimeLeft = elecWindowMax
-			elecSpawnedAt = os.clock()
-			for i, b in ipairs(elecBreakers) do
-				local isLit = (i == elecActiveIdx)
-				b.Btn.BackgroundColor3 = if isLit then Color3.fromRGB(32, 178, 78) else Color3.fromRGB(34, 42, 58)
-				b.Led.BackgroundColor3 = if isLit then UITheme.Colors.GlossGreen else Color3.fromRGB(72, 32, 36)
-				b.Handle.Position = if isLit then UDim2.new(0.5, -16, 0, 22) else UDim2.new(0.5, -16, 1, -34)
-				b.TimerFill.Visible = isLit
-				b.TimerFill.Size = UDim2.fromScale(1, 1)
-			end
-		end
-
-		local function pressBreaker(idx: number)
-			if idx ~= elecActiveIdx then
-				pickNextBreaker()
-				fireMiss("Zap", false, "WRONG BREAKER!")
-				return
-			end
-			local elapsed = os.clock() - elecSpawnedAt
-			pickNextBreaker()
-			if elapsed <= cfg.FastFlipThresholdSec then
-				fireStep("FastFlip")
-			else
-				fireStep("Good")
-			end
-		end
-
-		for i = 1, cfg.BreakerCount do
-			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.fromOffset(72, 104)
-			btn.BackgroundColor3 = Color3.fromRGB(34, 42, 58)
-			btn.BorderSizePixel = 0
-			btn.Text = ""
-			btn.AutoButtonColor = false
-			btn.ZIndex = 11
-			btn.Parent = row
-			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 10)
-			UITheme.AddStroke(btn, UITheme.Colors.OutlineBlack, 3)
-
-			local led = Instance.new("Frame")
-			led.Size = UDim2.fromOffset(12, 12)
-			led.AnchorPoint = Vector2.new(0.5, 0)
-			led.Position = UDim2.new(0.5, 0, 0, 6)
-			led.BackgroundColor3 = Color3.fromRGB(72, 32, 36)
-			led.BorderSizePixel = 0
-			led.ZIndex = 12
-			led.Parent = btn
-			Instance.new("UICorner", led).CornerRadius = UDim.new(1, 0)
-
-			local handle = Instance.new("Frame")
-			handle.Size = UDim2.fromOffset(32, 20)
-			handle.Position = UDim2.new(0.5, -16, 1, -34)
-			handle.BackgroundColor3 = UITheme.Colors.White
-			handle.BorderSizePixel = 0
-			handle.ZIndex = 12
-			handle.Parent = btn
-			Instance.new("UICorner", handle).CornerRadius = UDim.new(0, 5)
-			UITheme.AddStroke(handle, UITheme.Colors.OutlineBlack, 2)
-
-			local lbl = UITheme.MakeOutlinedText(btn, tostring(i), 20, UITheme.Colors.White, 2.5)
-			lbl.Size = UDim2.new(1, 0, 0, 24)
-			lbl.Position = UDim2.new(0, 0, 0.5, -6)
-			lbl.ZIndex = 13
-
-			local tBg = Instance.new("Frame")
-			tBg.Size = UDim2.new(0.84, 0, 0, 6)
-			tBg.Position = UDim2.new(0.08, 0, 1, -10)
-			tBg.BackgroundColor3 = UITheme.Colors.TrackNavy
-			tBg.BorderSizePixel = 0
-			tBg.ZIndex = 12
-			tBg.Parent = btn
-			local tFill = Instance.new("Frame")
-			tFill.Size = UDim2.fromScale(1, 1)
-			tFill.BackgroundColor3 = UITheme.Colors.GlossGold
-			tFill.BorderSizePixel = 0
-			tFill.ZIndex = 13
-			tFill.Parent = tBg
-
-			btn.Activated:Connect(function()
-				pressBreaker(i)
-			end)
-			table.insert(elecBreakers, { Btn = btn, Handle = handle, Led = led, TimerFill = tFill })
-		end
-		pickNextBreaker()
-
-		activeNumberKey = pressBreaker
-
 	elseif kind == "Pump" then
-		-- 4. PRESSURE VALVE HOLD & RELEASE (Hollow-Rim Valve Wheel + Crisp Pressure Bar!)
+		-- 4. HYBRID CIRCULAR CRANK (Drag wheel + PC Scroll Wheel + Alternating Q/E!)
 		local cfg = MiniGameConfig.Tuning.Pump
-		pumpHold = false
-		pumpPressure = 0.16
+		pumpRpm = 0.14
 		pumpWheelAngle = 0
 		pumpTickAcc = 0
 		pumpSweetStreak = 0
 		pumpJamUntil = 0
-		setMobileBtnStyle("HOLD!", "Green")
+		pumpDragging = false
+		pumpLastKey = ""
 
 		local wrap = Instance.new("Frame")
-		wrap.Size = UDim2.fromOffset(320, 96)
+		wrap.Size = UDim2.fromOffset(360, 140)
 		wrap.AnchorPoint = Vector2.new(0.5, 0.5)
-		wrap.Position = UDim2.fromScale(0.5, 0.64)
+		wrap.Position = UDim2.fromScale(0.5, 0.56)
 		wrap.BackgroundTransparency = 1
 		wrap.ZIndex = 10
 		wrap.Parent = stageWrap
 
 		local wheel = Instance.new("Frame")
-		wheel.Size = UDim2.fromOffset(82, 82)
+		wheel.Size = UDim2.fromOffset(cfg.WheelSizePx, cfg.WheelSizePx)
 		wheel.AnchorPoint = Vector2.new(0.5, 0.5)
-		wheel.Position = UDim2.fromOffset(44, 48)
+		wheel.Position = UDim2.fromOffset(72, 70)
 		wheel.BackgroundTransparency = 1
-		wheel.ZIndex = 11
+		wheel.Active = true
+		wheel.ZIndex = 12
 		wheel.Parent = wrap
 		Instance.new("UICorner", wheel).CornerRadius = UDim.new(1, 0)
-		UITheme.AddStroke(wheel, UITheme.Colors.GlossRedBot, 9)
+		UITheme.AddStroke(wheel, UITheme.Colors.GlossRedBot, 11)
 
 		for _, rot in ipairs({ 0, 90 }) do
 			local sp = Instance.new("Frame")
-			sp.Size = UDim2.new(0.92, 0, 0, 7)
+			sp.Size = UDim2.new(0.92, 0, 0, 9)
 			sp.AnchorPoint = Vector2.new(0.5, 0.5)
 			sp.Position = UDim2.fromScale(0.5, 0.5)
 			sp.Rotation = rot
@@ -895,27 +1039,46 @@ local function buildModeUI(kind: string)
 			sp.Parent = wheel
 		end
 		local hub = Instance.new("Frame")
-		hub.Size = UDim2.fromOffset(22, 22)
+		hub.Size = UDim2.fromOffset(26, 26)
 		hub.AnchorPoint = Vector2.new(0.5, 0.5)
 		hub.Position = UDim2.fromScale(0.5, 0.5)
-		hub.BackgroundColor3 = Color3.fromRGB(215, 225, 238)
+		hub.BackgroundColor3 = Color3.fromRGB(220, 230, 242)
 		hub.BorderSizePixel = 0
-		hub.ZIndex = 12
+		hub.ZIndex = 13
 		hub.Parent = wheel
 		Instance.new("UICorner", hub).CornerRadius = UDim.new(1, 0)
 		UITheme.AddStroke(hub, UITheme.Colors.OutlineBlack, 2.5)
+		-- Bright knob handle on rim so rotation direction is crystal clear
+		local knob = Instance.new("Frame")
+		knob.Size = UDim2.fromOffset(20, 20)
+		knob.AnchorPoint = Vector2.new(0.5, 0.5)
+		knob.Position = UDim2.new(0.5, 0, 0, 2)
+		knob.BackgroundColor3 = UITheme.Colors.GlossGold
+		knob.BorderSizePixel = 0
+		knob.ZIndex = 14
+		knob.Parent = wheel
+		Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
+		UITheme.AddStroke(knob, UITheme.Colors.OutlineBlack, 2)
 		uiPumpWheel = wheel
 
+		wheel.InputBegan:Connect(function(i: InputObject)
+			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+				pumpDragging = true
+				local c = wheel.AbsolutePosition + wheel.AbsoluteSize * 0.5
+				pumpLastAng = math.atan2(i.Position.Y - c.Y, i.Position.X - c.X)
+			end
+		end)
+
 		local lbl = UITheme.MakeOutlinedText(wrap, Localization.T("MG_PUMP_KEEP"), 14, UITheme.Colors.GlossGold, 2.2)
-		lbl.Size = UDim2.new(1, -104, 0, 22)
-		lbl.Position = UDim2.fromOffset(102, 16)
+		lbl.Size = UDim2.new(1, -158, 0, 22)
+		lbl.Position = UDim2.fromOffset(152, 28)
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.ZIndex = 12
 		uiPumpLbl = lbl
 
 		local bg = Instance.new("Frame")
-		bg.Size = UDim2.new(1, -104, 0, 28)
-		bg.Position = UDim2.fromOffset(102, 44)
+		bg.Size = UDim2.new(1, -158, 0, 30)
+		bg.Position = UDim2.fromOffset(152, 56)
 		bg.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
 		bg.BackgroundTransparency = 0.15
 		bg.BorderSizePixel = 0
@@ -946,7 +1109,7 @@ local function buildModeUI(kind: string)
 
 		local needle = Instance.new("Frame")
 		needle.Size = UDim2.new(0, 8, 1, 8)
-		needle.Position = UDim2.new(0.16, -4, 0, -4)
+		needle.Position = UDim2.new(0.14, -4, 0, -4)
 		needle.BackgroundColor3 = UITheme.Colors.White
 		needle.BorderSizePixel = 0
 		needle.ZIndex = 14
@@ -955,144 +1118,56 @@ local function buildModeUI(kind: string)
 		UITheme.AddStroke(needle, UITheme.Colors.OutlineBlack, 2)
 		uiPumpNeedle = needle
 
-		activeHoldChanged = function(v: boolean)
-			pumpHold = v
-		end
-	end
-end
-
--- Unified Input Handling
-local jumpSinkBound = false
-local activeMobileInput: InputObject? = nil
-local savedJumpPower: number? = nil
-local savedJumpHeight: number? = nil
-local savedUseJumpPower: boolean? = nil
-
-local function fireMinigameInput(isBegin: boolean)
-	if not screenGui.Enabled then return end
-	if isBegin then
-		if activeHoldChanged then
-			activeHoldChanged(true)
-		elseif activePrimaryAction then
-			activePrimaryAction()
-		end
-	else
-		if activeHoldChanged then
-			activeHoldChanged(false)
-		end
-	end
-end
-
-mobileActionBtn.InputBegan:Connect(function(inp: InputObject)
-	if not screenGui.Enabled then return end
-	if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-		if activeMobileInput == nil then
-			activeMobileInput = inp
-			fireMinigameInput(true)
-		end
-	end
-end)
-UserInputService.InputEnded:Connect(function(inp: InputObject)
-	if activeMobileInput ~= nil and inp == activeMobileInput then
-		activeMobileInput = nil
-		fireMinigameInput(false)
-	end
-end)
-
-local function setJumpLocked(locked: boolean)
-	local char = localPlayer.Character
-	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-	if hum then
-		if locked then
-			if savedJumpPower == nil then
-				savedUseJumpPower = hum.UseJumpPower
-				savedJumpPower = hum.JumpPower
-				savedJumpHeight = hum.JumpHeight
-			end
-			hum.JumpPower = 0
-			hum.JumpHeight = 0
-			hum.Jump = false
-		else
-			if savedJumpPower ~= nil then
-				if savedUseJumpPower ~= nil then hum.UseJumpPower = savedUseJumpPower end
-				hum.JumpPower = savedJumpPower
-				hum.JumpHeight = savedJumpHeight or 7.2
-				savedJumpPower = nil
-				savedJumpHeight = nil
-				savedUseJumpPower = nil
-			end
-			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
-		end
-	end
-
-	local needsMobileBtn = (activeKind == "Engine" or activeKind == "Pump")
-	mobileActionBtn.Visible = locked and isMobileTouch() and needsMobileBtn
-	if not locked then activeMobileInput = nil end
-
-	if locked and not jumpSinkBound then
-		jumpSinkBound = true
-		ContextActionService:BindActionAtPriority(
-			"VS05_MinigameJumpSink",
-			function(_name: string, state: Enum.UserInputState, _input: InputObject)
-				if state == Enum.UserInputState.Begin then
-					fireMinigameInput(true)
-				elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
-					fireMinigameInput(false)
-				end
-				return Enum.ContextActionResult.Sink
-			end,
-			false,
-			Enum.ContextActionPriority.High.Value + 50,
-			Enum.KeyCode.Space,
-			Enum.KeyCode.ButtonA
+		local subTip = UITheme.MakeOutlinedText(
+			wrap,
+			Localization.T(if isMobileTouch() then "MG_PUMP_TIP_TOUCH" else "MG_PUMP_TIP_PC"),
+			11,
+			Color3.fromRGB(190, 212, 236),
+			1.8
 		)
-	elseif not locked and jumpSinkBound then
-		jumpSinkBound = false
-		ContextActionService:UnbindAction("VS05_MinigameJumpSink")
+		subTip.Size = UDim2.new(1, -158, 0, 18)
+		subTip.Position = UDim2.fromOffset(152, 92)
+		subTip.TextXAlignment = Enum.TextXAlignment.Left
+		subTip.ZIndex = 12
 	end
 end
 
-local function setRepairCameraFocus(active: boolean)
-	local cam = Workspace.CurrentCamera
-	if not cam then return end
-	if localPlayer:GetAttribute("VS07_CutsceneActive") == true or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
-		return
+-- Mobile Engine Skill Check button
+mobileActionBtn.InputBegan:Connect(function(inp: InputObject)
+	if not screenGui.Enabled or activeKind ~= "Engine" then return end
+	if (inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1) and activePrimaryAction then
+		activePrimaryAction()
 	end
-	TweenService:Create(cam, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		FieldOfView = if active then 64 else 70,
-	}):Play()
-end
+end)
 
-local function closeOverlay(notifyServer: boolean)
-	local wasOpen = screenGui.Enabled
-	screenGui.Enabled = false
-	pumpHold = false
-	walkAwayAccum = 0
-	activeKind = ""
-	activeStationPart = nil
-	activePrimaryAction = nil
-	activeHoldChanged = nil
-	activeNumberKey = nil
-	clearStage()
-	setJumpLocked(false)
-	localPlayer:SetAttribute("VS05_RepairLoop", "")
-	if wasOpen then
-		setRepairCameraFocus(false)
-		UIManager.NotifyModalClosed("MiniGame")
-		if notifyServer then
-			stepRemote:FireServer("Cancel")
+-- Global input handlers (PC [1-4], Q/E alternating pump, Scroll Wheel pump, Circular wheel drag, Engine LMB)
+UserInputService.InputChanged:Connect(function(inp: InputObject)
+	if not screenGui.Enabled or activeKind ~= "Pump" then return end
+	local cfg = MiniGameConfig.Tuning.Pump
+	if os.clock() < pumpJamUntil then return end
+
+	if pumpDragging and uiPumpWheel and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+		local c = uiPumpWheel.AbsolutePosition + uiPumpWheel.AbsoluteSize * 0.5
+		local ang = math.atan2(inp.Position.Y - c.Y, inp.Position.X - c.X)
+		local delta = ang - pumpLastAng
+		if delta > math.pi then delta -= 2 * math.pi elseif delta < -math.pi then delta += 2 * math.pi end
+		pumpLastAng = ang
+		if math.abs(delta) > 0.01 then
+			pumpWheelAngle = (pumpWheelAngle + math.deg(delta)) % 360
+			pumpRpm = math.min(1.0, pumpRpm + (math.abs(delta) / (math.pi * 0.5)) * cfg.DragRpmGain)
 		end
+	elseif inp.UserInputType == Enum.UserInputType.MouseWheel and math.abs(inp.Position.Z) > 0 then
+		pumpWheelAngle = (pumpWheelAngle + 28) % 360
+		pumpRpm = math.min(1.0, pumpRpm + cfg.ScrollRpmGain)
 	end
-end
-
-UIManager.RegisterModal("MiniGame", function()
-	closeOverlay(true)
-end)
-closeBtn.Activated:Connect(function()
-	closeOverlay(true)
 end)
 
-local pcLmbHeld = false
+UserInputService.InputEnded:Connect(function(inp: InputObject)
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		pumpDragging = false
+	end
+end)
+
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if not screenGui.Enabled then return end
 	if input.KeyCode == Enum.KeyCode.Escape then
@@ -1112,18 +1187,26 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 			return
 		end
 	end
-	if not processed and not isMobileTouch() and input.UserInputType == Enum.UserInputType.MouseButton1 then
-		if activeKind == "Engine" or activeKind == "Pump" then
-			pcLmbHeld = true
-			fireMinigameInput(true)
+	if activeKind == "Pump" and os.clock() >= pumpJamUntil then
+		if input.KeyCode == Enum.KeyCode.Q and pumpLastKey ~= "Q" then
+			pumpLastKey = "Q"
+			pumpWheelAngle = (pumpWheelAngle + 34) % 360
+			pumpRpm = math.min(1.0, pumpRpm + MiniGameConfig.Tuning.Pump.KeyAltRpmGain)
+			return
+		elseif input.KeyCode == Enum.KeyCode.E and pumpLastKey ~= "E" then
+			pumpLastKey = "E"
+			pumpWheelAngle = (pumpWheelAngle + 34) % 360
+			pumpRpm = math.min(1.0, pumpRpm + MiniGameConfig.Tuning.Pump.KeyAltRpmGain)
+			return
 		end
 	end
-end)
-UserInputService.InputEnded:Connect(function(input: InputObject)
-	if pcLmbHeld and input.UserInputType == Enum.UserInputType.MouseButton1 then
-		pcLmbHeld = false
-		fireMinigameInput(false)
+	if not processed and not isMobileTouch() and input.UserInputType == Enum.UserInputType.MouseButton1 and activeKind == "Engine" then
+		if activePrimaryAction then activePrimaryAction() end
 	end
+end)
+
+UIManager.RegisterModal("MiniGame", function()
+	closeOverlay(true)
 end)
 
 stateRemote.OnClientEvent:Connect(function(payload)
@@ -1131,6 +1214,7 @@ stateRemote.OnClientEvent:Connect(function(payload)
 	if payload.Action == "NeedTool" then
 		showToast(Localization.T("MG_NEED_TOOL", Localization.T("TOOL_" .. string.upper(tostring(payload.RequiredTool or "Tool")))), UITheme.Colors.GlossRedBot, 2.4)
 	elseif payload.Action == "Open" then
+		if os.clock() < stunnedUntil then return end
 		local kind = tostring(payload.Kind or "Patch")
 		if kind == "Fire" then
 			if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
@@ -1194,7 +1278,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if not screenGui.Enabled then return end
 
-	-- Natural Walk-Away Cancel (no body freeze! Players can instantly run from Crabs or Rogue Waves!)
+	-- Walk-Away Cancel (no X button needed!)
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
@@ -1210,7 +1294,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	if hum.MoveDirection.Magnitude > 0.25 then
 		walkAwayAccum += dt
-		if walkAwayAccum >= 0.30 then
+		if walkAwayAccum >= 0.28 then
 			closeOverlay(true)
 			return
 		end
@@ -1240,7 +1324,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			if engTimer <= 0 then
 				engState = "Active"
 				engNeedleDeg = 0
-				if engRingStroke then engRingStroke.Color = Color3.fromRGB(220, 232, 248) end
+				if engRingStroke then engRingStroke.Color = Color3.fromRGB(228, 238, 250) end
 				if engNeedlePivot then
 					engNeedlePivot.Rotation = 0
 					engNeedlePivot.Visible = true
@@ -1252,83 +1336,38 @@ RunService.RenderStepped:Connect(function(dt: number)
 				engNeedlePivot.Rotation = engNeedleDeg
 			end
 			if engNeedleDeg >= 360 then
-				engState = "Wait"
-				engTimer = math.random(math.floor(cfg.CheckIntervalMin * 10), math.floor(cfg.CheckIntervalMax * 10)) / 10
-				if engNeedlePivot then engNeedlePivot.Visible = false end
-				setEngineDialVisible(false)
-				fireMiss("Overheat", true, "STEAM BLAST!")
-				engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
-				updateEngineArcs()
+				triggerStunClose("Engine", "STEAM BLAST! STUNNED!")
 			end
-		end
-
-	elseif activeKind == "Patch" then
-		local cfg = MiniGameConfig.Tuning.Patch
-		local cur = nailButtons[nailActiveIdx]
-		if cur and not cur.Done then
-			nailRingScale -= dt * nailSpeed
-			if nailRingScale <= 0.22 then
-				nailRingScale = 1.0
-			end
-			cur.Ring.Size = UDim2.fromScale(nailRingScale, nailRingScale)
-			local inBull = nailRingScale >= cfg.BullseyeMin and nailRingScale <= cfg.BullseyeMax
-			local inGood = nailRingScale >= cfg.GoodMin and nailRingScale <= cfg.GoodMax
-			cur.Stroke.Color = if inBull
-				then UITheme.Colors.GlossGold
-				elseif inGood then UITheme.Colors.GlossGreen
-				else UITheme.Colors.White
 		end
 
 	elseif activeKind == "Electrical" then
-		elecTimeLeft -= dt
-		local cur = elecBreakers[elecActiveIdx]
-		if cur then
-			cur.TimerFill.Size = UDim2.fromScale(math.clamp(elecTimeLeft / math.max(0.1, elecWindowMax), 0, 1), 1)
+		local cfg = MiniGameConfig.Tuning.Electrical
+		elecStepTimeLeft -= dt
+		if elecTimerFill then
+			elecTimerFill.Size = UDim2.fromScale(math.clamp(elecStepTimeLeft / cfg.TimePerStepSec, 0, 1), 1)
 		end
-		if elecTimeLeft <= 0 then
-			local cfg = MiniGameConfig.Tuning.Electrical
-			local nextIdx = (elecActiveIdx % cfg.BreakerCount) + 1
-			elecActiveIdx = nextIdx
-			local pctFrac = math.clamp(progress / 100, 0, 1)
-			elecWindowMax = cfg.StartWindowSec - (cfg.StartWindowSec - cfg.MinWindowSec) * pctFrac
-			elecTimeLeft = elecWindowMax
-			elecSpawnedAt = os.clock()
-			for i, b in ipairs(elecBreakers) do
-				local isLit = (i == elecActiveIdx)
-				b.Btn.BackgroundColor3 = if isLit then Color3.fromRGB(32, 178, 78) else Color3.fromRGB(34, 42, 58)
-				b.Led.BackgroundColor3 = if isLit then UITheme.Colors.GlossGreen else Color3.fromRGB(72, 32, 36)
-				b.Handle.Position = if isLit then UDim2.new(0.5, -16, 0, 22) else UDim2.new(0.5, -16, 1, -34)
-				b.TimerFill.Visible = isLit
-				b.TimerFill.Size = UDim2.fromScale(1, 1)
-			end
-			fireMiss("Zap", false, "TOO SLOW! ZAP!")
+		if elecStepTimeLeft <= 0 then
+			triggerStunClose("Electrical", "SHORT CIRCUIT! STUNNED!")
 		end
 
 	elseif activeKind == "Pump" and uiPumpNeedle then
 		local cfg = MiniGameConfig.Tuning.Pump
 		local now = os.clock()
 		local jammed = now < pumpJamUntil
-		if pumpHold and not jammed then
-			pumpPressure = math.min(1.0, pumpPressure + dt * cfg.PressureRiseRate)
-		else
-			pumpPressure = math.max(0.05, pumpPressure - dt * cfg.PressureFallRate)
-		end
-		uiPumpNeedle.Position = UDim2.new(pumpPressure, -4, 0, -4)
+		pumpRpm = math.max(0.04, pumpRpm - dt * cfg.DecayRate)
+		uiPumpNeedle.Position = UDim2.new(pumpRpm, -4, 0, -4)
 		if uiPumpWheel then
-			local spinRate = if pumpHold and not jammed then (180 + pumpPressure * 540) else (20 + pumpPressure * 80)
-			pumpWheelAngle = (pumpWheelAngle + dt * spinRate) % 360
 			uiPumpWheel.Rotation = pumpWheelAngle
 		end
 
-		if pumpPressure >= cfg.OverpressureThreshold and not jammed then
-			pumpHold = false
-			pumpPressure = 0.20
+		if pumpRpm >= cfg.OverpressureThreshold and not jammed then
+			pumpRpm = 0.16
 			pumpTickAcc = 0
 			pumpSweetStreak = 0
 			pumpJamUntil = now + cfg.JamCooldownSec
-			fireMiss("Jam", true, "VALVE JAMMED!")
+			fireSoftMiss("Jam", "VALVE JAMMED!")
 		else
-			local inSweet = not jammed and pumpPressure >= cfg.SweetZoneMin and pumpPressure <= cfg.SweetZoneMax
+			local inSweet = not jammed and pumpRpm >= cfg.SweetZoneMin and pumpRpm <= cfg.SweetZoneMax
 			if inSweet then
 				pumpTickAcc += dt
 				if pumpTickAcc >= cfg.TickIntervalSec then

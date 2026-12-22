@@ -284,6 +284,17 @@ local function setSprayVfx(active: boolean)
 	end
 end
 
+local activeWrenchLoop: Sound? = nil
+local function stopWrenchLoop()
+	if activeWrenchLoop then
+		pcall(function()
+			activeWrenchLoop:Stop()
+			activeWrenchLoop:Destroy()
+		end)
+		activeWrenchLoop = nil
+	end
+end
+
 localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
 	local kind = localPlayer:GetAttribute("VS05_RepairLoop")
 	local k = if type(kind) == "string" then kind else ""
@@ -291,9 +302,10 @@ localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
 		return
 	end
 	if activeLoopTrack and activeLoopTrack.IsPlaying then
-		activeLoopTrack:Stop(0.12)
+		activeLoopTrack:Stop(0.08)
 	end
 	activeLoopTrack = nil
+	stopWrenchLoop()
 	activeLoopKind = k
 	if k == "" then
 		return
@@ -306,8 +318,17 @@ localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
 		local tr = getLocalTrack(animName)
 		if tr then
 			tr.Looped = true
-			tr:Play(0.1, 1, if k == "Patch" then 0.85 else 1.05)
+			tr:Play(0.08, 1, if k == "Patch" then 0.85 else 1.05)
 			activeLoopTrack = tr
+		end
+	end
+	-- Start wrench ratchet loop IMMEDIATELY on Engine repair, stop instantly when leaving!
+	if k == "Engine" then
+		local s = Sfx.play("wrench_ratchet", Workspace, 0.04)
+		if s then
+			s.Looped = true
+			s.Volume = 0.28
+			activeWrenchLoop = s
 		end
 	end
 end)
@@ -321,18 +342,18 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	local kind = parts[1]
 
 	if kind == "Miss" then
+		stopWrenchLoop()
 		local sub = parts[2] or ""
 		if sub == "Electrical" then
 			Sfx.play("breaker_flip", nil, 0.14)
 		elseif sub == "Patch" then
 			Sfx.play("bucket_splash", nil, 0.12)
-		else
-			Sfx.play("wrench_ratchet", nil, 0.14)
 		end
 		return
 	end
 
 	if kind == "Complete" then
+		stopWrenchLoop()
 		local sub = parts[2] or ""
 		if sub == "Fire" then
 			Sfx.play("fire_extinguished")
@@ -340,8 +361,6 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 			Sfx.play("leak_sealed")
 		elseif sub == "Electrical" then
 			Sfx.play("breaker_flip")
-		elseif sub == "Engine" then
-			Sfx.play("wrench_ratchet")
 		end
 		return
 	end
@@ -369,7 +388,6 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		if localImpactEmitter then
 			localImpactEmitter:Emit(14)
 		end
-		Sfx.play("wrench_ratchet", nil, 0.08)
 	elseif kind == "Electrical" then
 		local tr = getLocalTrack("Anim_Wrench_Crank")
 		if tr then

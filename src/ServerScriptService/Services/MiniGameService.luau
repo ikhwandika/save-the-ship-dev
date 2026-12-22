@@ -107,8 +107,32 @@ function MiniGameService.Init(remotesFolder: Folder)
 		end
 
 		if action == "Miss" then
-			local penalty = if quality == "Overheat" then MiniGameConfig.MissPenalty.Overheat else MiniGameConfig.MissPenalty.Normal
+			local isStunClose = (quality == "StunClose")
+			local penalty = if isStunClose
+				then MiniGameConfig.MissPenalty.StunClose
+				elseif quality == "Overheat" then MiniGameConfig.MissPenalty.Overheat
+				else MiniGameConfig.MissPenalty.Normal
 			station.Progress = math.max(0, station.Progress - penalty)
+			if isStunClose then
+				_playerStation[player] = nil
+				sendState(player, {
+					Action = "Close",
+					Reason = "Stun",
+					Progress = station.Progress,
+				})
+				for p, activeSid in pairs(_playerStation) do
+					if activeSid == sid then
+						sendState(p, {
+							Action = "Update",
+							StationId = sid,
+							Progress = station.Progress,
+							Miss = true,
+							Severe = true,
+						})
+					end
+				end
+				return
+			end
 			for p, activeSid in pairs(_playerStation) do
 				if activeSid == sid then
 					sendState(p, {
@@ -127,6 +151,10 @@ function MiniGameService.Init(remotesFolder: Folder)
 			then "Perfect"
 			elseif quality == "Great" then "Great"
 			elseif quality == "FastFlip" then "FastFlip"
+			elseif quality == "SeqFast" then "SeqFast"
+			elseif quality == "SeqStep" then "SeqStep"
+			elseif quality == "NailHalf" then "NailHalf"
+			elseif quality == "NailFull" then "NailFull"
 			elseif quality == "PassiveTick" then "PassiveTick"
 			elseif quality == "Good" then "Good"
 			elseif quality == "TurboTick" then "TurboTick"

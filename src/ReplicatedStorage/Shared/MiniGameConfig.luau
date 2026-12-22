@@ -26,9 +26,9 @@ MiniGameConfig.StepLimits = {
 
 -- Progress gained per hit (out of 100%).
 MiniGameConfig.Gains = {
-	Patch = { Perfect = 20, Great = 25, Good = 15, Normal = 10 },
+	Patch = { Perfect = 25, Great = 25, Good = 20, Normal = 15 },
 	Electrical = { FastFlip = 25, Perfect = 20, Good = 20, Normal = 15 },
-	Engine = { Great = 25, Good = 10, PassiveTick = 5, Perfect = 20, TurboTick = 12, Tick = 8, Normal = 8 },
+	Engine = { Great = 25, Good = 12, PassiveTick = 5, Perfect = 20, TurboTick = 12, Tick = 8, Normal = 8 },
 	Pump = { TurboTick = 14, Tick = 9, Perfect = 16, Good = 12, Normal = 8 },
 	Fire = { Perfect = 16, Good = 14, Normal = 14 },
 }

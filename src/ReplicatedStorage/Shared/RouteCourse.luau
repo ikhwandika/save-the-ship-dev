@@ -274,7 +274,7 @@ RouteCourse.WorldCircleObstacles = {
 	-- Act 2 Split Leviathan Wrecks & Basalt Cliffs
 	{ Id = "Leviathan_Bow", X = -102, Z = -1340, Radius = 30 },
 	{ Id = "Leviathan_Stern", X = 106, Z = -1425, Radius = 30 },
-	{ Id = "TiltedBeacon", X = 190, Z = -1060, Radius = 14 },
+	{ Id = "TiltedBeacon", X = 221, Z = -1060, Radius = 14 },
 	{ Id = "Act2_Cliff_1", X = -210, Z = -930, Radius = 64 },
 	{ Id = "Act2_Cliff_2", X = 285, Z = -1100, Radius = 72 },
 	{ Id = "Act2_Cliff_3", X = -165, Z = -1260, Radius = 68 },

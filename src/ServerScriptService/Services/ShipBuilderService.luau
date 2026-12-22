@@ -217,7 +217,18 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		end
 	end
 
-	local hasMaritimeWorld = Workspace:FindFirstChild("MaritimeWorld") ~= nil
+	local mw = Workspace:FindFirstChild("MaritimeWorld")
+	local hasMaritimeWorld = mw ~= nil
+	-- Safety: ensure all transparent FX/emitter/pivot parts in MaritimeWorld never collide or block raycasts
+	if mw then
+		for _, d in ipairs(mw:GetDescendants()) do
+			if d:IsA("BasePart") and (d.Transparency >= 0.9 or string.find(d.Name, "Emitter") or string.find(d.Name, "Mist") or d.Name == "PivotRoot") then
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+			end
+		end
+	end
 
 	-- Fork signpost at Z = -1960 (only if MaritimeWorld isn't providing the giant upgraded Fork Sign!)
 	if not hasMaritimeWorld then

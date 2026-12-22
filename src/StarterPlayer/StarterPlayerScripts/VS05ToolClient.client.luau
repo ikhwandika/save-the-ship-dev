@@ -179,18 +179,11 @@ local function refreshToolUI()
 		actionBtn.BackgroundTransparency = if canBail then 0 else 0.45
 	end
 
-	-- Dedicated Chunky Stud circular Mobile/Touch Tool Action Button (UIScale-safe left of JumpButton!)
+	-- Dedicated Chunky Stud circular Mobile/Touch Tool Action Button (bound from StarterGui.VS05_ToolHUD)
 	local mobileBtn = screenGui:FindFirstChild("Btn_MobileToolAction") :: TextButton?
-	if not mobileBtn then
-		local mobCfg = UITheme.Layout.MobileAction
-		local mb, mbLbl = UITheme.MakeStudCircleButton("Btn_MobileToolAction", "", "Orange", mobCfg.ToolBtnSize, 18)
-		mb.AnchorPoint = Vector2.new(1, 1)
-		mb.Position = mobCfg.ToolBtnPos
-		mb.ZIndex = 12
-		mb.Parent = screenGui
-		mbLbl.Name = "Label"
-		-- Tap-toggle on mobile so player can move freely with left thumb while spraying!
-		mb.Activated:Connect(function()
+	if mobileBtn and not mobileBtn:GetAttribute("BoundAction") then
+		mobileBtn:SetAttribute("BoundAction", true)
+		mobileBtn.Activated:Connect(function()
 			if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
 			local t = localPlayer:GetAttribute("VS05_ActiveTool")
 			if t == "Extinguisher" then
@@ -201,7 +194,6 @@ local function refreshToolUI()
 				bailRemote:FireServer()
 			end
 		end)
-		mobileBtn = mb
 	end
 	if mobileBtn then
 		local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""

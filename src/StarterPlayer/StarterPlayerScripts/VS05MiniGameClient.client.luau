@@ -101,97 +101,35 @@ local screenGui = screenGuiInst
 UIManager.RegisterScreenGui(screenGui)
 
 local flashFrame = screenGui:WaitForChild("HazardFlash") :: Frame
-local legacyWidget = screenGui:FindFirstChild("DiegeticRepairWidget")
-if legacyWidget and legacyWidget:IsA("GuiObject") then
-	legacyWidget.Visible = false
-end
-local legacyZone = screenGui:FindFirstChild("ThumbActionZone")
-if legacyZone and legacyZone:IsA("GuiObject") then
-	legacyZone.Visible = false
-end
 
 local function isMobileTouch(): boolean
 	return UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
--- === CLEAN FRAMELESS HUD (NO CLOSE BUTTON — Walk Away to Cancel!) ===
-local oldClean = screenGui:FindFirstChild("FramelessRepairRoot")
-if oldClean then oldClean:Destroy() end
+-- === CLEAN FRAMELESS HUD (Bound from StarterGui.VS05_MiniGameHUD — Walk Away to Cancel!) ===
+local rootGui = screenGui:WaitForChild("FramelessRepairRoot") :: Frame
+rootGui.Visible = false
 
-local rootGui = Instance.new("Frame")
-rootGui.Name = "FramelessRepairRoot"
-rootGui.Size = UDim2.fromScale(1, 1)
-rootGui.BackgroundTransparency = 1
-rootGui.BorderSizePixel = 0
-rootGui.Parent = screenGui
+local progWrap = rootGui:WaitForChild("SlimProgressWrap") :: Frame
+local titleLabel = progWrap:WaitForChild("TitleLabel") :: TextLabel
+local barBg = progWrap:WaitForChild("BarBg") :: Frame
+local barFill = barBg:WaitForChild("BarFill") :: Frame
+local cancelHint = progWrap:WaitForChild("CancelHint") :: TextLabel
+cancelHint.Text = Localization.T("MG_WALK_CANCEL")
 
--- 1. Slim Progress Bar at Bottom-Center
-local progWrap = Instance.new("Frame")
-progWrap.Name = "SlimProgressWrap"
-progWrap.Size = UDim2.fromOffset(320, 48)
-progWrap.AnchorPoint = Vector2.new(0.5, 1)
-progWrap.Position = UDim2.new(0.5, 0, 1, -86)
-progWrap.BackgroundTransparency = 1
-progWrap.ZIndex = 10
-progWrap.Parent = rootGui
-
-local titleLabel = UITheme.MakeOutlinedText(progWrap, "REPAIR 0%", 14, UITheme.Colors.White, 2.5)
-titleLabel.Size = UDim2.new(1, 0, 0, 20)
-titleLabel.Position = UDim2.fromOffset(0, 0)
-titleLabel.TextXAlignment = Enum.TextXAlignment.Center
-titleLabel.ZIndex = 11
-
-local barBg = Instance.new("Frame")
-barBg.Size = UDim2.new(1, 0, 0, 12)
-barBg.Position = UDim2.fromOffset(0, 23)
-barBg.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
-barBg.BackgroundTransparency = 0.20
-barBg.BorderSizePixel = 0
-barBg.ZIndex = 10
-barBg.Parent = progWrap
-Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
-UITheme.AddStroke(barBg, UITheme.Colors.OutlineBlack, 2.2)
-
-local barFill = Instance.new("Frame")
-barFill.Size = UDim2.fromScale(0, 1)
-barFill.BackgroundColor3 = UITheme.Colors.GlossGold
-barFill.BorderSizePixel = 0
-barFill.ZIndex = 11
-barFill.Parent = barBg
-Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
-
-local cancelHint = UITheme.MakeOutlinedText(progWrap, Localization.T("MG_WALK_CANCEL"), 10, Color3.fromRGB(190, 206, 228), 1.8)
-cancelHint.Size = UDim2.new(1, 0, 0, 12)
-cancelHint.Position = UDim2.fromOffset(0, 37)
-cancelHint.ZIndex = 11
-
--- 2. Frameless Floating Stage (wide enough for 220x220 dial & asymmetric monitor)
-local stageWrap = Instance.new("Frame")
-stageWrap.Name = "FramelessStage"
-stageWrap.Size = UDim2.fromOffset(390, 240)
-stageWrap.AnchorPoint = Vector2.new(0.5, 0.5)
-stageWrap.Position = UDim2.new(0.5, 0, 0.52, 0)
-stageWrap.BackgroundTransparency = 1
-stageWrap.BorderSizePixel = 0
-stageWrap.ZIndex = 10
-stageWrap.Parent = rootGui
-local stageScale = Instance.new("UIScale")
-stageScale.Parent = stageWrap
-local baseStagePos = UDim2.new(0.5, 0, 0.52, 0)
+local stageWrap = rootGui:WaitForChild("FramelessStage") :: Frame
+for _, child in ipairs(stageWrap:GetChildren()) do
+	if not child:IsA("UIScale") then
+		child:Destroy()
+	end
+end
+local stageScale = stageWrap:WaitForChild("StageScale") :: UIScale
+local baseStagePos = stageWrap.Position
 
 local mgLayout = UITheme.Layout.MiniGame
-local mobileActionBtn, mobileActionLbl = UITheme.MakeStudCircleButton(
-	"Btn_MobileMiniGameAction",
-	"HIT!",
-	"Blue",
-	mgLayout.MobileActionSize,
-	24
-)
-mobileActionBtn.AnchorPoint = Vector2.new(1, 1)
-mobileActionBtn.Position = mgLayout.MobileActionPos
-mobileActionBtn.ZIndex = 20
+local mobileActionBtn = screenGui:WaitForChild("Btn_MobileMiniGameAction") :: TextButton
+local mobileActionLbl = mobileActionBtn:FindFirstChild("Label", true) :: TextLabel
 mobileActionBtn.Visible = false
-mobileActionBtn.Parent = screenGui
 
 local function popStageScale(peak: number)
 	stageScale.Scale = peak

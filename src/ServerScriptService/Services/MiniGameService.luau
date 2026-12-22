@@ -125,6 +125,9 @@ function MiniGameService.Init(remotesFolder: Folder)
 
 		local q = if quality == "Perfect"
 			then "Perfect"
+			elseif quality == "Great" then "Great"
+			elseif quality == "FastFlip" then "FastFlip"
+			elseif quality == "PassiveTick" then "PassiveTick"
 			elseif quality == "Good" then "Good"
 			elseif quality == "TurboTick" then "TurboTick"
 			elseif quality == "Tick" then "Tick"

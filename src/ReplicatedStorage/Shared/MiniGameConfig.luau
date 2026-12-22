@@ -17,19 +17,19 @@ MiniGameConfig.MatchTool = {
 } :: { [StationKind]: string? }
 
 MiniGameConfig.StepLimits = {
-	Patch = { MinInterval = 0.22, MaxPerSec = 28, Burst = 20 },
-	Electrical = { MinInterval = 0.22, MaxPerSec = 28, Burst = 20 },
-	Engine = { MinInterval = 0.20, MaxPerSec = 26, Burst = 16 },
-	Pump = { MinInterval = 0.20, MaxPerSec = 26, Burst = 16 },
+	Patch = { MinInterval = 0.18, MaxPerSec = 32, Burst = 25 },
+	Electrical = { MinInterval = 0.18, MaxPerSec = 34, Burst = 25 },
+	Engine = { MinInterval = 0.18, MaxPerSec = 34, Burst = 25 },
+	Pump = { MinInterval = 0.18, MaxPerSec = 28, Burst = 18 },
 	Fire = { MinInterval = 0.22, MaxPerSec = 26, Burst = 16 },
 } :: { [StationKind]: { MinInterval: number, MaxPerSec: number, Burst: number } }
 
--- Progress gained per hit (out of 100%). 5x Perfect on Patch/Electrical = exact 100%!
+-- Progress gained per hit (out of 100%).
 MiniGameConfig.Gains = {
-	Patch = { Perfect = 20, Good = 15, Normal = 10 },
-	Electrical = { Perfect = 20, Good = 15, Normal = 10 },
-	Engine = { Perfect = 18, Good = 14, TurboTick = 14, Tick = 9, Normal = 8 },
-	Pump = { Perfect = 18, Good = 14, TurboTick = 14, Tick = 9, Normal = 8 },
+	Patch = { Perfect = 20, Great = 25, Good = 15, Normal = 10 },
+	Electrical = { FastFlip = 25, Perfect = 20, Good = 20, Normal = 15 },
+	Engine = { Great = 25, Good = 10, PassiveTick = 5, Perfect = 20, TurboTick = 12, Tick = 8, Normal = 8 },
+	Pump = { TurboTick = 14, Tick = 9, Perfect = 16, Good = 12, Normal = 8 },
 	Fire = { Perfect = 16, Good = 14, Normal = 14 },
 }
 
@@ -40,44 +40,55 @@ MiniGameConfig.MissPenalty = {
 
 -- Per-mode feel & difficulty tuning (used by VS05MiniGameClient)
 MiniGameConfig.Tuning = {
+	-- 1. ENGINE (Violence District Circular Skill Check + Passive Progress)
+	Engine = {
+		PassiveTickInterval = 0.50,
+		CheckIntervalMin = 1.4,
+		CheckIntervalMax = 2.2,
+		WarnLeadSec = 0.42,
+		NeedleDegPerSec = 235,
+		ZoneMinDeg = 115,
+		ZoneMaxDeg = 285,
+		GoodArcDeg = 52,
+		GreatArcDeg = 16,
+		MissPenalty = 12,
+	},
+	-- 2. PATCH (5-Nail Multi-Spot Wood Plank Tap/Click)
 	Patch = {
-		TargetSteps = 5,
-		StartSpeed = 0.92,
-		MaxSpeed = 1.65,
-		PerfectSpeedStep = 0.14,
-		GoodSpeedStep = 0.10,
+		TargetNails = 5,
+		NailPositions = {
+			Vector2.new(0.18, 0.34),
+			Vector2.new(0.50, 0.64),
+			Vector2.new(0.80, 0.32),
+			Vector2.new(0.32, 0.70),
+			Vector2.new(0.68, 0.60),
+		},
+		StartSpeed = 0.88,
+		MaxSpeed = 1.55,
+		PerfectSpeedStep = 0.12,
+		GoodSpeedStep = 0.08,
 		MissSpeedDrop = 0.10,
-		BullseyeMin = 0.43,
-		BullseyeMax = 0.59,
-		GoodMin = 0.34,
+		BullseyeMin = 0.42,
+		BullseyeMax = 0.58,
+		GoodMin = 0.32,
 		GoodMax = 0.68,
 	},
-	Engine = {
-		BandWidth = 0.24,
-		BandDriftSpeed = 0.28,
-		HeatRiseRate = 0.64,
-		HeatFallRate = 0.58,
-		OverheatThreshold = 0.89,
-		OverheatCooldownSec = 0.85,
-		TickIntervalSec = 0.34,
-	},
+	-- 3. ELECTRICAL (Doors 4-Breaker Whack-a-Switch)
 	Electrical = {
-		TargetSteps = 5,
-		StartSpeed = 1.05,
-		MaxSpeed = 1.72,
-		SpeedPerStep = 0.15,
-		StartZoneWidth = 0.36,
-		MinZoneWidth = 0.24,
-		WidthShrinkPerStep = 0.025,
+		BreakerCount = 4,
+		StartWindowSec = 1.65,
+		MinWindowSec = 1.05,
+		FastFlipThresholdSec = 0.48,
 	},
+	-- 4. PUMP (Pressure Valve Hold & Release)
 	Pump = {
-		ZoneWidth = 0.26,
-		ZoneDriftSpeed = 0.22,
-		TapBoost = 0.21,
-		DecayRate = 0.42,
-		JamThreshold = 0.98,
-		JamCooldownSec = 0.65,
-		TickIntervalSec = 0.34,
+		PressureRiseRate = 0.62,
+		PressureFallRate = 0.52,
+		SweetZoneMin = 0.45,
+		SweetZoneMax = 0.78,
+		OverpressureThreshold = 0.90,
+		JamCooldownSec = 0.80,
+		TickIntervalSec = 0.32,
 	},
 }
 

@@ -28,186 +28,38 @@ local routeGui = if routeGuiInst and routeGuiInst:IsA("ScreenGui") then routeGui
 local voyageCompass = if routeGui then routeGui:FindFirstChild("HUD_VoyageCompass") else nil
 local radarFrame = if voyageCompass then voyageCompass:FindFirstChild("NauticalRadar") :: Frame? else nil
 
--- 2. Build dedicated ScreenGui (ResetOnSpawn = false, DeviceSafeInsets via UIManager)
-local mapGui = Instance.new("ScreenGui")
-mapGui.Name = "VS08_WorldMapHUD"
-mapGui.ResetOnSpawn = false
-mapGui.DisplayOrder = 28
-mapGui.Enabled = true
-mapGui.Parent = playerGui
+-- 2. Bind Studio Edit ScreenGui (VS08_WorldMapHUD)
+local mapGuiInst = playerGui:WaitForChild("VS08_WorldMapHUD", 15)
+if not (mapGuiInst and mapGuiInst:IsA("ScreenGui")) then
+	warn("[VS08WorldMapClient] Missing VS08_WorldMapHUD in StarterGui; aborting.")
+	return
+end
+local mapGui = mapGuiInst
 UIManager.RegisterScreenGui(mapGui)
 
-local dimBackdrop = Instance.new("Frame")
-dimBackdrop.Name = "DimBackdrop"
-dimBackdrop.Size = UDim2.fromScale(1, 1)
-dimBackdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-dimBackdrop.BackgroundTransparency = 0.48
-dimBackdrop.BorderSizePixel = 0
-dimBackdrop.Active = true
-dimBackdrop.Visible = false
-dimBackdrop.ZIndex = 1
-dimBackdrop.Parent = mapGui
+local dimBackdrop = mapGui:WaitForChild("DimBackdrop") :: Frame
+local modalRoot = mapGui:WaitForChild("WorldMapModal") :: Frame
+local modalScale = modalRoot:WaitForChild("ModalScale") :: UIScale
+local shell = modalRoot:WaitForChild("StudShell") :: Frame
+local body = shell:WaitForChild("InnerBody") :: Frame
 
--- Responsive Chunky Stud Square Modal Container
-local modalRoot = Instance.new("Frame")
-modalRoot.Name = "WorldMapModal"
-modalRoot.Size = UDim2.fromScale(0.86, 0.84)
-modalRoot.AnchorPoint = Vector2.new(0.5, 0.5)
-modalRoot.Position = UDim2.fromScale(0.5, 0.5)
-modalRoot.BackgroundTransparency = 1
-modalRoot.Visible = false
-modalRoot.ZIndex = 2
-modalRoot.SelectionGroup = true
-modalRoot.SelectionBehaviorUp = Enum.SelectionBehavior.Stop
-modalRoot.SelectionBehaviorDown = Enum.SelectionBehavior.Stop
-modalRoot.SelectionBehaviorLeft = Enum.SelectionBehavior.Stop
-modalRoot.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
-modalRoot.Parent = mapGui
+local hdrShell = modalRoot:WaitForChild("HeaderRibbon") :: Frame
+local hdrFace = hdrShell:WaitForChild("Face") :: Frame
+local hdrTitle = hdrFace:WaitForChild("TitleLabel") :: TextLabel
+hdrTitle.Text = Localization.T("HDR_WORLD_MAP")
 
-local modalAspect = Instance.new("UIAspectRatioConstraint")
-modalAspect.AspectRatio = 1.0
-modalAspect.DominantAxis = Enum.DominantAxis.Height
-modalAspect.AspectType = Enum.AspectType.FitWithinMaxSize
-modalAspect.Parent = modalRoot
-
-local modalSizeConstraint = Instance.new("UISizeConstraint")
-modalSizeConstraint.MinSize = Vector2.new(260, 260)
-modalSizeConstraint.MaxSize = Vector2.new(680, 680)
-modalSizeConstraint.Parent = modalRoot
-
-local modalScale = Instance.new("UIScale")
-modalScale.Scale = 1
-modalScale.Parent = modalRoot
-
-local shell = Instance.new("Frame")
-shell.Name = "StudShell"
-shell.Size = UDim2.new(1, 0, 1, -18)
-shell.Position = UDim2.fromOffset(0, 18)
-shell.BackgroundColor3 = UITheme.Colors.PanelLip
-shell.BorderSizePixel = 0
-shell.ZIndex = 2
-shell.Parent = modalRoot
-Instance.new("UICorner", shell).CornerRadius = UDim.new(0, 20)
-UITheme.AddStroke(shell, UITheme.Colors.OutlineBlack, 5)
-
-local body = Instance.new("Frame")
-body.Name = "InnerBody"
-body.Size = UDim2.new(1, 0, 1, -7)
-body.BackgroundColor3 = UITheme.Colors.PanelBody
-body.BackgroundTransparency = 0.03
-body.BorderSizePixel = 0
-body.ClipsDescendants = true
-body.ZIndex = 3
-body.Parent = shell
-Instance.new("UICorner", body).CornerRadius = UDim.new(0, 18)
-UITheme.AddStroke(body, UITheme.Colors.White, 2, 0.85)
-UITheme.AddStudTile(body, 32, 0.94)
-
--- Header Ribbon
-local hdrShell = Instance.new("Frame")
-hdrShell.Name = "HeaderRibbon"
-hdrShell.Size = UDim2.fromOffset(220, 38)
-hdrShell.AnchorPoint = Vector2.new(0.5, 0)
-hdrShell.Position = UDim2.new(0.5, 0, 0, 0)
-hdrShell.BackgroundColor3 = UITheme.Colors.GlossBlueDark
-hdrShell.BorderSizePixel = 0
-hdrShell.ZIndex = 6
-hdrShell.Parent = modalRoot
-Instance.new("UICorner", hdrShell).CornerRadius = UDim.new(0, 12)
-UITheme.AddStroke(hdrShell, UITheme.Colors.OutlineBlack, 3.5)
-
-local hdrFace = Instance.new("Frame")
-hdrFace.Size = UDim2.new(1, 0, 1, -4)
-hdrFace.BackgroundColor3 = UITheme.Colors.White
-hdrFace.BorderSizePixel = 0
-hdrFace.ClipsDescendants = true
-hdrFace.ZIndex = 6
-hdrFace.Parent = hdrShell
-Instance.new("UICorner", hdrFace).CornerRadius = UDim.new(0, 10)
-UITheme.AddGradient(hdrFace, UITheme.Colors.GlossBlue, UITheme.Colors.GlossBlueBot, 90)
-UITheme.AddStudTile(hdrFace, 18, 0.86)
-
-local hdrTitle = UITheme.MakeOutlinedText(hdrFace, Localization.T("HDR_WORLD_MAP"), 18, UITheme.Colors.White, 3.2)
-hdrTitle.Size = UDim2.fromScale(1, 1)
-hdrTitle.ZIndex = 7
-
-local closeBtn = UITheme.MakeGlossyButton("Btn_Close", "X", "Red", UDim2.fromOffset(38, 38), 18)
-closeBtn.AnchorPoint = Vector2.new(1, 0)
-closeBtn.Position = UDim2.new(1, 6, 0, 2)
-closeBtn.ZIndex = 8
-closeBtn.Parent = modalRoot
-
--- Map Viewport Container inside Body
-local mapFrame = Instance.new("Frame")
-mapFrame.Name = "MapCanvas"
-mapFrame.Size = UDim2.new(1, -24, 1, -68)
-mapFrame.Position = UDim2.fromOffset(12, 26)
-mapFrame.BackgroundColor3 = UITheme.Layout.Minimap.OceanColor
-mapFrame.BorderSizePixel = 0
-mapFrame.ClipsDescendants = true
-mapFrame.Active = true
-mapFrame.ZIndex = 4
-mapFrame.Parent = body
-Instance.new("UICorner", mapFrame).CornerRadius = UDim.new(0, 14)
-UITheme.AddStroke(mapFrame, UITheme.Colors.OutlineBlack, 3.5)
-
-local vp = Instance.new("ViewportFrame")
-vp.Name = "WorldViewport"
-vp.Size = UDim2.fromScale(1, 1)
-vp.BackgroundColor3 = UITheme.Layout.Minimap.OceanColor
-vp.BackgroundTransparency = 0
-vp.BorderSizePixel = 0
-vp.Ambient = Color3.fromRGB(175, 200, 220)
-vp.LightColor = Color3.fromRGB(255, 250, 240)
-vp.LightDirection = Vector3.new(-0.3, -1, -0.4)
-vp.ZIndex = 4
-vp.Parent = mapFrame
-
-local worldModel = Instance.new("WorldModel")
-worldModel.Name = "WorldModel"
-worldModel.Parent = vp
-
-local mapCam = Instance.new("Camera")
-mapCam.FieldOfView = 40
-mapCam.Parent = vp
+local closeBtn = modalRoot:WaitForChild("Btn_Close") :: TextButton
+local mapFrame = body:WaitForChild("MapCanvas") :: Frame
+local vp = mapFrame:WaitForChild("WorldViewport") :: ViewportFrame
+local worldModel = vp:WaitForChild("WorldModel") :: WorldModel
+local mapCam = vp:WaitForChild("MapCamera") :: Camera
 vp.CurrentCamera = mapCam
+local overlay = mapFrame:WaitForChild("Overlay") :: Frame
 
-local overlay = Instance.new("Frame")
-overlay.Name = "Overlay"
-overlay.Size = UDim2.fromScale(1, 1)
-overlay.BackgroundTransparency = 1
-overlay.ZIndex = 6
-overlay.Parent = mapFrame
-
--- Zoom & Center Controls (Right Edge inside MapCanvas)
-local ctrlCol = Instance.new("Frame")
-ctrlCol.Name = "Controls"
-ctrlCol.Size = UDim2.fromOffset(42, 138)
-ctrlCol.AnchorPoint = Vector2.new(1, 1)
-ctrlCol.Position = UDim2.new(1, -10, 1, -10)
-ctrlCol.BackgroundTransparency = 1
-ctrlCol.ZIndex = 10
-ctrlCol.Parent = mapFrame
-
-local ctrlList = Instance.new("UIListLayout")
-ctrlList.FillDirection = Enum.FillDirection.Vertical
-ctrlList.SortOrder = Enum.SortOrder.LayoutOrder
-ctrlList.Padding = UDim.new(0, 6)
-ctrlList.HorizontalAlignment = Enum.HorizontalAlignment.Center
-ctrlList.Parent = ctrlCol
-
-local zoomInBtn = UITheme.MakeGlossyButton("Btn_ZoomIn", "+", "Blue", UDim2.fromOffset(40, 40), 22)
-zoomInBtn.LayoutOrder = 1
-zoomInBtn.ZIndex = 10
-zoomInBtn.Parent = ctrlCol
-local zoomOutBtn = UITheme.MakeGlossyButton("Btn_ZoomOut", "-", "Blue", UDim2.fromOffset(40, 40), 22)
-zoomOutBtn.LayoutOrder = 2
-zoomOutBtn.ZIndex = 10
-zoomOutBtn.Parent = ctrlCol
-local centerBtn = UITheme.MakeGlossyButton("Btn_Center", "◎", "Gold", UDim2.fromOffset(40, 40), 20)
-centerBtn.LayoutOrder = 3
-centerBtn.ZIndex = 10
-centerBtn.Parent = ctrlCol
+local ctrlCol = mapFrame:WaitForChild("Controls") :: Frame
+local zoomInBtn = ctrlCol:WaitForChild("Btn_ZoomIn") :: TextButton
+local zoomOutBtn = ctrlCol:WaitForChild("Btn_ZoomOut") :: TextButton
+local centerBtn = ctrlCol:WaitForChild("Btn_Center") :: TextButton
 
 -- Gamepad focus links
 closeBtn.NextSelectionDown = zoomInBtn
@@ -217,78 +69,24 @@ zoomOutBtn.NextSelectionUp = zoomInBtn
 zoomOutBtn.NextSelectionDown = centerBtn
 centerBtn.NextSelectionUp = zoomOutBtn
 
--- Compass North badge (top-left inside MapCanvas)
-local northBadge = UITheme.MakeOutlinedText(overlay, "N ▲", 13, Color3.fromRGB(255, 120, 120), 2.5)
-northBadge.Size = UDim2.fromOffset(48, 22)
-northBadge.Position = UDim2.fromOffset(10, 8)
-northBadge.TextXAlignment = Enum.TextXAlignment.Left
-northBadge.ZIndex = 9
+local northBadge = overlay:WaitForChild("NorthBadge") :: TextLabel
+local legendBar = body:WaitForChild("LegendBar") :: Frame
 
--- Legend Strip at Bottom of Body
-local legendBar = Instance.new("Frame")
-legendBar.Name = "LegendBar"
-legendBar.Size = UDim2.new(1, -24, 0, 28)
-legendBar.AnchorPoint = Vector2.new(0.5, 1)
-legendBar.Position = UDim2.new(0.5, 0, 1, -8)
-legendBar.BackgroundTransparency = 1
-legendBar.ZIndex = 5
-legendBar.Parent = body
-
-local legLayout = Instance.new("UIListLayout")
-legLayout.FillDirection = Enum.FillDirection.Horizontal
-legLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-legLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-legLayout.Padding = UDim.new(0, 14)
-legLayout.Parent = legendBar
-
-local legendItems: { { Dot: Frame?, TextKey: string, Color: Color3, Shape: string, Label: TextLabel? } } = {
-	{ TextKey = "MAP_LEGEND_SHIP", Color = Color3.fromRGB(255, 250, 210), Shape = "Arrow" },
-	{ TextKey = "MAP_LEGEND_ROUTE", Color = UITheme.Layout.Minimap.RouteDotColor, Shape = "Circle" },
-	{ TextKey = "MAP_LEGEND_FORK", Color = UITheme.Layout.Minimap.AltForkDotColor, Shape = "Circle" },
-	{ TextKey = "MAP_LEGEND_LOOT", Color = UITheme.Layout.Minimap.LootDotColor, Shape = "Diamond" },
-	{ TextKey = "MAP_LEGEND_MINE", Color = UITheme.Colors.GlossRed, Shape = "Circle" },
-	{ TextKey = "MAP_LEGEND_HARBOR", Color = Color3.fromRGB(92, 248, 162), Shape = "Anchor" },
+local legendItems: { { Name: string, TextKey: string, Label: TextLabel? } } = {
+	{ Name = "Legend_Ship", TextKey = "MAP_LEGEND_SHIP" },
+	{ Name = "Legend_Route", TextKey = "MAP_LEGEND_ROUTE" },
+	{ Name = "Legend_Fork", TextKey = "MAP_LEGEND_FORK" },
+	{ Name = "Legend_Loot", TextKey = "MAP_LEGEND_LOOT" },
+	{ Name = "Legend_Mine", TextKey = "MAP_LEGEND_MINE" },
+	{ Name = "Legend_Harbor", TextKey = "MAP_LEGEND_HARBOR" },
 }
 for _, item in ipairs(legendItems) do
-	local cell = Instance.new("Frame")
-	cell.Size = UDim2.fromOffset(78, 22)
-	cell.AutomaticSize = Enum.AutomaticSize.X
-	cell.BackgroundTransparency = 1
-	cell.ZIndex = 5
-	cell.Parent = legendBar
-
-	local cl = Instance.new("UIListLayout")
-	cl.FillDirection = Enum.FillDirection.Horizontal
-	cl.VerticalAlignment = Enum.VerticalAlignment.Center
-	cl.Padding = UDim.new(0, 5)
-	cl.Parent = cell
-
-	if item.Shape == "Arrow" or item.Shape == "Anchor" then
-		local ico = UITheme.MakeOutlinedText(cell, if item.Shape == "Arrow" then "▲" else "⚓", 13, item.Color, 2)
-		ico.Size = UDim2.fromOffset(16, 16)
-		ico.ZIndex = 6
-	else
-		local d = Instance.new("Frame")
-		d.Size = UDim2.fromOffset(10, 10)
-		d.BackgroundColor3 = item.Color
-		d.BorderSizePixel = 0
-		d.ZIndex = 6
-		if item.Shape == "Diamond" then
-			d.Rotation = 45
-			Instance.new("UICorner", d).CornerRadius = UDim.new(0, 2)
-		else
-			Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
-		end
-		UITheme.AddStroke(d, UITheme.Colors.OutlineBlack, 1.5)
-		d.Parent = cell
+	local cell = legendBar:FindFirstChild(item.Name)
+	local lbl = if cell then cell:FindFirstChild("Label") :: TextLabel? else nil
+	if lbl then
+		lbl.Text = Localization.T(item.TextKey)
+		item.Label = lbl
 	end
-
-	local lbl = UITheme.MakeOutlinedText(cell, Localization.T(item.TextKey), 12, UITheme.Colors.White, 2)
-	lbl.Size = UDim2.fromOffset(0, 18)
-	lbl.AutomaticSize = Enum.AutomaticSize.X
-	lbl.TextXAlignment = Enum.TextXAlignment.Left
-	lbl.ZIndex = 6
-	item.Label = lbl
 end
 
 -- 3. Overlay Pools (Route, Fork, Hazards, Loot, Zones, Ship, Harbor)

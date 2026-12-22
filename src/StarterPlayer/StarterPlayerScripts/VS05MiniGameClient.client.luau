@@ -54,15 +54,18 @@ local engTimer = 1.6
 local engPassiveAcc = 0.0
 local engNeedleDeg = 0.0
 local engZoneCenterDeg = 200.0
+local engGreatCenterDeg = 200.0
 local engDialWrap: Frame? = nil
 local engDialScale: UIScale? = nil
 local engArcSegments: { { Frame: Frame, Deg: number } } = {}
 local engNeedlePivot: Frame? = nil
 local engRingStroke: UIStroke? = nil
 
--- Patch (6 Random Nails, 2x click/tap each) state
-local nailButtons: { { Btn: TextButton, Head: Frame, Glow: UIStroke, Hits: number } } = {}
+-- Patch (6 Random Nails, 2x click/tap with 2nd-hit timing ring) state
+local nailButtons: { { Btn: TextButton, Head: Frame, Glow: UIStroke, Ring: Frame, RingStroke: UIStroke, Hits: number } } = {}
 local nailActiveIdx = 1
+local nailRingScale = 1.0
+local nailRingSpeed = 1.05
 
 -- Electrical (Asymmetric Monitor + 4 Neutral Breakers) state
 local elecSeq: { number } = {}
@@ -81,7 +84,9 @@ local pumpSweetStreak = 0
 local pumpJamUntil = 0.0
 local pumpDragging = false
 local pumpLastAng = 0.0
-local pumpLastKey = ""
+local pumpScrollBound = false
+local savedCamMinZoom: number? = nil
+local savedCamMaxZoom: number? = nil
 local uiPumpWheel: Frame? = nil
 local uiPumpNeedle: Frame? = nil
 local uiPumpLbl: TextLabel? = nil
@@ -329,7 +334,7 @@ local MODE_TIPS: { [string]: string } = {
 	Engine = "WATCH FOR SKILL CHECK!",
 	Patch = "HAMMER EACH NAIL 2X",
 	Electrical = "FOLLOW MONITOR [1-4]",
-	Pump = "SPIN WHEEL / [Q][E]",
+	Pump = "SPIN WHEEL / SCROLL",
 }
 
 local function refreshHeader()
@@ -376,6 +381,32 @@ local function fireStep(q: string, silent: boolean?)
 				end
 			end
 		end
+	elseif activeKind == "Patch" then
+		local cfg = MiniGameConfig.Tuning.Patch
+		local cur = nailButtons[nailActiveIdx]
+		if cur and cur.Hits == 1 then
+			nailRingScale -= dt * nailRingSpeed
+			if nailRingScale <= 0.16 then
+				-- Water pressure pushes half-set nail back out!
+				cur.Hits = 0
+				cur.Ring.Visible = false
+				cur.Head.Size = UDim2.fromOffset(30, 30)
+				cur.Head.BackgroundColor3 = UITheme.Colors.GlossGold
+				cur.Glow.Color = UITheme.Colors.White
+				cur.Glow.Thickness = 4
+				nailRingScale = 1.0
+				fireSoftMiss("Slip", "WATER PUSHED IT OUT!")
+			else
+				cur.Ring.Size = UDim2.fromScale(nailRingScale, nailRingScale)
+				local inGreat = nailRingScale >= cfg.GreatMin and nailRingScale <= cfg.GreatMax
+				local inGood = nailRingScale >= cfg.GoodMin and nailRingScale <= cfg.GoodMax
+				cur.RingStroke.Color = if inGreat
+					then UITheme.Colors.GlossGold
+					elseif inGood then UITheme.Colors.GlossGreen
+					else UITheme.Colors.White
+			end
+		end
+
 	elseif activeKind == "Electrical" then
 		spawnStationBurst(activeStationPart, Color3.fromRGB(140, 255, 180), Color3.fromRGB(60, 220, 120), 12, 8, 16, 0.35)
 	elseif activeKind == "Pump" then
@@ -501,10 +532,54 @@ local function setRepairCameraFocus(active: boolean)
 	}):Play()
 end
 
+local function setPumpScrollLocked(locked: boolean)
+	if locked and not pumpScrollBound then
+		pumpScrollBound = true
+		savedCamMinZoom = localPlayer.CameraMinZoomDistance
+		savedCamMaxZoom = localPlayer.CameraMaxZoomDistance
+		local cam = Workspace.CurrentCamera
+		local char = localPlayer.Character
+		local head = if char then char:FindFirstChild("Head") :: BasePart? else nil
+		if cam and head then
+			local dist = math.clamp((cam.CFrame.Position - head.Position).Magnitude, 5, 24)
+			localPlayer.CameraMinZoomDistance = dist
+			localPlayer.CameraMaxZoomDistance = dist
+		end
+		ContextActionService:BindActionAtPriority(
+			"VS05_PumpScrollSink",
+			function(_name: string, _state: Enum.UserInputState, input: InputObject)
+				if screenGui.Enabled and activeKind == "Pump" and os.clock() >= pumpJamUntil then
+					local z = input.Position.Z
+					if math.abs(z) > 0 then
+						pumpWheelAngle = (pumpWheelAngle + 28) % 360
+						pumpRpm = math.min(1.0, pumpRpm + MiniGameConfig.Tuning.Pump.ScrollRpmGain)
+					end
+				end
+				return Enum.ContextActionResult.Sink
+			end,
+			false,
+			Enum.ContextActionPriority.High.Value + 100,
+			Enum.UserInputType.MouseWheel
+		)
+	elseif not locked and pumpScrollBound then
+		pumpScrollBound = false
+		ContextActionService:UnbindAction("VS05_PumpScrollSink")
+		if savedCamMinZoom ~= nil then
+			localPlayer.CameraMinZoomDistance = savedCamMinZoom
+			savedCamMinZoom = nil
+		end
+		if savedCamMaxZoom ~= nil then
+			localPlayer.CameraMaxZoomDistance = savedCamMaxZoom
+			savedCamMaxZoom = nil
+		end
+	end
+end
+
 local function closeOverlay(notifyServer: boolean)
 	local wasOpen = screenGui.Enabled
 	screenGui.Enabled = false
 	pumpDragging = false
+	setPumpScrollLocked(false)
 	walkAwayAccum = 0
 	activeKind = ""
 	activeStationPart = nil
@@ -575,13 +650,14 @@ end
 local function updateEngineArcs()
 	local cfg = MiniGameConfig.Tuning.Engine
 	for _, seg in ipairs(engArcSegments) do
-		local diff = angleDiff(seg.Deg, engZoneCenterDeg)
-		if diff <= cfg.GreatArcDeg * 0.5 then
+		local diffGreat = angleDiff(seg.Deg, engGreatCenterDeg)
+		local diffGood = angleDiff(seg.Deg, engZoneCenterDeg)
+		if diffGreat <= cfg.GreatArcDeg * 0.5 then
 			seg.Frame.Visible = true
 			seg.Frame.BackgroundColor3 = UITheme.Colors.White
-			seg.Frame.Size = UDim2.fromOffset(9, 15)
+			seg.Frame.Size = UDim2.fromOffset(7, 15)
 			seg.Frame.ZIndex = 14
-		elseif diff <= cfg.GoodArcDeg * 0.5 then
+		elseif diffGood <= cfg.GoodArcDeg * 0.5 then
 			seg.Frame.Visible = true
 			seg.Frame.BackgroundColor3 = UITheme.Colors.GlossGreen
 			seg.Frame.Size = UDim2.fromOffset(8, 11)
@@ -590,6 +666,14 @@ local function updateEngineArcs()
 			seg.Frame.Visible = false
 		end
 	end
+end
+
+local function randomizeEngineZone()
+	local cfg = MiniGameConfig.Tuning.Engine
+	engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
+	local margin = math.max(2, math.floor((cfg.GoodArcDeg * 0.5) - (cfg.GreatArcDeg * 0.5) - 2))
+	engGreatCenterDeg = engZoneCenterDeg + math.random(-margin, margin)
+	updateEngineArcs()
 end
 
 local function setEngineDialVisible(show: boolean)
@@ -616,7 +700,6 @@ local function buildModeUI(kind: string)
 		engTimer = math.random(math.floor(cfg.CheckIntervalMin * 10), math.floor(cfg.CheckIntervalMax * 10)) / 10
 		engPassiveAcc = 0
 		engNeedleDeg = 0
-		engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
 		mobileActionLbl.Text = Localization.TranslateText("HIT!")
 
 		local dial = Instance.new("Frame")
@@ -660,7 +743,7 @@ local function buildModeUI(kind: string)
 			seg.Parent = dial
 			table.insert(engArcSegments, { Frame = seg, Deg = deg })
 		end
-		updateEngineArcs()
+		randomizeEngineZone()
 
 		local keyCap = UITheme.MakeOutlinedText(dial, if isMobileTouch() then "TAP!" else "SPACE", 22, UITheme.Colors.White, 3)
 		keyCap.Size = UDim2.fromOffset(100, 32)
@@ -688,20 +771,19 @@ local function buildModeUI(kind: string)
 
 		activePrimaryAction = function()
 			if engState ~= "Active" then return end
-			local diff = angleDiff(engNeedleDeg, engZoneCenterDeg)
+			local diffGreat = angleDiff(engNeedleDeg, engGreatCenterDeg)
+			local diffGood = angleDiff(engNeedleDeg, engZoneCenterDeg)
 			engState = "Wait"
 			engTimer = math.random(math.floor(cfg.CheckIntervalMin * 10), math.floor(cfg.CheckIntervalMax * 10)) / 10
 			if engNeedlePivot then engNeedlePivot.Visible = false end
 			setEngineDialVisible(false)
 
-			if diff <= cfg.GreatArcDeg * 0.5 then
+			if diffGreat <= cfg.GreatArcDeg * 0.5 then
 				fireStep("Great")
-				engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
-				updateEngineArcs()
-			elseif diff <= cfg.GoodArcDeg * 0.5 then
+				randomizeEngineZone()
+			elseif diffGood <= cfg.GoodArcDeg * 0.5 then
 				fireStep("Good")
-				engZoneCenterDeg = math.random(cfg.ZoneMinDeg, cfg.ZoneMaxDeg)
-				updateEngineArcs()
+				randomizeEngineZone()
 			else
 				triggerStunClose("Engine", "STEAM BLAST! STUNNED!")
 			end
@@ -872,9 +954,11 @@ local function buildModeUI(kind: string)
 		activeNumberKey = pressBreaker
 
 	elseif kind == "Patch" then
-		-- 3. 6 RANDOM NAILS ON WOOD PLANK (2x Click/Tap each, NO Space shortcut!)
+		-- 3. 6 RANDOM NAILS ON WOOD PLANK (1st tap sets nail, 2nd tap times shrinking ring!)
 		local cfg = MiniGameConfig.Tuning.Patch
 		nailActiveIdx = 1
+		nailRingScale = 1.0
+		nailRingSpeed = cfg.RingStartSpeed
 
 		local plank = Instance.new("Frame")
 		plank.Size = UDim2.fromOffset(364, 150)
@@ -923,6 +1007,8 @@ local function buildModeUI(kind: string)
 
 		local function refreshNails()
 			for i, n in ipairs(nailButtons) do
+				local showRing = (i == nailActiveIdx and n.Hits == 1)
+				n.Ring.Visible = showRing
 				if n.Hits >= cfg.HitsPerNail then
 					n.Head.Size = UDim2.fromOffset(18, 18)
 					n.Head.BackgroundColor3 = Color3.fromRGB(82, 92, 108)
@@ -951,27 +1037,40 @@ local function buildModeUI(kind: string)
 			local n = nailButtons[idx]
 			if not n or n.Hits >= cfg.HitsPerNail then return end
 			if idx ~= nailActiveIdx then
-				fireSoftMiss("Slip", "SPLASH! MISS!")
+				fireSoftMiss("Slip", "BENT NAIL! SLIP!")
 				return
 			end
-			n.Hits += 1
-			if n.Hits >= cfg.HitsPerNail then
-				nailActiveIdx += 1
-				if nailActiveIdx > #nailButtons then
-					nailActiveIdx = 1
-					for _, x in ipairs(nailButtons) do x.Hits = 0 end
-				end
-				refreshNails()
-				fireStep("NailFull")
-			else
+			if n.Hits == 0 then
+				n.Hits = 1
+				nailRingScale = 1.0
+				n.Ring.Size = UDim2.fromScale(1, 1)
 				refreshNails()
 				fireStep("NailHalf")
+			else
+				-- 2nd hit: must time inside the shrinking green/gold ring!
+				if nailRingScale >= cfg.GoodMin and nailRingScale <= cfg.GoodMax then
+					n.Hits = 2
+					nailRingSpeed = math.min(cfg.RingMaxSpeed, nailRingSpeed + cfg.RingSpeedStep)
+					nailActiveIdx += 1
+					if nailActiveIdx > #nailButtons then
+						nailActiveIdx = 1
+						for _, x in ipairs(nailButtons) do x.Hits = 0 end
+					end
+					refreshNails()
+					fireStep("NailFull")
+				else
+					-- Mistimed 2nd hit bends nail back out!
+					n.Hits = 0
+					nailRingScale = 1.0
+					refreshNails()
+					fireSoftMiss("Slip", "BENT NAIL! SLIP!")
+				end
 			end
 		end
 
 		for i, pos in ipairs(spots) do
 			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.fromOffset(58, 58)
+			btn.Size = UDim2.fromOffset(64, 64)
 			btn.AnchorPoint = Vector2.new(0.5, 0.5)
 			btn.Position = UDim2.fromScale(pos.X, pos.Y)
 			btn.BackgroundTransparency = 1
@@ -979,13 +1078,24 @@ local function buildModeUI(kind: string)
 			btn.ZIndex = 12
 			btn.Parent = plank
 
+			local ring = Instance.new("Frame")
+			ring.Size = UDim2.fromScale(1, 1)
+			ring.AnchorPoint = Vector2.new(0.5, 0.5)
+			ring.Position = UDim2.fromScale(0.5, 0.5)
+			ring.BackgroundTransparency = 1
+			ring.Visible = false
+			ring.ZIndex = 13
+			ring.Parent = btn
+			Instance.new("UICorner", ring).CornerRadius = UDim.new(1, 0)
+			local ringSt = UITheme.AddStroke(ring, UITheme.Colors.White, 3.5)
+
 			local head = Instance.new("Frame")
 			head.Size = UDim2.fromOffset(26, 26)
 			head.AnchorPoint = Vector2.new(0.5, 0.5)
 			head.Position = UDim2.fromScale(0.5, 0.5)
 			head.BackgroundColor3 = UITheme.Colors.GlossGold
 			head.BorderSizePixel = 0
-			head.ZIndex = 13
+			head.ZIndex = 14
 			head.Parent = btn
 			Instance.new("UICorner", head).CornerRadius = UDim.new(1, 0)
 			local st = UITheme.AddStroke(head, UITheme.Colors.OutlineBlack, 2.5)
@@ -993,12 +1103,12 @@ local function buildModeUI(kind: string)
 			btn.Activated:Connect(function()
 				tapNail(i)
 			end)
-			table.insert(nailButtons, { Btn = btn, Head = head, Glow = st, Hits = 0 })
+			table.insert(nailButtons, { Btn = btn, Head = head, Glow = st, Ring = ring, RingStroke = ringSt, Hits = 0 })
 		end
 		refreshNails()
 
 	elseif kind == "Pump" then
-		-- 4. HYBRID CIRCULAR CRANK (Drag wheel + PC Scroll Wheel + Alternating Q/E!)
+		-- 4. HYBRID CIRCULAR CRANK (Drag wheel + Scroll Wheel with camera zoom locked!)
 		local cfg = MiniGameConfig.Tuning.Pump
 		pumpRpm = 0.14
 		pumpWheelAngle = 0
@@ -1006,7 +1116,7 @@ local function buildModeUI(kind: string)
 		pumpSweetStreak = 0
 		pumpJamUntil = 0
 		pumpDragging = false
-		pumpLastKey = ""
+		setPumpScrollLocked(true)
 
 		local wrap = Instance.new("Frame")
 		wrap.Size = UDim2.fromOffset(360, 140)
@@ -1156,9 +1266,6 @@ UserInputService.InputChanged:Connect(function(inp: InputObject)
 			pumpWheelAngle = (pumpWheelAngle + math.deg(delta)) % 360
 			pumpRpm = math.min(1.0, pumpRpm + (math.abs(delta) / (math.pi * 0.5)) * cfg.DragRpmGain)
 		end
-	elseif inp.UserInputType == Enum.UserInputType.MouseWheel and math.abs(inp.Position.Z) > 0 then
-		pumpWheelAngle = (pumpWheelAngle + 28) % 360
-		pumpRpm = math.min(1.0, pumpRpm + cfg.ScrollRpmGain)
 	end
 end)
 
@@ -1184,19 +1291,6 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		local n = numMap[input.KeyCode]
 		if n then
 			activeNumberKey(n)
-			return
-		end
-	end
-	if activeKind == "Pump" and os.clock() >= pumpJamUntil then
-		if input.KeyCode == Enum.KeyCode.Q and pumpLastKey ~= "Q" then
-			pumpLastKey = "Q"
-			pumpWheelAngle = (pumpWheelAngle + 34) % 360
-			pumpRpm = math.min(1.0, pumpRpm + MiniGameConfig.Tuning.Pump.KeyAltRpmGain)
-			return
-		elseif input.KeyCode == Enum.KeyCode.E and pumpLastKey ~= "E" then
-			pumpLastKey = "E"
-			pumpWheelAngle = (pumpWheelAngle + 34) % 360
-			pumpRpm = math.min(1.0, pumpRpm + MiniGameConfig.Tuning.Pump.KeyAltRpmGain)
 			return
 		end
 	end
@@ -1337,6 +1431,32 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 			if engNeedleDeg >= 360 then
 				triggerStunClose("Engine", "STEAM BLAST! STUNNED!")
+			end
+		end
+
+	elseif activeKind == "Patch" then
+		local cfg = MiniGameConfig.Tuning.Patch
+		local cur = nailButtons[nailActiveIdx]
+		if cur and cur.Hits == 1 then
+			nailRingScale -= dt * nailRingSpeed
+			if nailRingScale <= 0.16 then
+				-- Water pressure pushes half-set nail back out!
+				cur.Hits = 0
+				cur.Ring.Visible = false
+				cur.Head.Size = UDim2.fromOffset(30, 30)
+				cur.Head.BackgroundColor3 = UITheme.Colors.GlossGold
+				cur.Glow.Color = UITheme.Colors.White
+				cur.Glow.Thickness = 4
+				nailRingScale = 1.0
+				fireSoftMiss("Slip", "WATER PUSHED IT OUT!")
+			else
+				cur.Ring.Size = UDim2.fromScale(nailRingScale, nailRingScale)
+				local inGreat = nailRingScale >= cfg.GreatMin and nailRingScale <= cfg.GreatMax
+				local inGood = nailRingScale >= cfg.GoodMin and nailRingScale <= cfg.GoodMax
+				cur.RingStroke.Color = if inGreat
+					then UITheme.Colors.GlossGold
+					elseif inGood then UITheme.Colors.GlossGreen
+					else UITheme.Colors.White
 			end
 		end
 

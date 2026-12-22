@@ -32,10 +32,10 @@ MiniGameConfig.StepLimits = {
 MiniGameConfig.Gains = {
 	Engine = {
 		PassiveTick = 2,
-		Good = 9,
-		Great = 14,
-		Perfect = 14,
-		Normal = 8,
+		Good = 6,
+		Great = 18,
+		Perfect = 18,
+		Normal = 6,
 	},
 	Electrical = {
 		SeqStep = 11,
@@ -44,9 +44,9 @@ MiniGameConfig.Gains = {
 		Normal = 10,
 	},
 	Patch = {
-		NailHalf = 7,
-		NailFull = 10,
-		Good = 9,
+		NailHalf = 5,
+		NailFull = 12,
+		Good = 10,
 		Normal = 8,
 	},
 	Pump = {
@@ -80,7 +80,7 @@ MiniGameConfig.Tuning = {
 		ZoneMinDeg = 110,
 		ZoneMaxDeg = 290,
 		GoodArcDeg = 46,
-		GreatArcDeg = 14,
+		GreatArcDeg = 8,
 		StunSec = 1.2,
 	},
 	Electrical = {
@@ -93,12 +93,18 @@ MiniGameConfig.Tuning = {
 	Patch = {
 		NailCount = 6,
 		HitsPerNail = 2,
+		RingStartSpeed = 1.05,
+		RingMaxSpeed = 1.55,
+		RingSpeedStep = 0.08,
+		GoodMin = 0.28,
+		GoodMax = 0.72,
+		GreatMin = 0.42,
+		GreatMax = 0.58,
 	},
 	Pump = {
 		WheelSizePx = 126,
 		DragRpmGain = 0.24, -- per full 90 deg rotation
-		ScrollRpmGain = 0.14,
-		KeyAltRpmGain = 0.17,
+		ScrollRpmGain = 0.16,
 		DecayRate = 0.36,
 		SweetZoneMin = 0.40,
 		SweetZoneMax = 0.78,

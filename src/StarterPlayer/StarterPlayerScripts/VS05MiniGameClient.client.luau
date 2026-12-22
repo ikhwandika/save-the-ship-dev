@@ -86,9 +86,38 @@ local pumpDragging = false
 local pumpDragInput: InputObject? = nil
 local pumpLastAng = 0.0
 local pumpScrollBound = false
+local pumpCamLocked = false
+local pumpSavedCamType: Enum.CameraType? = nil
+local pumpCamOffset: Vector3? = nil
+local pumpCamRot: CFrame? = nil
 local savedCamMinZoom: number? = nil
 local savedCamMaxZoom: number? = nil
 local uiPumpWheel: GuiObject? = nil
+
+local function setPumpCamLocked(locked: boolean)
+	local cam = Workspace.CurrentCamera
+	if locked and not pumpCamLocked then
+		if not cam then return end
+		if localPlayer:GetAttribute("VS07_CutsceneActive") == true or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
+			return
+		end
+		local char = localPlayer.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		pumpCamLocked = true
+		pumpSavedCamType = cam.CameraType
+		pumpCamRot = cam.CFrame.Rotation
+		pumpCamOffset = if hrp then (cam.CFrame.Position - hrp.Position) else nil
+		cam.CameraType = Enum.CameraType.Scriptable
+	elseif not locked and pumpCamLocked then
+		pumpCamLocked = false
+		if cam and localPlayer:GetAttribute("VS07_CutsceneActive") ~= true and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
+			cam.CameraType = pumpSavedCamType or Enum.CameraType.Custom
+		end
+		pumpSavedCamType = nil
+		pumpCamOffset = nil
+		pumpCamRot = nil
+	end
+end
 local uiPumpNeedle: Frame? = nil
 local uiPumpLbl: TextLabel? = nil
 
@@ -202,6 +231,7 @@ pumpWheelRef.InputBegan:Connect(function(inp: InputObject)
 	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
 		pumpDragging = true
 		pumpDragInput = inp
+		setPumpCamLocked(true)
 		local c = pumpWheelRef.AbsolutePosition + pumpWheelRef.AbsoluteSize * 0.5
 		pumpLastAng = math.atan2(inp.Position.Y - c.Y, inp.Position.X - c.X)
 	end
@@ -485,6 +515,7 @@ local function clearStage()
 	activeNailTap = nil
 	pumpDragging = false
 	pumpDragInput = nil
+	setPumpCamLocked(false)
 end
 
 local activePrimaryAction: (() -> ())? = nil
@@ -951,6 +982,7 @@ UserInputService.InputEnded:Connect(function(inp: InputObject)
 	if inp == pumpDragInput or inp.UserInputType == Enum.UserInputType.MouseButton1 then
 		pumpDragging = false
 		pumpDragInput = nil
+		setPumpCamLocked(false)
 	end
 end)
 
@@ -1150,6 +1182,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 
 	elseif activeKind == "Pump" and uiPumpNeedle then
+		if pumpDragging and pumpCamLocked and hrp and pumpCamOffset and pumpCamRot then
+			local cam = Workspace.CurrentCamera
+			if cam then
+				cam.CFrame = CFrame.new(hrp.Position + pumpCamOffset) * pumpCamRot
+			end
+		end
 		local cfg = MiniGameConfig.Tuning.Pump
 		local now = os.clock()
 		local jammed = now < pumpJamUntil

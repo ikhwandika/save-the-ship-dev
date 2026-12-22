@@ -298,4 +298,79 @@ RouteCourse.WorldCircleObstacles = {
 	{ Id = "Lighthouse_Headland", X = 148, Z = -4740 + ACT4_SHIFT_Z, Radius = 44 },
 } :: { { Id: string, X: number, Z: number, Radius: number } }
 
+export type WorldCircleDef = {
+	Id: string,
+	X: number,
+	Z: number,
+	Radius: number,
+}
+
+local _cachedWorldCircles: { WorldCircleDef }? = nil
+local _cachedWorldBoxes: { WorldBoxDef }? = nil
+
+function RouteCourse.HasMaritimeWorld(): boolean
+	return game:GetService("Workspace"):FindFirstChild("MaritimeWorld") ~= nil
+end
+
+function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDef }, { WorldBoxDef })
+	if not forceRefresh and _cachedWorldCircles and _cachedWorldBoxes then
+		return _cachedWorldCircles, _cachedWorldBoxes
+	end
+
+	local mw = game:GetService("Workspace"):FindFirstChild("MaritimeWorld")
+	if not mw then
+		return RouteCourse.WorldCircleObstacles, RouteCourse.WorldBoxObstacles
+	end
+
+	local circles: { WorldCircleDef } = {}
+	local boxes: { WorldBoxDef } = {}
+	for _, act in ipairs(mw:GetChildren()) do
+		if act.Name ~= "OceanTiles" and act.Name ~= "ParallaxHorizon" then
+			for _, cat in ipairs(act:GetChildren()) do
+				if cat.Name == "Macro" or cat.Name == "Meso" then
+					for _, d in ipairs(cat:GetDescendants()) do
+						if d:IsA("BasePart")
+							and d.Transparency < 0.85
+							and d.Name ~= "PivotRoot"
+							and not string.find(d.Name, "Foam")
+							and not string.find(d.Name, "Mist")
+							and not string.find(d.Name, "Emitter")
+						then
+							local minY = d.Position.Y - d.Size.Y * 0.5
+							local maxY = d.Position.Y + d.Size.Y * 0.5
+							if minY <= 18 and maxY >= -6 then
+								local sx, sz = d.Size.X, d.Size.Z
+								if math.abs(sx - sz) <= 6 and sx <= 180 then
+									table.insert(circles, {
+										Id = d.Name,
+										X = d.Position.X,
+										Z = d.Position.Z,
+										Radius = math.max(sx, sz) * 0.46,
+									})
+								else
+									local cf = d.CFrame
+									local rx, ux, lz = cf.RightVector, cf.UpVector, cf.LookVector
+									local hx = (math.abs(rx.X) * d.Size.X + math.abs(ux.X) * d.Size.Y + math.abs(lz.X) * d.Size.Z) * 0.5
+									local hz = (math.abs(rx.Z) * d.Size.X + math.abs(ux.Z) * d.Size.Y + math.abs(lz.Z) * d.Size.Z) * 0.5
+									table.insert(boxes, {
+										Id = d.Name,
+										MinX = d.Position.X - hx,
+										MaxX = d.Position.X + hx,
+										MinZ = d.Position.Z - hz,
+										MaxZ = d.Position.Z + hz,
+									})
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+
+	_cachedWorldCircles = circles
+	_cachedWorldBoxes = boxes
+	return circles, boxes
+end
+
 return table.freeze(RouteCourse)

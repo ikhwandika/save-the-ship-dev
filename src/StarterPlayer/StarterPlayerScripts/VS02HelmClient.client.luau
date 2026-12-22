@@ -169,8 +169,12 @@ if minimapVp and minimapWorld then
 		minimapVp.BackgroundColor3 = UITheme.Layout.Minimap.OceanColor
 		minimapVp.BackgroundTransparency = 0
 
-		-- Guaranteed deterministic 3D landmarks from RouteCourse (works even with StreamingEnabled!)
+		-- Guaranteed deterministic 3D landmarks (only use fallback cylinders if MaritimeWorld is absent)
+		local hasMW = RouteCourse.HasMaritimeWorld()
 		for _, r in ipairs(RouteCourse.Reefs) do
+			if hasMW and r.Kind == "Island" then
+				continue
+			end
 			local p = Instance.new("Part")
 			p.Anchored = true
 			p.Shape = Enum.PartType.Cylinder
@@ -180,7 +184,7 @@ if minimapVp and minimapWorld then
 			p.Material = Enum.Material.SmoothPlastic
 			p.Parent = minimapWorld
 		end
-		if RouteCourse.WorldCircleObstacles then
+		if not hasMW and RouteCourse.WorldCircleObstacles then
 			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
 				local p = Instance.new("Part")
 				p.Anchored = true
@@ -195,7 +199,7 @@ if minimapVp and minimapWorld then
 				p.Parent = minimapWorld
 			end
 		end
-		if RouteCourse.WorldBoxObstacles then
+		if not hasMW and RouteCourse.WorldBoxObstacles then
 			for _, box in ipairs(RouteCourse.WorldBoxObstacles) do
 				local p = Instance.new("Part")
 				p.Anchored = true
@@ -903,9 +907,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 
 		local hIdx = 0
+		local hasMW = RouteCourse.HasMaritimeWorld()
+		local worldCircles = RouteCourse.GetWorldObstacles()
 		-- 1. Reefs (orange obstacle circles)
 		for _, r in ipairs(RouteCourse.Reefs) do
-			if math.abs(r.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots then
+			if not (hasMW and r.Kind == "Island") and math.abs(r.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots then
 				local ux, uy, inScope = toMinimap(r.X, r.Z)
 				if inScope then
 					hIdx += 1
@@ -932,8 +938,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 				end
 			end
 		end
-		-- 3. World Circle Obstacles / Cliffs (tan/brown dots)
-		for _, o in ipairs(RouteCourse.WorldCircleObstacles) do
+		-- 3. World Circle Obstacles / Cliffs (live from MaritimeWorld!)
+		for _, o in ipairs(worldCircles) do
 			if math.abs(o.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots then
 				local ux, uy, inScope = toMinimap(o.X, o.Z)
 				if inScope then

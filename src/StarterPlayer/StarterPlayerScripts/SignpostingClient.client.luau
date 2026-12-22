@@ -636,19 +636,25 @@ local function setObjective(text: string?, accentColor: Color3?)
 	if not (objPill and objLbl) then
 		return
 	end
+	local hasText = (text ~= nil and text ~= "")
+	local disGui = playerGui:FindFirstChild("VS06_DisasterHUD")
+	local topAlert = if disGui then disGui:FindFirstChild("TopAlertPill") :: GuiObject? else nil
+	local blockedByAlert = topAlert ~= nil and topAlert.Visible
+	local blockedByHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+	local shouldShow = hasText and not blockedByAlert and not blockedByHelm
+	if objPill.Visible ~= shouldShow then
+		objPill.Visible = shouldShow
+	end
 	if prevObjText == text and prevObjColor == accentColor then
 		return
 	end
 	prevObjText = text
 	prevObjColor = accentColor
-	if text and text ~= "" then
-		objPill.Visible = true
-		objLbl.Text = text
+	if hasText then
+		objLbl.Text = text :: string
 		if objAccent and accentColor then
 			objAccent.BackgroundColor3 = accentColor
 		end
-	else
-		objPill.Visible = false
 	end
 end
 

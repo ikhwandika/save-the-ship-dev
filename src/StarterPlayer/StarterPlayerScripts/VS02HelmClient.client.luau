@@ -510,8 +510,35 @@ end)
 hornBtn.Activated:Connect(function() if isHelmsman() then hornRemote:FireServer() end end)
 exitBtn.Activated:Connect(function() if isHelmsman() then leaveRemote:FireServer() end end)
 
--- ContextActionService Helm Key Bindings (high priority so PlayerModule/tools never steal WASD or F!)
+-- ContextActionService + InputBegan + Live Poll Helm Key Bindings (guaranteed [F]/[X]/[C]/[H] on PC!)
 local helmKeysBound = false
+local lastAnchorKeyAt = 0
+local lastCamKeyAt = 0
+local lastHornKeyAt = 0
+local prevFDown = false
+
+local function triggerAnchorKey()
+	local now = os.clock()
+	if (now - lastAnchorKeyAt) < 0.35 then return end
+	lastAnchorKeyAt = now
+	leaveRemote:FireServer()
+end
+
+local function triggerCamKey()
+	local now = os.clock()
+	if (now - lastCamKeyAt) < 0.25 then return end
+	lastCamKeyAt = now
+	Sfx.play("ui_click", nil, 0.08)
+	cycleCamView()
+end
+
+local function triggerHornKey()
+	local now = os.clock()
+	if (now - lastHornKeyAt) < 0.25 then return end
+	lastHornKeyAt = now
+	hornRemote:FireServer()
+end
+
 local function bindHelmActions(bind: boolean)
 	if bind and not helmKeysBound then
 		helmKeysBound = true
@@ -523,14 +550,13 @@ local function bindHelmActions(bind: boolean)
 				end
 				if state == Enum.UserInputState.Begin then
 					if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
-						leaveRemote:FireServer()
+						triggerAnchorKey()
 						return Enum.ContextActionResult.Sink
 					elseif input.KeyCode == Enum.KeyCode.C then
-						Sfx.play("ui_click", nil, 0.08)
-						cycleCamView()
+						triggerCamKey()
 						return Enum.ContextActionResult.Sink
 					elseif input.KeyCode == Enum.KeyCode.H then
-						hornRemote:FireServer()
+						triggerHornKey()
 						return Enum.ContextActionResult.Sink
 					end
 				end
@@ -538,7 +564,7 @@ local function bindHelmActions(bind: boolean)
 				return Enum.ContextActionResult.Sink
 			end,
 			false,
-			Enum.ContextActionPriority.High.Value + 50,
+			Enum.ContextActionPriority.High.Value + 500,
 			Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
 			Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right,
 			Enum.KeyCode.F, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.H
@@ -549,9 +575,19 @@ local function bindHelmActions(bind: boolean)
 	end
 end
 
--- Free-Look Peek Controls (RMB/Touch peek)
+-- Free-Look Peek + Keyboard Fallback Controls (RMB/Touch peek + [F]/[X]/[C]/[H] fallback)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then return end
+	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
+		triggerAnchorKey()
+		return
+	elseif input.KeyCode == Enum.KeyCode.C then
+		triggerCamKey()
+		return
+	elseif input.KeyCode == Enum.KeyCode.H then
+		triggerHornKey()
+		return
+	end
 	if processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not draggingSlider and not draggingWheel) then
 		peeking = true
@@ -702,9 +738,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local upDown = UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up)
 			local downDown = UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down)
 			keyThrottleDir = (if upDown then 1 else 0) - (if downDown then 1 else 0)
+			local fDown = UserInputService:IsKeyDown(Enum.KeyCode.F) or UserInputService:IsKeyDown(Enum.KeyCode.X)
+			if fDown and not prevFDown then
+				triggerAnchorKey()
+			end
+			prevFDown = fDown
 		else
 			keySteer = 0
 			keyThrottleDir = 0
+			prevFDown = false
 		end
 		if keyThrottleDir ~= 0 and not draggingSlider then
 			setThrottleFrac(throttleFrac + keyThrottleDir * 1.15 * dt)

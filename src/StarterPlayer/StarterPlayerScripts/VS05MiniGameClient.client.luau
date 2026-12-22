@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
+local MiniGameConfig = require(Shared:WaitForChild("MiniGameConfig"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -186,7 +187,13 @@ end
 local function setBigButtonStyle(text: string, palette: UITheme.GlossyColor)
 	local isTouch = isMobileTouch()
 	local locText = Localization.TranslateText(text)
-	local shortVerb = locText:gsub("%s*%[SPACE%]", ""):gsub("%s*%[SPASI%]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local shortVerb = locText
+		:gsub("%s*%[SPACE / CLICK%]", "")
+		:gsub("%s*%[SPASI / KLIK%]", "")
+		:gsub("%s*%[SPACE%]", "")
+		:gsub("%s*%[SPASI%]", "")
+		:gsub("^%s+", "")
+		:gsub("%s+$", "")
 	local cleanText = if isTouch then ((if Localization.GetLang() == "id" then "KETUK " else "TAP ") .. shortVerb) else locText
 	if activeKind == "Engine" and isTouch then
 		cleanText = Localization.TranslateText("HOLD BUTTON!")
@@ -265,25 +272,11 @@ local function triggerFlash(color: Color3, alpha: number)
 	flashOverlayAlpha = math.clamp(alpha, 0, 0.50)
 end
 
-local function estimateGain(kind: string, q: string): number
-	if q == "Perfect" then
-		return if (kind == "Patch" or kind == "Electrical") then 28 else 24
-	elseif q == "TurboTick" then
-		return 20
-	elseif q == "Tick" then
-		return 13
-	end
-	if kind == "Patch" or kind == "Electrical" then
-		return if q == "Good" then 20 else 12
-	end
-	return 18
-end
-
 local MODE_TIPS: { [string]: string } = {
-	Patch = "HIT [SPACE] IN RING",
-	Engine = "HOLD [SPACE] IN GREEN",
-	Electrical = "HIT [SPACE] IN GREEN",
-	Pump = "TAP [SPACE] IN GREEN",
+	Patch = "HIT [SPACE / CLICK] IN RING",
+	Engine = "HOLD [SPACE / CLICK] IN GREEN",
+	Electrical = "HIT [SPACE / CLICK] IN GREEN",
+	Pump = "TAP [SPACE / CLICK] IN GREEN",
 }
 
 local MODE_TIPS_TOUCH: { [string]: string } = {
@@ -293,12 +286,17 @@ local MODE_TIPS_TOUCH: { [string]: string } = {
 	Pump = "TAP CRANK IN GREEN",
 }
 
+local activeSyncProgress: ((number) -> ())? = nil
+
 local function refreshHeader()
 	barFill.Size = UDim2.fromScale(math.clamp(progress / 100, 0, 1), 1)
+	if activeSyncProgress then
+		activeSyncProgress(progress)
+	end
 	local comboTxt = if comboStreak >= 2 then string.format(" x%d!", comboStreak) else ""
 	local rawTip = if isMobileTouch()
 		then (MODE_TIPS_TOUCH[activeKind] or "TAP ACTION")
-		else (MODE_TIPS[activeKind] or "TAP [SPACE]")
+		else (MODE_TIPS[activeKind] or "TAP [SPACE / CLICK]")
 	local tip = Localization.TranslateText(rawTip)
 	local kindLabel = if Localization.GetLang() == "id" then "PERBAIKI" else string.upper(activeKind)
 	titleLabel.Text = string.format("%s %d%%%s • %s", kindLabel, math.floor(progress + 0.5), comboTxt, tip)
@@ -316,7 +314,7 @@ local function fireStep(q: string)
 	end
 
 	comboStreak += 1
-	local gain = estimateGain(activeKind, q)
+	local gain = MiniGameConfig.ComputeGain(activeKind, q)
 	progress = math.min(99, progress + gain)
 	refreshHeader()
 
@@ -364,6 +362,8 @@ local function fireMiss(reason: string, isSevere: boolean?)
 	addTrauma(if isSevere then 0.78 else 0.48)
 	if activeKind == "Patch" then
 		triggerFlash(Color3.fromRGB(80, 195, 255), 0.34)
+		local s = Sfx.play("ui_click", nil, 0.04)
+		if s then s.PlaybackSpeed = 0.55 end
 		spawnPopText("SPLASH! MISS!", UITheme.Colors.GlossBlue, 24)
 	elseif activeKind == "Engine" then
 		triggerFlash(Color3.fromRGB(255, 235, 220), 0.46)
@@ -371,13 +371,18 @@ local function fireMiss(reason: string, isSevere: boolean?)
 		spawnPopText("STEAM OVERHEAT!", UITheme.Colors.GlossRed, 25)
 	elseif activeKind == "Electrical" then
 		triggerFlash(Color3.fromRGB(96, 226, 255), 0.40)
+		local s = Sfx.play("breaker_flip", nil, 0.04)
+		if s then s.PlaybackSpeed = 0.65 end
 		spawnPopText("ZAP! RELOCATING!", UITheme.Colors.GlossBlue, 24)
 	else
 		triggerFlash(Color3.fromRGB(255, 196, 86), 0.28)
+		local s = Sfx.play("ui_click", nil, 0.04)
+		if s then s.PlaybackSpeed = 0.50 end
 		spawnPopText("VALVE JAMMED!", UITheme.Colors.GlossOrange, 24)
 	end
 	localPlayer:SetAttribute("VS05_ToolPulse", "Miss|" .. activeKind .. "|" .. tostring(now))
-	progress = math.max(0, progress - (if isSevere then 14 else 8))
+	local penalty = if isSevere then MiniGameConfig.MissPenalty.Overheat else MiniGameConfig.MissPenalty.Normal
+	progress = math.max(0, progress - penalty)
 	refreshHeader()
 	stepRemote:FireServer("Miss", reason)
 end
@@ -407,14 +412,15 @@ local function buildModeUI(kind: string)
 	clearWorkArea()
 	activePrimaryAction = nil
 	activeHoldChanged = nil
+	activeSyncProgress = nil
 	comboStreak = 0
 
 	if kind == "Patch" then
-		-- 1. ESCALATING SHRINKING-RING NAIL SLAM (5 Nails, speeds up every hit, Gold Bullseye vs Green Good)
+		local tPatch = MiniGameConfig.Tuning.Patch
 		nailRingScale = 1.0
-		nailCount = 0
-		nailSpeed = 0.92
-		setBigButtonStyle("SLAM! [SPACE]", "Orange")
+		nailCount = math.min(tPatch.TargetSteps, math.floor(progress / (100 / tPatch.TargetSteps)))
+		nailSpeed = tPatch.StartSpeed
+		setBigButtonStyle("SLAM! [SPACE / CLICK]", "Orange")
 
 		local targetPad = Instance.new("Frame")
 		targetPad.Size = UDim2.fromOffset(98, 98)
@@ -476,31 +482,31 @@ local function buildModeUI(kind: string)
 		uiNailRing = shrink
 		uiNailStroke = st
 
-		local infoLbl = UITheme.MakeOutlinedText(workArea, "NAILS\n0 / 5", 20, UITheme.Colors.GlossGold, 3)
+		local tPatch = MiniGameConfig.Tuning.Patch
+		local infoLbl = UITheme.MakeOutlinedText(workArea, Localization.T("MG_NAILS", nailCount), 20, UITheme.Colors.GlossGold, 3)
 		infoLbl.Size = UDim2.new(0.46, 0, 0, 76)
 		infoLbl.Position = UDim2.new(0.52, 0, 0.5, -38)
 		infoLbl.ZIndex = 5
 		uiNailCountLbl = infoLbl
 
+		activeSyncProgress = function(pct: number)
+			nailCount = math.min(tPatch.TargetSteps, math.floor(pct / (100 / tPatch.TargetSteps)))
+			if uiNailCountLbl then
+				uiNailCountLbl.Text = Localization.T("MG_NAILS", nailCount)
+			end
+		end
+
 		activePrimaryAction = function()
-			if nailRingScale >= 0.43 and nailRingScale <= 0.59 then
-				nailCount += 1
-				nailSpeed = math.min(1.68, nailSpeed + 0.16)
-				if uiNailCountLbl then
-					uiNailCountLbl.Text = Localization.T("MG_NAILS", math.min(5, nailCount))
-				end
+			if nailRingScale >= tPatch.BullseyeMin and nailRingScale <= tPatch.BullseyeMax then
+				nailSpeed = math.min(tPatch.MaxSpeed, nailSpeed + tPatch.PerfectSpeedStep)
 				nailRingScale = 1.0
 				fireStep("Perfect")
-			elseif nailRingScale >= 0.34 and nailRingScale <= 0.68 then
-				nailCount += 1
-				nailSpeed = math.min(1.68, nailSpeed + 0.12)
-				if uiNailCountLbl then
-					uiNailCountLbl.Text = Localization.T("MG_NAILS", math.min(5, nailCount))
-				end
+			elseif nailRingScale >= tPatch.GoodMin and nailRingScale <= tPatch.GoodMax then
+				nailSpeed = math.min(tPatch.MaxSpeed, nailSpeed + tPatch.GoodSpeedStep)
 				nailRingScale = 1.0
 				fireStep("Good")
 			else
-				nailSpeed = math.max(0.92, nailSpeed - 0.10)
+				nailSpeed = math.max(tPatch.StartSpeed, nailSpeed - tPatch.MissSpeedDrop)
 				nailRingScale = 1.0
 				fireMiss("Slip", false)
 			end
@@ -508,17 +514,18 @@ local function buildModeUI(kind: string)
 
 	elseif kind == "Engine" then
 		-- 2. MOVING SWEET-BAND PRESSURE HOLD (Feather Hold/Release inside a drifting green band!)
+		local tEng = MiniGameConfig.Tuning.Engine
 		engineHold = false
 		engineHeat = 0.16
 		engineTargetCenter = 0.50
 		engineTargetDir = 1
-		engineTargetWidth = 0.24
+		engineTargetWidth = tEng.BandWidth
 		engineTickAcc = 0
 		engineSweetStreak = 0
 		engineCooldownUntil = 0
-		setBigButtonStyle("HOLD [SPACE]!", "Blue")
+		setBigButtonStyle("HOLD [SPACE / CLICK]!", "Blue")
 
-		local gaugeLbl = UITheme.MakeOutlinedText(workArea, "KEEP BAR IN GREEN BAND!", 14, UITheme.Colors.GlossGreen, 2.5)
+		local gaugeLbl = UITheme.MakeOutlinedText(workArea, Localization.T("MG_ENG_KEEP"), 14, UITheme.Colors.GlossGreen, 2.5)
 		gaugeLbl.Size = UDim2.new(1, 0, 0, 24)
 		gaugeLbl.Position = UDim2.fromOffset(0, 6)
 		gaugeLbl.ZIndex = 5
@@ -569,7 +576,8 @@ local function buildModeUI(kind: string)
 		UITheme.AddStroke(heatFill, UITheme.Colors.OutlineBlack, 2.2)
 		uiEngineHeatFill = heatFill
 
-		local tip = UITheme.MakeOutlinedText(workArea, "HOLD = Up  |  RELEASE = Down", 13, UITheme.Colors.MutedSlate, 2)
+		local tipKey = if isMobileTouch() then "MG_ENG_TIP_TOUCH" else "MG_ENG_TIP_PC"
+		local tip = UITheme.MakeOutlinedText(workArea, Localization.T(tipKey), 13, UITheme.Colors.MutedSlate, 2)
 		tip.Size = UDim2.new(1, 0, 0, 20)
 		tip.Position = UDim2.fromOffset(0, 80)
 		tip.ZIndex = 5
@@ -580,13 +588,14 @@ local function buildModeUI(kind: string)
 
 	elseif kind == "Electrical" then
 		-- 3. 5-BREAKER DYNAMIC VOLTAGE FLIP (Green zone relocates + shrinks + needle speeds up & reverses!)
-		elecIdx = 1
+		local tElec = MiniGameConfig.Tuning.Electrical
+		elecIdx = math.min(tElec.TargetSteps, math.floor(progress / (100 / tElec.TargetSteps)) + 1)
 		elecVolt = 0.15
 		elecDir = 1
-		elecSpeed = 1.05
+		elecSpeed = tElec.StartSpeed
 		elecZoneCenter = 0.50
-		elecZoneWidth = 0.36
-		setBigButtonStyle("FLIP! [SPACE]", "Gold")
+		elecZoneWidth = tElec.StartZoneWidth
+		setBigButtonStyle("FLIP! [SPACE / CLICK]", "Gold")
 
 		local track = Instance.new("Frame")
 		track.Size = UDim2.new(1, 0, 0, 26)
@@ -671,17 +680,17 @@ local function buildModeUI(kind: string)
 			table.insert(switches, { Box = box, Handle = handle, Lbl = lbl })
 		end
 		refreshSwitches()
+		activeSyncProgress = function(pct: number)
+			elecIdx = math.min(tElec.TargetSteps, math.floor(pct / (100 / tElec.TargetSteps)) + 1)
+			refreshSwitches()
+		end
 
 		activePrimaryAction = function()
 			local dist = math.abs(elecVolt - elecZoneCenter)
 			if dist <= elecZoneWidth * 0.25 then
-				elecIdx += 1
-				refreshSwitches()
 				relocateZone()
 				fireStep("Perfect")
 			elseif dist <= elecZoneWidth * 0.54 then
-				elecIdx += 1
-				refreshSwitches()
 				relocateZone()
 				fireStep("Good")
 			else
@@ -692,15 +701,16 @@ local function buildModeUI(kind: string)
 
 	elseif kind == "Pump" then
 		-- 4. SHIFTING RPM SWEET-ZONE CRANK (Green RPM band surges up & down; pace taps to ride it!)
+		local tPump = MiniGameConfig.Tuning.Pump
 		pumpRpm = 0.25
 		pumpZoneCenter = 0.55
 		pumpZoneDir = 1
-		pumpZoneWidth = 0.26
+		pumpZoneWidth = tPump.ZoneWidth
 		pumpTickAcc = 0
 		pumpSweetStreak = 0
 		pumpWheelAngle = 0
 		pumpJamUntil = 0
-		setBigButtonStyle("CRANK! [SPACE]", "Green")
+		setBigButtonStyle("CRANK! [SPACE / CLICK]", "Green")
 
 		local wheel = Instance.new("Frame")
 		wheel.Size = UDim2.fromOffset(78, 78)
@@ -732,7 +742,7 @@ local function buildModeUI(kind: string)
 		spokeV.Parent = wheel
 		uiPumpWheel = wheel
 
-		local rpmLbl = UITheme.MakeOutlinedText(workArea, "RIDE GREEN BAND!", 14, UITheme.Colors.GlossGold, 2.5)
+		local rpmLbl = UITheme.MakeOutlinedText(workArea, Localization.T("MG_PUMP_RIDE"), 14, UITheme.Colors.GlossGold, 2.5)
 		rpmLbl.Size = UDim2.new(0.56, 0, 0, 22)
 		rpmLbl.Position = UDim2.new(0.42, 0, 0, 12)
 		rpmLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -1024,13 +1034,24 @@ closeBtn.Activated:Connect(function()
 	closeOverlay(true)
 end)
 
-UserInputService.InputBegan:Connect(function(input: InputObject, _processed: boolean)
+local pcLmbHeld = false
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if not screenGui.Enabled then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Escape then
 		closeOverlay(true)
 		return
+	end
+	if not processed and not isMobileTouch() and input.UserInputType == Enum.UserInputType.MouseButton1 then
+		pcLmbHeld = true
+		fireMinigameInput(true)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if pcLmbHeld and input.UserInputType == Enum.UserInputType.MouseButton1 then
+		pcLmbHeld = false
+		fireMinigameInput(false)
 	end
 end)
 

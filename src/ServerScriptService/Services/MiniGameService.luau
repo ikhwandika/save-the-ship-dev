@@ -3,13 +3,16 @@
 -- preserved progress on ragdoll/cancel and co-op additive boost (GDI-L2-Q06, L2-Q08).
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local MiniGameConfig = require(Shared:WaitForChild("MiniGameConfig"))
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 
 local MiniGameService = {}
 
-export type StationKind = "Patch" | "Engine" | "Electrical" | "Fire" | "Pump"
+export type StationKind = MiniGameConfig.StationKind
 
 type StationEntry = {
 	Id: string,
@@ -19,28 +22,12 @@ type StationEntry = {
 	Progress: number,
 }
 
-local MATCH_TOOL: { [StationKind]: string? } = {
-	Patch = "Hammer",
-	Engine = "Wrench",
-	Electrical = "Wrench",
-	Fire = "Extinguisher",
-	Pump = nil,
-}
-
 local _stations: { [string]: StationEntry } = {}
 local _playerStation: { [Player]: string } = {}
 local _lastStepAt: { [Player]: number } = {}
 local _gainBudget: { [Player]: number } = {}
 local _lastBudgetAt: { [Player]: number } = {}
 local _stateRemote: RemoteEvent? = nil
-
-local STEP_LIMITS: { [StationKind]: { MinInterval: number, MaxPerSec: number, Burst: number } } = {
-	Patch = { MinInterval = 0.24, MaxPerSec = 24, Burst = 18 },
-	Electrical = { MinInterval = 0.24, MaxPerSec = 24, Burst = 18 },
-	Engine = { MinInterval = 0.20, MaxPerSec = 24, Burst = 14 },
-	Pump = { MinInterval = 0.20, MaxPerSec = 24, Burst = 14 },
-	Fire = { MinInterval = 0.22, MaxPerSec = 26, Burst = 16 },
-}
 
 local function sendState(player: Player, payload: { [string]: any })
 	if _stateRemote then
@@ -49,7 +36,7 @@ local function sendState(player: Player, payload: { [string]: any })
 end
 
 local function missingRequiredTool(player: Player, kind: StationKind): string?
-	local req = MATCH_TOOL[kind]
+	local req = MiniGameConfig.MatchTool[kind]
 	if req and ToolRoleService.GetPlayerTool(player) ~= req then
 		return req
 	end
@@ -66,28 +53,7 @@ local function isPlayerValidForStation(player: Player, station: StationEntry): b
 	if hum.Health <= 0 or char:GetAttribute("VS01_Ragdolled") == true then
 		return false
 	end
-	return (hrp.Position - station.Part.Position).Magnitude <= 22
-end
-
-local function computeGain(kind: StationKind, quality: string): number
-	if quality == "Perfect" then
-		if kind == "Patch" or kind == "Electrical" then
-			return 18
-		end
-		return 16
-	elseif quality == "Tick" then
-		return 9
-	elseif quality == "TurboTick" then
-		return 14
-	end
-	if kind == "Patch" or kind == "Electrical" then
-		return if quality == "Good" then 13 else 8
-	elseif kind == "Engine" or kind == "Pump" then
-		return if quality == "Good" then 12 else 7
-	elseif kind == "Fire" then
-		return 14
-	end
-	return 12
+	return (hrp.Position - station.Part.Position).Magnitude <= MiniGameConfig.MaxStationDistance
 end
 
 function MiniGameService.Init(remotesFolder: Folder)
@@ -126,7 +92,7 @@ function MiniGameService.Init(remotesFolder: Folder)
 			return
 		end
 
-		local limits = STEP_LIMITS[station.Kind]
+		local limits = MiniGameConfig.StepLimits[station.Kind]
 		local now = os.clock()
 		if now - (_lastStepAt[player] or 0) < limits.MinInterval then
 			return
@@ -141,7 +107,7 @@ function MiniGameService.Init(remotesFolder: Folder)
 		end
 
 		if action == "Miss" then
-			local penalty = if quality == "Overheat" then 14 else 8
+			local penalty = if quality == "Overheat" then MiniGameConfig.MissPenalty.Overheat else MiniGameConfig.MissPenalty.Normal
 			station.Progress = math.max(0, station.Progress - penalty)
 			for p, activeSid in pairs(_playerStation) do
 				if activeSid == sid then
@@ -164,7 +130,7 @@ function MiniGameService.Init(remotesFolder: Folder)
 			elseif quality == "Tick" then "Tick"
 			else "Normal"
 
-		local rawGain = computeGain(station.Kind, q)
+		local rawGain = MiniGameConfig.ComputeGain(station.Kind, q)
 		local prevBudgetAt = _lastBudgetAt[player] or (now - 1.0)
 		local budget = math.min(limits.Burst, (_gainBudget[player] or limits.Burst) + (now - prevBudgetAt) * limits.MaxPerSec)
 		_lastBudgetAt[player] = now

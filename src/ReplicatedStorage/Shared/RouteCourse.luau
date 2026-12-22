@@ -28,7 +28,19 @@ export type SeaMineDef = {
 
 local RouteCourse = {}
 
-RouteCourse.RouteLength = 6800
+RouteCourse.Presets = {
+	Standard = { RouteLength = 6800, CruiseMaxSpeed = 16.5, OverdriveExtraPerFrac = 20.0 },
+	Fast15   = { RouteLength = 7800, CruiseMaxSpeed = 19.0, OverdriveExtraPerFrac = 22.0 },
+	Fast20   = { RouteLength = 8200, CruiseMaxSpeed = 20.0, OverdriveExtraPerFrac = 23.0 },
+	Fast30   = { RouteLength = 8800, CruiseMaxSpeed = 21.5, OverdriveExtraPerFrac = 24.0 },
+}
+RouteCourse.ActivePreset = "Fast30"
+
+function RouteCourse.GetActivePreset()
+	return RouteCourse.Presets[RouteCourse.ActivePreset] or RouteCourse.Presets.Fast30
+end
+
+RouteCourse.RouteLength = RouteCourse.GetActivePreset().RouteLength
 
 -- Single Source of Truth for all Route Zone boundaries (edit here -> updates Bounds, Buoys, Minimap & Lighting!)
 local ACT4_SHIFT_Z = -(RouteCourse.RouteLength - 4800)
@@ -189,12 +201,15 @@ RouteCourse.Reefs = {
 	{ Id = "Reef_Safe1", X = 185, Z = -2650, Radius = 15, Height = 12, Kind = "Reef" },
 	{ Id = "Reef_Safe2", X = 135, Z = -3200, Radius = 15, Height = 12, Kind = "Reef" },
 
-	-- Abyssal Reach Reefs (-3800 .. -5800)
+	-- Abyssal Reach Reefs (-3800 .. -7800)
 	{ Id = "Reef_Ab1", X = 52,   Z = -4120, Radius = 17, Height = 14, Kind = "Reef" },
 	{ Id = "Reef_Ab2", X = 128,  Z = -4480, Radius = 18, Height = 15, Kind = "Reef" },
 	{ Id = "Reef_Ab3", X = -28,  Z = -4860, Radius = 17, Height = 14, Kind = "Reef" },
 	{ Id = "Reef_Ab4", X = -126, Z = -5240, Radius = 18, Height = 15, Kind = "Reef" },
 	{ Id = "Reef_Ab5", X = -42,  Z = -5560, Radius = 16, Height = 13, Kind = "Reef" },
+	{ Id = "Reef_Ab6", X = 86,   Z = -6180, Radius = 17, Height = 14, Kind = "Reef" },
+	{ Id = "Reef_Ab7", X = -72,  Z = -6820, Radius = 18, Height = 15, Kind = "Reef" },
+	{ Id = "Reef_Ab8", X = 38,   Z = -7380, Radius = 16, Height = 13, Kind = "Reef" },
 
 	-- Final Harbor Sprint (auto-aligned to RouteLength via ACT4_SHIFT_Z!)
 	{ Id = "Reef_Sprint1", X = -55, Z = -4050 + ACT4_SHIFT_Z, Radius = 16, Height = 12, Kind = "Reef" },
@@ -214,6 +229,8 @@ RouteCourse.SalvageCrates = {
 	{ Id = "Salvage_Ab1", X = 95, Z = -4280, Points = 150 },
 	{ Id = "Salvage_Ab2", X = -10, Z = -4800, Points = 175 },
 	{ Id = "Salvage_Ab3", X = -95, Z = -5360, Points = 200 },
+	{ Id = "Salvage_Ab4", X = 48,  Z = -6450, Points = 200 },
+	{ Id = "Salvage_Ab5", X = -64, Z = -7200, Points = 225 },
 	{ Id = "Salvage_Sprint1", X = 0, Z = -4220 + ACT4_SHIFT_Z, Points = 100 },
 } :: { SalvageDef }
 
@@ -227,6 +244,8 @@ RouteCourse.SeaMines = {
 	{ Id = "SeaMine_Ab1", X = 88,  Z = -4360, Radius = 11, BonusPoints = 60 },
 	{ Id = "SeaMine_Ab2", X = -18, Z = -4940, Radius = 11, BonusPoints = 60 },
 	{ Id = "SeaMine_Ab3", X = -92, Z = -5420, Radius = 11, BonusPoints = 60 },
+	{ Id = "SeaMine_Ab4", X = 54,  Z = -6520, Radius = 11, BonusPoints = 65 },
+	{ Id = "SeaMine_Ab5", X = -48, Z = -7160, Radius = 11, BonusPoints = 65 },
 } :: { SeaMineDef }
 
 -- Shootable Floating Supply Barrels across Acts 1-3 (+40 Gold, -10% Water, -20% Boiler Heat)
@@ -240,6 +259,8 @@ RouteCourse.SupplyBarrels = {
 	{ Id = "Barrel_Ab1",    X = 76,   Z = -4180, Radius = 10, BonusPoints = 50 },
 	{ Id = "Barrel_Ab2",    X = -58,  Z = -5040, Radius = 10, BonusPoints = 50 },
 	{ Id = "Barrel_Ab3",    X = 24,   Z = -5680, Radius = 10, BonusPoints = 50 },
+	{ Id = "Barrel_Ab4",    X = -28,  Z = -6640, Radius = 10, BonusPoints = 50 },
+	{ Id = "Barrel_Ab5",    X = 62,   Z = -7320, Radius = 10, BonusPoints = 50 },
 } :: { SeaMineDef }
 
 -- Large MaritimeWorld Landmarks & Structures (Act 1 Wharfs/Beacons, Act 2 Wrecks/Cliffs, Act 3 Arches/Fork/Pillars, Act 4 Breakwaters)

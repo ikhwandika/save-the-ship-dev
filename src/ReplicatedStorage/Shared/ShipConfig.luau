@@ -50,8 +50,8 @@ local ShipConfig = {
 	CorridorHalfWidth = 120,
 	ThrottleSpeeds = { -6, 0, 6, 12, 18 }, -- REV, STOP, SLOW, CRUISE, FULL (legacy index reference)
 	ReverseMaxSpeed = 9.0,
-	CruiseMaxSpeed = 16.5,
-	OverdriveExtraPerFrac = 20.0, -- At 1.3 throttle = 16.5 + 0.3 * 20 = 22.5 st/s
+	CruiseMaxSpeed = RouteCourse.GetActivePreset().CruiseMaxSpeed,
+	OverdriveExtraPerFrac = RouteCourse.GetActivePreset().OverdriveExtraPerFrac, -- At 1.3 throttle = 21.5 + 0.3 * 24 = 28.7 st/s (Fast30)
 	OverdriveThreshold = 1.02,
 	BoilerHeatRatePerSec = 6.5,
 	BoilerCoolRatePerSec = 15.0,

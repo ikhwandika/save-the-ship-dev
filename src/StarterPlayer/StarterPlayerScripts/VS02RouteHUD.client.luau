@@ -56,46 +56,6 @@ local stormPill = screenGui:FindFirstChild("StormTimerPill") :: Frame?
 local stormLabel = if stormPill then stormPill:FindFirstChild("TimerLabel") :: TextLabel? else nil
 local forecastLabel = if stormPill then stormPill:FindFirstChild("ForecastLabel") :: TextLabel? else nil
 
--- Apply centralized Chunky Stud layout & responsive size constraints (zero hardcoded HUD offsets!)
-local topBannerCfg = UITheme.Layout.TopBanner
-local topRightCfg = UITheme.Layout.TopRight
-if objPill then
-	UITheme.ApplyLayout(objPill, {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = topBannerCfg.ObjectivePos,
-		Size = UDim2.new(topBannerCfg.WidthScale, 0, 0, topBannerCfg.ObjectiveHeight),
-	})
-	UITheme.EnsureSizeConstraint(objPill, topBannerCfg.MinWidthPx, topBannerCfg.MaxWidthPx, topBannerCfg.ObjectiveHeight, topBannerCfg.ObjectiveHeight)
-	UITheme.ApplyStudSurface(objPill, "Pill")
-end
-UITheme.ApplyLayout(autoBadge, {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = topBannerCfg.AnchorBadgePos,
-})
-UITheme.ApplyStudSurface(autoBadge, "Pill", UITheme.Colors.AlertWarn)
-UITheme.ApplyLayout(arrivalBanner, {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = topBannerCfg.ArrivalPos,
-	Size = UDim2.new(topBannerCfg.WidthScale, 0, 0, 48),
-})
-UITheme.EnsureSizeConstraint(arrivalBanner, topBannerCfg.MinWidthPx, topBannerCfg.MaxWidthPx)
-UITheme.ApplyStudSurface(arrivalBanner, "DarkCard", UITheme.Colors.GlossGold)
-
-if stormPill then
-	UITheme.ApplyLayout(stormPill, {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = topRightCfg.StormPillPos,
-		Size = topRightCfg.StormPillSize,
-	})
-	UITheme.ApplyStudSurface(stormPill, "Pill")
-	if stormLabel then stormLabel.TextSize = topRightCfg.StormTextSize end
-	if forecastLabel then forecastLabel.TextSize = topRightCfg.ForecastTextSize end
-end
-
-if leftCol:GetAttribute("CustomLayout") ~= true then
-	leftCol.Size = UDim2.fromOffset(UITheme.Layout.LeftStatus.WidthPx, leftCol.Size.Y.Offset)
-end
-
 local function refreshStormTimer()
 	if not (stormPill and stormLabel) then
 		return
@@ -214,21 +174,13 @@ Localization.OnChanged(function()
 	renderShipStatus()
 end)
 
--- Chunky Stud Nautical Heading Ribbon (responsive Scale + UISizeConstraint, zero phone overflow)
+-- Horizontal Compass Tape (follows Studio PubgCompassBar size/style strictly)
 local pubgBar = screenGui:FindFirstChild("PubgCompassBar") :: Frame?
 local pubgTape = if pubgBar then pubgBar:FindFirstChild("CompassTape") :: Frame? else nil
 local compassTicks: { { Deg: number, Label: TextLabel, Tick: Frame } } = {}
 local harborPin: TextLabel? = nil
-if pubgBar and pubgTape then
+if pubgTape then
 	local cmpCfg = UITheme.Layout.Compass
-	UITheme.ApplyLayout(pubgBar, {
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = cmpCfg.Position,
-		Size = UDim2.new(cmpCfg.WidthScale, 0, 0, cmpCfg.HeightPx),
-	})
-	UITheme.EnsureSizeConstraint(pubgBar, cmpCfg.MinWidthPx, cmpCfg.MaxWidthPx, cmpCfg.HeightPx, cmpCfg.HeightPx)
-	UITheme.ApplyStudSurface(pubgBar, "Pill")
-
 	local cardinals: { [number]: string } = {
 		[0] = "N", [45] = "NE", [90] = "E", [135] = "SE",
 		[180] = "S", [225] = "SW", [270] = "W", [315] = "NW",

@@ -76,15 +76,6 @@ local reloadFill = reloadBarBg:WaitForChild("Fill") :: Frame
 local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
 local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
 local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
-
--- Apply centralized UITheme.Layout tokens (zero hardcoded sizes/positions, respects CustomLayout = true)
-local wzCfg = UITheme.Layout.WeaponZone
-local hbCfg = UITheme.Layout.Hotbar
-UITheme.ApplyLayout(slot2, { Size = hbCfg.WeaponSize, Position = hbCfg.WeaponPos })
-UITheme.ApplyStudSurface(slot2, "DarkCard")
-UITheme.ApplyLayout(weaponZone, { Size = wzCfg.ZoneSize })
-UITheme.ApplyLayout(reloadBtn, { Size = wzCfg.ReloadSize, Position = wzCfg.ReloadPos })
-UITheme.ApplyLayout(fireBtn, { Size = wzCfg.FireSize, Position = wzCfg.FirePos })
 local fireCorner = fireBtn:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireBtn)
 fireCorner.CornerRadius = UDim.new(0.5, 0)
 local fireFace = fireBtn:FindFirstChild("Face")

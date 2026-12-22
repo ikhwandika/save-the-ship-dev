@@ -297,14 +297,6 @@ local needToastGuiInst = playerGui:WaitForChild("VS05_NeedToolToastHUD", 15)
 local needToastGui = if needToastGuiInst and needToastGuiInst:IsA("ScreenGui") then needToastGuiInst else nil
 local needToastInst = if needToastGui then needToastGui:FindFirstChild("NeedToolToast") else nil
 local needToast: TextLabel? = if needToastInst and needToastInst:IsA("TextLabel") then needToastInst else nil
-if needToast then
-	UITheme.ApplyLayout(needToast, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UITheme.Layout.Toast.NeedToolPos,
-	})
-	UITheme.EnsureSizeConstraint(needToast, 200, UITheme.Layout.Toast.NeedToolMaxW)
-	UITheme.ApplyStudSurface(needToast, "Pill")
-end
 local needToastToken = 0
 
 local function showToast(text: string, color: Color3?, duration: number?)
@@ -981,7 +973,10 @@ local function buildModeUI(kind: string)
 		plankFace.ClipsDescendants = true
 		plankFace.ZIndex = 10
 		plankFace.Parent = plank
-		UITheme.ApplyStudSurface(plankFace, "WoodPlank")
+		plankFace.BackgroundColor3 = UITheme.Colors.White
+		plankFace.BackgroundTransparency = 0
+		Instance.new("UICorner", plankFace).CornerRadius = UDim.new(0, 12)
+		UITheme.AddGradient(plankFace, UITheme.Colors.WoodTop, UITheme.Colors.WoodBot, 90)
 
 		for _, yOff in ipairs({ 0.30, 0.66 }) do
 			local g = Instance.new("Frame")

@@ -170,17 +170,7 @@ local function refreshToolUI()
 	local hotbarCfg = UITheme.Layout.Hotbar
 	local showInlineAction = isToolSlot and (isExtinguisher or isBucket) and (not isTouch or hotbarCfg.ShowInlineActionOnTouch)
 	actionBtn.Visible = showInlineAction
-	UITheme.ApplyStudSurface(dock, "DarkCard")
 	activeName.TextTruncate = Enum.TextTruncate.AtEnd
-	-- Expand ActiveToolBar cleanly from UITheme.Layout.Hotbar so ActionBtn NEVER overlaps NameLabel!
-	if showInlineAction then
-		UITheme.ApplyLayout(dock, { Size = hotbarCfg.ToolExpandedSize, Position = hotbarCfg.ToolExpandedPos })
-		activeName.Size = UDim2.fromOffset(hotbarCfg.NameWidthWithAction, 42)
-		UITheme.ApplyLayout(actionBtn, { Size = hotbarCfg.ActionBtnSize, Position = hotbarCfg.ActionBtnPos })
-	else
-		UITheme.ApplyLayout(dock, { Size = hotbarCfg.ToolBaseSize, Position = hotbarCfg.ToolBasePos })
-		activeName.Size = UDim2.fromOffset(hotbarCfg.NameWidthCompact, 42)
-	end
 	if isExtinguisher then
 		actionLbl.Text = if sprayingNow then Localization.T("BTN_STOP") else Localization.T("BTN_SPRAY")
 		actionBtn.BackgroundTransparency = 0
@@ -220,11 +210,9 @@ local function refreshToolUI()
 		mobileBtn.Visible = showMobile
 		if showMobile then
 			local mobCfg = UITheme.Layout.MobileAction
-			UITheme.ApplyLayout(mobileBtn, {
-				AnchorPoint = Vector2.new(1, 1),
-				Position = mobCfg.ToolBtnPos,
-				Size = mobCfg.ToolBtnSize,
-			})
+			mobileBtn.AnchorPoint = Vector2.new(1, 1)
+			mobileBtn.Position = mobCfg.ToolBtnPos
+			mobileBtn.Size = mobCfg.ToolBtnSize
 			local mbLbl = mobileBtn:FindFirstChild("Label", true) :: TextLabel?
 			if isExtinguisher then
 				if mbLbl then mbLbl.Text = if sprayingNow then Localization.T("MOB_STOP_SPRAY") else Localization.T("MOB_TAP_SPRAY") end

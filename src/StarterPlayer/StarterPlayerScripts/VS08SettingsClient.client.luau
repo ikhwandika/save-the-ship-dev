@@ -233,18 +233,9 @@ local function applySettings()
 	if hdr and hdr:IsA("TextLabel") then
 		hdr.Text = Localization.T("HDR_SETTINGS")
 	end
-	UITheme.ApplyLayout(openBtn, { Size = UITheme.Layout.TopRight.SettingsBtnSize })
-	for _, desc in ipairs(openBtn:GetDescendants()) do
-		if desc:IsA("ImageLabel") and desc.Name ~= "StudPattern" then
-			desc.Visible = false
-		end
-	end
 	local openLbl = openBtn:FindFirstChild("Label", true)
 	if openLbl and openLbl:IsA("TextLabel") then
-		openLbl.Text = UITheme.Layout.TopRight.SettingsIconText
-		openLbl.TextSize = 22
-		openLbl.Position = UDim2.fromOffset(0, -1)
-		openLbl.Size = UDim2.fromScale(1, 1)
+		openLbl.Text = Localization.T("BTN_OPTS")
 	end
 end
 

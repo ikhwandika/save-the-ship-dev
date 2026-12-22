@@ -86,7 +86,11 @@ local function createPromptUI(pr: ProximityPrompt, inputType: Enum.ProximityProm
 	card.Text = ""
 	card.AutoButtonColor = false
 	card.Parent = bb
-	UITheme.ApplyStudSurface(card, "DarkCard", UITheme.Colors.GlossGold)
+	card.BackgroundColor3 = UITheme.Colors.PanelBody
+	card.BackgroundTransparency = 0.06
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
+	UITheme.AddStroke(card, UITheme.Colors.GlossGold, 2.5)
+	UITheme.AddStudTile(card, 24, 0.92)
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.65

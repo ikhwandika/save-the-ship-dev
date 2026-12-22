@@ -51,16 +51,6 @@ local viewBtn = strip:WaitForChild("Btn_View") :: TextButton
 local hornBtn = strip:WaitForChild("Btn_Horn") :: TextButton
 local exitBtn = strip:WaitForChild("Btn_Close") :: TextButton
 
-local helmLayout = UITheme.Layout.Helm
-UITheme.ApplyLayout(strip, { Position = helmLayout.StripPos })
-UITheme.ApplyLayout(headPill, { Position = helmLayout.HeadingPos })
-UITheme.ApplyLayout(diagPill, { Position = helmLayout.DiagPos })
-UITheme.ApplyStudSurface(headPill, "Pill")
-UITheme.ApplyStudSurface(diagPill, "Pill")
-UITheme.ApplyButtonPalette(viewBtn, "Slate")
-UITheme.ApplyButtonPalette(hornBtn, "Gold")
-UITheme.ApplyButtonPalette(exitBtn, "Red")
-
 local telDeck = helmRoot:WaitForChild("TelegraphDeck") :: Frame
 local telFace = telDeck:WaitForChild("DeckFace") :: Frame
 local throttleBadge = telFace:WaitForChild("ThrottleBadge") :: TextLabel
@@ -971,18 +961,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if not holding then return end
 
-	-- Scale bottom clusters cleanly using UITheme.Layout.Helm (phone-safe!)
+	-- Scale bottom clusters cleanly!
 	if cam then
 		local vp = cam.ViewportSize
-		local s = math.clamp(math.min(vp.X / helmLayout.BaseRefW, vp.Y / helmLayout.BaseRefH), helmLayout.MinScale, helmLayout.MaxScale)
-		for _, panel in ipairs({ steerDeck, strip, telDeck, headPill, diagPill }) do
+		local s = math.clamp(math.min(vp.X / 760, vp.Y / 480), 0.62, 1.0)
+		for _, panel in ipairs({ steerDeck, strip, telDeck }) do
 			if panel then
 				local sc = panel:FindFirstChildOfClass("UIScale")
-				if not sc then
-					sc = Instance.new("UIScale")
-					sc.Parent = panel
-				end
-				sc.Scale = s
+				if sc then sc.Scale = s end
 			end
 		end
 	end

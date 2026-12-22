@@ -46,16 +46,6 @@ local bossTitle = bossFrame:WaitForChild("BossTitle") :: TextLabel
 local bossHPText = bossFrame:WaitForChild("BossHPText") :: TextLabel
 local bossHPFill = bossFrame:WaitForChild("HPTrack"):WaitForChild("HPFill") :: Frame
 
-local topBannerCfg = UITheme.Layout.TopBanner
-UITheme.ApplyLayout(topPill, {
-	AnchorPoint = Vector2.new(0.5, 0),
-	Position = topBannerCfg.AlertPos,
-	Size = UDim2.new(topBannerCfg.WidthScale, 0, 0, topBannerCfg.AlertHeight),
-})
-UITheme.EnsureSizeConstraint(topPill, topBannerCfg.MinWidthPx, topBannerCfg.MaxWidthPx, topBannerCfg.AlertHeight, topBannerCfg.AlertHeight)
-UITheme.ApplyStudSurface(topPill, "Pill")
-UITheme.ApplyStudSurface(bossFrame, "DarkCard", UITheme.Colors.GlossRed)
-
 local braceBtn = disGui:WaitForChild("Btn_HoldBrace") :: TextButton
 local braceLabel = braceBtn:WaitForChild("Label") :: TextLabel
 local inkOverlay = disGui:WaitForChild("AbyssalInkOverlay") :: Frame
@@ -1240,12 +1230,6 @@ RunService.RenderStepped:Connect(function()
 		if objPillRef and objPillRef.Visible then
 			objPillRef.Visible = false
 		end
-	end
-	if bossFrame.Visible then
-		local targetBossPos = if localPlayer:GetAttribute("VS02_IsHelmsman") == true
-			then UITheme.Layout.Helm.BossHPPosInHelm
-			else UITheme.Layout.Helm.BossHPPosNormal
-		UITheme.ApplyLayout(bossFrame, { Position = targetBossPos })
 	end
 
 	-- Keep 3D rain centered above player/camera

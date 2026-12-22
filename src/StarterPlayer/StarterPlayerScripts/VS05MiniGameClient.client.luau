@@ -127,7 +127,7 @@ local baseStagePos = stageWrap.Position
 local engStage = stageWrap:WaitForChild("EngineStage") :: Frame
 local elecStage = stageWrap:WaitForChild("ElectricalStage") :: Frame
 local patchStage = stageWrap:WaitForChild("PatchStage") :: Frame
-local pumpStage = stageWrap:WaitForChild("PumpStage") :: Frame
+local pumpStage = (rootGui:FindFirstChild("PumpStage") or stageWrap:WaitForChild("PumpStage")) :: Frame
 engStage.Visible = false
 elecStage.Visible = false
 patchStage.Visible = false
@@ -191,7 +191,7 @@ end
 
 -- 4. Pump Stage bindings
 local pumpWrapRef = pumpStage:WaitForChild("Wrap") :: Frame
-local pumpWheelRef = pumpWrapRef:WaitForChild("Wheel") :: Frame
+local pumpWheelRef = (pumpStage:FindFirstChild("Wheel") or pumpWrapRef:WaitForChild("Wheel")) :: Frame
 local pumpStatusLblRef = pumpWrapRef:WaitForChild("StatusLabel") :: TextLabel
 local pumpTipLblRef = pumpWrapRef:WaitForChild("TipLabel") :: TextLabel
 local pumpGaugeBgRef = pumpWrapRef:WaitForChild("GaugeBg") :: Frame

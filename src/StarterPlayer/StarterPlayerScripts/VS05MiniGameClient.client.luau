@@ -111,6 +111,7 @@ local rootGui = screenGui:WaitForChild("FramelessRepairRoot") :: Frame
 rootGui.Visible = true
 
 local progWrap = rootGui:WaitForChild("SlimProgressWrap") :: Frame
+progWrap.Visible = true
 local titleLabel = progWrap:WaitForChild("TitleLabel") :: TextLabel
 local barBg = progWrap:WaitForChild("BarBg") :: Frame
 local barFill = barBg:WaitForChild("BarFill") :: Frame
@@ -118,6 +119,7 @@ local cancelHint = progWrap:WaitForChild("CancelHint") :: TextLabel
 cancelHint.Text = Localization.T("MG_WALK_CANCEL")
 
 local stageWrap = rootGui:WaitForChild("FramelessStage") :: Frame
+stageWrap.Visible = true
 local stageScale = stageWrap:WaitForChild("StageScale") :: UIScale
 local baseStagePos = stageWrap.Position
 
@@ -692,6 +694,9 @@ end
 
 local function buildModeUI(kind: string)
 	clearStage()
+	rootGui.Visible = true
+	progWrap.Visible = true
+	stageWrap.Visible = true
 	activePrimaryAction = nil
 	activeNumberKey = nil
 	activeNailTap = nil

@@ -51,8 +51,13 @@ hdrTitle.Text = Localization.T("HDR_WORLD_MAP")
 local closeBtn = modalRoot:WaitForChild("Btn_Close") :: TextButton
 local mapFrame = body:WaitForChild("MapCanvas") :: Frame
 local vp = mapFrame:WaitForChild("WorldViewport") :: ViewportFrame
-local worldModel = vp:WaitForChild("WorldModel") :: WorldModel
-local mapCam = vp:WaitForChild("MapCamera") :: Camera
+local worldModel = vp:FindFirstChildOfClass("WorldModel") or Instance.new("WorldModel")
+worldModel.Name = "WorldModel"
+worldModel.Parent = vp
+local mapCam = vp:FindFirstChildOfClass("Camera") or Instance.new("Camera")
+mapCam.Name = "MapCamera"
+mapCam.FieldOfView = 40
+mapCam.Parent = vp
 vp.CurrentCamera = mapCam
 local overlay = mapFrame:WaitForChild("Overlay") :: Frame
 

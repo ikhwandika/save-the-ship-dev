@@ -83,11 +83,12 @@ local pumpTickAcc = 0.0
 local pumpSweetStreak = 0
 local pumpJamUntil = 0.0
 local pumpDragging = false
+local pumpDragInput: InputObject? = nil
 local pumpLastAng = 0.0
 local pumpScrollBound = false
 local savedCamMinZoom: number? = nil
 local savedCamMaxZoom: number? = nil
-local uiPumpWheel: Frame? = nil
+local uiPumpWheel: GuiObject? = nil
 local uiPumpNeedle: Frame? = nil
 local uiPumpLbl: TextLabel? = nil
 
@@ -191,7 +192,7 @@ end
 
 -- 4. Pump Stage bindings
 local pumpWrapRef = pumpStage:WaitForChild("Wrap") :: Frame
-local pumpWheelRef = (pumpStage:FindFirstChild("Wheel") or pumpWrapRef:WaitForChild("Wheel")) :: Frame
+local pumpWheelRef = (pumpStage:FindFirstChild("Wheel") or pumpWrapRef:WaitForChild("Wheel")) :: GuiObject
 local pumpStatusLblRef = pumpWrapRef:WaitForChild("StatusLabel") :: TextLabel
 local pumpTipLblRef = pumpWrapRef:WaitForChild("TipLabel") :: TextLabel
 local pumpGaugeBgRef = pumpWrapRef:WaitForChild("GaugeBg") :: Frame
@@ -200,6 +201,7 @@ pumpWheelRef.InputBegan:Connect(function(inp: InputObject)
 	if not screenGui.Enabled or activeKind ~= "Pump" then return end
 	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
 		pumpDragging = true
+		pumpDragInput = inp
 		local c = pumpWheelRef.AbsolutePosition + pumpWheelRef.AbsoluteSize * 0.5
 		pumpLastAng = math.atan2(inp.Position.Y - c.Y, inp.Position.X - c.X)
 	end
@@ -482,6 +484,7 @@ local function clearStage()
 	uiPumpLbl = nil
 	activeNailTap = nil
 	pumpDragging = false
+	pumpDragInput = nil
 end
 
 local activePrimaryAction: (() -> ())? = nil
@@ -931,7 +934,7 @@ UserInputService.InputChanged:Connect(function(inp: InputObject)
 	local cfg = MiniGameConfig.Tuning.Pump
 	if os.clock() < pumpJamUntil then return end
 
-	if pumpDragging and uiPumpWheel and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+	if pumpDragging and uiPumpWheel and (inp.UserInputType == Enum.UserInputType.MouseMovement or (inp.UserInputType == Enum.UserInputType.Touch and inp == pumpDragInput)) then
 		local c = uiPumpWheel.AbsolutePosition + uiPumpWheel.AbsoluteSize * 0.5
 		local ang = math.atan2(inp.Position.Y - c.Y, inp.Position.X - c.X)
 		local delta = ang - pumpLastAng
@@ -945,8 +948,9 @@ UserInputService.InputChanged:Connect(function(inp: InputObject)
 end)
 
 UserInputService.InputEnded:Connect(function(inp: InputObject)
-	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+	if inp == pumpDragInput or inp.UserInputType == Enum.UserInputType.MouseButton1 then
 		pumpDragging = false
+		pumpDragInput = nil
 	end
 end)
 

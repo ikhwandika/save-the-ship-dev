@@ -270,7 +270,7 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 			end
 		end
 		if best then
-			best.SprayProgress = math.min(100, best.SprayProgress + 9)
+			best.SprayProgress = math.min(100, best.SprayProgress + 4)
 			best.Steam:Emit(14)
 			if best.SprayProgress >= 100 then
 				best.Burning = false
@@ -687,7 +687,15 @@ function CrisisSystemsService.TriggerCrisis(kind: string): boolean
 		if #candidates == 0 then
 			return false
 		end
-		candidates[math.random(1, #candidates)].Burning = true
+		-- Ignite up to 2 fire spots at once so firefighting feels multi-point & exciting!
+		local igniteCount = math.min(2, #candidates)
+		for _ = 1, igniteCount do
+			local idx = math.random(1, #candidates)
+			local chosen = table.remove(candidates, idx)
+			if chosen then
+				chosen.Burning = true
+			end
+		end
 		syncVisuals()
 		return true
 	end

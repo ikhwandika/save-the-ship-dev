@@ -795,10 +795,10 @@ local function buildModeUI(kind: string)
 
 		-- Asymmetric tilted diagnostic monitor offset slightly to the LEFT
 		local monitor = Instance.new("Frame")
-		monitor.Size = UDim2.fromOffset(248, 86)
+		monitor.Size = UDim2.fromOffset(286, 86)
 		monitor.AnchorPoint = Vector2.new(0.5, 0.5)
-		monitor.Position = UDim2.new(0.42, 0, 0.24, 0)
-		monitor.Rotation = -2.2
+		monitor.Position = UDim2.new(0.43, 0, 0.24, 0)
+		monitor.Rotation = -2.0
 		monitor.BackgroundColor3 = Color3.fromRGB(14, 24, 28)
 		monitor.BorderSizePixel = 0
 		monitor.ZIndex = 11
@@ -812,11 +812,12 @@ local function buildModeUI(kind: string)
 		monTag.TextXAlignment = Enum.TextXAlignment.Left
 		monTag.ZIndex = 12
 
-		-- Staggered asymmetric 3-code display slots inside monitor
+		-- Staggered asymmetric 4-code display slots inside monitor
 		local slotSpecs = {
-			{ X = 0.20, Y = 0.58, S = 44, R = -4 },
-			{ X = 0.52, Y = 0.44, S = 40, R = 3 },
-			{ X = 0.81, Y = 0.60, S = 42, R = -2 },
+			{ X = 0.14, Y = 0.58, S = 42, R = -4 },
+			{ X = 0.38, Y = 0.44, S = 38, R = 3 },
+			{ X = 0.62, Y = 0.60, S = 40, R = -3 },
+			{ X = 0.86, Y = 0.46, S = 40, R = 2 },
 		}
 		for i, sp in ipairs(slotSpecs) do
 			local f = Instance.new("Frame")

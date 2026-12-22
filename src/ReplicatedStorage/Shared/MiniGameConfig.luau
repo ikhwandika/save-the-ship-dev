@@ -38,10 +38,10 @@ MiniGameConfig.Gains = {
 		Normal = 6,
 	},
 	Electrical = {
-		SeqStep = 11,
-		SeqFast = 13,
-		Good = 11,
-		Normal = 10,
+		SeqStep = 6,
+		SeqFast = 8,
+		Good = 6,
+		Normal = 6,
 	},
 	Patch = {
 		NailHalf = 5,
@@ -50,10 +50,10 @@ MiniGameConfig.Gains = {
 		Normal = 8,
 	},
 	Pump = {
-		Tick = 7,
-		TurboTick = 11,
-		Good = 8,
-		Normal = 7,
+		Tick = 4,
+		TurboTick = 6,
+		Good = 5,
+		Normal = 4,
 	},
 	Fire = {
 		Perfect = 16,
@@ -85,7 +85,7 @@ MiniGameConfig.Tuning = {
 	},
 	Electrical = {
 		BreakerCount = 4,
-		SequenceLength = 3,
+		SequenceLength = 4,
 		TimePerStepSec = 2.2,
 		FastThresholdSec = 0.85,
 		StunSec = 1.2,
@@ -106,11 +106,11 @@ MiniGameConfig.Tuning = {
 		DragRpmGain = 0.24, -- per full 90 deg rotation
 		ScrollRpmGain = 0.16,
 		DecayRate = 0.36,
-		SweetZoneMin = 0.40,
-		SweetZoneMax = 0.78,
+		SweetZoneMin = 0.50,
+		SweetZoneMax = 0.68,
 		OverpressureThreshold = 0.92,
 		JamCooldownSec = 0.90,
-		TickIntervalSec = 0.35,
+		TickIntervalSec = 0.45,
 	},
 }
 

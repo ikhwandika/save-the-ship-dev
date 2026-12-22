@@ -322,14 +322,16 @@ localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
 			activeLoopTrack = tr
 		end
 	end
-	-- Start wrench ratchet loop IMMEDIATELY on Engine repair, stop instantly when leaving!
+	-- Start wrench ratchet loop IMMEDIATELY on Engine repair (direct Sound avoids Sfx Debris:AddItem 4.6s cutoff!)
 	if k == "Engine" then
-		local s = Sfx.play("wrench_ratchet", Workspace, 0.04)
-		if s then
-			s.Looped = true
-			s.Volume = 0.28
-			activeWrenchLoop = s
-		end
+		local s = Instance.new("Sound")
+		s.Name = "VS05_WrenchLoop"
+		s.SoundId = "rbxassetid://9118046160"
+		s.Looped = true
+		s.Volume = 0.28
+		s.Parent = Workspace
+		s:Play()
+		activeWrenchLoop = s
 	end
 end)
 

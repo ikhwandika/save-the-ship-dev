@@ -37,22 +37,21 @@ mapGui.Enabled = true
 mapGui.Parent = playerGui
 UIManager.RegisterScreenGui(mapGui)
 
-local dimBackdrop = Instance.new("TextButton")
+local dimBackdrop = Instance.new("Frame")
 dimBackdrop.Name = "DimBackdrop"
 dimBackdrop.Size = UDim2.fromScale(1, 1)
 dimBackdrop.BackgroundColor3 = Color3.new(0, 0, 0)
 dimBackdrop.BackgroundTransparency = 0.48
 dimBackdrop.BorderSizePixel = 0
-dimBackdrop.Text = ""
-dimBackdrop.AutoButtonColor = false
+dimBackdrop.Active = true
 dimBackdrop.Visible = false
 dimBackdrop.ZIndex = 1
 dimBackdrop.Parent = mapGui
 
--- Responsive Chunky Stud Modal Container
+-- Responsive Chunky Stud Square Modal Container
 local modalRoot = Instance.new("Frame")
 modalRoot.Name = "WorldMapModal"
-modalRoot.Size = UDim2.fromScale(0.84, 0.80)
+modalRoot.Size = UDim2.fromScale(0.86, 0.84)
 modalRoot.AnchorPoint = Vector2.new(0.5, 0.5)
 modalRoot.Position = UDim2.fromScale(0.5, 0.5)
 modalRoot.BackgroundTransparency = 1
@@ -65,9 +64,15 @@ modalRoot.SelectionBehaviorLeft = Enum.SelectionBehavior.Stop
 modalRoot.SelectionBehaviorRight = Enum.SelectionBehavior.Stop
 modalRoot.Parent = mapGui
 
+local modalAspect = Instance.new("UIAspectRatioConstraint")
+modalAspect.AspectRatio = 1.0
+modalAspect.DominantAxis = Enum.DominantAxis.Height
+modalAspect.AspectType = Enum.AspectType.FitWithinMaxSize
+modalAspect.Parent = modalRoot
+
 local modalSizeConstraint = Instance.new("UISizeConstraint")
-modalSizeConstraint.MinSize = Vector2.new(300, 220)
-modalSizeConstraint.MaxSize = Vector2.new(980, 680)
+modalSizeConstraint.MinSize = Vector2.new(260, 260)
+modalSizeConstraint.MaxSize = Vector2.new(680, 680)
 modalSizeConstraint.Parent = modalRoot
 
 local modalScale = Instance.new("UIScale")
@@ -512,7 +517,18 @@ if radarFrame then
 end
 
 closeBtn.Activated:Connect(function() setMapOpen(false) end)
-dimBackdrop.Activated:Connect(function() setMapOpen(false) end)
+dimBackdrop.InputBegan:Connect(function(inp: InputObject)
+	if not isOpen then return end
+	if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+		local p = inp.Position
+		local mPos = modalRoot.AbsolutePosition
+		local mSize = modalRoot.AbsoluteSize
+		local insideModal = (p.X >= mPos.X and p.X <= mPos.X + mSize.X and p.Y >= mPos.Y and p.Y <= mPos.Y + mSize.Y)
+		if not insideModal then
+			setMapOpen(false)
+		end
+	end
+end)
 zoomInBtn.Activated:Connect(function()
 	Sfx.play("ui_click", nil, 0.06)
 	camHeight = math.clamp(camHeight * 0.72, MIN_HEIGHT, MAX_HEIGHT)

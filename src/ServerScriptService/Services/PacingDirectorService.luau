@@ -44,6 +44,8 @@ local _wasMajorActive = false
 local _bossOverlapLightningUsed = false
 local _sinceLastTechCrisis = 0.0
 local _prevTechCount = 0
+local _nextDynamicEventIn = 34.0
+local _superstormAssaultTimer = 0.0
 
 local _stormTimeLeft = 450.0
 local _warn3mDone = false
@@ -115,6 +117,10 @@ end
 function PacingDirectorService.SetDifficulty(name: string)
 	_preset = DifficultyConfig.GetPreset(name)
 	Workspace:SetAttribute("VS06_Difficulty", _preset.Name)
+	if _roundElapsed < 5.0 and not _superstormTriggered then
+		_stormTimeLeft = _preset.SuperstormDurationSec
+		Workspace:SetAttribute("VS08_StormTimeLeft", math.ceil(_stormTimeLeft))
+	end
 end
 
 function PacingDirectorService.GetPreset(): DifficultyConfig.DifficultyPreset
@@ -152,6 +158,8 @@ function PacingDirectorService.Reset()
 	_bossOverlapLightningUsed = false
 	_sinceLastTechCrisis = 0.0
 	_prevTechCount = 0
+	_nextDynamicEventIn = 32.0
+	_superstormAssaultTimer = 0.0
 
 	_stormTimeLeft = _preset.SuperstormDurationSec
 	_warn3mDone = false
@@ -181,9 +189,6 @@ local function countTechCrises(floodState: HullFloodingService.FloodState, crisi
 end
 
 function PacingDirectorService.Step(dt: number, progressPct: number, arrived: boolean, floodState: HullFloodingService.FloodState, crisisState: CrisisSystemsService.CrisisState)
-	MonsterEventService.Step(dt, _preset)
-	DisasterEventService.Step(dt)
-
 	if arrived then
 		return
 	end
@@ -196,9 +201,16 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		fireBanner("Clear", FORECAST_HINTS[_forecast] or ("FORECAST: " .. _forecast), 4.2)
 	end
 
-	-- 10-Minute Hard Voyage Superstorm Timer (prevents infinite STOP parking, incentivizes OVERDRIVE)
+	-- Track Major Event state & Breathing Cooldown early so Superstorm timer respects active Kraken Boss fights!
+	local krakens, crabs = MonsterEventService.GetActiveCounts()
+	local krakenActive = krakens > 0
+	local majorActive = krakenActive or crabs > 0 or DisasterEventService.IsAnyDisasterActive()
+
+	-- Superstorm Voyage Timer: slows to 0.15x during Kraken Boss fights so Abyssal Hunt never causes unfair sudden PONR!
+	-- When it hits 0:00, triggers an escalating Superstorm Assault (Waves + Lightning + Breaches) instead of instant PONR at 0% water.
 	if not _superstormTriggered then
-		_stormTimeLeft = math.max(0, _stormTimeLeft - dt)
+		local stormRate = if krakenActive then 0.15 else 1.0
+		_stormTimeLeft = math.max(0, _stormTimeLeft - dt * stormRate)
 		local ceilSec = math.ceil(_stormTimeLeft)
 		if Workspace:GetAttribute("VS08_StormTimeLeft") ~= ceilSec then
 			Workspace:SetAttribute("VS08_StormTimeLeft", ceilSec)
@@ -218,18 +230,24 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 			fireBanner("Kraken", "SUPERSTORM IMMINENT — 0:30 LEFT TO HARBOR!", 5.0)
 		elseif _stormTimeLeft <= 0 then
 			_superstormTriggered = true
-			fireBanner("Kraken", "SUPERSTORM HIT THE SHIP! ABANDON SHIP!", 5.0)
-			if _onSuperstormExpired then
-				_onSuperstormExpired()
+			_superstormAssaultTimer = 0
+			fireBanner("Kraken", "SUPERSTORM HIT! REACH HARBOR BEFORE THE HULL BREAKS!", 5.0)
+			DisasterEventService.TriggerRogueWave(_preset)
+			DisasterEventService.TriggerLightningSquall()
+		end
+	else
+		-- Escalating Superstorm Assault every 14s until crew docks or sinks naturally
+		_superstormAssaultTimer += dt
+		if _superstormAssaultTimer >= 14.0 then
+			_superstormAssaultTimer = 0
+			if not DisasterEventService.IsAnyDisasterActive() then
+				DisasterEventService.TriggerRogueWave(_preset)
+				DisasterEventService.TriggerLightningSquall()
 			end
-			return
+			HullFloodingService.SpawnBreach()
 		end
 	end
 
-	-- Track Major Event state & Breathing Cooldown
-	local krakens, crabs = MonsterEventService.GetActiveCounts()
-	local krakenActive = krakens > 0
-	local majorActive = krakenActive or crabs > 0 or DisasterEventService.IsAnyDisasterActive()
 	if _wasMajorActive and not majorActive then
 		local pCountNow = math.max(1, #Players:GetPlayers())
 		_breathingLeft = _preset.BreathingCooldownSec * DifficultyConfig.GetCrisisIntervalMult(_preset, pCountNow)
@@ -245,7 +263,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	local techNow = countTechCrises(floodState, crisisState)
 	if techNow > _prevTechCount then
 		_sinceLastTechCrisis = 0.0
-	elseif progressPct >= 18 then
+	elseif progressPct >= 14 then
 		_sinceLastTechCrisis += dt
 	end
 	_prevTechCount = techNow
@@ -255,13 +273,22 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	local activeThreats = countActiveThreats(floodState, crisisState)
 	local mercyPaused = floodState.WaterLevel >= _preset.MercyWaterThreshold
 
-	-- Act 1 (0-17%): 100% Pure Cause-and-Effect — safe bay to steer, grab Salvage & shoot Supply Barrels!
-	-- Mercy Brake & Breathing Cooldown gate all new chaos spawns
 	if mercyPaused or _breathingLeft > 0 then
 		return
 	end
 
-	-- ACT 2 (SHIPWRECK STRAIT: 17-42%) — 1st Chaos Event (biased by Voyage Forecast)
+	-- ACT 1 (DEPARTURE BAY: 0-17%) — Early Action Beat at 13% so crew gets engaged within ~40s (no 90s dead air!)
+	if progressPct >= 13 and not _onboardingDone and activeThreats < maxThreats and not majorActive then
+		_onboardingDone = true
+		if _forecast == "CRAB MIGRATION" then
+			MonsterEventService.SpawnCrabs(_preset)
+		else
+			DisasterEventService.TriggerLightningSquall()
+		end
+		return
+	end
+
+	-- ACT 2 (SHIPWRECK STRAIT: 17-42%) — 1st Major Chaos Beat (biased by Voyage Forecast)
 	if progressPct >= 24 and not _act2ChaosDone and activeThreats < maxThreats and not krakenActive then
 		_act2ChaosDone = true
 		local crabChance = if _forecast == "CRAB MIGRATION" then 0.85 elseif _forecast == "SQUALL WATCH" then 0.25 else 0.55
@@ -314,7 +341,61 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		end
 	end
 
-	-- Pure Cause-and-Effect: technical crises come strictly from visible causes (Reefs, Mines, Overdrive, Crabs, Lightning, Wave, Kraken).
+	-- Dynamic Recurring Encounter Scheduler (eliminates dead air between acts while respecting MaxThreats & Forecast!)
+	if progressPct >= 20 and not majorActive and activeThreats < maxThreats then
+		_nextDynamicEventIn -= dt
+		if _nextDynamicEventIn <= 0 then
+			local mult = DifficultyConfig.GetCrisisIntervalMult(_preset, pCount)
+			local baseCd = if progressPct >= 79 then 18.0 elseif progressPct >= 42 then 27.0 else 34.0
+			_nextDynamicEventIn = math.max(12.0, baseCd * mult)
+
+			local r = math.random()
+			if _forecast == "SQUALL WATCH" then
+				if r < 0.48 then
+					DisasterEventService.TriggerRogueWave(_preset)
+				elseif r < 0.84 then
+					DisasterEventService.TriggerLightningSquall()
+				else
+					MonsterEventService.SpawnCrabs(_preset)
+				end
+			elseif _forecast == "CRAB MIGRATION" then
+				if r < 0.58 then
+					MonsterEventService.SpawnCrabs(_preset)
+				elseif r < 0.82 then
+					DisasterEventService.TriggerLightningSquall()
+				else
+					DisasterEventService.TriggerRogueWave(_preset)
+				end
+			else -- ABYSSAL HUNT
+				if r < 0.42 then
+					DisasterEventService.TriggerRogueWave(_preset)
+				elseif r < 0.78 then
+					MonsterEventService.SpawnCrabs(_preset)
+				else
+					DisasterEventService.TriggerLightningSquall()
+				end
+			end
+			return
+		end
+	end
+
+	-- Hybrid Wear-and-Tear Failsafe: keeps crew engaged on long clean-steering stretches!
+	if _preset.WearAndTearSec > 0 and progressPct >= 18 and techNow == 0 and activeThreats < maxThreats and not krakenActive then
+		if _sinceLastTechCrisis >= _preset.WearAndTearSec then
+			_sinceLastTechCrisis = 0.0
+			local roll = math.random()
+			if roll < 0.45 then
+				HullFloodingService.SpawnBreach()
+				fireBanner("Warning", "HULL STRAIN! A PLANK SPRUNG A LEAK!", 3.2)
+			elseif roll < 0.78 then
+				CrisisSystemsService.TriggerCrisis("Engine")
+				fireBanner("Warning", "ENGINE OVERWORKED! WRENCH NEEDED IN ENGINE ROOM!", 3.2)
+			else
+				CrisisSystemsService.TriggerCrisis("Fire")
+				fireBanner("Warning", "ELECTRICAL SPARK IGNITED A FIRE!", 3.2)
+			end
+		end
+	end
 end
 
 return PacingDirectorService

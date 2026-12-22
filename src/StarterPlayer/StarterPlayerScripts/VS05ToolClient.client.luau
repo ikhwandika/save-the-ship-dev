@@ -6,9 +6,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -125,34 +127,118 @@ local function refreshToolUI()
 	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
 	local name = if type(tool) == "string" and tool ~= "" then tool else ""
 	activeIco.Image = if name ~= "" then IconRegistry.GetToolIcon(name) else ""
-	activeName.Text = if name ~= "" then string.upper(name) else "NO TOOL"
+	activeName.Text = if name ~= "" then Localization.T("TOOL_" .. string.upper(name)) else Localization.T("NO_TOOL")
 
+	local rackHdr = rackRoot:FindFirstChild("HeaderTitle", true)
+	if rackHdr and rackHdr:IsA("TextLabel") then
+		rackHdr.Text = Localization.T("HDR_TOOL_RACK")
+	end
 	for toolName, defaultBadge in pairs(TOOL_BADGES) do
 		local isEq = (toolName == name)
 		local isNeeded = (toolName == neededTool and not isEq)
 		local st = cardStrokes[toolName]
 		local bdg = cardBadges[toolName]
+		local card = rackBody:FindFirstChild("Btn_" .. toolName)
+		local titleLbl = if card then card:FindFirstChild("Title", true) else nil
+		if titleLbl and titleLbl:IsA("TextLabel") then
+			titleLbl.Text = Localization.T("TOOL_" .. string.upper(toolName))
+		end
 		if st then
 			st.Color = if isEq then UITheme.Colors.GlossGreen elseif isNeeded then Color3.fromRGB(255, 214, 56) else UITheme.Colors.OutlineBlack
 			st.Thickness = if isEq or isNeeded then 4.5 else 3.5
 		end
 		if bdg then
-			bdg.Text = if isEq then "EQUIPPED" elseif isNeeded then "NEEDED!" else defaultBadge
+			bdg.Text = if isEq then Localization.T("BADGE_EQUIPPED") elseif isNeeded then Localization.T("BADGE_NEEDED") else Localization.T("BADGE_" .. defaultBadge)
 			bdg.TextColor3 = if isNeeded then Color3.fromRGB(255, 232, 92) else Color3.fromRGB(255, 255, 255)
 		end
 	end
 
-	canBail = (name == "Bucket" and currentWater >= 10)
-	local isExtinguisher = (name == "Extinguisher")
-	actionBtn.Visible = canBail or isExtinguisher
+	local oldDrop = dockFace:FindFirstChild("Btn_DropTool")
+	if oldDrop then
+		oldDrop:Destroy()
+	end
+
+	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch or (playerGui:FindFirstChild("TouchGui") ~= nil)
+	local isToolSlot = (localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool") == "Tool"
+	if (not isToolSlot or name ~= "Extinguisher") and localPlayer:GetAttribute("VS05_Spraying") == true then
+		localPlayer:SetAttribute("VS05_Spraying", false)
+	end
+	local sprayingNow = isToolSlot and name == "Extinguisher" and (localPlayer:GetAttribute("VS05_Spraying") == true)
+	canBail = isToolSlot and (name == "Bucket" and currentWater >= 10)
+	local isExtinguisher = isToolSlot and (name == "Extinguisher")
+	local isBucket = isToolSlot and (name == "Bucket")
+	local hotbarCfg = UITheme.Layout.Hotbar
+	local showInlineAction = isToolSlot and (isExtinguisher or isBucket) and (not isTouch or hotbarCfg.ShowInlineActionOnTouch)
+	actionBtn.Visible = showInlineAction
+	activeName.TextTruncate = Enum.TextTruncate.AtEnd
 	if isExtinguisher then
-		actionLbl.Text = "SPRAY"
-	elseif canBail then
-		actionLbl.Text = "BAIL [F]"
+		actionLbl.Text = if sprayingNow then Localization.T("BTN_STOP") else Localization.T("BTN_SPRAY")
+		actionBtn.BackgroundTransparency = 0
+	elseif isBucket then
+		actionLbl.Text = if canBail then Localization.T("BTN_BAIL") else Localization.T("BTN_LOW_WATER")
+		actionBtn.BackgroundTransparency = if canBail then 0 else 0.45
+	end
+
+	-- Dedicated Chunky Stud circular Mobile/Touch Tool Action Button (UIScale-safe left of JumpButton!)
+	local mobileBtn = screenGui:FindFirstChild("Btn_MobileToolAction") :: TextButton?
+	if not mobileBtn then
+		local mobCfg = UITheme.Layout.MobileAction
+		local mb, mbLbl = UITheme.MakeStudCircleButton("Btn_MobileToolAction", "", "Orange", mobCfg.ToolBtnSize, 18)
+		mb.AnchorPoint = Vector2.new(1, 1)
+		mb.Position = mobCfg.ToolBtnPos
+		mb.ZIndex = 12
+		mb.Parent = screenGui
+		mbLbl.Name = "Label"
+		-- Tap-toggle on mobile so player can move freely with left thumb while spraying!
+		mb.Activated:Connect(function()
+			if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
+			local t = localPlayer:GetAttribute("VS05_ActiveTool")
+			if t == "Extinguisher" then
+				local nextSpray = not (localPlayer:GetAttribute("VS05_Spraying") == true)
+				localPlayer:SetAttribute("VS05_Spraying", nextSpray)
+			elseif t == "Bucket" and canBail then
+				localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
+				bailRemote:FireServer()
+			end
+		end)
+		mobileBtn = mb
+	end
+	if mobileBtn then
+		local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+		local isHelmsman = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+		local showMobile = isTouch and isToolSlot and not inMiniGame and not isHelmsman and (isExtinguisher or isBucket)
+		mobileBtn.Visible = showMobile
+		if showMobile then
+			local mobCfg = UITheme.Layout.MobileAction
+			mobileBtn.AnchorPoint = Vector2.new(1, 1)
+			mobileBtn.Position = mobCfg.ToolBtnPos
+			mobileBtn.Size = mobCfg.ToolBtnSize
+			local mbLbl = mobileBtn:FindFirstChild("Label", true) :: TextLabel?
+			if isExtinguisher then
+				if mbLbl then mbLbl.Text = if sprayingNow then Localization.T("MOB_STOP_SPRAY") else Localization.T("MOB_TAP_SPRAY") end
+				UITheme.ApplyButtonPalette(mobileBtn, if sprayingNow then "Green" else "Orange")
+				mobileBtn.BackgroundTransparency = 0
+			elseif isBucket then
+				if mbLbl then mbLbl.Text = if canBail then Localization.T("MOB_TAP_BAIL") else Localization.T("MOB_NO_WATER") end
+				UITheme.ApplyButtonPalette(mobileBtn, if canBail then "Blue" else "Slate")
+				mobileBtn.BackgroundTransparency = if canBail then 0 else 0.35
+			end
+		end
 	end
 end
 
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(refreshToolUI)
+localPlayer:GetAttributeChangedSignal("VS05_Spraying"):Connect(refreshToolUI)
+localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshToolUI)
+localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshToolUI)
+localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(refreshToolUI)
+Localization.OnChanged(refreshToolUI)
+UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshToolUI)
+playerGui.ChildAdded:Connect(function(ch)
+	if ch.Name == "TouchGui" then
+		refreshToolUI()
+	end
+end)
 stateRemote.OnClientEvent:Connect(function(snap)
 	if type(snap) == "table" then
 		local prevHasWater = currentWater >= 10
@@ -180,7 +266,11 @@ actionBtn.MouseButton1Up:Connect(stopSprayBtn)
 actionBtn.MouseLeave:Connect(stopSprayBtn)
 
 actionBtn.Activated:Connect(function()
-	if canBail then
+	if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
+	local t = localPlayer:GetAttribute("VS05_ActiveTool")
+	if t == "Extinguisher" and (UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch) then
+		localPlayer:SetAttribute("VS05_Spraying", not (localPlayer:GetAttribute("VS05_Spraying") == true))
+	elseif canBail then
 		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
 		bailRemote:FireServer()
 	end
@@ -195,7 +285,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		setModalVisible(false)
 		return
 	end
-	if not processed and canBail and input.KeyCode == Enum.KeyCode.F then
+	if not processed and canBail and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true and (input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1) then
 		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
 		bailRemote:FireServer()
 	end

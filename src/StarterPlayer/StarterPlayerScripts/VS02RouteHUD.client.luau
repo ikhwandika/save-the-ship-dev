@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -46,6 +47,7 @@ local leakVal = leakRow:WaitForChild("ValueLabel") :: TextLabel
 local powerRow = leftCol:WaitForChild("PowerAlertBadge") :: Frame
 local powerVal = powerRow:WaitForChild("ValueLabel") :: TextLabel
 
+local objPill = screenGui:FindFirstChild("ObjectivePill") :: Frame?
 local autoBadge = screenGui:WaitForChild("AutopilotBadge") :: TextLabel
 local arrivalBanner = screenGui:WaitForChild("ArrivalBanner") :: Frame
 local arrivalLbl = arrivalBanner:FindFirstChild("ArrivalLabel", true) :: TextLabel
@@ -61,17 +63,17 @@ local function refreshStormTimer()
 	local secLeft = math.max(0, math.floor((tonumber(workspace:GetAttribute("VS08_StormTimeLeft")) or 600) + 0.5))
 	local mins = math.floor(secLeft / 60)
 	local secs = secLeft % 60
-	stormLabel.Text = string.format("STORM %02d:%02d", mins, secs)
+	stormLabel.Text = Localization.T("STORM_TIMER", mins, secs)
 	if secLeft <= 60 then
-		stormLabel.TextColor3 = Color3.fromRGB(255, 86, 86)
+		stormLabel.TextColor3 = UITheme.Colors.AlertDanger
 	elseif secLeft <= 180 then
-		stormLabel.TextColor3 = Color3.fromRGB(255, 206, 72)
+		stormLabel.TextColor3 = UITheme.Colors.AlertWarn
 	else
 		stormLabel.TextColor3 = UITheme.Colors.White
 	end
 	if forecastLabel then
 		local fc = tostring(workspace:GetAttribute("VS08_VoyageForecast") or "VOYAGE")
-		forecastLabel.Text = fc
+		forecastLabel.Text = Localization.T(fc)
 	end
 end
 
@@ -79,17 +81,18 @@ workspace:GetAttributeChangedSignal("VS08_StormTimeLeft"):Connect(refreshStormTi
 workspace:GetAttributeChangedSignal("VS08_VoyageForecast"):Connect(refreshStormTimer)
 refreshStormTimer()
 
-stateRemote.OnClientEvent:Connect(function(snap)
-	if type(snap) ~= "table" then
-		return
-	end
+local latestSnap: { [string]: any }? = nil
+
+local function renderShipStatus()
+	local snap = latestSnap
+	if not snap then return end
 	local pct = math.clamp(snap.ProgressPct or 0, 0, 100)
-	local lane = tostring(snap.LaneName or "BAY")
+	local lane = Localization.TranslateText(tostring(snap.LaneName or "BAY"))
 	local salvageCount = snap.SalvageCount or 0
 	local salvageScore = snap.SalvageScore or 0
 
 	if snap.Phase == "DOCKED" then
-		zoneLabel.Text = "DOCKED • READY TO CAST OFF"
+		zoneLabel.Text = Localization.T("DOCKED_READY")
 	else
 		zoneLabel.Text = string.format("%s  •  %d%%", lane, pct)
 	end
@@ -99,65 +102,85 @@ stateRemote.OnClientEvent:Connect(function(snap)
 	local anchorDown = workspace:GetAttribute("VS08_AnchorDropped") == true
 	if anchorDown then
 		autoBadge.Visible = true
-		autoBadge.Text = "ANCHOR DROPPED"
+		autoBadge.Text = Localization.T("ANCHOR_DROPPED")
 	else
 		autoBadge.Visible = false
 	end
 
 	if snap.Phase == "ARRIVED" or snap.Arrived == true then
 		arrivalBanner.Visible = true
+		if objPill then objPill.Visible = false end
 		local dockGrade = tostring(workspace:GetAttribute("VS08_DockingGrade") or "")
-		local gradeTag = if dockGrade == "SMOOTH" then "SMOOTH BERTH! (+200)" elseif dockGrade == "CRASH" then "CRASH DOCKED! (+50)" else "HARBOR REACHED!"
-		arrivalLbl.Text = string.format("%s  •  Salvage: %d (%d)", gradeTag, salvageCount, salvageScore)
+		local gradeTag = if dockGrade == "SMOOTH"
+			then Localization.T("SMOOTH_BERTH")
+			elseif dockGrade == "CRASH" then Localization.T("CRASH_DOCKED")
+			else Localization.T("HARBOR_REACHED")
+		arrivalLbl.Text = Localization.T("SALVAGE_SUMMARY", gradeTag, salvageCount, salvageScore)
 	else
 		arrivalBanner.Visible = false
 	end
 
-	local myTool = tostring(localPlayer:GetAttribute("VS05_EquippedTool") or "")
+	-- Fixed attribute name: VS05_ActiveTool (was typo VS05_EquippedTool!) + clear localized labels
+	local myTool = tostring(localPlayer:GetAttribute("VS05_ActiveTool") or "")
 	local pumpOn = snap.PumpActive == true
 	local water = math.clamp(snap.WaterLevel or 0, 0, 100)
 	local leaks = snap.ActiveBreaches or 0
 	local critical = snap.FloodCritical == true
 	if critical then
-		waterVal.Text = string.format("%d%% ! • BAIL / PUMP!", water)
+		waterVal.Text = Localization.T("WATER_CRIT", water)
 	elseif water >= 20 and not pumpOn then
-		waterVal.Text = string.format("%d%% • START PUMP", water)
+		waterVal.Text = Localization.T("WATER_PUMP", water)
 	else
-		waterVal.Text = string.format("%d%%", water)
+		waterVal.Text = Localization.T("WATER_OK", water)
 	end
 	waterVal.TextColor3 = if critical then UITheme.Colors.GlossRed else UITheme.Colors.White
 
-	salvVal.Text = tostring(salvageCount)
+	salvVal.Text = Localization.T("LOOT_COUNT", salvageCount)
 
 	local fires = snap.ActiveFires or 0
 	fireRow.Visible = fires > 0
 	fireVal.Text = if myTool == "Extinguisher"
-		then string.format("%d FIRE! • SPRAY [F]", fires)
-		else string.format("%d FIRE! • GRAB EXTINGUISHER", fires)
+		then Localization.T("FIRE_HAVE", fires)
+		else Localization.T("FIRE_GRAB", fires)
 
 	leakRow.Visible = leaks > 0
 	leakVal.Text = if myTool == "Hammer"
-		then string.format("%d LEAK • PATCH BELOW", leaks)
-		else string.format("%d LEAK • GRAB HAMMER", leaks)
+		then Localization.T("LEAK_HAVE", leaks)
+		else Localization.T("LEAK_GRAB", leaks)
 
 	local elecBad = snap.ElectricalFailed == true
 	local engBad = snap.EngineFailed == true
 	powerRow.Visible = elecBad or engBad
 	if elecBad and engBad then
-		powerVal.Text = if myTool == "Wrench" then "ENG+PWR • FIX BELOW" else "ENG+PWR • GRAB WRENCH"
+		powerVal.Text = if myTool == "Wrench" then Localization.T("ENG_PWR_HAVE") else Localization.T("ENG_PWR_GRAB")
 	elseif elecBad then
-		powerVal.Text = if myTool == "Wrench" then "PWR OFF • FIX PANEL" else "PWR OFF • GRAB WRENCH"
+		powerVal.Text = if myTool == "Wrench" then Localization.T("PWR_HAVE") else Localization.T("PWR_GRAB")
 	elseif engBad then
-		powerVal.Text = if myTool == "Wrench" then "ENG FAIL • FIX BOILER" else "ENG FAIL • GRAB WRENCH"
+		powerVal.Text = if myTool == "Wrench" then Localization.T("ENG_HAVE") else Localization.T("ENG_GRAB")
 	end
+end
+
+stateRemote.OnClientEvent:Connect(function(snap)
+	if type(snap) ~= "table" then
+		return
+	end
+	latestSnap = snap
+	renderShipStatus()
 end)
 
--- PUBG-Style Horizontal Compass Tape (scrolling 0..360° + cardinal labels + Harbor waypoint!)
+localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(renderShipStatus)
+Localization.OnChanged(function()
+	refreshStormTimer()
+	renderShipStatus()
+end)
+
+-- Horizontal Compass Tape (follows Studio PubgCompassBar size/style strictly)
 local pubgBar = screenGui:FindFirstChild("PubgCompassBar") :: Frame?
 local pubgTape = if pubgBar then pubgBar:FindFirstChild("CompassTape") :: Frame? else nil
 local compassTicks: { { Deg: number, Label: TextLabel, Tick: Frame } } = {}
 local harborPin: TextLabel? = nil
 if pubgTape then
+	local cmpCfg = UITheme.Layout.Compass
 	local cardinals: { [number]: string } = {
 		[0] = "N", [45] = "NE", [90] = "E", [135] = "SE",
 		[180] = "S", [225] = "SW", [270] = "W", [315] = "NW",
@@ -166,58 +189,68 @@ if pubgTape then
 		local isCard = cardinals[deg] ~= nil
 		local tFrame = Instance.new("Frame")
 		tFrame.AnchorPoint = Vector2.new(0.5, 0)
-		tFrame.Size = UDim2.fromOffset(if isCard then 2 else 1, if isCard then 9 else 5)
-		tFrame.BackgroundColor3 = if isCard then Color3.fromRGB(255, 226, 110) else Color3.fromRGB(186, 204, 228)
+		tFrame.Size = UDim2.fromOffset(if isCard then 2 else 1, if isCard then 8 else 4)
+		tFrame.BackgroundColor3 = if isCard then cmpCfg.CardColor else cmpCfg.TickColor
 		tFrame.BorderSizePixel = 0
 		tFrame.ZIndex = 5
 		tFrame.Parent = pubgTape
 
-		local lbl = UITheme.MakeOutlinedText(pubgTape, cardinals[deg] or tostring(deg), if isCard then 13 else 10,
-			if isCard then Color3.fromRGB(255, 232, 118) else Color3.fromRGB(214, 226, 242), 2)
+		local lbl = UITheme.MakeOutlinedText(pubgTape, cardinals[deg] or tostring(deg), if isCard then 12 else 9,
+			if isCard then cmpCfg.CardColor else cmpCfg.TickLabelColor, 2)
 		lbl.AnchorPoint = Vector2.new(0.5, 0)
-		lbl.Size = UDim2.fromOffset(32, 16)
+		lbl.Size = UDim2.fromOffset(30, 14)
 		lbl.ZIndex = 5
 		table.insert(compassTicks, { Deg = deg, Label = lbl, Tick = tFrame })
 	end
 
-	harborPin = UITheme.MakeOutlinedText(pubgTape, "⚓", 14, Color3.fromRGB(92, 244, 158), 2.2)
+	harborPin = UITheme.MakeOutlinedText(pubgTape, "⚓", 13, cmpCfg.HarborPinColor, 2.2)
 	if harborPin then
 		harborPin.AnchorPoint = Vector2.new(0.5, 0)
-		harborPin.Size = UDim2.fromOffset(22, 18)
+		harborPin.Size = UDim2.fromOffset(20, 16)
 		harborPin.ZIndex = 6
 	end
 
 	local cachedShipRoot: BasePart? = nil
+	local lastCompassHeading = -999
+	local lastCompassPosZ = 999999
 	RunService.RenderStepped:Connect(function()
 		local cam = Workspace.CurrentCamera
 		if not cam then return end
-		local look = cam.CFrame.LookVector
+		if not cachedShipRoot or not cachedShipRoot.Parent then
+			local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+			cachedShipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+		end
+		-- Use Ship Heading when helming so camera orbit doesn't spin the navigation compass!
+		local look = if (cachedShipRoot and localPlayer:GetAttribute("VS02_IsHelmsman") == true)
+			then cachedShipRoot.CFrame.LookVector
+			else cam.CFrame.LookVector
 		local heading = (math.deg(math.atan2(look.X, -look.Z)) + 360) % 360
-		local pxPerDeg = 3.2
+		local pos = if cachedShipRoot then cachedShipRoot.Position else cam.CFrame.Position
+		if math.abs(heading - lastCompassHeading) < 0.15 and math.abs(pos.Z - lastCompassPosZ) < 2 then
+			return
+		end
+		lastCompassHeading = heading
+		lastCompassPosZ = pos.Z
+		local pxPerDeg = cmpCfg.PxPerDeg
 
 		for _, item in ipairs(compassTicks) do
 			local diff = ((item.Deg - heading + 540) % 360) - 180
-			local vis = math.abs(diff) <= 82
+			local vis = math.abs(diff) <= cmpCfg.MaxVisibleDeg
 			item.Tick.Visible = vis
 			item.Label.Visible = vis
 			if vis then
 				local xOff = diff * pxPerDeg
 				item.Tick.Position = UDim2.new(0.5, xOff, 0, 2)
-				item.Label.Position = UDim2.new(0.5, xOff, 0, 12)
+				item.Label.Position = UDim2.new(0.5, xOff, 0, 10)
 			end
 		end
 
 		if harborPin then
-			if not cachedShipRoot or not cachedShipRoot.Parent then
-				local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
-				cachedShipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
-			end
-			local pos = if cachedShipRoot then cachedShipRoot.Position else cam.CFrame.Position
 			local toHarbor = Vector3.new(0 - pos.X, 0, -ShipConfig.RouteLength - pos.Z)
 			local hDeg = (math.deg(math.atan2(toHarbor.X, -toHarbor.Z)) + 360) % 360
 			local diff = ((hDeg - heading + 540) % 360) - 180
-			local clamped = math.clamp(diff, -76, 76)
-			harborPin.Position = UDim2.new(0.5, clamped * pxPerDeg, 0, 16)
+			local clamped = math.clamp(diff, -cmpCfg.HarborClampDeg, cmpCfg.HarborClampDeg)
+			harborPin.Position = UDim2.new(0.5, clamped * pxPerDeg, 0, 12)
 		end
 	end)
 end

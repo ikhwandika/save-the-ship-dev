@@ -2,6 +2,8 @@
 -- ShipConfig: Tuned baseline constants for VS-01 S.S. MAYDAY v4 (148x60 15-Module Vessel),
 -- smooth weighty maritime motion, Hybrid Ship-Relative Carry, Client-Smooth Ragdoll, & 10 Hz OOB Watchdog.
 
+local RouteCourse = require(script.Parent:WaitForChild("RouteCourse"))
+
 local ShipConfig = {
 	VesselName = "SaveTheShip_Vessel",
 	OceanFolderName = "OceanReference",
@@ -44,9 +46,20 @@ local ShipConfig = {
 	RemoteCooldownSec = 1.0,
 
 	-- VS-02 navigation: Helm + Reverse + Momentum Coasting/Anchor + Reef/Salvage.
-	RouteLength = 4800,
+	RouteLength = RouteCourse.RouteLength, -- Single Source of Truth from RouteCourse.luau!
 	CorridorHalfWidth = 120,
-	ThrottleSpeeds = { -6, 0, 6, 12, 18 }, -- REV, STOP, SLOW, CRUISE, FULL (index = level + 1)
+	ThrottleSpeeds = { -6, 0, 6, 12, 18 }, -- REV, STOP, SLOW, CRUISE, FULL (legacy index reference)
+	ReverseMaxSpeed = 9.0,
+	CruiseMaxSpeed = RouteCourse.GetActivePreset().CruiseMaxSpeed,
+	OverdriveExtraPerFrac = RouteCourse.GetActivePreset().OverdriveExtraPerFrac, -- At 1.3 throttle = 21.5 + 0.3 * 24 = 28.7 st/s (Fast30)
+	OverdriveThreshold = 1.02,
+	BoilerHeatRatePerSec = 6.5,
+	BoilerCoolRatePerSec = 15.0,
+	BoilerOverheatResetHeat = 40,
+	BoilerOverheatThrottle = 0.65,
+	SteerResponseRate = 6.8,
+	WaterDragMaxPenalty = 0.35,
+	SonarRangeStuds = 110,
 	DefaultThrottle = 3,
 	NavAccel = 6.5,
 	MaxTurnRateDeg = 22,

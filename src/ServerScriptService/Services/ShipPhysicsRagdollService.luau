@@ -487,8 +487,8 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				local character = player.Character
 				local hrp = if character then character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 				if character and hrp and hrp:IsA("BasePart") then
-					local graceUntil = tonumber(character:GetAttribute("VS08_SpawnGraceUntil")) or 0
-					if os.clock() < graceUntil then
+					local graceAttr = character:GetAttribute("VS08_SpawnGraceUntil")
+					if graceAttr == nil or os.clock() < (tonumber(graceAttr) or 0) then
 						continue
 					end
 					local localPos = root.CFrame:PointToObjectSpace(hrp.Position)

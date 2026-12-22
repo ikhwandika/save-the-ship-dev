@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 
 local localPlayer = Players.LocalPlayer
@@ -225,26 +226,26 @@ end
 local function startCutscene(mode: CutsceneMode, duration: number, lb: Model?)
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
-	if camMode == "None" then savedCamType = cam.CameraType end
 	camMode = mode
 	camStartAt = os.clock()
 	camDuration = duration
 	camLifeboat = lb
 	table.clear(cutsceneEventsFired)
+	localPlayer:SetAttribute("VS07_CutsceneActive", true)
 	cam.CameraType = Enum.CameraType.Scriptable
 	if skipBtn then skipBtn.Visible = false end
 	if topPill then topPill.Visible = false end
 	ProximityPromptService.Enabled = false
 
 	if mode == "PONRIntro" then
-		setLetterbox(true, "ABANDON SHIP!", "HULL FLOODED 100% • REACH THE STERN LIFEBOAT!")
+		setLetterbox(true, Localization.T("CUT_PONR_T"), Localization.T("CUT_PONR_S"))
 	elseif mode == "LifeboatEscape" then
-		setLetterbox(true, "ESCAPE FROM S.S. MAYDAY", "LIFEBOAT LAUNCHED • CREW ROWING TO SAFETY")
+		setLetterbox(true, Localization.T("CUT_LIFEBOAT_T"), Localization.T("CUT_LIFEBOAT_S"))
 		if lb then attachLifeboatWake(lb) end
 	elseif mode == "HarborWin" then
-		setLetterbox(true, "SAFE HARBOR REACHED!", "S.S. MAYDAY RETURNS IN TRIUMPH")
+		setLetterbox(true, Localization.T("CUT_WIN_T"), Localization.T("CUT_WIN_S"))
 	elseif mode == "ShipLost" then
-		setLetterbox(true, "LOST TO THE ABYSS", "S.S. MAYDAY SINKS BENEATH THE WAVES")
+		setLetterbox(true, Localization.T("CUT_LOST_T"), Localization.T("CUT_LOST_S"))
 	end
 end
 
@@ -254,12 +255,19 @@ local function stopCutscene()
 	if seatedTrack and seatedTrack.IsPlaying then seatedTrack:Stop(0.15) end
 	if not inLifeboat then ProximityPromptService.Enabled = true end
 	if ponrActive and topPill then topPill.Visible = true end
+	localPlayer:SetAttribute("VS07_CutsceneActive", false)
 	if camMode == "None" then return end
 	camMode = "None"
 	camLifeboat = nil
 	local cam = Workspace.CurrentCamera
-	if cam then
-		cam.CameraType = savedCamType
+	if cam and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
+		-- Always restore Custom + current Humanoid subject (never restore stale Scriptable!)
+		cam.CameraType = Enum.CameraType.Custom
+		local char = localPlayer.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if hum then
+			cam.CameraSubject = hum
+		end
 		TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { FieldOfView = 70 }):Play()
 	end
 end
@@ -285,23 +293,40 @@ local function setAwardCard(cardName: string, winner: string, detail: string)
 	if not card then return end
 	local w = card:FindFirstChild("Winner"); local d = card:FindFirstChild("Detail")
 	if w and w:IsA("TextLabel") then w.Text = winner end
-	if d and d:IsA("TextLabel") then d.Text = detail end
+	if d and d:IsA("TextLabel") then d.Text = Localization.TranslateText(detail) end
 end
 
 local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	setLetterbox(false, nil, nil)
 	if skipBtn then skipBtn.Visible = false end
 
-	mastMeta.Text = string.format("EDITION #%d  •  5¢", tonumber(summary.RoundId) or 1)
-	headlineLbl.Text = tostring(summary.Headline or "VOYAGE COMPLETE!")
-	subHeadLbl.Text = tostring(summary.SubHeadline or "")
-	photoCaption.Text = tostring(summary.PhotoCaption or "")
-	statsText.Text = string.format(
-		"CREW SAVED: %d / %d\nSALVAGE: +%d\nBOSS BOUNTY: +%d\nCHEST BONUS: +%d\nTOTAL SCORE: %d",
+	mastMeta.Text = Localization.T("NEWS_EDITION", tonumber(summary.RoundId) or 1)
+	headlineLbl.Text = Localization.TranslateText(tostring(summary.Headline or "VOYAGE COMPLETE!"))
+	subHeadLbl.Text = Localization.TranslateText(tostring(summary.SubHeadline or ""))
+	photoCaption.Text = Localization.TranslateText(tostring(summary.PhotoCaption or ""))
+	statsText.Text = Localization.T(
+		"NEWS_STATS",
 		tonumber(summary.SurvivedCount) or 0, tonumber(summary.TotalCrew) or 1,
 		tonumber(summary.SalvageScore) or 0, tonumber(summary.BossBounty) or 0,
 		tonumber(summary.ChestBonus) or 0, tonumber(summary.TotalScore) or 0
 	)
+	local awTitle = paper:FindFirstChild("TextLabel")
+	if awTitle and awTitle:IsA("TextLabel") then awTitle.Text = Localization.T("NEWS_AWARDS_HDR") end
+	local awMap = {
+		Award_KrakenSlayer = "AWARD_KRAKEN",
+		Award_MasterPlumber = "AWARD_PLUMBER",
+		Award_HumanRagdoll = "AWARD_RAGDOLL",
+		Award_GreedyPirate = "AWARD_PIRATE",
+	}
+	for cName, key in pairs(awMap) do
+		local c = awardsGrid:FindFirstChild(cName)
+		local t = if c then c:FindFirstChild("Title", true) else nil
+		if t and t:IsA("TextLabel") then t.Text = Localization.T(key) end
+	end
+	if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_RETURN_LOBBY") end
+	if skipBtn then skipBtn.Text = Localization.T("NEWS_SKIP") end
+	local shLbl = shoutBtn:FindFirstChild("Label")
+	if shLbl and shLbl:IsA("TextLabel") then shLbl.Text = Localization.T("NEWS_SHOUT") end
 	local aw = summary.Awards or {}
 	if aw.KrakenSlayer then setAwardCard("Award_KrakenSlayer", aw.KrakenSlayer.Winner, aw.KrakenSlayer.Detail) end
 	if aw.MasterPlumber then setAwardCard("Award_MasterPlumber", aw.MasterPlumber.Winner, aw.MasterPlumber.Detail) end
@@ -316,7 +341,7 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 
 	local stars = math.clamp(math.floor(tonumber(summary.Stars) or 0), 0, 3)
 	local starIcons = string.rep("★", stars) .. string.rep("☆", 3 - stars)
-	local starSub = tostring(summary.StarLabel or (if stars == 3 then "PERFECT VOYAGE!" elseif stars == 2 then "LOW DAMAGE!" elseif stars == 1 then "SURVIVED!" else "LOST CONTACT"))
+	local starSub = Localization.TranslateText(tostring(summary.StarLabel or (if stars == 3 then "PERFECT VOYAGE!" elseif stars == 2 then "LOW DAMAGE!" elseif stars == 1 then "SURVIVED!" else "LOST CONTACT")))
 	stampLbl.Text = string.format("%s\n%s", starIcons, starSub)
 	local sColors = {
 		[3] = Color3.fromRGB(238, 178, 28),
@@ -326,7 +351,7 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	}
 	stampFrame.BackgroundColor3 = sColors[stars] or Color3.fromRGB(214, 42, 42)
 	stampFrame.Visible = false
-	sailLbl.Text = if isCoop then "SAIL AGAIN! (0/N READY)" else "SAIL AGAIN!"
+	sailLbl.Text = if isCoop then Localization.T("NEWS_SAIL_COOP") else Localization.T("NEWS_SAIL_AGAIN")
 	sailBtn.BackgroundColor3 = Color3.fromRGB(54, 198, 92)
 
 	local cam = Workspace.CurrentCamera
@@ -347,22 +372,31 @@ end
 shoutBtn.Activated:Connect(function() if inLifeboat then shoutRemote:FireServer() end end)
 sailBtn.Activated:Connect(function()
 	Sfx.play("ui_click", nil, 0.08); sailBtn.BackgroundColor3 = Color3.fromRGB(38, 148, 72)
-	sailLbl.Text = "READY TO SAIL!"; readyRemote:FireServer()
+	sailLbl.Text = Localization.T("NEWS_READY"); readyRemote:FireServer()
 end)
 if lobbyBtn then
 	lobbyBtn.Activated:Connect(function()
 		Sfx.play("ui_click", nil, 0.08)
 		lobbyBtn.Active = false
-		if lobbyLbl then lobbyLbl.Text = "HEADING TO DOCK..." end
+		if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_TO_LOBBY") end
 		returnLobbyRemote:FireServer()
 	end)
 end
 returnLobbyRemote.OnClientEvent:Connect(function(info)
 	if type(info) == "table" and info.Status == "StudioBypass" and lobbyBtn then
 		lobbyBtn.Active = true
-		if lobbyLbl then lobbyLbl.Text = "STUDIO: LOBBY OK" end
+		if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_STUDIO_LOBBY") end
 	end
 end)
+
+local function refreshStaticNewspaperLabels()
+	if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_RETURN_LOBBY") end
+	if skipBtn then skipBtn.Text = Localization.T("NEWS_SKIP") end
+	local shLbl = shoutBtn:FindFirstChild("Label")
+	if shLbl and shLbl:IsA("TextLabel") then shLbl.Text = Localization.T("NEWS_SHOUT") end
+end
+refreshStaticNewspaperLabels()
+Localization.OnChanged(refreshStaticNewspaperLabels)
 
 evacRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then return end
@@ -398,7 +432,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 		Sfx.play("ship_horn", nil, 0.08); spawnRescueFlare(payload.Pos, false)
 	elseif act == "ChestEvent" then
 		Sfx.play("ui_perfect", nil, 0.06)
-		if topPill and pillText then pillText.Text = tostring(payload.Text or "GOLDEN CHEST!"); topPill.Visible = true end
+		if topPill and pillText then pillText.Text = Localization.TranslateText(tostring(payload.Text or "GOLDEN CHEST!")); topPill.Visible = true end
 	elseif act == "LifeboatLaunch" then
 		ponrActive = false; shoutBtn.Visible = false; stopSiren()
 		if topPill then topPill.Visible = false end
@@ -417,7 +451,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 	elseif act == "ShowNewspaper" and type(payload.Summary) == "table" then
 		showSpinningNewspaper(payload.Summary, payload.IsCoop == true)
 	elseif act == "ReadyUpdate" then
-		sailLbl.Text = string.format("READY %d/%d  (AUTO %ds)", tonumber(payload.ReadyCount) or 0, tonumber(payload.TotalCrew) or 1, tonumber(payload.AutoStartLeft) or 0)
+		sailLbl.Text = Localization.T("NEWS_READY_UPD", tonumber(payload.ReadyCount) or 0, tonumber(payload.TotalCrew) or 1, tonumber(payload.AutoStartLeft) or 0)
 	end
 end)
 
@@ -429,6 +463,9 @@ end
 
 -- Render Loop: Pure-Function-of-t Shot-List Cutscene Director (Clean 180-deg Film Cuts, Wide Distances!)
 RunService.RenderStepped:Connect(function(dt: number)
+	if camMode == "None" and not ponrActive and trauma <= 0.001 then
+		return
+	end
 	local now = os.clock()
 	local cam = Workspace.CurrentCamera
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
@@ -437,7 +474,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	-- 1. Update PONR Countdown & Sinking Ship VFX
 	if ponrActive and root then
 		local left = math.max(0, ponrEndAt - now)
-		if topPill and pillText then pillText.Text = string.format("ABANDON SHIP! BOARD LIFEBOAT • %.1fs", left) end
+		if topPill and pillText then pillText.Text = Localization.T("PONR_COUNTDOWN", left) end
 		local pulse = 0.5 + 0.5 * math.sin(now * 9.0)
 		local lights = vessel and vessel:FindFirstChild("VS07_RedEmergencyLights")
 		if lights then
@@ -577,10 +614,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 
-	elseif cam and ponrActive then
-		local sinkRoll = tonumber(workspace:GetAttribute("VS07_SinkRollDeg")) or 0
-		cam.CFrame = cam.CFrame * CFrame.Angles(0, 0, math.rad(math.clamp(sinkRoll * 0.14, -4.5, 4.5))) * shakeCF
-	elseif cam and shakeMag > 0.01 then
-		cam.CFrame = cam.CFrame * shakeCF
+	elseif cam and cam.CameraType == Enum.CameraType.Custom and shakeMag > 0.01 then
+		-- Translation-only shake avoids rotational drift/spinning in Roblox's default camera!
+		cam.CFrame = cam.CFrame * CFrame.new(shakeCF.Position)
 	end
 end)

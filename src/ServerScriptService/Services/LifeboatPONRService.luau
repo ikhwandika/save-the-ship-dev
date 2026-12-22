@@ -43,6 +43,8 @@ local _roundId = 0
 local _roundTxId = ""
 local _ponrTimer = 0
 local _ponrIntroHold = 0
+local _ponrGraceElapsed = 0
+local _lastBroadcastCountdown = -1
 local _launchTargetDuration = 8.2
 local _pendingWinOutcome = false
 local _peakWaterPct = 0
@@ -73,6 +75,8 @@ local _blastsFired = { false, false, false }
 local _readyPlayers: { [Player]: boolean } = {}
 local _autoRestartAt = 0
 local _lastShoutAt: { [Player]: number } = {}
+local _lastSkipAt: { [Player]: number } = {}
+local _lastReadyAt: { [Player]: number } = {}
 
 local function getVS07Asset(name: string): Model?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
@@ -501,9 +505,12 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 	local devRemote = getRemote("VS07_RequestTestOutcome")
 	local skipRemote = getRemote("VS07_SkipCutscene")
 
-	skipRemote.OnServerEvent:Connect(function(_player: Player)
+	skipRemote.OnServerEvent:Connect(function(player: Player)
 		if _state ~= "LAUNCHING" then return end
 		if _launchElapsed < 1.8 then return end
+		local now = os.clock()
+		if (now - (_lastSkipAt[player] or 0)) < 0.5 then return end
+		_lastSkipAt[player] = now
 		if #Players:GetPlayers() <= 1 then
 			if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
 			if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end
@@ -533,6 +540,9 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 	-- SAIL AGAIN! (Instant in Solo, Ready-Vote + 12s auto-start in Co-op)
 	_readyRemote.OnServerEvent:Connect(function(player: Player)
 		if _state ~= "SETTLED" then return end
+		local now = os.clock()
+		if (now - (_lastReadyAt[player] or 0)) < 0.5 then return end
+		_lastReadyAt[player] = now
 		local total = math.max(1, #Players:GetPlayers())
 		if total <= 1 then
 			if _onRestartCb then _onRestartCb() end
@@ -573,6 +583,8 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 		_boarded[player] = nil
 		_readyPlayers[player] = nil
 		_lastShoutAt[player] = nil
+		_lastSkipAt[player] = nil
+		_lastReadyAt[player] = nil
 		updateLifeboatCounter()
 	end)
 end
@@ -607,6 +619,8 @@ function LifeboatPONRService.Reset(roundId: number)
 	table.clear(_boarded)
 	table.clear(_readyPlayers)
 	table.clear(_lastShoutAt)
+	table.clear(_lastSkipAt)
+	table.clear(_lastReadyAt)
 	clearCarryVisual()
 
 	local folder = Workspace:FindFirstChild("VS07_ActiveEvac")
@@ -617,6 +631,8 @@ function LifeboatPONRService.Reset(roundId: number)
 	_chestModel = nil
 	_chestPrompt = nil
 
+	_ponrGraceElapsed = 0
+	_lastBroadcastCountdown = -1
 	workspace:SetAttribute("VS07_SinkRollDeg", 0)
 	workspace:SetAttribute("VS07_SinkPitchDeg", 0)
 	workspace:SetAttribute("VS07_SinkDepthStuds", 0)
@@ -684,9 +700,17 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 
 	if _state == "IDLE" then
 		if arrived then
+			_ponrGraceElapsed = 0
 			LifeboatPONRService.TriggerHarborArrival()
-		elseif waterLevel >= 100 then
-			LifeboatPONRService.TriggerPONR()
+		elseif waterLevel >= 99.5 then
+			-- 3.5s critical grace buffer so players have a fair last-second bail/pump window before irreversible PONR
+			_ponrGraceElapsed += dt
+			if _ponrGraceElapsed >= 3.5 then
+				_ponrGraceElapsed = 0
+				LifeboatPONRService.TriggerPONR()
+			end
+		else
+			_ponrGraceElapsed = 0
 		end
 		return
 	end
@@ -791,6 +815,7 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 			local hasSurvivors = countBoarded() > 0
 			_pendingWinOutcome = false
 			_launchTargetDuration = if hasSurvivors then 8.2 else 7.0
+			local lbRoot = if _lifeboat then (_lifeboat.PrimaryPart or _lifeboat:FindFirstChildWhichIsA("BasePart")) else nil
 			if lbRoot then
 				lbRoot.Anchored = true
 				local awayDir = root.CFrame.RightVector * _launchSide
@@ -831,8 +856,12 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 				settleRound("HARBOR_ARRIVAL")
 			end
 		else
-			-- Ship continues dramatic plunge while 60 Hz Heartbeat glides lifeboat away smoothly
-			workspace:SetAttribute("VS07_SinkDepthStuds", 20.0 + _launchElapsed * 3.6)
+			-- Fallback timer progression if lifeboat heartbeat was disconnected/nil
+			if not _lifeboatHeartbeat then
+				_launchElapsed += dt
+			end
+			-- Ship continues dramatic plunge (capped <= 55 studs) while 60 Hz Heartbeat glides lifeboat away smoothly
+			workspace:SetAttribute("VS07_SinkDepthStuds", math.min(55, 20.0 + _launchElapsed * 3.6))
 			workspace:SetAttribute("VS07_SinkRollDeg", math.min(44, 28.0 + _launchElapsed * 2.2))
 			if _launchElapsed >= _launchTargetDuration then
 				if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
@@ -843,11 +872,27 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 		end
 
 	elseif _state == "SETTLED" then
-		-- Co-op 12s auto-start countdown
+		-- Keep unboarded players buoyant at ocean surface while reading the Newspaper so they never fall to -500 void!
+		for _, p in ipairs(Players:GetPlayers()) do
+			if not _boarded[p] then
+				local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if hrp and hrp.Position.Y < (ShipConfig.OceanY - 1.5) then
+					hrp.Anchored = true
+					hrp.CFrame = CFrame.new(hrp.Position.X, ShipConfig.OceanY + 1.2, hrp.Position.Z)
+					hrp.AssemblyLinearVelocity = Vector3.zero
+				end
+			end
+		end
+		-- Co-op 12s auto-start countdown (broadcast only when integer second changes)
 		if _autoRestartAt > 0 then
-			broadcastReadyState()
+			local secLeft = math.max(0, math.ceil(_autoRestartAt - os.clock()))
+			if secLeft ~= _lastBroadcastCountdown then
+				_lastBroadcastCountdown = secLeft
+				broadcastReadyState()
+			end
 			if os.clock() >= _autoRestartAt and _onRestartCb then
 				_autoRestartAt = 0
+				_lastBroadcastCountdown = -1
 				_onRestartCb()
 			end
 		end

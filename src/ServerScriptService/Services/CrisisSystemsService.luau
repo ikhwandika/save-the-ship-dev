@@ -245,11 +245,11 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 		directExt = r
 	end
 	(directExt :: RemoteEvent).OnServerEvent:Connect(function(player: Player)
-		if player:GetAttribute("VS05_ActiveTool") ~= "Extinguisher" or not isPlayerAble(player) then
+		if player:GetAttribute("VS06_ActiveSlot") ~= "Tool" or player:GetAttribute("VS05_ActiveTool") ~= "Extinguisher" or not isPlayerAble(player) then
 			return
 		end
 		local now = os.clock()
-		if now - (_lastSprayAt[player] or 0) < 0.2 then
+		if now - (_lastSprayAt[player] or 0) < 0.22 then
 			return
 		end
 		_lastSprayAt[player] = now
@@ -262,7 +262,7 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 		local bestDist = 22
 		for _, st in pairs(_fireStations) do
 			if st.Burning then
-				local d = (hrp.Position - st.Part.Position).Magnitude
+				local d = (st.Part.Position - hrp.Position).Magnitude
 				if d <= bestDist then
 					bestDist = d
 					best = st
@@ -270,7 +270,7 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 			end
 		end
 		if best then
-			best.SprayProgress = math.min(100, best.SprayProgress + 20)
+			best.SprayProgress = math.min(100, best.SprayProgress + 4)
 			best.Steam:Emit(14)
 			if best.SprayProgress >= 100 then
 				best.Burning = false
@@ -314,7 +314,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 	local pumpPart = colliders:FindFirstChild("Col_BilgePump")
 
 	local staleNames = {
-		EngineRepairPrompt = true, EngineSmoke = true, EngineSteamJet = true, EngineHeatLight = true,
+		EngineRepairPrompt = true, BoilerVentPrompt = true, EngineSmoke = true, EngineSteamJet = true, EngineHeatLight = true,
 		EngineHumSound = true, EngineSputterSound = true, EngineExplodeSound = true,
 		ElectricalRepairPrompt = true, ElectricalSparks = true, EmergencyStrobeLight = true, ElectricBuzzSound = true,
 		ExtinguishPrompt = true, FireFlame = true, FireCore = true, FireEmbers = true, FireSmoke = true,
@@ -427,12 +427,26 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		end)
 		prompt.Triggered:Connect(function(player: Player)
 			local fireElec = _fireStations.Electrical and _fireStations.Electrical.Burning == true
-			local activeCrabs = tonumber(workspace:GetAttribute("VS06_ActiveCrabs")) or 0
-			if activeCrabs > 0 then
+			-- Only block Electrical repair if a Giant Crab is physically guarding the panel (<= 18 studs),
+			-- preventing unfair double Bilge-Pump lockout during Storm + Kraken Phase 2!
+			local crabNearPanel = false
+			local monsters = workspace:FindFirstChild("VS06_ActiveMonsters")
+			if monsters then
+				for _, m in ipairs(monsters:GetChildren()) do
+					if m:IsA("Model") and m:GetAttribute("VS06_CrabId") ~= nil then
+						local p = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")
+						if p and (p.Position - elecPart.Position).Magnitude <= 18 then
+							crabNearPanel = true
+							break
+						end
+					end
+				end
+			end
+			if crabNearPanel then
 				local rem = ReplicatedStorage:FindFirstChild("Remotes")
 				local mgRem = rem and rem:FindFirstChild("VS05_MiniGameState")
 				if mgRem and mgRem:IsA("RemoteEvent") then
-					mgRem:FireClient(player, { Action = "NeedTool", RequiredTool = "Flintlock (Kill Crabs First!)" })
+					mgRem:FireClient(player, { Action = "NeedTool", RequiredTool = "Flintlock (Clear Crab at Panel!)" })
 				end
 				return
 			end
@@ -673,7 +687,15 @@ function CrisisSystemsService.TriggerCrisis(kind: string): boolean
 		if #candidates == 0 then
 			return false
 		end
-		candidates[math.random(1, #candidates)].Burning = true
+		-- Ignite up to 2 fire spots at once so firefighting feels multi-point & exciting!
+		local igniteCount = math.min(2, #candidates)
+		for _ = 1, igniteCount do
+			local idx = math.random(1, #candidates)
+			local chosen = table.remove(candidates, idx)
+			if chosen then
+				chosen.Burning = true
+			end
+		end
 		syncVisuals()
 		return true
 	end

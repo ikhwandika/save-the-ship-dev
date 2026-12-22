@@ -57,15 +57,137 @@ UITheme.Colors = {
 	GlossGold = Color3.fromRGB(255, 240, 130),
 	GlossGoldBot = Color3.fromRGB(240, 170, 20),
 	GlossGoldDark = Color3.fromRGB(150, 95, 0),
+
+	SlateTop = Color3.fromRGB(92, 114, 146),
+	SlateBot = Color3.fromRGB(52, 68, 96),
+	SlateDark = Color3.fromRGB(28, 38, 56),
+
+	WoodTop = Color3.fromRGB(168, 112, 62),
+	WoodBot = Color3.fromRGB(118, 72, 36),
+	WoodDark = Color3.fromRGB(68, 40, 18),
+	WoodGrain = Color3.fromRGB(86, 52, 24),
+
+	AlertDanger = Color3.fromRGB(255, 86, 86),
+	AlertWarn = Color3.fromRGB(255, 206, 72),
+	AlertInfo = Color3.fromRGB(110, 218, 255),
+	AlertGood = Color3.fromRGB(82, 234, 128),
 }
 
 UITheme.Fonts = {
 	Display = Enum.Font.FredokaOne,
 	Data = Enum.Font.FredokaOne,
-	Body = Enum.Font.GothamBold,
+	Body = Enum.Font.BuilderSansBold,
 }
 
-export type GlossyColor = "Green" | "Orange" | "Red" | "Blue" | "Purple" | "Gold"
+-- Centralized UI Layout & Visual Tokens (edit here to customize HUD sizing/colors across all scripts!)
+-- Tip: Set attribute `CustomLayout = true` on any StarterGui Frame/Button in Studio to keep manual Studio edits.
+UITheme.Layout = {
+	MobileAction = {
+		ToolBtnSize = UDim2.fromOffset(118, 118),
+		ToolBtnPos = UDim2.new(1, -175, 1, -24),
+		WeaponZoneFallbackPos = UDim2.new(1, -155, 1, -24),
+		JumpButtonGapPx = 14,
+		SprayIdleColor = Color3.fromRGB(235, 88, 52),
+		SprayActiveColor = Color3.fromRGB(56, 206, 128),
+		BailReadyColor = Color3.fromRGB(48, 158, 240),
+		BailEmptyColor = Color3.fromRGB(92, 108, 128),
+		StrokeThickness = 4,
+	},
+	Compass = {
+		WidthScale = 0.36,
+		MinWidthPx = 220,
+		MaxWidthPx = 420,
+		HeightPx = 30,
+		Position = UDim2.new(0.5, 0, 0, 4),
+		PxPerDeg = 2.6,
+		MaxVisibleDeg = 68,
+		HarborClampDeg = 62,
+		CardColor = Color3.fromRGB(255, 226, 110),
+		TickColor = Color3.fromRGB(186, 204, 228),
+		TickLabelColor = Color3.fromRGB(214, 226, 242),
+		HarborPinColor = Color3.fromRGB(92, 244, 158),
+	},
+	TopBanner = {
+		ObjectivePos = UDim2.new(0.5, 0, 0, 40),
+		AlertPos = UDim2.new(0.5, 0, 0, 40),
+		ArrivalPos = UDim2.new(0.5, 0, 0, 44),
+		AnchorBadgePos = UDim2.new(1, -14, 0, 230),
+		WidthScale = 0.44,
+		MinWidthPx = 220,
+		MaxWidthPx = 380,
+		ObjectiveHeight = 28,
+		AlertHeight = 32,
+	},
+	LeftStatus = {
+		WidthPx = 190,
+		CompactLabels = true,
+	},
+	TopRight = {
+		StormPillPos = UDim2.new(1, -14, 0, 180),
+		StormPillSize = UDim2.fromOffset(158, 38),
+		StormTextSize = 15,
+		ForecastTextSize = 12,
+		SettingsBtnSize = UDim2.fromOffset(44, 44),
+		SettingsIconText = "⚙",
+	},
+	Hotbar = {
+		ToolBaseSize = UDim2.fromOffset(196, 54),
+		ToolExpandedSize = UDim2.fromOffset(312, 54),
+		ToolBasePos = UDim2.new(0.5, -82, 1, -12),
+		ToolExpandedPos = UDim2.new(0.5, -140, 1, -12),
+		WeaponSize = UDim2.fromOffset(152, 54),
+		WeaponPos = UDim2.new(0.5, 102, 1, -12),
+		NameWidthCompact = 132,
+		NameWidthWithAction = 114,
+		ActionBtnSize = UDim2.fromOffset(104, 38),
+		ActionBtnPos = UDim2.new(1, -110, 0.5, -19),
+		ShowInlineActionOnTouch = false,
+		SelectedStrokeThickness = 4.5,
+		IdleStrokeThickness = 4,
+	},
+	WeaponZone = {
+		ZoneSize = UDim2.fromOffset(220, 174),
+		ReloadSize = UDim2.fromOffset(132, 42),
+		ReloadPos = UDim2.new(1, 0, 0, 0),
+		FireSize = UDim2.fromOffset(116, 116),
+		FirePos = UDim2.new(1, 0, 1, 0),
+	},
+	Helm = {
+		BaseRefW = 860,
+		BaseRefH = 500,
+		MinScale = 0.56,
+		MaxScale = 1.0,
+		StripPos = UDim2.new(0.5, 0, 1, -10),
+		HeadingPos = UDim2.new(0.5, 0, 1, -64),
+		DiagPos = UDim2.new(0.5, 0, 1, -96),
+		BossHPPosInHelm = UDim2.new(0.5, 0, 0, 44),
+		BossHPPosNormal = UDim2.new(0.5, 0, 1, -78),
+	},
+	Toast = {
+		NeedToolPos = UDim2.new(0.5, 0, 1, -76),
+		NeedToolMaxW = 360,
+	},
+	MiniGame = {
+		PatchPlankSize = UDim2.fromOffset(364, 154),
+		PatchLipPx = 7,
+		PopTextYScale = 0.25,
+		MobileActionPos = UDim2.new(1, -26, 1, -26),
+		MobileActionSize = UDim2.fromOffset(124, 124),
+	},
+	Billboards = {
+		HideInHelm = true,
+		HideInMiniGame = true,
+	},
+	Minimap = {
+		OceanColor = Color3.fromRGB(22, 82, 136),
+		RouteDotColor = Color3.fromRGB(92, 248, 178),
+		AltForkDotColor = Color3.fromRGB(255, 196, 68),
+		HazardDotColor = Color3.fromRGB(255, 52, 68),
+		LootDotColor = Color3.fromRGB(255, 224, 72),
+	},
+}
+
+export type GlossyColor = "Green" | "Orange" | "Red" | "Blue" | "Purple" | "Gold" | "Slate"
 
 local BUTTON_PALETTES: { [string]: { Top: Color3, Bot: Color3, Bevel: Color3 } } = {
 	Green = { Top = UITheme.Colors.GlossGreen, Bot = UITheme.Colors.GlossGreenBot, Bevel = UITheme.Colors.GlossGreenDark },
@@ -74,6 +196,7 @@ local BUTTON_PALETTES: { [string]: { Top: Color3, Bot: Color3, Bevel: Color3 } }
 	Blue = { Top = UITheme.Colors.GlossBlue, Bot = UITheme.Colors.GlossBlueBot, Bevel = UITheme.Colors.GlossBlueDark },
 	Purple = { Top = UITheme.Colors.GlossPurple, Bot = UITheme.Colors.GlossPurpleBot, Bevel = UITheme.Colors.GlossPurpleDark },
 	Gold = { Top = UITheme.Colors.GlossGold, Bot = UITheme.Colors.GlossGoldBot, Bevel = UITheme.Colors.GlossGoldDark },
+	Slate = { Top = UITheme.Colors.SlateTop, Bot = UITheme.Colors.SlateBot, Bevel = UITheme.Colors.SlateDark },
 }
 
 function UITheme.AddGradient(gui: GuiObject, topColor: Color3, botColor: Color3, rotation: number?): UIGradient
@@ -308,6 +431,80 @@ function UITheme.MakeFloatingMedallion(name: string, iconAsset: string, colorTop
 	val.TextXAlignment = Enum.TextXAlignment.Left
 
 	return row, val
+end
+
+function UITheme.ApplyButtonPalette(btn: TextButton?, paletteKey: GlossyColor)
+	if not btn or btn:GetAttribute("CustomLayout") == true then
+		return
+	end
+	local pal = BUTTON_PALETTES[paletteKey] or BUTTON_PALETTES.Slate
+	btn.BackgroundColor3 = pal.Bevel
+	local face = btn:FindFirstChild("Face")
+	if face and face:IsA("GuiObject") then
+		local grad = face:FindFirstChildOfClass("UIGradient")
+		if grad then
+			grad.Color = ColorSequence.new(pal.Top, pal.Bot)
+		else
+			UITheme.AddGradient(face, pal.Top, pal.Bot, 90)
+		end
+	end
+end
+
+function UITheme.MakeStudCircleButton(name: string, text: string, paletteKey: GlossyColor, size: UDim2, textSize: number?): (TextButton, TextLabel, Frame)
+	local pal = BUTTON_PALETTES[paletteKey] or BUTTON_PALETTES.Orange
+
+	local btn = Instance.new("TextButton")
+	btn.Name = name
+	btn.Size = size
+	btn.BackgroundColor3 = pal.Bevel
+	btn.Text = ""
+	btn.AutoButtonColor = false
+	btn.BorderSizePixel = 0
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0.5, 0)
+	UITheme.AddStroke(btn, UITheme.Colors.OutlineBlack, 4)
+
+	local lipPx = 7
+	local face = Instance.new("Frame")
+	face.Name = "Face"
+	face.Size = UDim2.new(1, 0, 1, -lipPx)
+	face.Position = UDim2.fromOffset(0, 0)
+	face.BackgroundColor3 = UITheme.Colors.White
+	face.BorderSizePixel = 0
+	face.ClipsDescendants = true
+	face.Parent = btn
+	Instance.new("UICorner", face).CornerRadius = UDim.new(0.5, 0)
+	UITheme.AddGradient(face, pal.Top, pal.Bot, 90)
+	UITheme.AddStudTile(face, 20, 0.86)
+
+	local gloss = Instance.new("Frame")
+	gloss.Name = "Gloss"
+	gloss.Size = UDim2.new(0.72, 0, 0.26, 0)
+	gloss.AnchorPoint = Vector2.new(0.5, 0)
+	gloss.Position = UDim2.new(0.5, 0, 0.08, 0)
+	gloss.BackgroundColor3 = UITheme.Colors.White
+	gloss.BackgroundTransparency = 0.65
+	gloss.BorderSizePixel = 0
+	gloss.ZIndex = 2
+	gloss.Parent = face
+	Instance.new("UICorner", gloss).CornerRadius = UDim.new(0.5, 0)
+
+	local lbl = UITheme.MakeOutlinedText(face, text, textSize or 18, UITheme.Colors.White, 3)
+	lbl.Name = "Label"
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.TextWrapped = true
+	lbl.ZIndex = 3
+
+	btn.MouseButton1Down:Connect(function()
+		Sfx.play("ui_click", nil, 0.08)
+		TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, lipPx - 1) }):Play()
+	end)
+	local function release()
+		TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
+	end
+	btn.MouseButton1Up:Connect(release)
+	btn.MouseLeave:Connect(release)
+
+	return btn, lbl, face
 end
 
 return UITheme

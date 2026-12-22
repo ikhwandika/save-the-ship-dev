@@ -26,6 +26,7 @@ local _waveSide = 1
 local _waveRollImpulse = 0
 
 local _squallRemaining = 0
+local _squallToken = 0
 local _lightningActive = false
 local _lightningTimer = 0
 local _lightningLocalPos = Vector3.zero
@@ -113,6 +114,7 @@ function DisasterEventService.Reset()
 	_waveTimer = 0
 	_waveRollImpulse = 0
 	_squallRemaining = 0
+	_squallToken += 1
 	_lightningActive = false
 	if _alertRemote then
 		if wasWaveActive then
@@ -222,7 +224,7 @@ function DisasterEventService.Step(dt: number)
 					ShipPhysicsRagdollService.TriggerRagdoll(p, 2.0, Vector3.new(_waveSide * 50, 22, 0))
 				end
 			end
-			if math.random() < 0.35 then
+			if math.random() < 0.35 and HullFloodingService.GetWaterLevel() < 82 then
 				HullFloodingService.SpawnBreach()
 			end
 		end
@@ -253,8 +255,9 @@ function DisasterEventService.Step(dt: number)
 
 			_squallRemaining -= 1
 			if _squallRemaining > 0 then
+				local tok = _squallToken
 				task.delay(0.85, function()
-					if _squallRemaining > 0 and not _lightningActive then
+					if tok == _squallToken and _squallRemaining > 0 and not _lightningActive then
 						queueNextLightningStrike()
 					end
 				end)

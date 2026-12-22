@@ -203,7 +203,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	local stepZ = 120
 	for i = 0, math.ceil(RouteCourse.RouteLength / stepZ) do
 		local zPos = 60 - i * stepZ
-		if zPos <= -2060 and zPos >= -3740 then
+		if zPos <= RouteCourse.Zones.ForkBuoyStartZ and zPos >= RouteCourse.Zones.ForkBuoyEndZ then
 			local _, rMin, rMax = RouteCourse.GetBounds(zPos, -80)
 			local _, sMin, sMax = RouteCourse.GetBounds(zPos, 80)
 			makeBuoy(folder, string.format("Buoy_RL_%d", i), rMin, zPos, Color3.fromRGB(242, 82, 68))
@@ -217,14 +217,25 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		end
 	end
 
-	local hasMaritimeWorld = Workspace:FindFirstChild("MaritimeWorld") ~= nil
+	local mw = Workspace:FindFirstChild("MaritimeWorld")
+	local hasMaritimeWorld = mw ~= nil
+	-- Safety: ensure all transparent FX/emitter/pivot parts in MaritimeWorld never collide or block raycasts
+	if mw then
+		for _, d in ipairs(mw:GetDescendants()) do
+			if d:IsA("BasePart") and (d.Transparency >= 0.9 or string.find(d.Name, "Emitter") or string.find(d.Name, "Mist") or d.Name == "PivotRoot") then
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+			end
+		end
+	end
 
 	-- Fork signpost at Z = -1960 (only if MaritimeWorld isn't providing the giant upgraded Fork Sign!)
 	if not hasMaritimeWorld then
 	local signBoard = createPart({
 		Name = "ForkSign",
 		Size = Vector3.new(44, 10, 2),
-		CFrame = CFrame.new(0, ShipConfig.OceanY + 14, -1960),
+		CFrame = CFrame.new(0, ShipConfig.OceanY + 14, RouteCourse.Zones.ForkSignZ),
 		Color = Color3.fromRGB(28, 38, 58),
 		Material = Enum.Material.SmoothPlastic,
 		Transparency = 0,
@@ -515,6 +526,7 @@ function ShipBuilderService.BuildVessel(): Model
 
 	local model = Instance.new("Model")
 	model.Name = ShipConfig.VesselName
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 
 	local baseCF = ShipConfig.StartCFrame
 	local partsToWeld: { BasePart } = {}
@@ -682,11 +694,11 @@ function ShipBuilderService.BuildVessel(): Model
 	lightsFolder.Name = "ShipLights"
 	lightsFolder.Parent = model
 	for _, lightSpec in ipairs({
-		{ Name = "LowerFwdLight", Offset = CFrame.new(0, 10.5, -34), Range = 42, Brightness = 0.65 },
-		{ Name = "LowerMidLight", Offset = CFrame.new(0, 10.5, 0), Range = 40, Brightness = 0.55 },
-		{ Name = "LowerAftLight", Offset = CFrame.new(0, 10.5, 44), Range = 42, Brightness = 0.65 },
-		{ Name = "DeckhouseLight", Offset = CFrame.new(0, 23.0, 6), Range = 32, Brightness = 0.35 },
-		{ Name = "BridgeLight", Offset = CFrame.new(0, 33.5, -6), Range = 28, Brightness = 0.35 },
+		{ Name = "LowerFwdLight", Offset = CFrame.new(0, 10.5, -34), Range = 28, Brightness = 0.55 },
+		{ Name = "LowerMidLight", Offset = CFrame.new(0, 10.5, 0), Range = 28, Brightness = 0.50 },
+		{ Name = "LowerAftLight", Offset = CFrame.new(0, 10.5, 44), Range = 28, Brightness = 0.55 },
+		{ Name = "DeckhouseLight", Offset = CFrame.new(0, 23.0, 6), Range = 26, Brightness = 0.32 },
+		{ Name = "BridgeLight", Offset = CFrame.new(0, 33.5, -6), Range = 24, Brightness = 0.32 },
 	}) do
 		local lp = createPart({
 			Name = lightSpec.Name,
@@ -701,7 +713,8 @@ function ShipBuilderService.BuildVessel(): Model
 		local pl = Instance.new("PointLight")
 		pl.Range = lightSpec.Range
 		pl.Brightness = lightSpec.Brightness
-		pl.Color = Color3.fromRGB(255, 236, 198)
+		pl.Shadows = true
+		pl.Color = Color3.fromRGB(255, 232, 190)
 		pl.Parent = lp
 		table.insert(partsToWeld, lp)
 	end
@@ -949,7 +962,10 @@ function ShipBuilderService.BuildVessel(): Model
 end
 
 function ShipBuilderService.EnsureBuilt(): Model
-	ShipBuilderService.BuildOceanReference()
+	local oc = Workspace:FindFirstChild("OceanReference")
+	if not oc or not oc:FindFirstChild("Reefs") or not oc:FindFirstChild("SeaMines") or not oc:FindFirstChild("SalvageCrates") then
+		ShipBuilderService.BuildOceanReference()
+	end
 	local existing = Workspace:FindFirstChild(ShipConfig.VesselName)
 	if existing and existing:IsA("Model") and existing.PrimaryPart then
 		return existing

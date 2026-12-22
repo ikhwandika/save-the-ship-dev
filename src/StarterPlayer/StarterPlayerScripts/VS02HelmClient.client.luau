@@ -4,6 +4,7 @@
 -- 3-View Ship-Local Captain Cam (TacticalChase / BowCam / BridgeCockpit + Free-Look Peek),
 -- 60 Hz 3D Wheel & Telegraph animation, Captain Ship-Status Diagnostic Pill, Reef Sonar Ping & Horn.
 
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,8 +14,10 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -70,6 +73,8 @@ local radarShipDot: Frame? = if radarScope then radarScope:FindFirstChild("ShipD
 local radarRouteDots: { Frame } = {}
 local radarHazardDots: { Frame } = {}
 local radarLootDots: { Frame } = {}
+local radarNorthLbl: TextLabel? = nil
+local radarHarborLbl: TextLabel? = nil
 if radarScope then
 	local function makeDot(name: string, sizePx: number, col: Color3, zIdx: number, corner: UDim?): Frame
 		local d = Instance.new("Frame")
@@ -84,10 +89,58 @@ if radarScope then
 		d.Parent = radarScope
 		return d
 	end
-	for i = 1, 6 do
+	-- Clear upward Bow Arrow chevron on ShipDot so ship heading is unmistakable!
+	if radarShipDot then
+		local arrow = radarShipDot:FindFirstChild("BowArrow") :: TextLabel?
+		if not arrow then
+			local a = Instance.new("TextLabel")
+			a.Name = "BowArrow"
+			a.Size = UDim2.fromOffset(18, 18)
+			a.AnchorPoint = Vector2.new(0.5, 0.5)
+			a.Position = UDim2.fromScale(0.5, 0.45)
+			a.BackgroundTransparency = 1
+			a.Font = UITheme.Fonts.Display
+			a.Text = "▲"
+			a.TextSize = 15
+			a.TextColor3 = Color3.fromRGB(255, 250, 210)
+			a.TextStrokeTransparency = 0.1
+			a.ZIndex = 7
+			a.Parent = radarShipDot
+		end
+	end
+	-- Rotating North ("N") and Harbor ("⚓") compass rim markers
+	local nLbl = Instance.new("TextLabel")
+	nLbl.Name = "NorthMarker"
+	nLbl.Size = UDim2.fromOffset(16, 16)
+	nLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	nLbl.BackgroundTransparency = 1
+	nLbl.Font = UITheme.Fonts.Display
+	nLbl.Text = "N"
+	nLbl.TextSize = 11
+	nLbl.TextColor3 = Color3.fromRGB(255, 110, 110)
+	nLbl.TextStrokeTransparency = 0.2
+	nLbl.ZIndex = 6
+	nLbl.Parent = radarScope
+	radarNorthLbl = nLbl
+
+	local hLbl = Instance.new("TextLabel")
+	hLbl.Name = "HarborMarker"
+	hLbl.Size = UDim2.fromOffset(18, 18)
+	hLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+	hLbl.BackgroundTransparency = 1
+	hLbl.Font = UITheme.Fonts.Display
+	hLbl.Text = "⚓"
+	hLbl.TextSize = 13
+	hLbl.TextColor3 = Color3.fromRGB(92, 248, 162)
+	hLbl.TextStrokeTransparency = 0.1
+	hLbl.ZIndex = 6
+	hLbl.Parent = radarScope
+	radarHarborLbl = hLbl
+
+	for i = 1, 16 do
 		radarRouteDots[i] = makeDot("RouteDot_" .. i, 5, Color3.fromRGB(92, 242, 178), 3)
 	end
-	for i = 1, 10 do
+	for i = 1, 24 do
 		local d = makeDot("HazardDot_" .. i, 8, Color3.fromRGB(255, 52, 68), 4)
 		local st = Instance.new("UIStroke")
 		st.Color = Color3.fromRGB(18, 18, 18)
@@ -95,8 +148,8 @@ if radarScope then
 		st.Parent = d
 		radarHazardDots[i] = d
 	end
-	for i = 1, 6 do
-		local d = makeDot("LootDot_" .. i, 6, Color3.fromRGB(255, 224, 72), 4, UDim.new(0, 2))
+	for i = 1, 10 do
+		local d = makeDot("LootDot_" .. i, 7, Color3.fromRGB(255, 224, 72), 4, UDim.new(0, 2))
 		d.Rotation = 45
 		radarLootDots[i] = d
 	end
@@ -112,17 +165,21 @@ if minimapVp and minimapWorld then
 	task.spawn(function()
 		if minimapBuilt then return end
 		minimapBuilt = true
-		local ocean = Instance.new("Part")
-		ocean.Name = "MinimapOcean"
-		ocean.Anchored = true
-		ocean.Size = Vector3.new(9000, 2, 9000)
-		ocean.Position = Vector3.new(0, -2, -2500)
-		ocean.Color = Color3.fromRGB(22, 82, 136)
-		ocean.Material = Enum.Material.SmoothPlastic
-		ocean.Parent = minimapWorld
+		-- Wait briefly for Server-replicated MaritimeWorld obstacles (unaffected by StreamingEnabled!)
+		local deadline = os.clock() + 4.0
+		while not ReplicatedStorage:GetAttribute("VS08_WorldObstaclesJson") and os.clock() < deadline do
+			task.wait(0.1)
+		end
+		-- Use ViewportFrame background for uniform ocean color from UITheme.Layout.Minimap
+		minimapVp.BackgroundColor3 = UITheme.Layout.Minimap.OceanColor
+		minimapVp.BackgroundTransparency = 0
 
-		-- Guaranteed deterministic 3D landmarks from RouteCourse (works even with StreamingEnabled!)
+		local hasMW = RouteCourse.HasMaritimeWorld()
+		local worldCircles, worldBoxes = RouteCourse.GetWorldObstacles(true)
 		for _, r in ipairs(RouteCourse.Reefs) do
+			if hasMW and r.Kind == "Island" then
+				continue
+			end
 			local p = Instance.new("Part")
 			p.Anchored = true
 			p.Shape = Enum.PartType.Cylinder
@@ -132,35 +189,31 @@ if minimapVp and minimapWorld then
 			p.Material = Enum.Material.SmoothPlastic
 			p.Parent = minimapWorld
 		end
-		if RouteCourse.WorldCircleObstacles then
-			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
-				local p = Instance.new("Part")
-				p.Anchored = true
-				p.Shape = Enum.PartType.Cylinder
-				p.Size = Vector3.new(20, obs.Radius * 2, obs.Radius * 2)
-				p.CFrame = CFrame.new(obs.X, 6, obs.Z) * CFrame.Angles(0, 0, math.rad(90))
-				p.Color = if string.find(obs.Id, "Isl") or string.find(obs.Id, "Headland")
-					then Color3.fromRGB(84, 174, 88)
-					elseif string.find(obs.Id, "Cliff") or string.find(obs.Id, "Arch") then Color3.fromRGB(112, 124, 142)
-					else Color3.fromRGB(196, 152, 92)
-				p.Material = Enum.Material.SmoothPlastic
-				p.Parent = minimapWorld
-			end
+		for _, obs in ipairs(worldCircles) do
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.Shape = Enum.PartType.Cylinder
+			p.Size = Vector3.new(20, obs.Radius * 2, obs.Radius * 2)
+			p.CFrame = CFrame.new(obs.X, 6, obs.Z) * CFrame.Angles(0, 0, math.rad(90))
+			p.Color = if string.find(obs.Id, "Isl") or string.find(obs.Id, "Shore") or string.find(obs.Id, "Grass")
+				then Color3.fromRGB(84, 174, 88)
+				elseif string.find(obs.Id, "Cliff") or string.find(obs.Id, "Pillar") or string.find(obs.Id, "Butt") then Color3.fromRGB(112, 124, 142)
+				else Color3.fromRGB(196, 152, 92)
+			p.Material = Enum.Material.SmoothPlastic
+			p.Parent = minimapWorld
 		end
-		if RouteCourse.WorldBoxObstacles then
-			for _, box in ipairs(RouteCourse.WorldBoxObstacles) do
-				local p = Instance.new("Part")
-				p.Anchored = true
-				p.Size = Vector3.new(box.MaxX - box.MinX, 16, box.MaxZ - box.MinZ)
-				p.Position = Vector3.new((box.MinX + box.MaxX) * 0.5, 6, (box.MinZ + box.MaxZ) * 0.5)
-				p.Color = if string.find(box.Id, "Wharf") then Color3.fromRGB(172, 118, 64) else Color3.fromRGB(124, 134, 148)
-				p.Material = Enum.Material.SmoothPlastic
-				p.Parent = minimapWorld
-			end
+		for _, box in ipairs(worldBoxes) do
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.Size = Vector3.new(box.MaxX - box.MinX, 16, box.MaxZ - box.MinZ)
+			p.Position = Vector3.new((box.MinX + box.MaxX) * 0.5, 6, (box.MinZ + box.MaxZ) * 0.5)
+			p.Color = if string.find(box.Id, "Wharf") then Color3.fromRGB(172, 118, 64) else Color3.fromRGB(124, 134, 148)
+			p.Material = Enum.Material.SmoothPlastic
+			p.Parent = minimapWorld
 		end
 
 		local count = 0
-		for _, folderName in ipairs({ "MaritimeWorld", "OceanReference" }) do
+		for _, folderName in ipairs({ "OceanReference" }) do
 			local folder = Workspace:FindFirstChild(folderName)
 			if folder then
 				for _, desc in ipairs(folder:GetDescendants()) do
@@ -202,11 +255,42 @@ local lastSonarPingAt = 0
 
 type CamViewMode = "TacticalChase" | "BowCam" | "BridgeCockpit"
 local CAM_ORDER: { CamViewMode } = { "TacticalChase", "BowCam", "BridgeCockpit" }
-local CAM_LABELS: { [CamViewMode]: string } = {
-	TacticalChase = "CHASE [C]",
-	BowCam = "BOW [C]",
-	BridgeCockpit = "BRIDGE [C]",
-}
+local function getCamLabel(mode: CamViewMode): string
+	if mode == "TacticalChase" then
+		return Localization.T("HELM_CAM_CHASE")
+	elseif mode == "BowCam" then
+		return Localization.T("HELM_CAM_BOW")
+	end
+	return Localization.T("HELM_CAM_BRIDGE")
+end
+
+local function refreshHelmStaticLabels()
+	local hornLbl = hornBtn:FindFirstChild("Label", true)
+	if hornLbl and hornLbl:IsA("TextLabel") then hornLbl.Text = Localization.T("HELM_HORN") end
+	local exitLbl = exitBtn:FindFirstChild("Label", true)
+	if exitLbl and exitLbl:IsA("TextLabel") then exitLbl.Text = Localization.T("HELM_ANCHOR") end
+	local viewLbl = viewBtn:FindFirstChild("Label", true)
+	if viewLbl and viewLbl:IsA("TextLabel") then viewLbl.Text = getCamLabel(CAM_ORDER[1]) end
+	local wheelHint = steerDeck:FindFirstChild("HintLabel", true)
+	if wheelHint and wheelHint:IsA("TextLabel") then wheelHint.Text = Localization.T("HELM_HINT_WHEEL") end
+	local telHint = telFace:FindFirstChild("HintLabel", true)
+	if telHint and telHint:IsA("TextLabel") then telHint.Text = Localization.T("HELM_HINT_LEVER") end
+	local heatLbl = telFace:FindFirstChild("HeatLabel", true)
+	if heatLbl and heatLbl:IsA("TextLabel") then heatLbl.Text = Localization.T("HELM_HEAT") end
+	for tagName, locKey in pairs({
+		Tag_OD = "HELM_TAG_OD",
+		Tag_CRUISE = "HELM_TAG_CRUISE",
+		Tag_STOP = "HELM_TAG_STOP",
+		Tag_REV = "HELM_TAG_REV",
+	}) do
+		local tLbl = telFace:FindFirstChild(tagName, true)
+		if tLbl and tLbl:IsA("TextLabel") then
+			tLbl.Text = Localization.T(locKey)
+		end
+	end
+end
+refreshHelmStaticLabels()
+Localization.OnChanged(refreshHelmStaticLabels)
 
 local camViewIdx = 1
 local camViewMode: CamViewMode = CAM_ORDER[camViewIdx]
@@ -259,28 +343,29 @@ end
 
 local function getThrottleZone(f: number): (string, Color3)
 	if f > 1.02 then
-		return "OVERDRIVE!", Color3.fromRGB(255, 86, 62)
+		return Localization.T("THR_OVERDRIVE"), Color3.fromRGB(255, 86, 62)
 	elseif f > 0.65 then
-		return "CRUISE", Color3.fromRGB(82, 234, 128)
+		return Localization.T("THR_CRUISE"), Color3.fromRGB(82, 234, 128)
 	elseif f > 0.06 then
-		return "SLOW", Color3.fromRGB(82, 192, 255)
+		return Localization.T("THR_SLOW"), Color3.fromRGB(82, 192, 255)
 	elseif f >= -0.06 then
-		return "STOP", Color3.fromRGB(195, 202, 218)
+		return Localization.T("THR_STOP"), Color3.fromRGB(195, 202, 218)
 	else
-		return "REVERSE", Color3.fromRGB(246, 92, 82)
+		return Localization.T("THR_REV"), Color3.fromRGB(246, 92, 82)
 	end
 end
 
 local function sendHelmInput()
 	if not isHelmsman() then return end
+	sendClock = 0
 	local steer = math.clamp(keySteer + buttonSteer, -1, 1)
 	helmInput:FireServer(steer, throttleFrac)
 end
 
-local function setThrottleFrac(newVal: number)
+local function setThrottleFrac(newVal: number, snapNeutral: boolean?)
 	throttleFrac = math.clamp(newVal, -1.0, 1.3)
-	-- Soft snap near STOP (0) so finding neutral is effortless
-	if math.abs(throttleFrac) < 0.035 then
+	-- Soft snap near STOP (0) ONLY when dragging slider (never on keyboard W/S ramp at 60+ FPS!)
+	if snapNeutral and math.abs(throttleFrac) < 0.035 then
 		throttleFrac = 0
 	end
 	local zName = getThrottleZone(throttleFrac)
@@ -295,7 +380,7 @@ local function updateSliderFromY(absY: number)
 	local h = math.max(1, sliderTrack.AbsoluteSize.Y)
 	local yFrac = math.clamp((absY - topY) / h, 0, 1)
 	-- yFrac = 0 (top) -> +1.3 OVERDRIVE; yFrac = 1 (bottom) -> -1.0 REV
-	setThrottleFrac(1.3 - yFrac * 2.3)
+	setThrottleFrac(1.3 - yFrac * 2.3, true)
 	sendHelmInput()
 end
 
@@ -376,7 +461,7 @@ end
 local function updateViewButtonLabel()
 	local lbl = viewBtn:FindFirstChild("Label", true)
 	if lbl and lbl:IsA("TextLabel") then
-		lbl.Text = CAM_LABELS[camViewMode] or "VIEW [C]"
+		lbl.Text = getCamLabel(camViewMode)
 	end
 end
 
@@ -390,9 +475,9 @@ local function cycleCamView()
 end
 
 local function isCutsceneActive(): boolean
+	if localPlayer:GetAttribute("VS07_CutsceneActive") == true then return true end
 	if workspace:GetAttribute("VS07_PONRActive") == true then return true end
-	if workspace:GetAttribute("VS07_WinActive") == true then return true end
-	if latestSnap and latestSnap.Phase == "Arrived" then return true end
+	if latestSnap and (latestSnap.Phase == "ARRIVED" or latestSnap.Phase == "Arrived") then return true end
 	return false
 end
 
@@ -430,31 +515,89 @@ end)
 hornBtn.Activated:Connect(function() if isHelmsman() then hornRemote:FireServer() end end)
 exitBtn.Activated:Connect(function() if isHelmsman() then leaveRemote:FireServer() end end)
 
--- Keyboard & Free-Look Peek Controls (A/D steer, W/S throttle, F anchor, C cycle 3 cams, H horn, X leave, RMB/Touch peek)
+-- ContextActionService + InputBegan + Live Poll Helm Key Bindings (guaranteed [F]/[X]/[C]/[H] on PC!)
+local helmKeysBound = false
+local lastAnchorKeyAt = 0
+local lastCamKeyAt = 0
+local lastHornKeyAt = 0
+local prevFDown = false
+
+local function triggerAnchorKey()
+	local now = os.clock()
+	if (now - lastAnchorKeyAt) < 0.35 then return end
+	lastAnchorKeyAt = now
+	leaveRemote:FireServer()
+end
+
+local function triggerCamKey()
+	local now = os.clock()
+	if (now - lastCamKeyAt) < 0.25 then return end
+	lastCamKeyAt = now
+	Sfx.play("ui_click", nil, 0.08)
+	cycleCamView()
+end
+
+local function triggerHornKey()
+	local now = os.clock()
+	if (now - lastHornKeyAt) < 0.25 then return end
+	lastHornKeyAt = now
+	hornRemote:FireServer()
+end
+
+local function bindHelmActions(bind: boolean)
+	if bind and not helmKeysBound then
+		helmKeysBound = true
+		ContextActionService:BindActionAtPriority(
+			"VS02_HelmKeys",
+			function(_name: string, state: Enum.UserInputState, input: InputObject)
+				if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then
+					return Enum.ContextActionResult.Pass
+				end
+				if state == Enum.UserInputState.Begin then
+					if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
+						triggerAnchorKey()
+						return Enum.ContextActionResult.Sink
+					elseif input.KeyCode == Enum.KeyCode.C then
+						triggerCamKey()
+						return Enum.ContextActionResult.Sink
+					elseif input.KeyCode == Enum.KeyCode.H then
+						triggerHornKey()
+						return Enum.ContextActionResult.Sink
+					end
+				end
+				-- Sink WASD/Arrow keys so PlayerModule doesn't fight Helm polling
+				return Enum.ContextActionResult.Sink
+			end,
+			false,
+			Enum.ContextActionPriority.High.Value + 500,
+			Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
+			Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right,
+			Enum.KeyCode.F, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.H
+		)
+	elseif not bind and helmKeysBound then
+		helmKeysBound = false
+		ContextActionService:UnbindAction("VS02_HelmKeys")
+	end
+end
+
+-- Free-Look Peek + Keyboard Fallback Controls (RMB/Touch peek + [F]/[X]/[C]/[H] fallback)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then return end
+	if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
+		triggerAnchorKey()
+		return
+	elseif input.KeyCode == Enum.KeyCode.C then
+		triggerCamKey()
+		return
+	elseif input.KeyCode == Enum.KeyCode.H then
+		triggerHornKey()
+		return
+	end
 	if processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not draggingSlider and not draggingWheel) then
 		peeking = true
 		lastPeekPos = Vector2.new(input.Position.X, input.Position.Y)
 		lastPeekAt = os.clock()
-		return
-	end
-	if input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.Left then
-		keySteer = -1; sendHelmInput()
-	elseif input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.Right then
-		keySteer = 1; sendHelmInput()
-	elseif input.KeyCode == Enum.KeyCode.W or input.KeyCode == Enum.KeyCode.Up then
-		keyThrottleDir = 1
-	elseif input.KeyCode == Enum.KeyCode.S or input.KeyCode == Enum.KeyCode.Down then
-		keyThrottleDir = -1
-	elseif input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
-		leaveRemote:FireServer()
-	elseif input.KeyCode == Enum.KeyCode.C then
-		Sfx.play("ui_click", nil, 0.08)
-		cycleCamView()
-	elseif input.KeyCode == Enum.KeyCode.H then
-		hornRemote:FireServer()
 	end
 end)
 UserInputService.InputChanged:Connect(function(input: InputObject)
@@ -474,15 +617,6 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 	if input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.Touch then
 		peeking = false
 		lastPeekPos = nil
-	end
-	if input.KeyCode == Enum.KeyCode.A or input.KeyCode == Enum.KeyCode.Left then
-		if keySteer < 0 then keySteer = 0; sendHelmInput() end
-	elseif input.KeyCode == Enum.KeyCode.D or input.KeyCode == Enum.KeyCode.Right then
-		if keySteer > 0 then keySteer = 0; sendHelmInput() end
-	elseif input.KeyCode == Enum.KeyCode.W or input.KeyCode == Enum.KeyCode.Up then
-		if keyThrottleDir > 0 then keyThrottleDir = 0 end
-	elseif input.KeyCode == Enum.KeyCode.S or input.KeyCode == Enum.KeyCode.Down then
-		if keyThrottleDir < 0 then keyThrottleDir = 0 end
 	end
 end)
 
@@ -518,6 +652,13 @@ stateRemote.OnClientEvent:Connect(function(snap)
 		latestSnap = snap
 	end
 end)
+
+local lastMinimapAt = 0
+local cachedMmOcRef: Instance? = nil
+local cachedMmMinesFolder: Instance? = nil
+local cachedMmSalvageFolder: Instance? = nil
+local cachedMmBarrelsFolder: Instance? = nil
+local cachedMmMonstersFolder: Instance? = nil
 
 -- 60 Hz Render Loop: Cockpit UI, Dual-View Captain Cam, 3D Wheel & Telegraph Rotation, Diagnostic Pill!
 RunService.RenderStepped:Connect(function(dt: number)
@@ -559,6 +700,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if holding and not wasHelmsman then
 		wasHelmsman = true
+		bindHelmActions(true)
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
 		throttleFrac = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
 		updateViewButtonLabel()
 		if cam and root then
@@ -580,19 +724,40 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	elseif not holding and wasHelmsman then
 		wasHelmsman = false
+		bindHelmActions(false)
 		keySteer = 0; buttonSteer = 0; keyThrottleDir = 0; draggingSlider = false
 		if helmTrack and helmTrack.IsPlaying then helmTrack:Stop(0.15) end
 		restoreDefaultCamera()
 	end
 
-	-- 2. Smooth W/S Keyboard Throttle Glide & Periodic Send
+	-- 2. Live Keyboard Poll (prevents stuck/missed key events) + Smooth Throttle Glide & Periodic Send
 	if holding then
+		if UserInputService:GetFocusedTextBox() == nil then
+			local leftDown = UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left)
+			local rightDown = UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right)
+			local liveSteer = (if rightDown then 1 else 0) - (if leftDown then 1 else 0)
+			if liveSteer ~= keySteer then
+				keySteer = liveSteer
+				sendHelmInput()
+			end
+			local upDown = UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up)
+			local downDown = UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down)
+			keyThrottleDir = (if upDown then 1 else 0) - (if downDown then 1 else 0)
+			local fDown = UserInputService:IsKeyDown(Enum.KeyCode.F) or UserInputService:IsKeyDown(Enum.KeyCode.X)
+			if fDown and not prevFDown then
+				triggerAnchorKey()
+			end
+			prevFDown = fDown
+		else
+			keySteer = 0
+			keyThrottleDir = 0
+			prevFDown = false
+		end
 		if keyThrottleDir ~= 0 and not draggingSlider then
 			setThrottleFrac(throttleFrac + keyThrottleDir * 1.15 * dt)
 		end
 		sendClock += dt
 		if sendClock >= 0.08 then
-			sendClock = 0
 			sendHelmInput()
 		end
 	end
@@ -622,8 +787,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- Update Live Top-Down ViewportFrame Minimap for ALL players (captain & crew!)
-	if root and radarFrame and radarFrame.Visible and radarScope then
+	-- Update Live Top-Down ViewportFrame Minimap at 20 Hz (cuts ViewportFrame & scan cost by ~66%!)
+	if root and radarFrame and radarFrame.Visible and radarScope and (now - lastMinimapAt >= 0.05) then
+		lastMinimapAt = now
 		local sx, sz = root.Position.X, root.Position.Z
 		local fwd = root.CFrame.LookVector
 		local fwdFlat = Vector3.new(fwd.X, 0, fwd.Z)
@@ -636,16 +802,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 			minimapCam.CFrame = CFrame.lookAt(focusPos + Vector3.new(0, camHeight, 0), focusPos, fwdFlat)
 		end
 
+		-- Fixed exact 2D heading-up projection using dot products (matches MinimapViewport 1:1 at every yaw!)
 		local halfSpan = camHeight * math.tan(math.rad(21))
-		local shipYaw = math.atan2(-fwdFlat.X, -fwdFlat.Z)
-		local cosY = math.cos(-shipYaw)
-		local sinY = math.sin(-shipYaw)
+		local rightFlat = Vector3.new(-fwdFlat.Z, 0, fwdFlat.X) -- fwdFlat:Cross(Vector3.yAxis)
 
 		local function toMinimap(wx: number, wz: number): (number, number, boolean)
 			local dx = wx - focusPos.X
 			local dz = wz - focusPos.Z
-			local lx = dx * cosY - dz * sinY
-			local lz = dx * sinY + dz * cosY
+			local lx = dx * rightFlat.X + dz * rightFlat.Z
+			local lz = -(dx * fwdFlat.X + dz * fwdFlat.Z) -- ahead (+fwd) -> top (-uy)
 			local ux = 0.5 + (lx / (2 * halfSpan))
 			local uy = 0.5 + (lz / (2 * halfSpan))
 			local radSq = (ux - 0.5) * (ux - 0.5) + (uy - 0.5) * (uy - 0.5)
@@ -657,22 +822,157 @@ RunService.RenderStepped:Connect(function(dt: number)
 			radarShipDot.Position = UDim2.fromScale(sxU, syU)
 		end
 
-		for i, dot in ipairs(radarRouteDots) do
-			local sampleZ = sz - i * 55
+		-- Update rotating North ("N") and Harbor ("⚓") rim markers
+		if radarNorthLbl then
+			local nx = (0) * rightFlat.X + (-1) * rightFlat.Z
+			local nz = -((0) * fwdFlat.X + (-1) * fwdFlat.Z)
+			radarNorthLbl.Position = UDim2.fromScale(0.5 + nx * 0.42, 0.5 + nz * 0.42)
+		end
+		if radarHarborLbl then
+			local hx, hz = 0 - sx, -RouteCourse.RouteLength - sz
+			local hLen = math.max(1, math.sqrt(hx * hx + hz * hz))
+			local hux, huy, hIn = toMinimap(0, -RouteCourse.RouteLength)
+			if hIn then
+				radarHarborLbl.Position = UDim2.fromScale(hux, huy)
+			else
+				local rx = (hx / hLen) * rightFlat.X + (hz / hLen) * rightFlat.Z
+				local rz = -((hx / hLen) * fwdFlat.X + (hz / hLen) * fwdFlat.Z)
+				radarHarborLbl.Position = UDim2.fromScale(0.5 + rx * 0.42, 0.5 + rz * 0.42)
+			end
+		end
+
+		-- Continuous Path Guide (10 forward centerline nodes + Risky/Safe Fork preview when approaching Fork!)
+		local rIdx = 0
+		for i = 1, 10 do
+			local sampleZ = sz - i * 36
+			if sampleZ < -RouteCourse.RouteLength then break end
 			local cX = RouteCourse.GetBounds(sampleZ, sx)
 			local ux, uy, inScope = toMinimap(cX, sampleZ)
-			dot.Visible = inScope
-			if inScope then dot.Position = UDim2.fromScale(ux, uy) end
+			if inScope and rIdx < #radarRouteDots then
+				rIdx += 1
+				local d = radarRouteDots[rIdx]
+				d.BackgroundColor3 = UITheme.Layout.Minimap.RouteDotColor
+				d.Size = UDim2.fromOffset(if i <= 3 then 6 else 5, if i <= 3 then 6 else 5)
+				d.Position = UDim2.fromScale(ux, uy)
+				d.Visible = true
+			end
+		end
+		-- Show alternate Fork branch in amber so Captain sees the Safe vs Risky split ahead!
+		if sz < RouteCourse.Zones.ForkPreviewStartZ and sz > RouteCourse.Zones.ForkEndZ then
+			local altBiasX = if sx >= 0 then -120 else 120
+			for i = 1, 6 do
+				local sampleZ = sz - i * 52
+				if RouteCourse.IsInFork(sampleZ) and rIdx < #radarRouteDots then
+					local altX = RouteCourse.GetBounds(sampleZ, altBiasX)
+					local ux, uy, inScope = toMinimap(altX, sampleZ)
+					if inScope then
+						rIdx += 1
+						local d = radarRouteDots[rIdx]
+						d.BackgroundColor3 = UITheme.Layout.Minimap.AltForkDotColor
+						d.Size = UDim2.fromOffset(4, 4)
+						d.Position = UDim2.fromScale(ux, uy)
+						d.Visible = true
+					end
+				end
+			end
+		end
+		for i = rIdx + 1, #radarRouteDots do
+			radarRouteDots[i].Visible = false
+		end
+
+		-- Detect ALL Sea Objects: Reefs (orange), World Cliffs/Islands (slate), Active Sea Mines (red), & Monsters (purple)!
+		if not cachedMmOcRef or not cachedMmOcRef.Parent then
+			cachedMmOcRef = Workspace:FindFirstChild("OceanReference")
+		end
+		if cachedMmOcRef then
+			if not cachedMmMinesFolder or not cachedMmMinesFolder.Parent then
+				cachedMmMinesFolder = cachedMmOcRef:FindFirstChild("SeaMines")
+			end
+			if not cachedMmSalvageFolder or not cachedMmSalvageFolder.Parent then
+				cachedMmSalvageFolder = cachedMmOcRef:FindFirstChild("SalvageCrates")
+			end
+			if not cachedMmBarrelsFolder or not cachedMmBarrelsFolder.Parent then
+				cachedMmBarrelsFolder = cachedMmOcRef:FindFirstChild("SupplyBarrels")
+			end
+		end
+		local minesFolder = cachedMmMinesFolder
+		local salvageFolder = cachedMmSalvageFolder
+		local barrelsFolder = cachedMmBarrelsFolder
+
+		local function isVisualActive(folder: Instance?, id: string): boolean
+			if not folder then return true end
+			local inst = folder:FindFirstChild(id)
+			if not inst then return true end
+			local part = if inst:IsA("BasePart") then inst elseif inst:IsA("Model") then (inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")) else nil
+			return not (part and part.Transparency >= 0.9)
 		end
 
 		local hIdx = 0
+		local hasMW = RouteCourse.HasMaritimeWorld()
+		local worldCircles = RouteCourse.GetWorldObstacles()
+		-- 1. Reefs (orange obstacle circles)
+		for _, r in ipairs(RouteCourse.Reefs) do
+			if not (hasMW and r.Kind == "Island") and math.abs(r.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots then
+				local ux, uy, inScope = toMinimap(r.X, r.Z)
+				if inScope then
+					hIdx += 1
+					local dot = radarHazardDots[hIdx]
+					local px = math.clamp(math.floor(r.Radius * 0.45), 7, 15)
+					dot.Size = UDim2.fromOffset(px, px)
+					dot.BackgroundColor3 = Color3.fromRGB(255, 138, 42)
+					dot.Position = UDim2.fromScale(ux, uy)
+					dot.Visible = true
+				end
+			end
+		end
+		-- 2. Active Sea Mines (bright red dots — hides detonated mines!)
 		for _, m in ipairs(RouteCourse.SeaMines) do
-			if math.abs(m.Z - sz) < halfSpan * 1.4 and hIdx < #radarHazardDots then
+			if math.abs(m.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots and isVisualActive(minesFolder, m.Id) then
 				local ux, uy, inScope = toMinimap(m.X, m.Z)
 				if inScope then
 					hIdx += 1
-					radarHazardDots[hIdx].Position = UDim2.fromScale(ux, uy)
-					radarHazardDots[hIdx].Visible = true
+					local dot = radarHazardDots[hIdx]
+					dot.Size = UDim2.fromOffset(8, 8)
+					dot.BackgroundColor3 = Color3.fromRGB(255, 42, 62)
+					dot.Position = UDim2.fromScale(ux, uy)
+					dot.Visible = true
+				end
+			end
+		end
+		-- 3. World Circle Obstacles / Cliffs (live from MaritimeWorld!)
+		for _, o in ipairs(worldCircles) do
+			if math.abs(o.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots then
+				local ux, uy, inScope = toMinimap(o.X, o.Z)
+				if inScope then
+					hIdx += 1
+					local dot = radarHazardDots[hIdx]
+					local px = math.clamp(math.floor(o.Radius * 0.35), 7, 16)
+					dot.Size = UDim2.fromOffset(px, px)
+					dot.BackgroundColor3 = Color3.fromRGB(168, 148, 122)
+					dot.Position = UDim2.fromScale(ux, uy)
+					dot.Visible = true
+				end
+			end
+		end
+		-- 4. Active Kraken / Monsters (neon purple blips!)
+		if not cachedMmMonstersFolder or not cachedMmMonstersFolder.Parent then
+			cachedMmMonstersFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		end
+		local mFolder = cachedMmMonstersFolder
+		if mFolder then
+			for _, m in ipairs(mFolder:GetChildren()) do
+				if hIdx >= #radarHazardDots then break end
+				local p = if m:IsA("BasePart") then m elseif m:IsA("Model") then (m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")) else nil
+				if p then
+					local ux, uy, inScope = toMinimap(p.Position.X, p.Position.Z)
+					if inScope then
+						hIdx += 1
+						local dot = radarHazardDots[hIdx]
+						dot.Size = UDim2.fromOffset(10, 10)
+						dot.BackgroundColor3 = Color3.fromRGB(196, 86, 255)
+						dot.Position = UDim2.fromScale(ux, uy)
+						dot.Visible = true
+					end
 				end
 			end
 		end
@@ -682,7 +982,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 		local lIdx = 0
 		for _, c in ipairs(RouteCourse.SalvageCrates) do
-			if math.abs(c.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
+			if math.abs(c.Z - sz) < halfSpan * 1.45 and lIdx < #radarLootDots and isVisualActive(salvageFolder, c.Id) then
 				local ux, uy, inScope = toMinimap(c.X, c.Z)
 				if inScope then
 					lIdx += 1
@@ -693,7 +993,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		end
 		for _, b in ipairs(RouteCourse.SupplyBarrels) do
-			if math.abs(b.Z - sz) < halfSpan * 1.4 and lIdx < #radarLootDots then
+			if math.abs(b.Z - sz) < halfSpan * 1.45 and lIdx < #radarLootDots and isVisualActive(barrelsFolder, b.Id) then
 				local ux, uy, inScope = toMinimap(b.X, b.Z)
 				if inScope then
 					lIdx += 1
@@ -753,20 +1053,22 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if rudderStatus then
 		local pctSteer = math.floor(math.abs(smoothSteer) * 100 + 0.5)
 		if pctSteer < 5 then
-			rudderStatus.Text = "CENTER"
+			rudderStatus.Text = Localization.T("RUD_CENTER")
 			rudderStatus.TextColor3 = Color3.fromRGB(255, 236, 120)
 		elseif smoothSteer < 0 then
-			rudderStatus.Text = string.format("◀ PORT %d%%", pctSteer)
+			rudderStatus.Text = Localization.T("RUD_PORT", pctSteer)
 			rudderStatus.TextColor3 = Color3.fromRGB(110, 218, 255)
 		else
-			rudderStatus.Text = string.format("STBD %d%% ▶", pctSteer)
+			rudderStatus.Text = Localization.T("RUD_STBD", pctSteer)
 			rudderStatus.TextColor3 = Color3.fromRGB(255, 178, 72)
 		end
 	end
 
 	local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
-	local hdgDeg = if latestSnap then math.floor((tonumber(latestSnap.HeadingDeg) or 0) + 0.5) else 0
-	headLbl.Text = string.format("HDG %+d°  •  %.0f KN  •  %s", hdgDeg, math.abs(speed), zName)
+	local hdgDeg = if latestSnap then (tonumber(latestSnap.HeadingDeg) or 0) % 360 else 0
+	local DIR_KEYS = { "DIR_N", "DIR_NE", "DIR_E", "DIR_SE", "DIR_S", "DIR_SW", "DIR_W", "DIR_NW" }
+	local dirIdx = (math.floor((hdgDeg + 22.5) / 45) % 8) + 1
+	headLbl.Text = Localization.T("HELM_HDG", Localization.T(DIR_KEYS[dirIdx]), zName, math.floor(math.abs(speed) + 0.5))
 	headLbl.TextColor3 = zCol
 
 	-- Crystal-Clear Captain Ship-Status Diagnostic Banner (answers WHY ship is slow/stopped!)
@@ -780,22 +1082,22 @@ RunService.RenderStepped:Connect(function(dt: number)
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 34, 34)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
-		diagLbl.Text = string.format("FLOODING CRITICAL (%d%%)! PRESS [F] DROP ANCHOR & PATCH!", math.floor(waterPct))
+		diagLbl.Text = Localization.T("DIAG_FLOOD", math.floor(waterPct))
 	elseif engFailed then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(204, 44, 38)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
-		diagLbl.Text = "ENGINE BROKEN! SPEED -85% - REPAIR BOILER!"
+		diagLbl.Text = Localization.T("DIAG_ENG")
 	elseif krakenFactor < 0.99 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(168, 28, 48)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
-		diagLbl.Text = "KRAKEN GRIPPING HULL! SPEED REDUCED - SHOOT IT!"
+		diagLbl.Text = Localization.T("DIAG_KRAKEN")
 	elseif reefWarn ~= 0 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(218, 124, 24)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 186, 56)
-		diagLbl.Text = if reefWarn < 0 then "REEF AHEAD (LEFT)! STEER RIGHT [D]" else "REEF AHEAD (RIGHT)! STEER LEFT [A]"
+		diagLbl.Text = if reefWarn < 0 then Localization.T("DIAG_REEF_L") else Localization.T("DIAG_REEF_R")
 		if (now - lastSonarPingAt) >= 1.2 then
 			lastSonarPingAt = now
 			Sfx.play("ui_click", nil, 0.02)
@@ -804,17 +1106,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(224, 62, 28)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 76, 72)
-		diagLbl.Text = string.format("BOILER OVERHEATING (%d%%)! PULL LEVER DOWN [S]!", math.floor(heat))
+		diagLbl.Text = Localization.T("DIAG_HEAT", math.floor(heat))
 	elseif activeBreaches > 0 and waterPct >= 15 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(36, 112, 198)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 196, 68)
-		diagLbl.Text = string.format("HULL LEAK BELOW (%d%% WATER)! PRESS [F] DROP ANCHOR!", math.floor(waterPct))
+		diagLbl.Text = Localization.T("DIAG_LEAK", math.floor(waterPct))
 	elseif math.abs(throttleFrac) < 0.05 then
 		diagPill.Visible = true
 		diagPill.BackgroundColor3 = Color3.fromRGB(186, 134, 24)
 		diagLbl.TextColor3 = Color3.fromRGB(255, 224, 102)
-		diagLbl.Text = "THROTTLE AT STOP - DRAG LEVER UP [W] TO SAIL!"
+		diagLbl.Text = Localization.T("DIAG_STOP")
 	else
 		diagPill.Visible = false
 	end

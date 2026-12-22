@@ -9,15 +9,18 @@
 -- 5) Dynamic ProximityPrompts + Blocked Pump explanation billboards + Trove-managed lifecycle cleanup.
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local SignpostingConfig = require(Shared:WaitForChild("SignpostingConfig"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local Trove = require(Shared:WaitForChild("Trove"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local Colors = SignpostingConfig.Colors
 local Thresholds = SignpostingConfig.Thresholds
@@ -67,6 +70,8 @@ end
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(markDirty)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(markDirty)
 localPlayer:GetAttributeChangedSignal("VS07_InLifeboat"):Connect(markDirty)
+localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(markDirty)
+Localization.OnChanged(markDirty)
 for _, attrName in ipairs({
 	"VS08_VoyagePhase",
 	"VS07_PONRActive",
@@ -271,7 +276,7 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	local wLbl = Instance.new("TextLabel")
 	wLbl.Name = "Label"; wLbl.Size = UDim2.new(1, -20, 1, 0); wLbl.Position = UDim2.fromOffset(18, 0)
 	wLbl.BackgroundTransparency = 1; wLbl.Font = Enum.Font.FredokaOne; wLbl.TextScaled = true
-	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = "HELM"
+	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = Localization.T("BB_HELM")
 	wLbl.Parent = wpPill
 	local wts = Instance.new("UIStroke"); wts.Thickness = 2.5; wts.Color = Color3.fromRGB(12, 16, 26); wts.Parent = wLbl
 
@@ -551,10 +556,58 @@ local function rebuildVesselCache(vessel: Model)
 	end
 end
 
+local function localizePrompt(pr: ProximityPrompt)
+	local origAct = pr:GetAttribute("VS08_OrigAction")
+	if type(origAct) ~= "string" then
+		origAct = pr.ActionText
+		pr:SetAttribute("VS08_OrigAction", origAct)
+	end
+	local origObj = pr:GetAttribute("VS08_OrigObject")
+	if type(origObj) ~= "string" then
+		origObj = pr.ObjectText
+		pr:SetAttribute("VS08_OrigObject", origObj)
+	end
+	local locAct = Localization.TranslateText(origAct)
+	local locObj = Localization.TranslateText(origObj)
+	if pr.ActionText ~= locAct then
+		pr.ActionText = locAct
+	end
+	if pr.ObjectText ~= locObj then
+		pr.ObjectText = locObj
+	end
+	prevPromptText[pr] = locAct
+end
+
+ProximityPromptService.PromptShown:Connect(localizePrompt)
+
+Localization.OnChanged(function()
+	for pr in pairs(prevPromptText) do
+		if pr and pr.Parent then
+			localizePrompt(pr)
+		else
+			prevPromptText[pr] = nil
+		end
+	end
+end)
+
 local function setPromptTextCached(pr: ProximityPrompt?, text: string)
-	if pr and prevPromptText[pr] ~= text then
-		prevPromptText[pr] = text
-		pr.ActionText = text
+	if not pr then return end
+	if pr:GetAttribute("VS08_OrigAction") ~= text then
+		pr:SetAttribute("VS08_OrigAction", text)
+	end
+	local origObj = pr:GetAttribute("VS08_OrigObject")
+	if type(origObj) ~= "string" then
+		origObj = pr.ObjectText
+		pr:SetAttribute("VS08_OrigObject", origObj)
+	end
+	local loc = Localization.TranslateText(text)
+	if prevPromptText[pr] ~= loc or pr.ActionText ~= loc then
+		prevPromptText[pr] = loc
+		pr.ActionText = loc
+	end
+	local locObj = Localization.TranslateText(origObj)
+	if pr.ObjectText ~= locObj then
+		pr.ObjectText = locObj
 	end
 end
 
@@ -583,19 +636,25 @@ local function setObjective(text: string?, accentColor: Color3?)
 	if not (objPill and objLbl) then
 		return
 	end
+	local hasText = (text ~= nil and text ~= "")
+	local disGui = playerGui:FindFirstChild("VS06_DisasterHUD")
+	local topAlert = if disGui then disGui:FindFirstChild("TopAlertPill") :: GuiObject? else nil
+	local blockedByAlert = topAlert ~= nil and topAlert.Visible
+	local blockedByHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+	local shouldShow = hasText and not blockedByAlert and not blockedByHelm
+	if objPill.Visible ~= shouldShow then
+		objPill.Visible = shouldShow
+	end
 	if prevObjText == text and prevObjColor == accentColor then
 		return
 	end
 	prevObjText = text
 	prevObjColor = accentColor
-	if text and text ~= "" then
-		objPill.Visible = true
-		objLbl.Text = text
+	if hasText then
+		objLbl.Text = text :: string
 		if objAccent and accentColor then
 			objAccent.BackgroundColor3 = accentColor
 		end
-	else
-		objPill.Visible = false
 	end
 end
 
@@ -826,17 +885,24 @@ local function updateSignposting(now: number)
 		Sfx.play("ui_click", nil, 0.03)
 	end
 
+	local bbCfg = UITheme.Layout.Billboards
+	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+	local suppressBillboards = (bbCfg.HideInHelm and isHelmsman) or (bbCfg.HideInMiniGame and inMiniGame)
+
 	-- === PERSISTENT TECHNICAL OBJECT HIGHLIGHTS (ALWAYS ON WHILE PROBLEM ACTIVE) ===
 	-- 1) Active Hull Breaches
 	local activeBreaches: { BasePart } = {}
 	for _, entry in ipairs(cachedBreaches) do
 		local pr = entry.Prompt
 		local isBreachActive = pr ~= nil and pr.Enabled
+		if entry.Sign then
+			entry.Sign.Enabled = isBreachActive and not suppressBillboards
+		end
 		if isBreachActive then
 			table.insert(activeBreaches, entry.Part)
 			setPromptTextCached(pr, if myTool == "Hammer" then "Patch Breach" else "Need Hammer (Tool Rack)")
-			if entry.Label and hrp then
-				entry.Label.Text = string.format("! LEAK • %.0fm", (entry.Part.Position - myPos).Magnitude)
+			if entry.Label and hrp and not suppressBillboards then
+				entry.Label.Text = Localization.T("BB_LEAK", (entry.Part.Position - myPos).Magnitude)
 			end
 			setTechnicalHighlight(entry.Key, entry.Part, Colors.Breach, pulseAlpha)
 		else
@@ -882,14 +948,14 @@ local function updateSignposting(now: number)
 
 		heatSign = ensureTagBillboard(cachedEnginePart, "VS08_BoilerHeatSign", Colors.BoilerOverheat, 7.2)
 		local hs = heatSign :: BillboardGui
-		local showHeat = overheating and not ponr
+		local showHeat = overheating and not ponr and not suppressBillboards
 		if hs.Enabled ~= showHeat then
 			hs.Enabled = showHeat
 		end
 		if showHeat then
 			local l = hs:FindFirstChild("Label") :: TextLabel?
 			if l then
-				l.Text = string.format("! OVERHEAT %d%% • [F] VENT • %.0fm", math.floor(boilerHeat + 0.5), (cachedEnginePart.Position - myPos).Magnitude)
+				l.Text = Localization.T("BB_OVERHEAT", math.floor(boilerHeat + 0.5), (cachedEnginePart.Position - myPos).Magnitude)
 			end
 		end
 	end
@@ -930,7 +996,7 @@ local function updateSignposting(now: number)
 
 		pumpSign = ensureTagBillboard(cachedPumpPart, "VS08_PumpSign", Colors.Pump, 6.2)
 		local ps = pumpSign :: BillboardGui
-		local showPumpSign = (pumpNeedsAction or (pumpBlocked and water >= 15)) and not ponr and not fireOnPump
+		local showPumpSign = (pumpNeedsAction or (pumpBlocked and water >= 15)) and not ponr and not fireOnPump and not suppressBillboards
 		if ps.Enabled ~= showPumpSign then
 			ps.Enabled = showPumpSign
 		end
@@ -940,11 +1006,11 @@ local function updateSignposting(now: number)
 				local dist = (cachedPumpPart.Position - myPos).Magnitude
 				if pumpBlocked then
 					l.TextColor3 = Colors.PumpBlocked
-					local reasonTag = if pumpBlockReason ~= "" then string.upper(pumpBlockReason) else "BLOCKED"
-					l.Text = string.format("! PUMP %s • %.0fm", reasonTag, dist)
+					local reasonTag = Localization.TranslateText(if pumpBlockReason ~= "" then string.upper(pumpBlockReason) else "BLOCKED")
+					l.Text = Localization.T("BB_PUMP_BLOCKED", reasonTag, dist)
 				else
 					l.TextColor3 = Colors.Pump
-					l.Text = string.format("! BILGE PUMP • %.0fm", dist)
+					l.Text = Localization.T("BB_BILGE_PUMP", dist)
 				end
 			end
 		end
@@ -969,7 +1035,7 @@ local function updateSignposting(now: number)
 		priorityAdornee = lb
 		priorityColor = Colors.PONR
 		forceBeam = not inLifeboat
-		objText = if inLifeboat then "SECURED IN LIFEBOAT! HOLD ON FOR LAUNCH!" else "ABANDON SHIP! BOARD THE STERN LIFEBOAT!"
+		objText = if inLifeboat then Localization.T("OBJ_IN_LIFEBOAT") else Localization.T("OBJ_ABANDON")
 
 		-- Secondary highlight on Captain's Golden Chest if still unclaimed on deck
 		local chest = if evacFolder then evacFolder:FindFirstChild("ActiveGoldenChest") :: Model? else nil
@@ -986,77 +1052,77 @@ local function updateSignposting(now: number)
 			priorityAdornee = adorneeHelm
 			priorityColor = Colors.Helm
 			forceBeam = not isHelmsman
-			objText = if isHelmsman then "PUSH THROTTLE UP [W] TO CAST OFF!" else "BOARD THE BRIDGE [E] & PUSH THROTTLE TO CAST OFF!"
+			objText = if isHelmsman then Localization.T("OBJ_PUSH_THROTTLE") else Localization.T("OBJ_BOARD_BRIDGE")
 		elseif hasCrabs and monsterPart and (powerCutByCrab or pwrBad or activeCrabsAttr > 0) then
 			priorityTarget = monsterPart
 			priorityAdornee = monsterModel
 			priorityColor = Colors.Monster
 			forceBeam = not isHelmsman
-			objText = if powerCutByCrab or pwrBad then "CRABS CUT POWER! EQUIP FLINTLOCK [2] & CLEAR FIRST!" else "CRABS ON DECK! EQUIP FLINTLOCK [2] & CLEAR THEM!"
+			objText = if powerCutByCrab or pwrBad then Localization.T("OBJ_CRABS_PWR") else Localization.T("OBJ_CRABS")
 		elseif fires > 0 then
 			priorityTarget = findNearestPart(activeFires, myPos)
 			priorityIsTechnical = true
 			priorityColor = Colors.Fire
 			requiredTool = "Extinguisher"
-			objText = if myTool ~= "Extinguisher" then "FIRE BELOW! GRAB EXTINGUISHER AT TOOL RACK!" else "EXTINGUISH THE FIRE!"
+			objText = if myTool ~= "Extinguisher" then Localization.T("OBJ_FIRE_GRAB") else Localization.T("OBJ_FIRE_DO")
 		elseif electrified or (pwrBad and water >= 35) then
 			priorityTarget = cachedElecPart
 			priorityIsTechnical = true
 			priorityColor = Colors.Electrified
 			requiredTool = "Wrench"
 			forceBeam = true
-			objText = if myTool ~= "Wrench" then "WATER ELECTRIFIED! GRAB WRENCH AT TOOL RACK!" else "WATER ELECTRIFIED! RESTORE BREAKER PANEL!"
+			objText = if myTool ~= "Wrench" then Localization.T("OBJ_ELEC_WATER_GRAB") else Localization.T("OBJ_ELEC_WATER_DO")
 		elseif boilerHeat >= Thresholds.BoilerHeatCritical and not engBad and cachedEnginePart then
 			priorityTarget = cachedEnginePart
 			priorityIsTechnical = true
 			priorityColor = Colors.BoilerOverheat
 			forceBeam = true
-			objText = if isHelmsman then "BOILER OVERHEATING! EASE THROTTLE OR VENT BELOW!" else "BOILER CRITICAL! PRESS [F] VENT STEAM AT ENGINE!"
+			objText = if isHelmsman then Localization.T("OBJ_BOILER_HELM") else Localization.T("OBJ_BOILER_VENT")
 		elseif breaches > 0 then
 			priorityTarget = findNearestPart(activeBreaches, myPos)
 			priorityIsTechnical = true
 			priorityColor = Colors.Breach
 			requiredTool = "Hammer"
 			if isHelmsman then
-				objText = "LEAK BELOW DECK! PRESS [F] DROP ANCHOR & PATCH!"
+				objText = Localization.T("OBJ_LEAK_HELM")
 			elseif myTool ~= "Hammer" then
-				objText = "HULL LEAK! GRAB HAMMER AT TOOL RACK!"
+				objText = Localization.T("OBJ_LEAK_GRAB")
 			else
-				objText = "GO BELOW DECK & PATCH THE HULL LEAK!"
+				objText = Localization.T("OBJ_LEAK_DO")
 			end
 		elseif engBad then
 			priorityTarget = cachedEnginePart
 			priorityIsTechnical = true
 			priorityColor = Colors.Engine
 			requiredTool = "Wrench"
-			objText = if myTool ~= "Wrench" then "ENGINE FAILED! GRAB WRENCH AT TOOL RACK!" else "REPAIR ENGINE BOILER BELOW DECK!"
+			objText = if myTool ~= "Wrench" then Localization.T("OBJ_ENG_GRAB") else Localization.T("OBJ_ENG_DO")
 		elseif pwrBad then
 			priorityTarget = cachedElecPart
 			priorityIsTechnical = true
 			priorityColor = Colors.Power
 			requiredTool = "Wrench"
-			objText = if myTool ~= "Wrench" then "POWER OFF! GRAB WRENCH AT TOOL RACK!" else "RESTORE ELECTRICAL BREAKER PANEL!"
+			objText = if myTool ~= "Wrench" then Localization.T("OBJ_PWR_GRAB") else Localization.T("OBJ_PWR_DO")
 		elseif hasCrabs and monsterPart then
 			priorityTarget = monsterPart
 			priorityAdornee = monsterModel
 			priorityColor = Colors.Monster
-			objText = "CRABS ON DECK! EQUIP FLINTLOCK [2] & CLEAR THEM!"
+			objText = Localization.T("OBJ_CRABS")
 		elseif hasKraken and monsterPart then
 			priorityTarget = monsterPart
 			priorityAdornee = monsterModel
 			priorityColor = Colors.Monster
-			objText = "THE KRAKEN ATTACKS! SHOOT IT WITH FLINTLOCK [2]!"
+			objText = Localization.T("OBJ_KRAKEN")
 		elseif water >= Thresholds.PumpAlertWaterPct and not pumpOn and not pumpBlocked and cachedPumpPart then
 			priorityTarget = cachedPumpPart
 			priorityIsTechnical = true
 			priorityColor = Colors.Pump
-			objText = if myTool == "Bucket" then "BAIL WATER [F] OR START BILGE PUMP BELOW!" else "START THE BILGE PUMP BELOW DECK!"
+			objText = if myTool == "Bucket" then Localization.T("OBJ_PUMP_BUCKET") else Localization.T("OBJ_PUMP_ONLY")
 		elseif water >= Thresholds.BailMinWaterPct and myTool == "Bucket" and not isHelmsman then
-			objText = "PRESS [F] TO BAIL FLOOD WATER WITH BUCKET!"
+			objText = Localization.T("OBJ_BAIL_ONLY")
 		elseif pct >= Thresholds.HarborApproachPct and phase == "VOYAGE" then
-			objText = "HARBOR AHEAD! SLOW DOWN [S] FOR SMOOTH BERTH (+200)!"
+			objText = Localization.T("OBJ_HARBOR_AHEAD")
 		elseif pct > 0 and pct < 12 and phase == "VOYAGE" and not onboardingDone then
-			objText = "STEER THROUGH BAY EXIT • GRAB GOLDEN SALVAGE!"
+			objText = Localization.T("OBJ_STEER_BAY")
 		end
 	end
 
@@ -1094,23 +1160,21 @@ local function updateSignposting(now: number)
 	if nearestRack then
 		rackSign = ensureTagBillboard(nearestRack, "VS08_RackSign", Colors.ToolRack, 6.2)
 		local rs = rackSign :: BillboardGui
-		local showRack = missingTool and not isHelmsman and not ponr
+		local showRack = missingTool and not isHelmsman and not ponr and not suppressBillboards
 		if rs.Enabled ~= showRack then
 			rs.Enabled = showRack
 		end
 		if showRack then
 			local l = rs:FindFirstChild("Label") :: TextLabel?
 			if l and requiredTool then
-				l.Text = string.format("GRAB %s • %.0fm", string.upper(requiredTool), (nearestRack.Position - myPos).Magnitude)
+				local tName = Localization.T("TOOL_" .. string.upper(requiredTool))
+				local verb = if Localization.GetLang() == "id" then "AMBIL" else "GRAB"
+				l.Text = string.format("%s %s • %.0fm", verb, tName, (nearestRack.Position - myPos).Magnitude)
 			end
 		end
 	end
 
-	-- Crisis notifications (Fire/Leak/Engine/Electrical/Pump) are now unified inline beside the Left Status Icons!
-	-- Only show top-center ObjectivePill for non-icon voyage goals (Docked, PONR, Monsters, Harbor Approach).
-	if priorityIsTechnical or requiredTool ~= nil then
-		objText = nil
-	end
+	-- Keep top-center ObjectivePill visible for ALL active crises so new players always have a clear action cue!
 	setObjective(objText, wayfindColor)
 	setSingleHighlight("Wayfind", wayfindAdornee, wayfindColor)
 
@@ -1160,7 +1224,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local wpGui = beamPart and beamPart:FindFirstChild("VS08_WaypointPin")
 			if wpGui and wpGui:IsA("BillboardGui") then
 				local dist = (prevBeamTargetPos - hrp.Position).Magnitude
-				local showPin = dist > 7.5
+				local inMG = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+				local showPin = dist > 7.5 and not (UITheme.Layout.Billboards.HideInMiniGame and inMG)
 				wpGui.Enabled = showPin
 				if showPin then
 					local bob = math.sin(os.clock() * 4.2) * 0.45

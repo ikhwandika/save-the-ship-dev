@@ -52,6 +52,7 @@ local _helmPart: BasePart? = nil
 local _prompt: ProximityPrompt? = nil
 local _hornRemote: RemoteEvent? = nil
 local _lastHornAt: { [Player]: number } = {}
+local _lastLeaveAt: { [Player]: number } = {}
 local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = nil
 local _lastInputAt: { [Player]: number } = {}
 
@@ -177,6 +178,10 @@ function NavigationService.Init(remotesFolder: Folder)
 		return re
 	end
 
+	local HttpService = game:GetService("HttpService")
+	local wc, wb = RouteCourse.GetWorldObstacles(true)
+	ReplicatedStorage:SetAttribute("VS08_WorldObstaclesJson", HttpService:JSONEncode({ C = wc, B = wb }))
+
 	local helmRemote = ensureRemote("VS02_HelmInput")
 	local leaveRemote = ensureRemote("VS08_LeaveHelm")
 	_hornRemote = ensureRemote("VS08_ShipHorn")
@@ -227,6 +232,9 @@ function NavigationService.Init(remotesFolder: Folder)
 
 	leaveRemote.OnServerEvent:Connect(function(player: Player)
 		if player == _helmsman then
+			local now = os.clock()
+			if (now - (_lastLeaveAt[player] or 0)) < 0.5 then return end
+			_lastLeaveAt[player] = now
 			dropAnchorAndRelease(true)
 		end
 	end)
@@ -246,6 +254,7 @@ function NavigationService.Init(remotesFolder: Folder)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastInputAt[player] = nil
 		_lastHornAt[player] = nil
+		_lastLeaveAt[player] = nil
 		if _helmsman == player then
 			releaseHelm()
 		end
@@ -267,6 +276,11 @@ function NavigationService.AttachVessel(vessel: Model)
 		return
 	end
 	_helmPart = helm
+	for _, old in ipairs(helm:GetChildren()) do
+		if old:IsA("ProximityPrompt") and old.Name == "HelmPrompt" then
+			old:Destroy()
+		end
+	end
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "HelmPrompt"
@@ -592,38 +606,38 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 
 	if not _arrived then
 		-- Weighty Steering Momentum (smooth inertia toward helm steer input!)
-		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * 6.8, 0, 1)
+		_smoothSteer += (_steer - _smoothSteer) * math.clamp(dt * ShipConfig.SteerResponseRate, 0, 1)
 
-		-- Boiler Heat / Steam Pressure in OVERDRIVE (> 1.02) — ~15.4s full overdrive window!
-		local inOverdrive = (_throttle > 1.02) and ((engineFactor or 1) > 0.5)
+		-- Boiler Heat / Steam Pressure in OVERDRIVE (driven by ShipConfig)
+		local inOverdrive = (_throttle > ShipConfig.OverdriveThreshold) and ((engineFactor or 1) > 0.5)
 		if inOverdrive then
-			_boilerHeat = math.min(100, _boilerHeat + 6.5 * dt)
+			_boilerHeat = math.min(100, _boilerHeat + ShipConfig.BoilerHeatRatePerSec * dt)
 			if _boilerHeat >= 100 then
 				-- Overheated! Trigger Engine Fault (+25% Fire) & step throttle down
-				_boilerHeat = 40
-				_throttle = 0.65
+				_boilerHeat = ShipConfig.BoilerOverheatResetHeat
+				_throttle = ShipConfig.BoilerOverheatThrottle
 				CrisisSystemsService.TriggerCrisis("Engine")
 				if math.random() < 0.25 then
 					CrisisSystemsService.TriggerCrisis("Fire")
 				end
 			end
 		else
-			_boilerHeat = math.max(0, _boilerHeat - 15.0 * dt)
+			_boilerHeat = math.max(0, _boilerHeat - ShipConfig.BoilerCoolRatePerSec * dt)
 		end
 
-		-- Continuous Target Speed: -1.0 (-9 st/s REV) .. 0 (STOP) .. 1.0 (16.5 st/s CRUISE) .. 1.3 (22.5 st/s OVERDRIVE!)
+		-- Continuous Target Speed (driven by ShipConfig)
 		local baseTarget: number
 		if _throttle < -0.04 then
-			baseTarget = _throttle * 9.0
+			baseTarget = _throttle * ShipConfig.ReverseMaxSpeed
 		elseif _throttle <= 0.04 then
 			baseTarget = 0
 		elseif _throttle <= 1.0 then
-			baseTarget = _throttle * 16.5
+			baseTarget = _throttle * ShipConfig.CruiseMaxSpeed
 		else
-			baseTarget = 16.5 + (_throttle - 1.0) * 20.0
+			baseTarget = ShipConfig.CruiseMaxSpeed + (_throttle - 1.0) * ShipConfig.OverdriveExtraPerFrac
 		end
 
-		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * 0.35
+		local waterDrag = 1 - math.clamp((waterLevel or 0) / 100, 0, 1) * ShipConfig.WaterDragMaxPenalty
 		local krakenDrag = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor")) or 1.0
 		local targetSpeed = if _anchorDropped then 0 else (baseTarget * waterDrag * (engineFactor or 1) * krakenDrag)
 		local isReverseBrake = (_throttle < -0.05 and _speed > 0.1)
@@ -711,38 +725,25 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
+		local hasMW = RouteCourse.HasMaritimeWorld()
+		local worldCircles, worldBoxes = RouteCourse.GetWorldObstacles()
 		local hitAnyReef = false
 		for _, reef in ipairs(RouteCourse.Reefs) do
-			for _, circle in ipairs(hullCircles) do
-				local cx = _x + fwdX * circle.Offset
-				local cz = _z + fwdZ * circle.Offset
-				local dx = cx - reef.X
-				local dz = cz - reef.Z
-				local minDist = circle.Radius + reef.Radius * 1.12
-				local distSq = dx * dx + dz * dz
-				if distSq < minDist * minDist then
-					local dist = math.sqrt(distSq)
-					local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
-					applyObstacleImpact(reef.Id, nx, nz, (minDist - dist) + 4)
-					hitAnyReef = true
-					break
-				end
+			if hasMW and reef.Kind == "Island" then
+				continue
 			end
-			if hitAnyReef then break end
-		end
-		if not hitAnyReef and RouteCourse.WorldCircleObstacles then
-			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
+			if math.abs(reef.Z - _z) < 220 then
 				for _, circle in ipairs(hullCircles) do
 					local cx = _x + fwdX * circle.Offset
 					local cz = _z + fwdZ * circle.Offset
-					local dx = cx - obs.X
-					local dz = cz - obs.Z
-					local minDist = circle.Radius + obs.Radius
+					local dx = cx - reef.X
+					local dz = cz - reef.Z
+					local minDist = circle.Radius + reef.Radius * 1.12
 					local distSq = dx * dx + dz * dz
 					if distSq < minDist * minDist then
 						local dist = math.sqrt(distSq)
 						local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
-						applyObstacleImpact(obs.Id, nx, nz, (minDist - dist) + 3.5)
+						applyObstacleImpact(reef.Id, nx, nz, (minDist - dist) + 4)
 						hitAnyReef = true
 						break
 					end
@@ -750,25 +751,49 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 				if hitAnyReef then break end
 			end
 		end
-		if not hitAnyReef and RouteCourse.WorldBoxObstacles then
-			for _, box in ipairs(RouteCourse.WorldBoxObstacles) do
-				for _, circle in ipairs(hullCircles) do
-					local cx = _x + fwdX * circle.Offset
-					local cz = _z + fwdZ * circle.Offset
-					local clX = math.clamp(cx, box.MinX, box.MaxX)
-					local clZ = math.clamp(cz, box.MinZ, box.MaxZ)
-					local dx = cx - clX
-					local dz = cz - clZ
-					local distSq = dx * dx + dz * dz
-					if distSq < circle.Radius * circle.Radius then
-						local dist = math.sqrt(distSq)
-						local nx, nz = if dist > 0.01 then dx / dist else (if _x < 0 then 1 else -1), if dist > 0.01 then dz / dist else 0
-						applyObstacleImpact(box.Id, nx, nz, (circle.Radius - dist) + 3.0)
-						hitAnyReef = true
-						break
+		if not hitAnyReef then
+			for _, obs in ipairs(worldCircles) do
+				if math.abs(obs.Z - _z) < 260 then
+					for _, circle in ipairs(hullCircles) do
+						local cx = _x + fwdX * circle.Offset
+						local cz = _z + fwdZ * circle.Offset
+						local dx = cx - obs.X
+						local dz = cz - obs.Z
+						local minDist = circle.Radius + obs.Radius
+						local distSq = dx * dx + dz * dz
+						if distSq < minDist * minDist then
+							local dist = math.sqrt(distSq)
+							local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
+							applyObstacleImpact(obs.Id, nx, nz, (minDist - dist) + 3.5)
+							hitAnyReef = true
+							break
+						end
 					end
+					if hitAnyReef then break end
 				end
-				if hitAnyReef then break end
+			end
+		end
+		if not hitAnyReef then
+			for _, box in ipairs(worldBoxes) do
+				if _z <= box.MaxZ + 120 and _z >= box.MinZ - 120 then
+					for _, circle in ipairs(hullCircles) do
+						local cx = _x + fwdX * circle.Offset
+						local cz = _z + fwdZ * circle.Offset
+						local clX = math.clamp(cx, box.MinX, box.MaxX)
+						local clZ = math.clamp(cz, box.MinZ, box.MaxZ)
+						local dx = cx - clX
+						local dz = cz - clZ
+						local distSq = dx * dx + dz * dz
+						if distSq < circle.Radius * circle.Radius then
+							local dist = math.sqrt(distSq)
+							local nx, nz = if dist > 0.01 then dx / dist else (if _x < 0 then 1 else -1), if dist > 0.01 then dz / dist else 0
+							applyObstacleImpact(box.Id, nx, nz, (circle.Radius - dist) + 3.0)
+							hitAnyReef = true
+							break
+						end
+					end
+					if hitAnyReef then break end
+				end
 			end
 		end
 
@@ -815,18 +840,36 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Reef Sonar Scanner (< 95 studs ahead of bow) for Captain Warning
+		-- Enhanced Forward Sonar Scanner (range from ShipConfig.SonarRangeStuds)
 		local reefWarnDir = 0
-		local closestAhead = 95
-		for _, reef in ipairs(RouteCourse.Reefs) do
-			local dzAhead = _z - reef.Z -- positive when reef is ahead (-Z)
-			if dzAhead > 18 and dzAhead < closestAhead then
-				local dxSide = reef.X - _x
-				if math.abs(dxSide) < (reef.Radius + 28) then
-					closestAhead = dzAhead
-					-- If reef is on left (dxSide <= 0), warn -1 (steer right); if right, warn +1 (steer left)
-					reefWarnDir = if dxSide <= 0 then -1 else 1
+		local closestAhead = ShipConfig.SonarRangeStuds
+		local sFwdX, sFwdZ = -math.sin(_yaw), -math.cos(_yaw)
+		local sRightX, sRightZ = -sFwdZ, sFwdX
+		local function scanCircle(ox: number, oz: number, radius: number)
+			local dx = ox - _x
+			local dz = oz - _z
+			local ahead = dx * sFwdX + dz * sFwdZ
+			if ahead > 18 and ahead < closestAhead then
+				local side = dx * sRightX + dz * sRightZ
+				if math.abs(side) < (radius + 26) then
+					closestAhead = ahead
+					reefWarnDir = if side <= 0 then -1 else 1
 				end
+			end
+		end
+		for _, reef in ipairs(RouteCourse.Reefs) do
+			if not (hasMW and reef.Kind == "Island") and math.abs(reef.Z - _z) < 260 then
+				scanCircle(reef.X, reef.Z, reef.Radius)
+			end
+		end
+		for _, obs in ipairs(worldCircles) do
+			if math.abs(obs.Z - _z) < 260 then
+				scanCircle(obs.X, obs.Z, obs.Radius)
+			end
+		end
+		for _, mine in ipairs(RouteCourse.SeaMines) do
+			if not _detonatedMines[mine.Id] then
+				scanCircle(mine.X, mine.Z, mine.Radius + 4)
 			end
 		end
 		workspace:SetAttribute("VS08_ReefWarnDir", reefWarnDir)

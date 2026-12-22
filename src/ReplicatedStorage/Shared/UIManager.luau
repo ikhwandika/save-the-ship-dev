@@ -80,4 +80,8 @@ function UIManager.NotifyModalClosed(modalId: string)
 	end
 end
 
+function UIManager.IsAnyModalOpen(): boolean
+	return _activeModal ~= nil
+end
+
 return UIManager

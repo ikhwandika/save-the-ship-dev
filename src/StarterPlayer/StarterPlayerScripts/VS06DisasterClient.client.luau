@@ -4,6 +4,7 @@
 -- Dark Abyssal Storm Weather + 3D Rain, 3D Forked Lightning + Scorch Marks,
 -- Sculpted Blender Curling Rogue Wave + Glowing Brace Railings, Ink Cloud & Camera Shake.
 
+local Debris = game:GetService("Debris")
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -14,7 +15,15 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
+local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
+local vfxFolder = ReplicatedStorage:FindFirstChild("VFX")
+local emitModule = vfxFolder and vfxFolder:FindFirstChild("Emit")
+local krakenSlamEffect = vfxFolder and vfxFolder:FindFirstChild("KrakenDeckSlam")
+local Emit = if emitModule and emitModule:IsA("ModuleScript") then require(emitModule) else nil
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -29,6 +38,7 @@ if not (disGuiInst and disGuiInst:IsA("ScreenGui")) then
 	return
 end
 local disGui = disGuiInst
+UIManager.RegisterScreenGui(disGui)
 local routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
 local objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
 local topPill = disGui:WaitForChild("TopAlertPill") :: Frame
@@ -122,7 +132,7 @@ local rainPart: Part? = nil
 local rainEmitter: ParticleEmitter? = nil
 local currentWeather = "Clear"
 
--- Ship Emergency Deck Floodlights (auto-activated during Storm & Abyssal Boss so deck & Kraken pop!)
+-- Ship Marine Searchlights (SpotLights aimed OUTWARD onto dark sea & Kraken, plus gentle deck work lights — zero glare!)
 local function setShipFloodlights(enabled: boolean)
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	if not (vessel and vessel:IsA("Model")) then return end
@@ -136,29 +146,56 @@ local function setShipFloodlights(enabled: boolean)
 	folder.Name = "VS06_ShipFloodlights"
 	folder.Parent = vessel
 
-	local mounts = {
-		{ Pos = Vector3.new(0, 26, -24), Color = Color3.fromRGB(255, 226, 170), Range = 72, Bright = 1.8 },
-		{ Pos = Vector3.new(-24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 62, Bright = 1.5 },
-		{ Pos = Vector3.new(24, 16, -28), Color = Color3.fromRGB(175, 224, 255), Range = 62, Bright = 1.5 },
-		{ Pos = Vector3.new(0, 24, 28), Color = Color3.fromRGB(255, 218, 160), Range = 66, Bright = 1.4 },
+	-- 1. Outward Marine Sea Searchlights (illuminate ocean & Kraken without blinding the deck!)
+	local searchlights = {
+		{ Name = "BowSearchlight", CF = CFrame.new(0, 26, -60) * CFrame.Angles(math.rad(-14), 0, 0), Face = Enum.NormalId.Front, Angle = 62, Range = 60, Bright = 3.2, Color = Color3.fromRGB(220, 238, 255) },
+		{ Name = "PortSearchlight", CF = CFrame.new(-26, 22, -16) * CFrame.Angles(0, 0, math.rad(16)), Face = Enum.NormalId.Left, Angle = 68, Range = 60, Bright = 2.8, Color = Color3.fromRGB(205, 232, 255) },
+		{ Name = "StbdSearchlight", CF = CFrame.new(26, 22, -16) * CFrame.Angles(0, 0, math.rad(-16)), Face = Enum.NormalId.Right, Angle = 68, Range = 60, Bright = 2.8, Color = Color3.fromRGB(205, 232, 255) },
 	}
-	for i, m in ipairs(mounts) do
+	for _, s in ipairs(searchlights) do
 		local lamp = Instance.new("Part")
-		lamp.Name = "FloodLamp_" .. tostring(i)
+		lamp.Name = s.Name
 		lamp.Size = Vector3.new(1.2, 1.2, 1.2)
 		lamp.Transparency = 1
 		lamp.Anchored = true
 		lamp.CanCollide = false
 		lamp.CanQuery = false
-		lamp.CFrame = root.CFrame * CFrame.new(m.Pos)
-		lamp:SetAttribute("LocalOffset", m.Pos)
+		lamp.CFrame = root.CFrame * s.CF
+		lamp:SetAttribute("LocalCFrame", s.CF)
+		lamp.Parent = folder
+
+		local sl = Instance.new("SpotLight")
+		sl.Face = s.Face
+		sl.Angle = s.Angle
+		sl.Range = s.Range
+		sl.Brightness = s.Bright
+		sl.Color = s.Color
+		sl.Shadows = true
+		sl.Parent = lamp
+	end
+
+	-- 2. Subtle Warm Deck Lanterns (just enough to see crew & stations without flashbanging white superstructure)
+	local deckLanterns = {
+		{ Name = "DeckLanternBow", CF = CFrame.new(0, 22, -32), Range = 28, Bright = 0.42 },
+		{ Name = "DeckLanternStern", CF = CFrame.new(0, 22, 34), Range = 28, Bright = 0.42 },
+	}
+	for _, d in ipairs(deckLanterns) do
+		local lamp = Instance.new("Part")
+		lamp.Name = d.Name
+		lamp.Size = Vector3.new(1, 1, 1)
+		lamp.Transparency = 1
+		lamp.Anchored = true
+		lamp.CanCollide = false
+		lamp.CanQuery = false
+		lamp.CFrame = root.CFrame * d.CF
+		lamp:SetAttribute("LocalCFrame", d.CF)
 		lamp.Parent = folder
 
 		local pl = Instance.new("PointLight")
-		pl.Color = m.Color
-		pl.Range = m.Range
-		pl.Brightness = m.Bright
-		pl.Shadows = false
+		pl.Color = Color3.fromRGB(255, 222, 170)
+		pl.Range = d.Range
+		pl.Brightness = d.Bright
+		pl.Shadows = true
 		pl.Parent = lamp
 	end
 end
@@ -196,54 +233,40 @@ local function ensureRain(): ParticleEmitter
 end
 
 -- UNIFIED ATMOSPHERE CONTROLLER (Phase B — Zero Lighting Conflict, Zero Sudden Night Jump!)
--- Priority Stack: Layer 1 Base Biome (Act 1..4) -> Layer 2 Weather/Kraken Abyssal Eclipse -> Layer 3 Power Outage.
--- ClockTime ONLY flows smoothly with Act 1->4; Kraken/Storm thickens clouds & switches ON Ship Floodlights!
-local BIOME_PROFILES = {
-	[1] = { -- Act 1: Sunlit Departure Port (0..-800)
-		ClockTime = 10.5,
-		Brightness = 1.45,
-		Ambient = Color3.fromRGB(74, 92, 112),
-		OutdoorAmbient = Color3.fromRGB(96, 118, 140),
-		Density = 0.24, Haze = 1.0,
-		AtmosColor = Color3.fromRGB(186, 218, 242),
-		AtmosDecay = Color3.fromRGB(98, 126, 152),
-		Sat = 0.04, Contrast = 0.02, Tint = Color3.fromRGB(255, 255, 255),
-		OceanColor = Color3.fromRGB(22, 132, 178),
-	},
-	[2] = { -- Act 2: Shipwreck Strait (-800..-2000)
-		ClockTime = 15.8,
-		Brightness = 1.32,
-		Ambient = Color3.fromRGB(64, 80, 98),
-		OutdoorAmbient = Color3.fromRGB(84, 102, 120),
-		Density = 0.34, Haze = 1.6,
-		AtmosColor = Color3.fromRGB(122, 148, 168),
-		AtmosDecay = Color3.fromRGB(58, 76, 92),
-		Sat = -0.10, Contrast = 0.05, Tint = Color3.fromRGB(234, 242, 250),
-		OceanColor = Color3.fromRGB(16, 86, 114),
-	},
-	[3] = { -- Act 3: Abyssal Sea-Stack Fork (-2000..-3800)
-		ClockTime = 17.6,
-		Brightness = 1.25,
-		Ambient = Color3.fromRGB(58, 70, 92),
-		OutdoorAmbient = Color3.fromRGB(78, 92, 116),
-		Density = 0.40, Haze = 2.0,
-		AtmosColor = Color3.fromRGB(96, 92, 124),
-		AtmosDecay = Color3.fromRGB(48, 42, 68),
-		Sat = -0.14, Contrast = 0.08, Tint = Color3.fromRGB(232, 224, 246),
-		OceanColor = Color3.fromRGB(11, 52, 86),
-	},
-	[4] = { -- Act 4: Grand Lighthouse Harbor (-3800..-4800)
-		ClockTime = 18.2,
-		Brightness = 1.38,
-		Ambient = Color3.fromRGB(82, 76, 86),
-		OutdoorAmbient = Color3.fromRGB(108, 96, 102),
-		Density = 0.30, Haze = 1.4,
-		AtmosColor = Color3.fromRGB(196, 152, 118),
-		AtmosDecay = Color3.fromRGB(88, 62, 54),
-		Sat = 0.06, Contrast = 0.06, Tint = Color3.fromRGB(255, 240, 222),
-		OceanColor = Color3.fromRGB(18, 78, 122),
-	},
-}
+-- Priority Stack: Layer 1 Base Biome (RouteCourse.BiomeProfiles 1..5) -> Layer 2 Weather/Kraken Abyssal Eclipse -> Layer 3 Power Outage.
+-- ClockTime ONLY flows smoothly across zones (wraps forward through midnight from Night -> Dawn!); Kraken/Storm thickens clouds & activates Floodlights.
+local BIOME_PROFILES = RouteCourse.BiomeProfiles
+local clockTweenObj: Tween? = nil
+local clockValConn: RBXScriptConnection? = nil
+local clockVal: NumberValue? = nil
+
+local function tweenClockTimeSmooth(targetClock: number, dur: number)
+	if clockTweenObj then
+		clockTweenObj:Cancel()
+		clockTweenObj = nil
+	end
+	if not clockVal then
+		local nv = Instance.new("NumberValue")
+		nv.Value = Lighting.ClockTime
+		clockVal = nv
+		clockValConn = nv.Changed:Connect(function(v: number)
+			Lighting.ClockTime = v % 24
+		end)
+	end
+	local nv = clockVal :: NumberValue
+	local cur = Lighting.ClockTime
+	local target = targetClock
+	-- Wrap forward across midnight (e.g. Night 21.0 -> Dawn 6.3) so sun never rewinds through noon!
+	if cur >= 19.0 and target <= 8.0 then
+		target = target + 24.0
+	end
+	nv.Value = cur
+	local tw = TweenService:Create(nv, TweenInfo.new(dur, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+		Value = target,
+	})
+	clockTweenObj = tw
+	tw:Play()
+end
 
 local currentAct = 1
 local powerOutageActive = false
@@ -270,7 +293,7 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 	local cont = b.Contrast
 	local tint = b.Tint
 	local rainRate = 0
-	local floodOn = false
+	local floodOn = b.Floodlights == true
 
 	-- Layer 2: Weather / Boss Overlay (NO ClockTime jump — thickens clouds & activates Floodlights!)
 	if mode == "Storm" then
@@ -309,15 +332,26 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		rainRate = 320
 	end
 
-	-- Layer 3: Local Crisis (Power Outage) — clamped above mobile visibility floor!
+	-- Layer 3: Local Crisis (Power Outage) — dims interior ShipLights & pauses floodlights, restores immediately when fixed!
 	if powerOutageActive then
 		bright = math.max(0.75, bright - 0.25)
 		amb = amb:Lerp(Color3.fromRGB(38, 48, 66), 0.45)
+		floodOn = false
+	end
+
+	local vesselForLights = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	local shipLights = vesselForLights and vesselForLights:FindFirstChild("ShipLights")
+	if shipLights then
+		for _, desc in ipairs(shipLights:GetDescendants()) do
+			if desc:IsA("Light") then
+				desc.Enabled = not powerOutageActive
+			end
+		end
 	end
 
 	setShipFloodlights(floodOn)
+	tweenClockTimeSmooth(b.ClockTime, tweenSec or 3.2)
 	TweenService:Create(Lighting, ti, {
-		ClockTime = b.ClockTime,
 		Brightness = bright,
 		Ambient = clampAmbientFloor(amb),
 		OutdoorAmbient = clampAmbientFloor(outAmb),
@@ -384,7 +418,9 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 	end
 	local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
 	if bloom then
-		TweenService:Create(bloom, ti, { Intensity = if mode == "Clear" then 0.38 else 0.48 }):Play()
+		-- Keep Bloom subtle so white cabin walls & deck NEVER flashbang during Storm/Kraken!
+		bloom.Threshold = 1.85
+		TweenService:Create(bloom, ti, { Intensity = if mode == "Clear" then 0.06 else 0.11 }):Play()
 	end
 end
 
@@ -454,6 +490,7 @@ local function hideTopPill(immediate: boolean?)
 end
 
 local function showTopPill(text: string, duration: number, accentColor: Color3, priority: number?)
+	text = Localization.TranslateText(text)
 	local prio = priority or 1
 	local now = os.clock()
 	if prio < currentPillPriority and now < pillExpiresAt then
@@ -619,7 +656,7 @@ local function setBracing(val: boolean)
 			startBracePulse()
 		end
 	end
-	braceLabel.Text = if val then "BRACING! SAFE!" else "HOLD BRACE [E]"
+	braceLabel.Text = if val then Localization.T("DIS_BRACE_SAFE") else Localization.T("DIS_BRACE")
 	braceBtn.BackgroundColor3 = if val then Color3.fromRGB(64, 214, 108) else Color3.fromRGB(250, 188, 32)
 end
 
@@ -819,6 +856,14 @@ local function startSculptedWaveApproach(side: number, duration: number)
 	if not (tpl and tpl:IsA("Model")) then return end
 	local clone = tpl:Clone()
 	clone.Name = "VS06_ActiveRogueWave"
+	for _, desc in ipairs(clone:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			desc.Anchored = true
+			desc.CanCollide = false
+			desc.CanQuery = false
+			desc.CanTouch = false
+		end
+	end
 	clone.Parent = Workspace
 	-- Add churning ocean spray emitter to crest
 	local rp = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
@@ -905,7 +950,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 			local phase = tonumber(payload.Phase) or 1
 			local lbl = bb:FindFirstChild("Title") :: TextLabel?
 			if lbl then
-				lbl.Text = string.format("KRAKEN • PHASE %d  (%d/%d)", phase, hp, maxHp)
+				lbl.Text = Localization.T("BB_KRAKEN_HP", phase, hp, maxHp)
 				lbl.TextColor3 = if phase >= 2 then Color3.fromRGB(255, 76, 76) else Color3.fromRGB(255, 166, 92)
 			end
 			local tr = bb:FindFirstChild("Track")
@@ -940,7 +985,29 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		spawnTelegraphRing(payload.Pos, tonumber(payload.Radius) or 15, Color3.fromRGB(235, 36, 36), tonumber(payload.Duration) or 2.2)
 
 	elseif act == "KrakenSlamImpact" and typeof(payload.Pos) == "Vector3" then
-		Sfx.play("wave_crash", nil, 0.08)
+		local impact = CFrame.new(payload.Pos)
+		if Emit and krakenSlamEffect and localPlayer:GetAttribute("VS08_LowSettings") ~= true then
+			Emit.play(krakenSlamEffect, impact)
+		end
+		local soundOrigin = Instance.new("Part")
+		soundOrigin.Name = "VS06_KrakenSlamAudio"
+		soundOrigin.Size = Vector3.one
+		soundOrigin.Transparency = 1
+		soundOrigin.Anchored = true
+		soundOrigin.CanCollide = false
+		soundOrigin.CanTouch = false
+		soundOrigin.CanQuery = false
+		soundOrigin.CFrame = impact
+		soundOrigin.Parent = Workspace
+		local slamSound = Sfx.play("wave_crash", soundOrigin, 0.04)
+		if slamSound then
+			slamSound.RollOffMinDistance = 18
+			slamSound.RollOffMaxDistance = 120
+			slamSound.Ended:Once(function()
+				soundOrigin:Destroy()
+			end)
+		end
+		Debris:AddItem(soundOrigin, 10)
 		triggerShake(0.55, 1.45)
 
 	elseif act == "InkCloud" then
@@ -1044,7 +1111,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		local dur = tonumber(payload.Duration) or 3.0
 		Sfx.play("wave_crash", nil, 0.05)
 		triggerShake(0.45, 0.9)
-		showTopPill(tostring(payload.Text or "MAN OVERBOARD! PULLING ABOARD (3s)..."), dur, Color3.fromRGB(36, 168, 232))
+		showTopPill(Localization.T("DIS_OVERBOARD"), dur, Color3.fromRGB(36, 168, 232))
 		inkOverlay.BackgroundColor3 = Color3.fromRGB(18, 126, 196)
 		TweenService:Create(inkOverlay, TweenInfo.new(0.25), { BackgroundTransparency = 0.46 }):Play()
 		task.delay(dur, function()
@@ -1054,7 +1121,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 	elseif act == "LightningTelegraph" and typeof(payload.Pos) == "Vector3" then
 		local idx = tonumber(payload.StrikeIndex) or 1
 		if idx == 1 then
-			showTopPill("LIGHTNING SQUALL! DODGE THE RINGS!", 5.5, Color3.fromRGB(72, 204, 255))
+			showTopPill(Localization.T("DIS_LIGHTNING"), 5.5, Color3.fromRGB(72, 204, 255))
 		end
 		spawnTelegraphRing(payload.Pos, 12, Color3.fromRGB(110, 232, 255), tonumber(payload.Duration) or 2.0)
 
@@ -1069,7 +1136,9 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		waveStartAt = os.clock()
 		waveDuration = cd
 		showBraceButton()
-		showTopPill(string.format("ROGUE WAVE! HOLD BRACE [E] • %.1fs", cd), cd, Color3.fromRGB(250, 188, 32), 3)
+		local bLbl = braceBtn:FindFirstChild("Label")
+		if bLbl and bLbl:IsA("TextLabel") then bLbl.Text = Localization.T("DIS_BRACE") end
+		showTopPill(Localization.T("DIS_WAVE_PILL", cd), cd, Color3.fromRGB(250, 188, 32), 3)
 		startSculptedWaveApproach(side, cd)
 		if sirenSound then pcall(function() sirenSound:Stop(); sirenSound:Destroy() end) end
 		sirenSound = Sfx.play("brace_siren", Workspace, 0.02)
@@ -1094,7 +1163,15 @@ alertRemote.OnClientEvent:Connect(function(payload)
 				inkOverlay.BackgroundColor3 = Color3.fromRGB(6, 10, 16)
 			end)
 		end)
-		showTopPill("ROGUE WAVE IMPACT!", 1.8, Color3.fromRGB(58, 162, 235), 3)
+		showTopPill(Localization.T("DIS_WAVE_HIT"), 1.8, Color3.fromRGB(58, 162, 235), 3)
+		-- Let wave wash past briefly then destroy cleanly so it never stays stuck on deck
+		local wm = waveModel
+		waveModel = nil
+		if wm and wm.Parent then
+			task.delay(0.85, function()
+				if wm.Parent then wm:Destroy() end
+			end)
+		end
 
 	elseif act == "RogueWaveCancel" then
 		waveActive = false
@@ -1110,14 +1187,6 @@ alertRemote.OnClientEvent:Connect(function(payload)
 			pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
 			sirenSound = nil
 		end
-		-- Let wave wash past the ship then destroy
-		local wm = waveModel
-		waveModel = nil
-		if wm and wm.Parent then
-			task.delay(1.1, function()
-				if wm.Parent then wm:Destroy() end
-			end)
-		end
 	end
 end)
 
@@ -1128,7 +1197,52 @@ local cachedLhPivot: BasePart? = nil
 local cachedLhCones: { BasePart } = {}
 local cachedJumpBtn: GuiObject? = nil
 local cachedBowPart: BasePart? = nil
+local cachedVesselRef: Model? = nil
+local cachedOceanTex1: Texture? = nil
+local cachedOceanTex2: Texture? = nil
+local cachedFloodFolder: Instance? = nil
+local cachedFloodFirstStrip: BasePart? = nil
+local cachedFloodTexes: { Texture } = {}
+local cachedFloodsFolder: Instance? = nil
+local cachedHarborRadar: BasePart? = nil
+local cachedHarborRadarBar: BasePart? = nil
+local cachedDepStatus: TextLabel? = nil
+local lastDepBoardAt = 0
 local lastBiomeCheckAt = 0
+
+local function ensureBowWakePart(root: BasePart): BasePart
+	if cachedBowPart and cachedBowPart.Parent == root then
+		return cachedBowPart
+	end
+	local existingBow = root:FindFirstChild("VS08_BowWakePart")
+	if existingBow and existingBow:IsA("BasePart") then
+		cachedBowPart = existingBow
+		return existingBow
+	end
+	local createdBow = Instance.new("Part")
+	createdBow.Name = "VS08_BowWakePart"
+	createdBow.Size = Vector3.new(6, 1, 6)
+	createdBow.Transparency = 1
+	createdBow.Anchored = true
+	createdBow.CanCollide = false
+	createdBow.CanQuery = false
+	createdBow.CanTouch = false
+	createdBow.Parent = root
+	cachedBowPart = createdBow
+
+	local wakeEm = Instance.new("ParticleEmitter")
+	wakeEm.Name = "WakeEmitter"
+	wakeEm.Color = ColorSequence.new(Color3.fromRGB(242, 250, 255), Color3.fromRGB(142, 212, 245))
+	wakeEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 7.5) })
+	wakeEm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	wakeEm.Lifetime = NumberRange.new(0.8, 1.5)
+	wakeEm.Speed = NumberRange.new(10, 22)
+	wakeEm.SpreadAngle = Vector2.new(45, 35)
+	wakeEm.Acceleration = Vector3.new(0, -18, 0)
+	wakeEm.Rate = 0
+	wakeEm.Parent = createdBow
+	return createdBow
+end
 
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -1139,9 +1253,9 @@ RunService.RenderStepped:Connect(function()
 			routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
 			objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
 		end
-		local targetY = if objPillRef and objPillRef.Visible then 78 else 48
-		if topPill.Position.Y.Offset ~= targetY then
-			topPill.Position = UDim2.new(0.5, 0, 0, targetY)
+		-- Single Top-Center Banner policy: hide ObjectivePill while TopAlertPill is up so they NEVER stack!
+		if objPillRef and objPillRef.Visible then
+			objPillRef.Visible = false
 		end
 	end
 
@@ -1151,12 +1265,16 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	-- Drive sculpted Blender Rogue Wave approaching beam of ship
-	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
-	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+	if not cachedVesselRef or not cachedVesselRef.Parent then
+		local v = Workspace:FindFirstChild("SaveTheShip_Vessel")
+		cachedVesselRef = if v and v:IsA("Model") then v else nil
+	end
+	local vessel = cachedVesselRef
+	local root = if vessel then vessel.PrimaryPart else nil
 	if waveActive and root then
 		local elapsed = now - waveStartAt
 		local left = math.max(0, waveDuration - elapsed)
-		pillText.Text = string.format("ROGUE WAVE! HOLD BRACE [E] • %.1fs", left)
+		pillText.Text = Localization.T("DIS_WAVE_PILL", left)
 		if waveModel and waveModel.Parent then
 			local t = math.clamp(elapsed / math.max(0.1, waveDuration), 0, 1)
 			-- Approach from -waveSide * 175 -> -waveSide * 12 (crashing into beam!)
@@ -1171,6 +1289,10 @@ RunService.RenderStepped:Connect(function()
 			hideTopPill(false)
 			setBracing(false)
 			setRailGlow(false)
+			if waveModel and waveModel.Parent then
+				waveModel:Destroy()
+				waveModel = nil
+			end
 			if sirenSound then
 				pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
 				sirenSound = nil
@@ -1178,15 +1300,23 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Keep Ship Emergency Floodlights locked to the moving vessel
+	-- Keep Ship Marine Searchlights & Lanterns locked to the moving vessel
 	if vessel and root then
-		local floods = vessel:FindFirstChild("VS06_ShipFloodlights")
+		if not cachedFloodsFolder or not cachedFloodsFolder.Parent then
+			cachedFloodsFolder = vessel:FindFirstChild("VS06_ShipFloodlights")
+		end
+		local floods = cachedFloodsFolder
 		if floods then
 			for _, lamp in ipairs(floods:GetChildren()) do
 				if lamp:IsA("BasePart") then
-					local off = lamp:GetAttribute("LocalOffset")
-					if typeof(off) == "Vector3" then
-						lamp.CFrame = root.CFrame * CFrame.new(off)
+					local lcf = lamp:GetAttribute("LocalCFrame")
+					if typeof(lcf) == "CFrame" then
+						lamp.CFrame = root.CFrame * lcf
+					else
+						local off = lamp:GetAttribute("LocalOffset")
+						if typeof(off) == "Vector3" then
+							lamp.CFrame = root.CFrame * CFrame.new(off)
+						end
 					end
 				end
 			end
@@ -1211,33 +1341,47 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	-- Animate Stylized Cartoon Ocean & Interior Ship Flood Water scrolling wave/foam textures!
-	local ocFolder = Workspace:FindFirstChild("OceanReference")
-	local ocPlane = ocFolder and ocFolder:FindFirstChild("OceanPlane")
-	if ocPlane then
-		local wt1 = ocPlane:FindFirstChild("OceanWaveTex1")
-		if wt1 and wt1:IsA("Texture") then
-			wt1.OffsetStudsU = (now * 4.5) % 64
-			wt1.OffsetStudsV = (now * 3.2) % 64
-		end
-		local wt2 = ocPlane:FindFirstChild("OceanWaveTex2")
-		if wt2 and wt2:IsA("Texture") then
-			wt2.OffsetStudsU = (32 - now * 2.6) % 110
-			wt2.OffsetStudsV = (now * 2.1) % 110
+	if not cachedOceanTex1 or not cachedOceanTex1.Parent then
+		local ocFolder = Workspace:FindFirstChild("OceanReference")
+		local ocPlane = ocFolder and ocFolder:FindFirstChild("OceanPlane")
+		if ocPlane then
+			local t1 = ocPlane:FindFirstChild("OceanWaveTex1")
+			local t2 = ocPlane:FindFirstChild("OceanWaveTex2")
+			cachedOceanTex1 = if t1 and t1:IsA("Texture") then t1 else nil
+			cachedOceanTex2 = if t2 and t2:IsA("Texture") then t2 else nil
 		end
 	end
+	if cachedOceanTex1 then
+		cachedOceanTex1.OffsetStudsU = (now * 4.5) % 64
+		cachedOceanTex1.OffsetStudsV = (now * 3.2) % 64
+	end
+	if cachedOceanTex2 then
+		cachedOceanTex2.OffsetStudsU = (32 - now * 2.6) % 110
+		cachedOceanTex2.OffsetStudsV = (now * 2.1) % 110
+	end
 	if vessel then
-		local fw = vessel:FindFirstChild("FloodWaterVolumes")
-		if fw then
-			local firstStrip = fw:FindFirstChild("WaterStrip_1")
-			if firstStrip and firstStrip:IsA("BasePart") and firstStrip.Transparency < 0.98 then
-				local uOff = (now * 2.4) % 22
-				local vOff = (now * 1.8) % 22
-				for _, strip in ipairs(fw:GetChildren()) do
+		if not cachedFloodFolder or not cachedFloodFolder.Parent then
+			cachedFloodFolder = vessel:FindFirstChild("FloodWaterVolumes")
+			cachedFloodFirstStrip = nil
+			table.clear(cachedFloodTexes)
+			if cachedFloodFolder then
+				local fs = cachedFloodFolder:FindFirstChild("WaterStrip_1")
+				cachedFloodFirstStrip = if fs and fs:IsA("BasePart") then fs else nil
+				for _, strip in ipairs(cachedFloodFolder:GetChildren()) do
 					local ft = strip:FindFirstChild("FloodWaveTex1")
 					if ft and ft:IsA("Texture") then
-						ft.OffsetStudsU = uOff
-						ft.OffsetStudsV = vOff
+						table.insert(cachedFloodTexes, ft)
 					end
+				end
+			end
+		end
+		if cachedFloodFirstStrip and cachedFloodFirstStrip.Parent and cachedFloodFirstStrip.Transparency < 0.98 then
+			local uOff = (now * 2.4) % 22
+			local vOff = (now * 1.8) % 22
+			for _, ft in ipairs(cachedFloodTexes) do
+				if ft.Parent then
+					ft.OffsetStudsU = uOff
+					ft.OffsetStudsV = vOff
 				end
 			end
 		end
@@ -1245,31 +1389,43 @@ RunService.RenderStepped:Connect(function()
 
 	local z = if root then root.Position.Z else 0
 
-	-- Live Act 1 Harbor Control Radar rotation & Overhead Departure Board status sync!
+	-- Live Act 1 Harbor Control Radar rotation & 4 Hz Overhead Departure Board status sync!
 	if z > -600 then
-		local gp = Workspace:FindFirstChild("Gameplay")
-		local radar = gp and gp:FindFirstChild("HarborRadarPivot")
-		if radar and radar:IsA("BasePart") then
-			local bar = radar:FindFirstChild("RadarBar")
-			local ang = now * 1.15
-			if bar and bar:IsA("BasePart") then
-				bar.CFrame = CFrame.new(radar.Position + Vector3.new(0, 3.0, 0)) * CFrame.Angles(0, ang, 0)
-			end
+		if not cachedHarborRadar or not cachedHarborRadar.Parent then
+			local gp = Workspace:FindFirstChild("Gameplay")
+			local radar = gp and gp:FindFirstChild("HarborRadarPivot")
+			cachedHarborRadar = if radar and radar:IsA("BasePart") then radar else nil
+			local bar = if cachedHarborRadar then cachedHarborRadar:FindFirstChild("RadarBar") else nil
+			cachedHarborRadarBar = if bar and bar:IsA("BasePart") then bar else nil
 		end
-		local dockFolder = gp and gp:FindFirstChild("DockParts")
-		local depBoard = dockFolder and dockFolder:FindFirstChild("DepartureBoardGantry")
-		local dGui = depBoard and depBoard:FindFirstChild("DepartureGui")
-		local dStatus = dGui and dGui:FindFirstChild("Status")
-		if dStatus and dStatus:IsA("TextLabel") then
-			local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
-			local isDocked = (phaseAttr == "DOCKED")
-			local forecast = tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS")
-			if isDocked then
-				dStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
-				dStatus.Text = string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
-			else
-				dStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
-				dStatus.Text = string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+		if cachedHarborRadar and cachedHarborRadarBar and cachedHarborRadarBar.Parent then
+			cachedHarborRadarBar.CFrame = CFrame.new(cachedHarborRadar.Position + Vector3.new(0, 3.0, 0)) * CFrame.Angles(0, now * 1.15, 0)
+		end
+		if now - lastDepBoardAt >= 0.25 then
+			lastDepBoardAt = now
+			if not cachedDepStatus or not cachedDepStatus.Parent then
+				local gp = Workspace:FindFirstChild("Gameplay")
+				local dockFolder = gp and gp:FindFirstChild("DockParts")
+				local depBoard = dockFolder and dockFolder:FindFirstChild("DepartureBoardGantry")
+				local dGui = depBoard and depBoard:FindFirstChild("DepartureGui")
+				local st = dGui and dGui:FindFirstChild("Status")
+				cachedDepStatus = if st and st:IsA("TextLabel") then st else nil
+			end
+			if cachedDepStatus then
+				local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
+				local isDocked = (phaseAttr == "DOCKED")
+				local forecast = Localization.T(tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS"))
+				if isDocked then
+					cachedDepStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
+					cachedDepStatus.Text = if Localization.GetLang() == "id"
+						then string.format("CUACA: %s  •  PEGANG KEMUDI [E] & DORONG GAS [W]!", string.upper(forecast))
+						else string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
+				else
+					cachedDepStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
+					cachedDepStatus.Text = if Localization.GetLang() == "id"
+						then string.format("BERLAYAR!  CUACA: %s  •  HATI-HATI DI LAUT, KAPTEN!", string.upper(forecast))
+						else string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+				end
 			end
 		end
 	end
@@ -1284,8 +1440,9 @@ RunService.RenderStepped:Connect(function()
 			end
 			if cachedJumpBtn then
 				local p, s = cachedJumpBtn.AbsolutePosition, cachedJumpBtn.AbsoluteSize
+				local guiOrigin = disGui.AbsolutePosition
 				braceBtn.AnchorPoint = Vector2.new(1, 1)
-				braceBtn.Position = UDim2.fromOffset(p.X + s.X, p.Y - 14)
+				braceBtn.Position = UDim2.fromOffset((p.X - guiOrigin.X) + s.X, (p.Y - guiOrigin.Y) - 14)
 			end
 		end
 	end
@@ -1293,38 +1450,7 @@ RunService.RenderStepped:Connect(function()
 	-- Dynamic Bow Foam & Sea Spray Motes (disabled automatically in VS08_LowSettings!)
 	local lowGfx = localPlayer:GetAttribute("VS08_LowSettings") == true
 	if root then
-		if not cachedBowPart or cachedBowPart.Parent ~= root then
-			local existingBow = root:FindFirstChild("VS08_BowWakePart")
-			cachedBowPart = if existingBow and existingBow:IsA("BasePart") then existingBow else nil
-		end
-		local bowPart: BasePart
-		if cachedBowPart then
-			bowPart = cachedBowPart
-		else
-			local createdBow = Instance.new("Part")
-			createdBow.Name = "VS08_BowWakePart"
-			createdBow.Size = Vector3.new(6, 1, 6)
-			createdBow.Transparency = 1
-			createdBow.Anchored = true
-			createdBow.CanCollide = false
-			createdBow.CanQuery = false
-			createdBow.CanTouch = false
-			createdBow.Parent = root
-			cachedBowPart = createdBow
-			bowPart = createdBow
-
-			local wakeEm = Instance.new("ParticleEmitter")
-			wakeEm.Name = "WakeEmitter"
-			wakeEm.Color = ColorSequence.new(Color3.fromRGB(242, 250, 255), Color3.fromRGB(142, 212, 245))
-			wakeEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 7.5) })
-			wakeEm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
-			wakeEm.Lifetime = NumberRange.new(0.8, 1.5)
-			wakeEm.Speed = NumberRange.new(10, 22)
-			wakeEm.SpreadAngle = Vector2.new(45, 35)
-			wakeEm.Acceleration = Vector3.new(0, -18, 0)
-			wakeEm.Rate = 0
-			wakeEm.Parent = bowPart
-		end
+		local bowPart = ensureBowWakePart(root)
 		bowPart.CFrame = root.CFrame * CFrame.new(0, -5.5, -66)
 		local wakeEm = bowPart:FindFirstChild("WakeEmitter") :: ParticleEmitter?
 		if wakeEm then
@@ -1337,7 +1463,7 @@ RunService.RenderStepped:Connect(function()
 	if now - lastBiomeCheckAt >= 0.25 then
 		lastBiomeCheckAt = now
 		if root then
-			local nextAct = if z > -800 then 1 elseif z > -2000 then 2 elseif z > -3800 then 3 else 4
+			local nextAct = RouteCourse.GetActIndex(z)
 			if nextAct ~= currentAct then
 				currentAct = nextAct
 				applyUnifiedAtmosphere(4.5)
@@ -1369,8 +1495,8 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
-	-- Camera shake on Kraken roar/slam, Lightning strike, Rogue Wave impact
-	if now < shakeEndAt and cam then
+	-- Camera shake on Kraken roar/slam, Lightning strike, Rogue Wave impact (translation-only on Custom camera)
+	if now < shakeEndAt and cam and cam.CameraType == Enum.CameraType.Custom then
 		local decay = math.clamp((shakeEndAt - now) / 0.6, 0, 1)
 		local a = shakeAmp * decay
 		cam.CFrame = cam.CFrame * CFrame.new(

@@ -11,7 +11,9 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
 
@@ -74,6 +76,13 @@ local reloadFill = reloadBarBg:WaitForChild("Fill") :: Frame
 local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
 local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
 local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
+local fireCorner = fireBtn:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireBtn)
+fireCorner.CornerRadius = UDim.new(0.5, 0)
+local fireFace = fireBtn:FindFirstChild("Face")
+if fireFace and fireFace:IsA("Frame") then
+	local fc = fireFace:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireFace)
+	fc.CornerRadius = UDim.new(0.5, 0)
+end
 
 local disGui = disGuiInst
 local hitMarker = disGui:WaitForChild("HitMarker") :: TextLabel
@@ -88,6 +97,7 @@ local reloadDur = 1.5
 local isReloading = false
 local isAdsHeld = false
 local hitMarkerToken = 0
+local mouseLockedByWeapon = false
 
 local function bindStudPress(btn: TextButton)
 	local face = btn:FindFirstChild("Face")
@@ -196,42 +206,50 @@ local function refreshWeaponUI()
 	local ammo = tonumber(localPlayer:GetAttribute("VS06_Ammo")) or wDef.MagSize
 	local reloading = localPlayer:GetAttribute("VS06_Reloading") == true
 
-	weaponNameLbl.Text = wDef.DisplayName
-	ammoLbl.Text = if reloading then "RELOADING..." else string.format("%d / %d", ammo, wDef.MagSize)
+	weaponNameLbl.Text = Localization.T("WEAPON_" .. string.upper(wDef.Id or "FlintlockPistol"))
+	ammoLbl.Text = if reloading then Localization.T("RELOADING") else string.format("%d / %d", ammo, wDef.MagSize)
+	local fireLbl = fireBtn:FindFirstChild("Label", true)
+	if fireLbl and fireLbl:IsA("TextLabel") then fireLbl.Text = Localization.T("BTN_FIRE") end
+	local reloadLbl = reloadBtn:FindFirstChild("Label", true)
+	if reloadLbl and reloadLbl:IsA("TextLabel") then reloadLbl.Text = Localization.T("BTN_RELOAD") end
 	ammoLbl.TextColor3 = if reloading then UITheme.Colors.GlossGold elseif ammo == 0 then UITheme.Colors.GlossRed else UITheme.Colors.White
 
 	local isWeapon = (slot == "Weapon")
 	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
 	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 	weaponZone.Visible = isWeapon and isTouch and not inMiniGame
-	if isWeapon and isTouch and not inMiniGame then
-		-- Position WeaponActionZone cleanly LEFT of native TouchGui JumpButton, converting coordinate spaces
-		-- so it never drifts toward the center of the screen under CoreUISafeInsets!
+	if isWeapon and isTouch and not inMiniGame and weaponZone:GetAttribute("CustomLayout") ~= true then
+		-- Anchor cleanly in UIScale-safe right-thumb zone (configurable via UITheme.Layout.MobileAction!)
+		local mobCfg = UITheme.Layout.MobileAction
 		weaponZone.AnchorPoint = Vector2.new(1, 1)
+		local uiScale = toolGui:FindFirstChildOfClass("UIScale")
+		local scaleVal = if uiScale and uiScale.Scale > 0.05 then uiScale.Scale else 1.0
 		local tg = playerGui:FindFirstChild("TouchGui")
 		local jb = if tg then tg:FindFirstChild("JumpButton", true) else nil
 		local cam = Workspace.CurrentCamera
 		local vpX = if cam then cam.ViewportSize.X else 1280
 		if jb and jb:IsA("GuiObject") and jb.Visible and jb.AbsoluteSize.X > 10 and jb.AbsolutePosition.X > vpX * 0.55 then
 			local guiOrigin = toolGui.AbsolutePosition
-			local relRight = (jb.AbsolutePosition.X - guiOrigin.X) - 12
-			local relBottom = (jb.AbsolutePosition.Y + jb.AbsoluteSize.Y) - guiOrigin.Y
+			local relRight = ((jb.AbsolutePosition.X - guiOrigin.X) - mobCfg.JumpButtonGapPx) / scaleVal
+			local relBottom = ((jb.AbsolutePosition.Y + jb.AbsoluteSize.Y) - guiOrigin.Y) / scaleVal
 			weaponZone.Position = UDim2.fromOffset(relRight, relBottom)
 		else
-			weaponZone.Position = UDim2.new(1, -110, 1, -24)
+			weaponZone.Position = mobCfg.WeaponZoneFallbackPos
 		end
 	end
 	aimCrosshair.Visible = isWeapon and not inMiniGame
 	if not isWeapon then
 		isAdsHeld = false
 	end
+	local hbCfg = UITheme.Layout.Hotbar
 	if dock1Stroke then
-		dock1Stroke.Color = if not isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
-		dock1Stroke.Thickness = if not isWeapon then 4.5 else 4
+		local isTool = (slot == "Tool")
+		dock1Stroke.Color = if isTool then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+		dock1Stroke.Thickness = if isTool then hbCfg.SelectedStrokeThickness else hbCfg.IdleStrokeThickness
 	end
 	if slot2Stroke then
 		slot2Stroke.Color = if isWeapon then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
-		slot2Stroke.Thickness = if isWeapon then 4.5 else 4
+		slot2Stroke.Thickness = if isWeapon then hbCfg.SelectedStrokeThickness else hbCfg.IdleStrokeThickness
 	end
 end
 
@@ -239,6 +257,7 @@ localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshWeaponUI
 localPlayer:GetAttributeChangedSignal("VS06_Ammo"):Connect(refreshWeaponUI)
 localPlayer:GetAttributeChangedSignal("VS06_Reloading"):Connect(refreshWeaponUI)
 localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshWeaponUI)
+Localization.OnChanged(refreshWeaponUI)
 refreshWeaponUI()
 
 -- Resolve primary shootable BasePart on any Dark Abyssal Blender monster model
@@ -271,34 +290,56 @@ local function fireActiveWeapon()
 	local camPos = cam.CFrame.Position
 	local camDir = cam.CFrame.LookVector
 
-	-- Direct center-screen raycast against active monsters first
+	-- Direct center-screen raycast against active monsters, sea mines, and supply barrels
 	local bestTarget: BasePart? = nil
 	local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
-	if mFolder then
+	local ocRef = Workspace:FindFirstChild("OceanReference")
+	local minesFolder = ocRef and ocRef:FindFirstChild("SeaMines")
+	local barrelsFolder = ocRef and ocRef:FindFirstChild("SupplyBarrels")
+	local includeList: { Instance } = {}
+	if mFolder then table.insert(includeList, mFolder) end
+	if minesFolder then table.insert(includeList, minesFolder) end
+	if barrelsFolder then table.insert(includeList, barrelsFolder) end
+	if #includeList > 0 then
 		local rParams = RaycastParams.new()
 		rParams.FilterType = Enum.RaycastFilterType.Include
-		rParams.FilterDescendantsInstances = { mFolder }
+		rParams.FilterDescendantsInstances = includeList
 		local hit = Workspace:Raycast(camPos, camDir * wDef.RangeStuds, rParams)
 		if hit and hit.Instance:IsA("BasePart") then
 			bestTarget = hit.Instance
 		end
 	end
 
-	-- Fallback Soft Aim-Assist cone
-	if not bestTarget and mFolder then
+	-- Fallback Soft Aim-Assist cone (Monsters + Sea Mines + Supply Barrels)
+	if not bestTarget then
 		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
-		for _, m in ipairs(mFolder:GetChildren()) do
-			local targetPart = getMonsterAimPart(m)
-			if targetPart then
-				local toT = targetPart.Position - camPos
-				local dist = toT.Magnitude
-				if dist <= wDef.RangeStuds and dist > 0.5 then
-					local cosAng = camDir:Dot(toT.Unit)
-					if cosAng > bestCos then
-						bestCos = cosAng
-						bestTarget = targetPart
-					end
+		local function checkCandidate(tp: BasePart?)
+			if not tp then return end
+			local toT = tp.Position - camPos
+			local dist = toT.Magnitude
+			if dist <= wDef.RangeStuds and dist > 0.5 then
+				local cosAng = camDir:Dot(toT.Unit)
+				if cosAng > bestCos then
+					bestCos = cosAng
+					bestTarget = tp
 				end
+			end
+		end
+		if mFolder then
+			for _, m in ipairs(mFolder:GetChildren()) do
+				checkCandidate(getMonsterAimPart(m))
+			end
+		end
+		if minesFolder then
+			for _, m in ipairs(minesFolder:GetChildren()) do
+				local p = if m:IsA("BasePart") then m elseif m:IsA("Model") then (m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart")) else nil
+				if p and p.Transparency < 0.9 then checkCandidate(p) end
+			end
+		end
+		if barrelsFolder then
+			for _, b in ipairs(barrelsFolder:GetChildren()) do
+				local p = if b:IsA("BasePart") then b elseif b:IsA("Model") then (b.PrimaryPart or b:FindFirstChildWhichIsA("BasePart")) else nil
+				if p and p.Transparency < 0.9 then checkCandidate(p) end
 			end
 		end
 	end
@@ -307,13 +348,18 @@ local function fireActiveWeapon()
 	fireRemote:FireServer(aimPos, bestTarget)
 end
 
-slot1Click.Activated:Connect(function()
+local function toggleSlot(target: "Tool" | "Weapon")
 	Sfx.play("ui_click", nil, 0.08)
-	slotRemote:FireServer("Tool")
+	local cur = localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool"
+	local nextSlot = if cur == target then "Empty" else target
+	slotRemote:FireServer(nextSlot)
+end
+
+slot1Click.Activated:Connect(function()
+	toggleSlot("Tool")
 end)
 slot2.Activated:Connect(function()
-	Sfx.play("ui_click", nil, 0.08)
-	slotRemote:FireServer("Weapon")
+	toggleSlot("Weapon")
 end)
 fireBtn.Activated:Connect(fireActiveWeapon)
 reloadBtn.Activated:Connect(function() reloadRemote:FireServer() end)
@@ -321,17 +367,13 @@ reloadBtn.Activated:Connect(function() reloadRemote:FireServer() end)
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed then return end
 	if input.KeyCode == Enum.KeyCode.One then
-		Sfx.play("ui_click", nil, 0.08)
-		slotRemote:FireServer("Tool")
+		toggleSlot("Tool")
 	elseif input.KeyCode == Enum.KeyCode.Two then
-		Sfx.play("ui_click", nil, 0.08)
-		slotRemote:FireServer("Weapon")
+		toggleSlot("Weapon")
 	elseif input.KeyCode == Enum.KeyCode.R and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 		reloadRemote:FireServer()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 		fireActiveWeapon()
-	elseif input.UserInputType == Enum.UserInputType.MouseButton2 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
-		isAdsHeld = true
 	end
 end)
 
@@ -410,6 +452,10 @@ fxRemote.OnClientEvent:Connect(function(payload)
 end)
 
 local cachedMonsterFolder: Instance? = nil
+local cachedWeaponOcRef: Instance? = nil
+local cachedWeaponMinesFolder: Instance? = nil
+local cachedWeaponBarrelsFolder: Instance? = nil
+local lastAimScanAt = 0
 
 RunService.RenderStepped:Connect(function(dt: number)
 	if isReloading then
@@ -422,26 +468,44 @@ RunService.RenderStepped:Connect(function(dt: number)
 		or (tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "")
 	local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon") and not isBlocked
 	aimCrosshair.Visible = isWeapon
+	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local shouldLockMouse = isWeapon and not isTouch and UserInputService.MouseEnabled and not UIManager.IsAnyModalOpen() and UserInputService:GetFocusedTextBox() == nil
+	if shouldLockMouse then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		UserInputService.MouseIconEnabled = false
+		mouseLockedByWeapon = true
+	elseif mouseLockedByWeapon then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+		mouseLockedByWeapon = false
+	end
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 	local cam = Workspace.CurrentCamera
 
-	-- Smooth Over-the-Shoulder Aim Camera (Humanoid.CameraOffset + FOV zoom)
+	-- Smooth Over-the-Shoulder Aim Camera (Humanoid.CameraOffset + steady FOV without RMB orbit conflict)
 	if hum then
-		local targetOff = if isWeapon then Vector3.new(1.85, 0.55, 0) else Vector3.zero
+		local targetOff = if isWeapon then Vector3.new(1.65, 0.45, 0) else Vector3.zero
 		if (hum.CameraOffset - targetOff).Magnitude > 0.01 then
 			hum.CameraOffset = hum.CameraOffset:Lerp(targetOff, math.min(1, dt * 10))
 		end
+		-- Disable AutoRotate while aiming weapon so Humanoid doesn't fight hrp yaw alignment (fixes spin/jitter!)
+		local shouldFaceCam = isWeapon and char ~= nil and char:GetAttribute("VS01_Ragdolled") ~= true
+		if shouldFaceCam and hum.AutoRotate then
+			hum.AutoRotate = false
+		elseif (not shouldFaceCam) and (not hum.AutoRotate) and tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "" then
+			hum.AutoRotate = true
+		end
 	end
 	if cam and cam.CameraType == Enum.CameraType.Custom and localPlayer:GetAttribute("VS05_Spraying") ~= true then
-		local targetFov = if not isWeapon then 70 elseif isAdsHeld then 52 else 60
+		local targetFov = if isWeapon then 62 else 70
 		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
 			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 10)
 		end
 	end
 
-	-- Face avatar smoothly toward camera aim & tint crosshair GOLD when Soft Aim-Assist locks a monster
+	-- Face avatar smoothly toward camera aim & tint crosshair GOLD when Soft Aim-Assist locks a monster/mine/barrel
 	if isWeapon and cam and hrp and char and char:GetAttribute("VS01_Ragdolled") ~= true then
 		local look = cam.CFrame.LookVector
 		local flat = Vector3.new(look.X, 0, look.Z)
@@ -450,27 +514,51 @@ RunService.RenderStepped:Connect(function(dt: number)
 			hrp.CFrame = hrp.CFrame:Lerp(goalRoot, math.min(1, dt * 14))
 		end
 
-		local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
-		local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
-		local locked = false
-		if not cachedMonsterFolder or not cachedMonsterFolder.Parent then
-			cachedMonsterFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
-		end
-		local mFolder = cachedMonsterFolder
-		if mFolder then
-			for _, m in ipairs(mFolder:GetChildren()) do
-				local tp = getMonsterAimPart(m)
-				if tp then
-					local toT = tp.Position - cam.CFrame.Position
-					if toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos then
-						locked = true
-						break
-					end
+		local now = os.clock()
+		if now - lastAimScanAt >= 0.066 then
+			lastAimScanAt = now
+			local wDef = WeaponRegistry.Get(localPlayer:GetAttribute("VS06_WeaponId") :: string?)
+			local bestCos = math.cos(math.rad(wDef.AimAssistDeg))
+			local locked = false
+			if not cachedMonsterFolder or not cachedMonsterFolder.Parent then
+				cachedMonsterFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+			end
+			local function checkLock(tp: BasePart?): boolean
+				if not tp then return false end
+				local toT = tp.Position - cam.CFrame.Position
+				return toT.Magnitude <= wDef.RangeStuds and toT.Magnitude > 0.5 and look:Dot(toT.Unit) > bestCos
+			end
+			local mFolder = cachedMonsterFolder
+			if mFolder then
+				for _, m in ipairs(mFolder:GetChildren()) do
+					if checkLock(getMonsterAimPart(m)) then locked = true; break end
 				end
 			end
+			if not locked then
+				if not cachedWeaponOcRef or not cachedWeaponOcRef.Parent then
+					cachedWeaponOcRef = Workspace:FindFirstChild("OceanReference")
+				end
+				if cachedWeaponOcRef then
+					if not cachedWeaponMinesFolder or not cachedWeaponMinesFolder.Parent then
+						cachedWeaponMinesFolder = cachedWeaponOcRef:FindFirstChild("SeaMines")
+					end
+					if not cachedWeaponBarrelsFolder or not cachedWeaponBarrelsFolder.Parent then
+						cachedWeaponBarrelsFolder = cachedWeaponOcRef:FindFirstChild("SupplyBarrels")
+					end
+				end
+				for _, sub in ipairs({ cachedWeaponMinesFolder, cachedWeaponBarrelsFolder }) do
+					if sub then
+						for _, item in ipairs(sub:GetChildren()) do
+							local p = if item:IsA("BasePart") then item elseif item:IsA("Model") then (item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart")) else nil
+							if p and p.Transparency < 0.9 and checkLock(p) then locked = true; break end
+						end
+					end
+					if locked then break end
+				end
+			end
+			local c = if locked then UITheme.Colors.GlossGold else UITheme.Colors.White
+			aimDot.BackgroundColor3 = c
+			aimRingStroke.Color = c
 		end
-		local c = if locked then UITheme.Colors.GlossGold else UITheme.Colors.White
-		aimDot.BackgroundColor3 = c
-		aimRingStroke.Color = c
 	end
 end)

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local ToolsFolder = ReplicatedStorage:WaitForChild("Tools")
 local AnimsFolder = ReplicatedStorage:WaitForChild("Animations")
@@ -127,6 +128,10 @@ end
 
 local function equipToolForPlayer(player: Player)
 	clearEquippedTool(player)
+	local slot = player:GetAttribute("VS06_ActiveSlot")
+	if slot ~= nil and slot ~= "Tool" then
+		return
+	end
 	local toolName = player:GetAttribute("VS05_ActiveTool")
 	if type(toolName) ~= "string" or toolName == "" then
 		return
@@ -210,6 +215,13 @@ local function hookPlayer(player: Player)
 			stopSprayTrack()
 		end
 	end))
+	table.insert(conns, player:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function()
+		equipToolForPlayer(player)
+		if player == localPlayer and player:GetAttribute("VS06_ActiveSlot") ~= "Tool" then
+			localPlayer:SetAttribute("VS05_Spraying", false)
+			stopSprayTrack()
+		end
+	end))
 	table.insert(conns, player.CharacterAdded:Connect(function()
 		if player == localPlayer then
 			cachedAnimator = nil
@@ -272,6 +284,17 @@ local function setSprayVfx(active: boolean)
 	end
 end
 
+local activeWrenchLoop: Sound? = nil
+local function stopWrenchLoop()
+	if activeWrenchLoop then
+		pcall(function()
+			activeWrenchLoop:Stop()
+			activeWrenchLoop:Destroy()
+		end)
+		activeWrenchLoop = nil
+	end
+end
+
 localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
 	local kind = localPlayer:GetAttribute("VS05_RepairLoop")
 	local k = if type(kind) == "string" then kind else ""
@@ -279,9 +302,10 @@ localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
 		return
 	end
 	if activeLoopTrack and activeLoopTrack.IsPlaying then
-		activeLoopTrack:Stop(0.12)
+		activeLoopTrack:Stop(0.08)
 	end
 	activeLoopTrack = nil
+	stopWrenchLoop()
 	activeLoopKind = k
 	if k == "" then
 		return
@@ -294,9 +318,20 @@ localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
 		local tr = getLocalTrack(animName)
 		if tr then
 			tr.Looped = true
-			tr:Play(0.1, 1, if k == "Patch" then 0.85 else 1.05)
+			tr:Play(0.08, 1, if k == "Patch" then 0.85 else 1.05)
 			activeLoopTrack = tr
 		end
+	end
+	-- Start wrench ratchet loop IMMEDIATELY on Engine repair (direct Sound avoids Sfx Debris:AddItem 4.6s cutoff!)
+	if k == "Engine" then
+		local s = Instance.new("Sound")
+		s.Name = "VS05_WrenchLoop"
+		s.SoundId = "rbxassetid://9118046160"
+		s.Looped = true
+		s.Volume = 0.28
+		s.Parent = Workspace
+		s:Play()
+		activeWrenchLoop = s
 	end
 end)
 
@@ -309,18 +344,18 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	local kind = parts[1]
 
 	if kind == "Miss" then
+		stopWrenchLoop()
 		local sub = parts[2] or ""
 		if sub == "Electrical" then
 			Sfx.play("breaker_flip", nil, 0.14)
 		elseif sub == "Patch" then
 			Sfx.play("bucket_splash", nil, 0.12)
-		else
-			Sfx.play("wrench_ratchet", nil, 0.14)
 		end
 		return
 	end
 
 	if kind == "Complete" then
+		stopWrenchLoop()
 		local sub = parts[2] or ""
 		if sub == "Fire" then
 			Sfx.play("fire_extinguished")
@@ -328,8 +363,6 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 			Sfx.play("leak_sealed")
 		elseif sub == "Electrical" then
 			Sfx.play("breaker_flip")
-		elseif sub == "Engine" then
-			Sfx.play("wrench_ratchet")
 		end
 		return
 	end
@@ -357,7 +390,6 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		if localImpactEmitter then
 			localImpactEmitter:Emit(14)
 		end
-		Sfx.play("wrench_ratchet", nil, 0.08)
 	elseif kind == "Electrical" then
 		local tr = getLocalTrack("Anim_Wrench_Crank")
 		if tr then
@@ -404,6 +436,9 @@ end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed then
+		return
+	end
+	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Tool" or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
 		return
 	end
 	if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
@@ -489,7 +524,7 @@ local function updateFire3DRing(active: boolean, char: Model?)
 		lbl.Font = Enum.Font.GothamBlack
 		lbl.TextSize = 13
 		lbl.TextColor3 = Color3.new(1, 1, 1)
-		lbl.Text = "FOAM 0%"
+		lbl.Text = Localization.T("FOAM_PCT", 0)
 		lbl.ZIndex = 2
 		lbl.Parent = bg
 		fireRingGui = bb
@@ -506,14 +541,15 @@ local function updateFire3DRing(active: boolean, char: Model?)
 		fireRingFill.Size = UDim2.fromScale(math.clamp(pct / 100, 0, 1), 1)
 	end
 	if fireRingLbl then
-		fireRingLbl.Text = string.format("FOAM %d%%", math.floor(pct))
+		fireRingLbl.Text = Localization.T("FOAM_PCT", math.floor(pct))
 	end
 end
 
 RunService.RenderStepped:Connect(function(dt: number)
 	local char = localPlayer.Character
 	local tool = localPlayer:GetAttribute("VS05_ActiveTool")
-	local isSpraying = (char ~= nil) and (tool == "Extinguisher")
+	local slotIsTool = (localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool") == "Tool"
+	local isSpraying = slotIsTool and (char ~= nil) and (tool == "Extinguisher")
 		and (localPlayer:GetAttribute("VS05_Spraying") == true)
 		and (char:GetAttribute("VS01_Ragdolled") ~= true)
 
@@ -531,12 +567,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- Smooth Over-the-Shoulder FOV zoom when spraying Extinguisher
+	-- Smooth Over-the-Shoulder FOV zoom ONLY while spraying Extinguisher (never fights Weapon/Sprint FOV!)
 	local cam = Workspace.CurrentCamera
-	if cam and cam.CameraType == Enum.CameraType.Custom then
-		local targetFov = if isSpraying then 58 else baseFov
-		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
-			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 8)
+	if cam and cam.CameraType == Enum.CameraType.Custom and slotIsTool then
+		if isSpraying then
+			if math.abs(cam.FieldOfView - 58) > 0.15 then
+				cam.FieldOfView = cam.FieldOfView + (58 - cam.FieldOfView) * math.min(1, dt * 8)
+			end
+		elseif wasSpraying then
+			cam.FieldOfView = baseFov
 		end
 	end
 

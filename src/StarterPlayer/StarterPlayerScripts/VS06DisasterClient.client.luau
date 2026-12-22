@@ -4,6 +4,7 @@
 -- Dark Abyssal Storm Weather + 3D Rain, 3D Forked Lightning + Scorch Marks,
 -- Sculpted Blender Curling Rogue Wave + Glowing Brace Railings, Ink Cloud & Camera Shake.
 
+local Debris = game:GetService("Debris")
 local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -19,6 +20,10 @@ local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+local vfxFolder = ReplicatedStorage:FindFirstChild("VFX")
+local emitModule = vfxFolder and vfxFolder:FindFirstChild("Emit")
+local krakenSlamEffect = vfxFolder and vfxFolder:FindFirstChild("KrakenDeckSlam")
+local Emit = if emitModule and emitModule:IsA("ModuleScript") then require(emitModule) else nil
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -980,7 +985,29 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		spawnTelegraphRing(payload.Pos, tonumber(payload.Radius) or 15, Color3.fromRGB(235, 36, 36), tonumber(payload.Duration) or 2.2)
 
 	elseif act == "KrakenSlamImpact" and typeof(payload.Pos) == "Vector3" then
-		Sfx.play("wave_crash", nil, 0.08)
+		local impact = CFrame.new(payload.Pos)
+		if Emit and krakenSlamEffect and localPlayer:GetAttribute("VS08_LowSettings") ~= true then
+			Emit.play(krakenSlamEffect, impact)
+		end
+		local soundOrigin = Instance.new("Part")
+		soundOrigin.Name = "VS06_KrakenSlamAudio"
+		soundOrigin.Size = Vector3.one
+		soundOrigin.Transparency = 1
+		soundOrigin.Anchored = true
+		soundOrigin.CanCollide = false
+		soundOrigin.CanTouch = false
+		soundOrigin.CanQuery = false
+		soundOrigin.CFrame = impact
+		soundOrigin.Parent = Workspace
+		local slamSound = Sfx.play("wave_crash", soundOrigin, 0.04)
+		if slamSound then
+			slamSound.RollOffMinDistance = 18
+			slamSound.RollOffMaxDistance = 120
+			slamSound.Ended:Once(function()
+				soundOrigin:Destroy()
+			end)
+		end
+		Debris:AddItem(soundOrigin, 10)
 		triggerShake(0.55, 1.45)
 
 	elseif act == "InkCloud" then

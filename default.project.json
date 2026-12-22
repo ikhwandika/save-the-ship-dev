@@ -11,6 +11,10 @@
       "Shared": {
         "$path": "src/ReplicatedStorage/Shared",
         "$ignoreUnknownInstances": true
+      },
+      "VFX": {
+        "$path": "src/ReplicatedStorage/VFX",
+        "$ignoreUnknownInstances": true
       }
     },
     "ServerScriptService": {

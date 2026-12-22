@@ -642,13 +642,18 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 			for idx, t in ipairs(b.Tentacles) do
 				if t.Model.Parent then
 					local phaseOff = idx * 1.7
-					local pitch = math.sin(now * 2.0 * phaseAmp + phaseOff) * 0.10
+					local idlePitch = math.sin(now * 2.0 * phaseAmp + phaseOff) * 0.10
+					local pitch = idlePitch
 					local extraY = 0
 					if t.SlamState == "Telegraph" then
 						t.SlamElapsed += dt
 						local k = math.clamp(t.SlamElapsed / 2.2, 0, 1)
-						extraY = k * 7.5
-						pitch = -k * 0.42 -- rear menacingly backwards!
+						-- Lift into a readable held pose, then whip forward before contact.
+						local lift = math.clamp(k / 0.68, 0, 1)
+						lift = lift * lift * (3 - 2 * lift)
+						local strike = math.clamp((k - 0.90) / 0.10, 0, 1) ^ 2
+						extraY = lift * 7.5 - strike * 10
+						pitch = idlePitch * (1 - lift) - 0.42 * lift + 1.07 * strike
 						if t.SlamElapsed >= 2.2 then
 							t.SlamState = "Impact"
 							t.SlamElapsed = 0
@@ -674,9 +679,10 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 					elseif t.SlamState == "Impact" then
 						t.SlamElapsed += dt
 						local k = math.clamp(t.SlamElapsed / 0.85, 0, 1)
-						-- Whip forward onto deck then recover
-						pitch = (1 - k) * 0.65
-						extraY = (1 - k) * -2.5
+						-- Settle from the contact pose back into the current idle sway.
+						local recover = k * k * (3 - 2 * k)
+						pitch = 0.65 * (1 - recover) + idlePitch * recover
+						extraY = -2.5 * (1 - recover)
 						if t.SlamElapsed >= 0.85 then
 							t.SlamState = "Idle"
 							t.SlamElapsed = 0

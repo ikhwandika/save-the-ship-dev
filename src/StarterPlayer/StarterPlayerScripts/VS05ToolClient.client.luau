@@ -158,6 +158,7 @@ local function refreshToolUI()
 		oldDrop:Destroy()
 	end
 
+	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch or (playerGui:FindFirstChild("TouchGui") ~= nil)
 	local isToolSlot = (localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool") == "Tool"
 	if (not isToolSlot or name ~= "Extinguisher") and localPlayer:GetAttribute("VS05_Spraying") == true then
 		localPlayer:SetAttribute("VS05_Spraying", false)
@@ -166,19 +167,19 @@ local function refreshToolUI()
 	canBail = isToolSlot and (name == "Bucket" and currentWater >= 10)
 	local isExtinguisher = isToolSlot and (name == "Extinguisher")
 	local isBucket = isToolSlot and (name == "Bucket")
-	local showInlineAction = isToolSlot and (isExtinguisher or isBucket)
+	local hotbarCfg = UITheme.Layout.Hotbar
+	local showInlineAction = isToolSlot and (isExtinguisher or isBucket) and (not isTouch or hotbarCfg.ShowInlineActionOnTouch)
 	actionBtn.Visible = showInlineAction
-	-- Expand ActiveToolBar cleanly when ActionBtn is visible so ActionBtn NEVER overlaps NameLabel!
+	UITheme.ApplyStudSurface(dock, "DarkCard")
+	activeName.TextTruncate = Enum.TextTruncate.AtEnd
+	-- Expand ActiveToolBar cleanly from UITheme.Layout.Hotbar so ActionBtn NEVER overlaps NameLabel!
 	if showInlineAction then
-		dock.Size = UDim2.fromOffset(304, 54)
-		dock.Position = UDim2.new(0.5, -134, 1, -10)
-		activeName.Size = UDim2.fromOffset(124, 42)
-		actionBtn.Position = UDim2.new(1, -110, 0.5, -21)
-		actionBtn.Size = UDim2.fromOffset(102, 42)
+		UITheme.ApplyLayout(dock, { Size = hotbarCfg.ToolExpandedSize, Position = hotbarCfg.ToolExpandedPos })
+		activeName.Size = UDim2.fromOffset(hotbarCfg.NameWidthWithAction, 42)
+		UITheme.ApplyLayout(actionBtn, { Size = hotbarCfg.ActionBtnSize, Position = hotbarCfg.ActionBtnPos })
 	else
-		dock.Size = UDim2.fromOffset(196, 54)
-		dock.Position = UDim2.new(0.5, -80, 1, -10)
-		activeName.Size = UDim2.fromOffset(136, 42)
+		UITheme.ApplyLayout(dock, { Size = hotbarCfg.ToolBaseSize, Position = hotbarCfg.ToolBasePos })
+		activeName.Size = UDim2.fromOffset(hotbarCfg.NameWidthCompact, 42)
 	end
 	if isExtinguisher then
 		actionLbl.Text = if sprayingNow then Localization.T("BTN_STOP") else Localization.T("BTN_SPRAY")
@@ -188,28 +189,16 @@ local function refreshToolUI()
 		actionBtn.BackgroundTransparency = if canBail then 0 else 0.45
 	end
 
-	-- Dedicated chunky right-thumb Mobile/Touch Tool Action Button (UIScale-safe left of JumpButton!)
+	-- Dedicated Chunky Stud circular Mobile/Touch Tool Action Button (UIScale-safe left of JumpButton!)
 	local mobileBtn = screenGui:FindFirstChild("Btn_MobileToolAction") :: TextButton?
 	if not mobileBtn then
-		local mb = Instance.new("TextButton")
 		local mobCfg = UITheme.Layout.MobileAction
-		mb.Name = "Btn_MobileToolAction"
+		local mb, mbLbl = UITheme.MakeStudCircleButton("Btn_MobileToolAction", "", "Orange", mobCfg.ToolBtnSize, 18)
 		mb.AnchorPoint = Vector2.new(1, 1)
 		mb.Position = mobCfg.ToolBtnPos
-		mb.Size = mobCfg.ToolBtnSize
-		mb.BackgroundColor3 = UITheme.Colors.GlossOrange
-		mb.Font = UITheme.Fonts.Display
-		mb.TextSize = 20
-		mb.TextColor3 = UITheme.Colors.White
-		mb.TextWrapped = true
-		mb.AutoButtonColor = false
 		mb.ZIndex = 12
 		mb.Parent = screenGui
-		Instance.new("UICorner", mb).CornerRadius = UDim.new(0.5, 0)
-		local st = Instance.new("UIStroke")
-		st.Color = UITheme.Colors.OutlineBlack
-		st.Thickness = mobCfg.StrokeThickness
-		st.Parent = mb
+		mbLbl.Name = "Label"
 		-- Tap-toggle on mobile so player can move freely with left thumb while spraying!
 		mb.Activated:Connect(function()
 			if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
@@ -225,24 +214,25 @@ local function refreshToolUI()
 		mobileBtn = mb
 	end
 	if mobileBtn then
-		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch or (playerGui:FindFirstChild("TouchGui") ~= nil)
 		local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 		local isHelmsman = localPlayer:GetAttribute("VS02_IsHelmsman") == true
 		local showMobile = isTouch and isToolSlot and not inMiniGame and not isHelmsman and (isExtinguisher or isBucket)
 		mobileBtn.Visible = showMobile
 		if showMobile then
 			local mobCfg = UITheme.Layout.MobileAction
-			if mobileBtn:GetAttribute("CustomLayout") ~= true then
-				mobileBtn.AnchorPoint = Vector2.new(1, 1)
-				mobileBtn.Position = mobCfg.ToolBtnPos
-			end
+			UITheme.ApplyLayout(mobileBtn, {
+				AnchorPoint = Vector2.new(1, 1),
+				Position = mobCfg.ToolBtnPos,
+				Size = mobCfg.ToolBtnSize,
+			})
+			local mbLbl = mobileBtn:FindFirstChild("Label", true) :: TextLabel?
 			if isExtinguisher then
-				mobileBtn.Text = if sprayingNow then Localization.T("MOB_STOP_SPRAY") else Localization.T("MOB_TAP_SPRAY")
-				mobileBtn.BackgroundColor3 = if sprayingNow then mobCfg.SprayActiveColor else mobCfg.SprayIdleColor
+				if mbLbl then mbLbl.Text = if sprayingNow then Localization.T("MOB_STOP_SPRAY") else Localization.T("MOB_TAP_SPRAY") end
+				UITheme.ApplyButtonPalette(mobileBtn, if sprayingNow then "Green" else "Orange")
 				mobileBtn.BackgroundTransparency = 0
 			elseif isBucket then
-				mobileBtn.Text = if canBail then Localization.T("MOB_TAP_BAIL") else Localization.T("MOB_NO_WATER")
-				mobileBtn.BackgroundColor3 = if canBail then mobCfg.BailReadyColor else mobCfg.BailEmptyColor
+				if mbLbl then mbLbl.Text = if canBail then Localization.T("MOB_TAP_BAIL") else Localization.T("MOB_NO_WATER") end
+				UITheme.ApplyButtonPalette(mobileBtn, if canBail then "Blue" else "Slate")
 				mobileBtn.BackgroundTransparency = if canBail then 0 else 0.35
 			end
 		end

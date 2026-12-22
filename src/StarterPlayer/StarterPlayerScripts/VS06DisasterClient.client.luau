@@ -17,6 +17,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -31,6 +33,7 @@ if not (disGuiInst and disGuiInst:IsA("ScreenGui")) then
 	return
 end
 local disGui = disGuiInst
+UIManager.RegisterScreenGui(disGui)
 local routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
 local objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
 local topPill = disGui:WaitForChild("TopAlertPill") :: Frame
@@ -42,6 +45,16 @@ local bossFrame = disGui:WaitForChild("BossHPFrame") :: Frame
 local bossTitle = bossFrame:WaitForChild("BossTitle") :: TextLabel
 local bossHPText = bossFrame:WaitForChild("BossHPText") :: TextLabel
 local bossHPFill = bossFrame:WaitForChild("HPTrack"):WaitForChild("HPFill") :: Frame
+
+local topBannerCfg = UITheme.Layout.TopBanner
+UITheme.ApplyLayout(topPill, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = topBannerCfg.AlertPos,
+	Size = UDim2.new(topBannerCfg.WidthScale, 0, 0, topBannerCfg.AlertHeight),
+})
+UITheme.EnsureSizeConstraint(topPill, topBannerCfg.MinWidthPx, topBannerCfg.MaxWidthPx, topBannerCfg.AlertHeight, topBannerCfg.AlertHeight)
+UITheme.ApplyStudSurface(topPill, "Pill")
+UITheme.ApplyStudSurface(bossFrame, "DarkCard", UITheme.Colors.GlossRed)
 
 local braceBtn = disGui:WaitForChild("Btn_HoldBrace") :: TextButton
 local braceLabel = braceBtn:WaitForChild("Label") :: TextLabel
@@ -1223,10 +1236,16 @@ RunService.RenderStepped:Connect(function()
 			routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
 			objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
 		end
-		local targetY = if objPillRef and objPillRef.Visible then 78 else 48
-		if topPill.Position.Y.Offset ~= targetY then
-			topPill.Position = UDim2.new(0.5, 0, 0, targetY)
+		-- Single Top-Center Banner policy: hide ObjectivePill while TopAlertPill is up so they NEVER stack!
+		if objPillRef and objPillRef.Visible then
+			objPillRef.Visible = false
 		end
+	end
+	if bossFrame.Visible then
+		local targetBossPos = if localPlayer:GetAttribute("VS02_IsHelmsman") == true
+			then UITheme.Layout.Helm.BossHPPosInHelm
+			else UITheme.Layout.Helm.BossHPPosNormal
+		UITheme.ApplyLayout(bossFrame, { Position = targetBossPos })
 	end
 
 	-- Keep 3D rain centered above player/camera

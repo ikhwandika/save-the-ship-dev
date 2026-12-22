@@ -20,6 +20,7 @@ local Sfx = require(Shared:WaitForChild("Sfx"))
 local SignpostingConfig = require(Shared:WaitForChild("SignpostingConfig"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local Trove = require(Shared:WaitForChild("Trove"))
+local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local Colors = SignpostingConfig.Colors
 local Thresholds = SignpostingConfig.Thresholds
@@ -69,6 +70,7 @@ end
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(markDirty)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(markDirty)
 localPlayer:GetAttributeChangedSignal("VS07_InLifeboat"):Connect(markDirty)
+localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(markDirty)
 Localization.OnChanged(markDirty)
 for _, attrName in ipairs({
 	"VS08_VoyagePhase",
@@ -877,16 +879,23 @@ local function updateSignposting(now: number)
 		Sfx.play("ui_click", nil, 0.03)
 	end
 
+	local bbCfg = UITheme.Layout.Billboards
+	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+	local suppressBillboards = (bbCfg.HideInHelm and isHelmsman) or (bbCfg.HideInMiniGame and inMiniGame)
+
 	-- === PERSISTENT TECHNICAL OBJECT HIGHLIGHTS (ALWAYS ON WHILE PROBLEM ACTIVE) ===
 	-- 1) Active Hull Breaches
 	local activeBreaches: { BasePart } = {}
 	for _, entry in ipairs(cachedBreaches) do
 		local pr = entry.Prompt
 		local isBreachActive = pr ~= nil and pr.Enabled
+		if entry.Sign then
+			entry.Sign.Enabled = isBreachActive and not suppressBillboards
+		end
 		if isBreachActive then
 			table.insert(activeBreaches, entry.Part)
 			setPromptTextCached(pr, if myTool == "Hammer" then "Patch Breach" else "Need Hammer (Tool Rack)")
-			if entry.Label and hrp then
+			if entry.Label and hrp and not suppressBillboards then
 				entry.Label.Text = Localization.T("BB_LEAK", (entry.Part.Position - myPos).Magnitude)
 			end
 			setTechnicalHighlight(entry.Key, entry.Part, Colors.Breach, pulseAlpha)
@@ -933,7 +942,7 @@ local function updateSignposting(now: number)
 
 		heatSign = ensureTagBillboard(cachedEnginePart, "VS08_BoilerHeatSign", Colors.BoilerOverheat, 7.2)
 		local hs = heatSign :: BillboardGui
-		local showHeat = overheating and not ponr
+		local showHeat = overheating and not ponr and not suppressBillboards
 		if hs.Enabled ~= showHeat then
 			hs.Enabled = showHeat
 		end
@@ -981,7 +990,7 @@ local function updateSignposting(now: number)
 
 		pumpSign = ensureTagBillboard(cachedPumpPart, "VS08_PumpSign", Colors.Pump, 6.2)
 		local ps = pumpSign :: BillboardGui
-		local showPumpSign = (pumpNeedsAction or (pumpBlocked and water >= 15)) and not ponr and not fireOnPump
+		local showPumpSign = (pumpNeedsAction or (pumpBlocked and water >= 15)) and not ponr and not fireOnPump and not suppressBillboards
 		if ps.Enabled ~= showPumpSign then
 			ps.Enabled = showPumpSign
 		end
@@ -1145,7 +1154,7 @@ local function updateSignposting(now: number)
 	if nearestRack then
 		rackSign = ensureTagBillboard(nearestRack, "VS08_RackSign", Colors.ToolRack, 6.2)
 		local rs = rackSign :: BillboardGui
-		local showRack = missingTool and not isHelmsman and not ponr
+		local showRack = missingTool and not isHelmsman and not ponr and not suppressBillboards
 		if rs.Enabled ~= showRack then
 			rs.Enabled = showRack
 		end
@@ -1209,7 +1218,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local wpGui = beamPart and beamPart:FindFirstChild("VS08_WaypointPin")
 			if wpGui and wpGui:IsA("BillboardGui") then
 				local dist = (prevBeamTargetPos - hrp.Position).Magnitude
-				local showPin = dist > 7.5
+				local inMG = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+				local showPin = dist > 7.5 and not (UITheme.Layout.Billboards.HideInMiniGame and inMG)
 				wpGui.Enabled = showPin
 				if showPin then
 					local bob = math.sin(os.clock() * 4.2) * 0.45

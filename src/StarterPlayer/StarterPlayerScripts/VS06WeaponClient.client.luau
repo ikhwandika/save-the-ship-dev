@@ -77,12 +77,14 @@ local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
 local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
 local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
 
--- Expand WeaponActionZone height so Btn_Reload sits cleanly ABOVE circular Btn_Fire with zero overlap!
-weaponZone.Size = UDim2.fromOffset(220, 174)
-reloadBtn.Position = UDim2.new(1, 0, 0, 0)
-reloadBtn.Size = UDim2.fromOffset(132, 42)
-fireBtn.Size = UDim2.fromOffset(116, 116)
-fireBtn.Position = UDim2.new(1, 0, 1, 0)
+-- Apply centralized UITheme.Layout tokens (zero hardcoded sizes/positions, respects CustomLayout = true)
+local wzCfg = UITheme.Layout.WeaponZone
+local hbCfg = UITheme.Layout.Hotbar
+UITheme.ApplyLayout(slot2, { Size = hbCfg.WeaponSize, Position = hbCfg.WeaponPos })
+UITheme.ApplyStudSurface(slot2, "DarkCard")
+UITheme.ApplyLayout(weaponZone, { Size = wzCfg.ZoneSize })
+UITheme.ApplyLayout(reloadBtn, { Size = wzCfg.ReloadSize, Position = wzCfg.ReloadPos })
+UITheme.ApplyLayout(fireBtn, { Size = wzCfg.FireSize, Position = wzCfg.FirePos })
 local fireCorner = fireBtn:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireBtn)
 fireCorner.CornerRadius = UDim.new(0.5, 0)
 local fireFace = fireBtn:FindFirstChild("Face")

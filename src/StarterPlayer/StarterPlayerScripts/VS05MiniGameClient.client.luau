@@ -179,26 +179,19 @@ local stageScale = Instance.new("UIScale")
 stageScale.Parent = stageWrap
 local baseStagePos = UDim2.new(0.5, 0, 0.52, 0)
 
--- 3. Dedicated Mobile Action Button (ONLY shown for Engine Skill Check!)
-local mobileActionBtn, mobileActionLbl = UITheme.MakeGlossyButton(
+local mgLayout = UITheme.Layout.MiniGame
+local mobileActionBtn, mobileActionLbl = UITheme.MakeStudCircleButton(
 	"Btn_MobileMiniGameAction",
 	"HIT!",
 	"Blue",
-	UDim2.fromOffset(132, 132),
+	mgLayout.MobileActionSize,
 	24
 )
 mobileActionBtn.AnchorPoint = Vector2.new(1, 1)
-mobileActionBtn.Position = UDim2.new(1, -26, 1, -26)
+mobileActionBtn.Position = mgLayout.MobileActionPos
 mobileActionBtn.ZIndex = 20
 mobileActionBtn.Visible = false
 mobileActionBtn.Parent = screenGui
-local mobileBtnCorner = mobileActionBtn:FindFirstChildOfClass("UICorner")
-if mobileBtnCorner then mobileBtnCorner.CornerRadius = UDim.new(0.5, 0) end
-local mobileBtnFace = mobileActionBtn:FindFirstChild("Face") :: Frame?
-if mobileBtnFace then
-	local fc = mobileBtnFace:FindFirstChildOfClass("UICorner")
-	if fc then fc.CornerRadius = UDim.new(0.5, 0) end
-end
 
 local function popStageScale(peak: number)
 	stageScale.Scale = peak
@@ -209,7 +202,7 @@ local function spawnPopText(text: string, color: Color3, textSize: number?)
 	local pop = UITheme.MakeOutlinedText(screenGui, Localization.TranslateText(text), textSize or 24, color, 3.2)
 	pop.Size = UDim2.fromOffset(320, 42)
 	pop.AnchorPoint = Vector2.new(0.5, 0.5)
-	pop.Position = UDim2.new(0.5, math.random(-22, 22), 0.36, 0)
+	pop.Position = UDim2.new(0.5, math.random(-22, 22), mgLayout.PopTextYScale, 0)
 	pop.ZIndex = 18
 	local sc = Instance.new("UIScale")
 	sc.Scale = 0.45
@@ -304,6 +297,14 @@ local needToastGuiInst = playerGui:WaitForChild("VS05_NeedToolToastHUD", 15)
 local needToastGui = if needToastGuiInst and needToastGuiInst:IsA("ScreenGui") then needToastGuiInst else nil
 local needToastInst = if needToastGui then needToastGui:FindFirstChild("NeedToolToast") else nil
 local needToast: TextLabel? = if needToastInst and needToastInst:IsA("TextLabel") then needToastInst else nil
+if needToast then
+	UITheme.ApplyLayout(needToast, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UITheme.Layout.Toast.NeedToolPos,
+	})
+	UITheme.EnsureSizeConstraint(needToast, 200, UITheme.Layout.Toast.NeedToolMaxW)
+	UITheme.ApplyStudSurface(needToast, "Pill")
+end
 local needToastToken = 0
 
 local function showToast(text: string, color: Color3?, duration: number?)
@@ -955,33 +956,56 @@ local function buildModeUI(kind: string)
 		activeNumberKey = pressBreaker
 
 	elseif kind == "Patch" then
-		-- 3. 6 RANDOM NAILS ON WOOD PLANK (1st tap sets nail, 2nd tap times shrinking ring!)
+		-- 3. 6 RANDOM NAILS ON CHUNKY STUD WOOD PLANK (1st tap sets nail, 2nd tap times shrinking ring!)
 		local cfg = MiniGameConfig.Tuning.Patch
 		nailActiveIdx = 1
 		nailRingScale = 1.0
 		nailRingSpeed = cfg.RingStartSpeed
 
 		local plank = Instance.new("Frame")
-		plank.Size = UDim2.fromOffset(364, 150)
+		plank.Size = mgLayout.PatchPlankSize
 		plank.AnchorPoint = Vector2.new(0.5, 0.5)
 		plank.Position = UDim2.fromScale(0.5, 0.56)
-		plank.BackgroundColor3 = Color3.fromRGB(134, 88, 48)
+		plank.BackgroundColor3 = UITheme.Colors.WoodDark
 		plank.BorderSizePixel = 0
 		plank.Active = true
 		plank.ZIndex = 10
 		plank.Parent = stageWrap
-		Instance.new("UICorner", plank).CornerRadius = UDim.new(0, 12)
-		UITheme.AddStroke(plank, UITheme.Colors.OutlineBlack, 3)
+		Instance.new("UICorner", plank).CornerRadius = UDim.new(0, 14)
+		UITheme.AddStroke(plank, UITheme.Colors.OutlineBlack, 3.5)
+
+		local plankFace = Instance.new("Frame")
+		plankFace.Size = UDim2.new(1, 0, 1, -mgLayout.PatchLipPx)
+		plankFace.Position = UDim2.fromOffset(0, 0)
+		plankFace.BorderSizePixel = 0
+		plankFace.ClipsDescendants = true
+		plankFace.ZIndex = 10
+		plankFace.Parent = plank
+		UITheme.ApplyStudSurface(plankFace, "WoodPlank")
 
 		for _, yOff in ipairs({ 0.30, 0.66 }) do
 			local g = Instance.new("Frame")
 			g.Size = UDim2.new(0.94, 0, 0, 2)
 			g.Position = UDim2.fromScale(0.03, yOff)
-			g.BackgroundColor3 = Color3.fromRGB(92, 58, 30)
-			g.BackgroundTransparency = 0.45
+			g.BackgroundColor3 = UITheme.Colors.WoodGrain
+			g.BackgroundTransparency = 0.42
 			g.BorderSizePixel = 0
-			g.ZIndex = 10
-			g.Parent = plank
+			g.ZIndex = 11
+			g.Parent = plankFace
+		end
+		for _, bx in ipairs({ 0.04, 0.96 }) do
+			for _, by in ipairs({ 0.12, 0.88 }) do
+				local bolt = Instance.new("Frame")
+				bolt.Size = UDim2.fromOffset(8, 8)
+				bolt.AnchorPoint = Vector2.new(0.5, 0.5)
+				bolt.Position = UDim2.fromScale(bx, by)
+				bolt.BackgroundColor3 = UITheme.Colors.SlateBot
+				bolt.BorderSizePixel = 0
+				bolt.ZIndex = 11
+				bolt.Parent = plankFace
+				Instance.new("UICorner", bolt).CornerRadius = UDim.new(1, 0)
+				UITheme.AddStroke(bolt, UITheme.Colors.OutlineBlack, 1.5)
+			end
 		end
 
 		-- Jittered 3x2 grid (6 guaranteed non-overlapping spots, shuffled randomly!)
@@ -1013,25 +1037,29 @@ local function buildModeUI(kind: string)
 				n.Head.ZIndex = if i == nailActiveIdx then 17 else 13
 				n.Ring.ZIndex = if i == nailActiveIdx then 16 else 12
 				if n.Hits >= cfg.HitsPerNail then
-					n.Head.Size = UDim2.fromOffset(18, 18)
-					n.Head.BackgroundColor3 = Color3.fromRGB(82, 92, 108)
+					-- Riveted flat iron nail (completed)
+					n.Head.Size = UDim2.fromOffset(20, 20)
+					n.Head.BackgroundColor3 = UITheme.Colors.SlateTop
 					n.Glow.Color = UITheme.Colors.OutlineBlack
-					n.Glow.Thickness = 2
+					n.Glow.Thickness = 2.5
 				elseif n.Hits == 1 then
-					n.Head.Size = UDim2.fromOffset(26, 26)
+					-- Raised nail ready for timed hammer strike
+					n.Head.Size = UDim2.fromOffset(28, 28)
 					n.Head.BackgroundColor3 = UITheme.Colors.GlossOrange
 					n.Glow.Color = UITheme.Colors.White
 					n.Glow.Thickness = 3.5
 				elseif i == nailActiveIdx then
+					-- Active empty hole highlighted in bright gold
 					n.Head.Size = UDim2.fromOffset(30, 30)
 					n.Head.BackgroundColor3 = UITheme.Colors.GlossGold
 					n.Glow.Color = UITheme.Colors.White
 					n.Glow.Thickness = 4
 				else
-					n.Head.Size = UDim2.fromOffset(20, 20)
-					n.Head.BackgroundColor3 = Color3.fromRGB(54, 38, 26)
+					-- Recessed dark hole waiting
+					n.Head.Size = UDim2.fromOffset(18, 18)
+					n.Head.BackgroundColor3 = UITheme.Colors.WoodDark
 					n.Glow.Color = UITheme.Colors.OutlineBlack
-					n.Glow.Thickness = 2.5
+					n.Glow.Thickness = 2.2
 				end
 			end
 		end
@@ -1075,7 +1103,7 @@ local function buildModeUI(kind: string)
 			btn.BackgroundTransparency = 1
 			btn.Text = ""
 			btn.ZIndex = 12
-			btn.Parent = plank
+			btn.Parent = plankFace
 
 			local ring = Instance.new("Frame")
 			ring.Size = UDim2.fromScale(1, 1)

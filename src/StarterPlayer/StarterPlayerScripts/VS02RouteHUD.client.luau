@@ -47,6 +47,7 @@ local leakVal = leakRow:WaitForChild("ValueLabel") :: TextLabel
 local powerRow = leftCol:WaitForChild("PowerAlertBadge") :: Frame
 local powerVal = powerRow:WaitForChild("ValueLabel") :: TextLabel
 
+local objPill = screenGui:FindFirstChild("ObjectivePill") :: Frame?
 local autoBadge = screenGui:WaitForChild("AutopilotBadge") :: TextLabel
 local arrivalBanner = screenGui:WaitForChild("ArrivalBanner") :: Frame
 local arrivalLbl = arrivalBanner:FindFirstChild("ArrivalLabel", true) :: TextLabel
@@ -54,6 +55,46 @@ local arrivalLbl = arrivalBanner:FindFirstChild("ArrivalLabel", true) :: TextLab
 local stormPill = screenGui:FindFirstChild("StormTimerPill") :: Frame?
 local stormLabel = if stormPill then stormPill:FindFirstChild("TimerLabel") :: TextLabel? else nil
 local forecastLabel = if stormPill then stormPill:FindFirstChild("ForecastLabel") :: TextLabel? else nil
+
+-- Apply centralized Chunky Stud layout & responsive size constraints (zero hardcoded HUD offsets!)
+local topBannerCfg = UITheme.Layout.TopBanner
+local topRightCfg = UITheme.Layout.TopRight
+if objPill then
+	UITheme.ApplyLayout(objPill, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = topBannerCfg.ObjectivePos,
+		Size = UDim2.new(topBannerCfg.WidthScale, 0, 0, topBannerCfg.ObjectiveHeight),
+	})
+	UITheme.EnsureSizeConstraint(objPill, topBannerCfg.MinWidthPx, topBannerCfg.MaxWidthPx, topBannerCfg.ObjectiveHeight, topBannerCfg.ObjectiveHeight)
+	UITheme.ApplyStudSurface(objPill, "Pill")
+end
+UITheme.ApplyLayout(autoBadge, {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = topBannerCfg.AnchorBadgePos,
+})
+UITheme.ApplyStudSurface(autoBadge, "Pill", UITheme.Colors.AlertWarn)
+UITheme.ApplyLayout(arrivalBanner, {
+	AnchorPoint = Vector2.new(0.5, 0),
+	Position = topBannerCfg.ArrivalPos,
+	Size = UDim2.new(topBannerCfg.WidthScale, 0, 0, 48),
+})
+UITheme.EnsureSizeConstraint(arrivalBanner, topBannerCfg.MinWidthPx, topBannerCfg.MaxWidthPx)
+UITheme.ApplyStudSurface(arrivalBanner, "DarkCard", UITheme.Colors.GlossGold)
+
+if stormPill then
+	UITheme.ApplyLayout(stormPill, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = topRightCfg.StormPillPos,
+		Size = topRightCfg.StormPillSize,
+	})
+	UITheme.ApplyStudSurface(stormPill, "Pill")
+	if stormLabel then stormLabel.TextSize = topRightCfg.StormTextSize end
+	if forecastLabel then forecastLabel.TextSize = topRightCfg.ForecastTextSize end
+end
+
+if leftCol:GetAttribute("CustomLayout") ~= true then
+	leftCol.Size = UDim2.fromOffset(UITheme.Layout.LeftStatus.WidthPx, leftCol.Size.Y.Offset)
+end
 
 local function refreshStormTimer()
 	if not (stormPill and stormLabel) then
@@ -64,9 +105,9 @@ local function refreshStormTimer()
 	local secs = secLeft % 60
 	stormLabel.Text = Localization.T("STORM_TIMER", mins, secs)
 	if secLeft <= 60 then
-		stormLabel.TextColor3 = Color3.fromRGB(255, 86, 86)
+		stormLabel.TextColor3 = UITheme.Colors.AlertDanger
 	elseif secLeft <= 180 then
-		stormLabel.TextColor3 = Color3.fromRGB(255, 206, 72)
+		stormLabel.TextColor3 = UITheme.Colors.AlertWarn
 	else
 		stormLabel.TextColor3 = UITheme.Colors.White
 	end
@@ -108,6 +149,7 @@ local function renderShipStatus()
 
 	if snap.Phase == "ARRIVED" or snap.Arrived == true then
 		arrivalBanner.Visible = true
+		if objPill then objPill.Visible = false end
 		local dockGrade = tostring(workspace:GetAttribute("VS08_DockingGrade") or "")
 		local gradeTag = if dockGrade == "SMOOTH"
 			then Localization.T("SMOOTH_BERTH")
@@ -172,12 +214,21 @@ Localization.OnChanged(function()
 	renderShipStatus()
 end)
 
--- PUBG-Style Horizontal Compass Tape (scrolling 0..360° + cardinal labels + Harbor waypoint!)
+-- Chunky Stud Nautical Heading Ribbon (responsive Scale + UISizeConstraint, zero phone overflow)
 local pubgBar = screenGui:FindFirstChild("PubgCompassBar") :: Frame?
 local pubgTape = if pubgBar then pubgBar:FindFirstChild("CompassTape") :: Frame? else nil
 local compassTicks: { { Deg: number, Label: TextLabel, Tick: Frame } } = {}
 local harborPin: TextLabel? = nil
-if pubgTape then
+if pubgBar and pubgTape then
+	local cmpCfg = UITheme.Layout.Compass
+	UITheme.ApplyLayout(pubgBar, {
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = cmpCfg.Position,
+		Size = UDim2.new(cmpCfg.WidthScale, 0, 0, cmpCfg.HeightPx),
+	})
+	UITheme.EnsureSizeConstraint(pubgBar, cmpCfg.MinWidthPx, cmpCfg.MaxWidthPx, cmpCfg.HeightPx, cmpCfg.HeightPx)
+	UITheme.ApplyStudSurface(pubgBar, "Pill")
+
 	local cardinals: { [number]: string } = {
 		[0] = "N", [45] = "NE", [90] = "E", [135] = "SE",
 		[180] = "S", [225] = "SW", [270] = "W", [315] = "NW",
@@ -186,24 +237,24 @@ if pubgTape then
 		local isCard = cardinals[deg] ~= nil
 		local tFrame = Instance.new("Frame")
 		tFrame.AnchorPoint = Vector2.new(0.5, 0)
-		tFrame.Size = UDim2.fromOffset(if isCard then 2 else 1, if isCard then 9 else 5)
-		tFrame.BackgroundColor3 = if isCard then Color3.fromRGB(255, 226, 110) else Color3.fromRGB(186, 204, 228)
+		tFrame.Size = UDim2.fromOffset(if isCard then 2 else 1, if isCard then 8 else 4)
+		tFrame.BackgroundColor3 = if isCard then cmpCfg.CardColor else cmpCfg.TickColor
 		tFrame.BorderSizePixel = 0
 		tFrame.ZIndex = 5
 		tFrame.Parent = pubgTape
 
-		local lbl = UITheme.MakeOutlinedText(pubgTape, cardinals[deg] or tostring(deg), if isCard then 13 else 10,
-			if isCard then Color3.fromRGB(255, 232, 118) else Color3.fromRGB(214, 226, 242), 2)
+		local lbl = UITheme.MakeOutlinedText(pubgTape, cardinals[deg] or tostring(deg), if isCard then 12 else 9,
+			if isCard then cmpCfg.CardColor else cmpCfg.TickLabelColor, 2)
 		lbl.AnchorPoint = Vector2.new(0.5, 0)
-		lbl.Size = UDim2.fromOffset(32, 16)
+		lbl.Size = UDim2.fromOffset(30, 14)
 		lbl.ZIndex = 5
 		table.insert(compassTicks, { Deg = deg, Label = lbl, Tick = tFrame })
 	end
 
-	harborPin = UITheme.MakeOutlinedText(pubgTape, "⚓", 14, Color3.fromRGB(92, 244, 158), 2.2)
+	harborPin = UITheme.MakeOutlinedText(pubgTape, "⚓", 13, cmpCfg.HarborPinColor, 2.2)
 	if harborPin then
 		harborPin.AnchorPoint = Vector2.new(0.5, 0)
-		harborPin.Size = UDim2.fromOffset(22, 18)
+		harborPin.Size = UDim2.fromOffset(20, 16)
 		harborPin.ZIndex = 6
 	end
 
@@ -228,17 +279,17 @@ if pubgTape then
 		end
 		lastCompassHeading = heading
 		lastCompassPosZ = pos.Z
-		local pxPerDeg = 3.2
+		local pxPerDeg = cmpCfg.PxPerDeg
 
 		for _, item in ipairs(compassTicks) do
 			local diff = ((item.Deg - heading + 540) % 360) - 180
-			local vis = math.abs(diff) <= 82
+			local vis = math.abs(diff) <= cmpCfg.MaxVisibleDeg
 			item.Tick.Visible = vis
 			item.Label.Visible = vis
 			if vis then
 				local xOff = diff * pxPerDeg
 				item.Tick.Position = UDim2.new(0.5, xOff, 0, 2)
-				item.Label.Position = UDim2.new(0.5, xOff, 0, 12)
+				item.Label.Position = UDim2.new(0.5, xOff, 0, 10)
 			end
 		end
 
@@ -246,8 +297,8 @@ if pubgTape then
 			local toHarbor = Vector3.new(0 - pos.X, 0, -ShipConfig.RouteLength - pos.Z)
 			local hDeg = (math.deg(math.atan2(toHarbor.X, -toHarbor.Z)) + 360) % 360
 			local diff = ((hDeg - heading + 540) % 360) - 180
-			local clamped = math.clamp(diff, -76, 76)
-			harborPin.Position = UDim2.new(0.5, clamped * pxPerDeg, 0, 16)
+			local clamped = math.clamp(diff, -cmpCfg.HarborClampDeg, cmpCfg.HarborClampDeg)
+			harborPin.Position = UDim2.new(0.5, clamped * pxPerDeg, 0, 12)
 		end
 	end)
 end

@@ -51,6 +51,16 @@ local viewBtn = strip:WaitForChild("Btn_View") :: TextButton
 local hornBtn = strip:WaitForChild("Btn_Horn") :: TextButton
 local exitBtn = strip:WaitForChild("Btn_Close") :: TextButton
 
+local helmLayout = UITheme.Layout.Helm
+UITheme.ApplyLayout(strip, { Position = helmLayout.StripPos })
+UITheme.ApplyLayout(headPill, { Position = helmLayout.HeadingPos })
+UITheme.ApplyLayout(diagPill, { Position = helmLayout.DiagPos })
+UITheme.ApplyStudSurface(headPill, "Pill")
+UITheme.ApplyStudSurface(diagPill, "Pill")
+UITheme.ApplyButtonPalette(viewBtn, "Slate")
+UITheme.ApplyButtonPalette(hornBtn, "Gold")
+UITheme.ApplyButtonPalette(exitBtn, "Red")
+
 local telDeck = helmRoot:WaitForChild("TelegraphDeck") :: Frame
 local telFace = telDeck:WaitForChild("DeckFace") :: Frame
 local throttleBadge = telFace:WaitForChild("ThrottleBadge") :: TextLabel
@@ -99,7 +109,7 @@ if radarScope then
 			a.AnchorPoint = Vector2.new(0.5, 0.5)
 			a.Position = UDim2.fromScale(0.5, 0.45)
 			a.BackgroundTransparency = 1
-			a.Font = Enum.Font.GothamBlack
+			a.Font = UITheme.Fonts.Display
 			a.Text = "▲"
 			a.TextSize = 15
 			a.TextColor3 = Color3.fromRGB(255, 250, 210)
@@ -114,7 +124,7 @@ if radarScope then
 	nLbl.Size = UDim2.fromOffset(16, 16)
 	nLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 	nLbl.BackgroundTransparency = 1
-	nLbl.Font = Enum.Font.GothamBlack
+	nLbl.Font = UITheme.Fonts.Display
 	nLbl.Text = "N"
 	nLbl.TextSize = 11
 	nLbl.TextColor3 = Color3.fromRGB(255, 110, 110)
@@ -128,7 +138,7 @@ if radarScope then
 	hLbl.Size = UDim2.fromOffset(18, 18)
 	hLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 	hLbl.BackgroundTransparency = 1
-	hLbl.Font = Enum.Font.GothamBlack
+	hLbl.Font = UITheme.Fonts.Display
 	hLbl.Text = "⚓"
 	hLbl.TextSize = 13
 	hLbl.TextColor3 = Color3.fromRGB(92, 248, 162)
@@ -961,14 +971,18 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	if not holding then return end
 
-	-- Scale bottom clusters cleanly!
+	-- Scale bottom clusters cleanly using UITheme.Layout.Helm (phone-safe!)
 	if cam then
 		local vp = cam.ViewportSize
-		local s = math.clamp(math.min(vp.X / 760, vp.Y / 480), 0.62, 1.0)
-		for _, panel in ipairs({ steerDeck, strip, telDeck }) do
+		local s = math.clamp(math.min(vp.X / helmLayout.BaseRefW, vp.Y / helmLayout.BaseRefH), helmLayout.MinScale, helmLayout.MaxScale)
+		for _, panel in ipairs({ steerDeck, strip, telDeck, headPill, diagPill }) do
 			if panel then
 				local sc = panel:FindFirstChildOfClass("UIScale")
-				if sc then sc.Scale = s end
+				if not sc then
+					sc = Instance.new("UIScale")
+					sc.Parent = panel
+				end
+				sc.Scale = s
 			end
 		end
 	end
@@ -1016,8 +1030,10 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
-	local hdgDeg = if latestSnap then math.floor((tonumber(latestSnap.HeadingDeg) or 0) + 0.5) else 0
-	headLbl.Text = Localization.T("HELM_HDG", hdgDeg, math.abs(speed), zName)
+	local hdgDeg = if latestSnap then (tonumber(latestSnap.HeadingDeg) or 0) % 360 else 0
+	local DIR_KEYS = { "DIR_N", "DIR_NE", "DIR_E", "DIR_SE", "DIR_S", "DIR_SW", "DIR_W", "DIR_NW" }
+	local dirIdx = (math.floor((hdgDeg + 22.5) / 45) % 8) + 1
+	headLbl.Text = Localization.T("HELM_HDG", Localization.T(DIR_KEYS[dirIdx]), zName, math.floor(math.abs(speed) + 0.5))
 	headLbl.TextColor3 = zCol
 
 	-- Crystal-Clear Captain Ship-Status Diagnostic Banner (answers WHY ship is slow/stopped!)

@@ -82,14 +82,11 @@ local function createPromptUI(pr: ProximityPrompt, inputType: Enum.ProximityProm
 	card.Size = UDim2.fromScale(1, 1)
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
-	card.BackgroundTransparency = 0.14
 	card.BorderSizePixel = 0
 	card.Text = ""
 	card.AutoButtonColor = false
 	card.Parent = bb
-	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 12)
-	UITheme.AddStroke(card, Color3.fromRGB(255, 214, 92), 2.5)
+	UITheme.ApplyStudSurface(card, "DarkCard", UITheme.Colors.GlossGold)
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.65
@@ -140,9 +137,9 @@ local function createPromptUI(pr: ProximityPrompt, inputType: Enum.ProximityProm
 	objLbl.Size = UDim2.new(1, -56, 0, 14)
 	objLbl.Position = UDim2.fromOffset(48, 26)
 	objLbl.BackgroundTransparency = 1
-	objLbl.Font = Enum.Font.GothamBold
+	objLbl.Font = UITheme.Fonts.Body
 	objLbl.TextSize = 11
-	objLbl.TextColor3 = Color3.fromRGB(185, 204, 232)
+	objLbl.TextColor3 = UITheme.Colors.MutedSlate
 	objLbl.TextXAlignment = Enum.TextXAlignment.Left
 	objLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	objLbl.Parent = card

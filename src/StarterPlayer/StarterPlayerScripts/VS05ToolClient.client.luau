@@ -201,10 +201,6 @@ local function refreshToolUI()
 		local showMobile = isTouch and isToolSlot and not inMiniGame and not isHelmsman and (isExtinguisher or isBucket)
 		mobileBtn.Visible = showMobile
 		if showMobile then
-			local mobCfg = UITheme.Layout.MobileAction
-			mobileBtn.AnchorPoint = Vector2.new(1, 1)
-			mobileBtn.Position = mobCfg.ToolBtnPos
-			mobileBtn.Size = mobCfg.ToolBtnSize
 			local mbLbl = mobileBtn:FindFirstChild("Label", true) :: TextLabel?
 			if isExtinguisher then
 				if mbLbl then mbLbl.Text = if sprayingNow then Localization.T("MOB_STOP_SPRAY") else Localization.T("MOB_TAP_SPRAY") end

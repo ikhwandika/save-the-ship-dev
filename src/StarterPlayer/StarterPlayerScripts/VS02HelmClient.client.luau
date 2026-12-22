@@ -213,7 +213,7 @@ if minimapVp and minimapWorld then
 		end
 
 		local count = 0
-		for _, folderName in ipairs({ "MaritimeWorld", "OceanReference" }) do
+		for _, folderName in ipairs({ "OceanReference" }) do
 			local folder = Workspace:FindFirstChild(folderName)
 			if folder then
 				for _, desc in ipairs(folder:GetDescendants()) do

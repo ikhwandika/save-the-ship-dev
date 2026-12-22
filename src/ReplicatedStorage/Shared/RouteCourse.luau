@@ -338,6 +338,24 @@ function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDe
 		return _cachedWorldCircles, _cachedWorldBoxes
 	end
 
+	-- On Client, prefer Server-replicated obstacle snapshot (unaffected by StreamingEnabled!)
+	local RunService = game:GetService("RunService")
+	local HttpService = game:GetService("HttpService")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	if RunService:IsClient() then
+		local json = ReplicatedStorage:GetAttribute("VS08_WorldObstaclesJson")
+		if type(json) == "string" and json ~= "" then
+			local ok, decoded = pcall(function()
+				return HttpService:JSONDecode(json)
+			end)
+			if ok and type(decoded) == "table" and type(decoded.C) == "table" and type(decoded.B) == "table" then
+				_cachedWorldCircles = decoded.C
+				_cachedWorldBoxes = decoded.B
+				return _cachedWorldCircles :: { WorldCircleDef }, _cachedWorldBoxes :: { WorldBoxDef }
+			end
+		end
+	end
+
 	local mw = game:GetService("Workspace"):FindFirstChild("MaritimeWorld")
 	if not mw then
 		return RouteCourse.WorldCircleObstacles, RouteCourse.WorldBoxObstacles
@@ -389,8 +407,10 @@ function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDe
 		end
 	end
 
-	_cachedWorldCircles = circles
-	_cachedWorldBoxes = boxes
+	if not RunService:IsClient() then
+		_cachedWorldCircles = circles
+		_cachedWorldBoxes = boxes
+	end
 	return circles, boxes
 end
 

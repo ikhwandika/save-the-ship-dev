@@ -165,12 +165,17 @@ if minimapVp and minimapWorld then
 	task.spawn(function()
 		if minimapBuilt then return end
 		minimapBuilt = true
+		-- Wait briefly for Server-replicated MaritimeWorld obstacles (unaffected by StreamingEnabled!)
+		local deadline = os.clock() + 4.0
+		while not ReplicatedStorage:GetAttribute("VS08_WorldObstaclesJson") and os.clock() < deadline do
+			task.wait(0.1)
+		end
 		-- Use ViewportFrame background for uniform ocean color from UITheme.Layout.Minimap
 		minimapVp.BackgroundColor3 = UITheme.Layout.Minimap.OceanColor
 		minimapVp.BackgroundTransparency = 0
 
-		-- Guaranteed deterministic 3D landmarks (only use fallback cylinders if MaritimeWorld is absent)
 		local hasMW = RouteCourse.HasMaritimeWorld()
+		local worldCircles, worldBoxes = RouteCourse.GetWorldObstacles(true)
 		for _, r in ipairs(RouteCourse.Reefs) do
 			if hasMW and r.Kind == "Island" then
 				continue
@@ -184,31 +189,27 @@ if minimapVp and minimapWorld then
 			p.Material = Enum.Material.SmoothPlastic
 			p.Parent = minimapWorld
 		end
-		if not hasMW and RouteCourse.WorldCircleObstacles then
-			for _, obs in ipairs(RouteCourse.WorldCircleObstacles) do
-				local p = Instance.new("Part")
-				p.Anchored = true
-				p.Shape = Enum.PartType.Cylinder
-				p.Size = Vector3.new(20, obs.Radius * 2, obs.Radius * 2)
-				p.CFrame = CFrame.new(obs.X, 6, obs.Z) * CFrame.Angles(0, 0, math.rad(90))
-				p.Color = if string.find(obs.Id, "Isl") or string.find(obs.Id, "Headland")
-					then Color3.fromRGB(84, 174, 88)
-					elseif string.find(obs.Id, "Cliff") or string.find(obs.Id, "Arch") then Color3.fromRGB(112, 124, 142)
-					else Color3.fromRGB(196, 152, 92)
-				p.Material = Enum.Material.SmoothPlastic
-				p.Parent = minimapWorld
-			end
+		for _, obs in ipairs(worldCircles) do
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.Shape = Enum.PartType.Cylinder
+			p.Size = Vector3.new(20, obs.Radius * 2, obs.Radius * 2)
+			p.CFrame = CFrame.new(obs.X, 6, obs.Z) * CFrame.Angles(0, 0, math.rad(90))
+			p.Color = if string.find(obs.Id, "Isl") or string.find(obs.Id, "Shore") or string.find(obs.Id, "Grass")
+				then Color3.fromRGB(84, 174, 88)
+				elseif string.find(obs.Id, "Cliff") or string.find(obs.Id, "Pillar") or string.find(obs.Id, "Butt") then Color3.fromRGB(112, 124, 142)
+				else Color3.fromRGB(196, 152, 92)
+			p.Material = Enum.Material.SmoothPlastic
+			p.Parent = minimapWorld
 		end
-		if not hasMW and RouteCourse.WorldBoxObstacles then
-			for _, box in ipairs(RouteCourse.WorldBoxObstacles) do
-				local p = Instance.new("Part")
-				p.Anchored = true
-				p.Size = Vector3.new(box.MaxX - box.MinX, 16, box.MaxZ - box.MinZ)
-				p.Position = Vector3.new((box.MinX + box.MaxX) * 0.5, 6, (box.MinZ + box.MaxZ) * 0.5)
-				p.Color = if string.find(box.Id, "Wharf") then Color3.fromRGB(172, 118, 64) else Color3.fromRGB(124, 134, 148)
-				p.Material = Enum.Material.SmoothPlastic
-				p.Parent = minimapWorld
-			end
+		for _, box in ipairs(worldBoxes) do
+			local p = Instance.new("Part")
+			p.Anchored = true
+			p.Size = Vector3.new(box.MaxX - box.MinX, 16, box.MaxZ - box.MinZ)
+			p.Position = Vector3.new((box.MinX + box.MaxX) * 0.5, 6, (box.MinZ + box.MaxZ) * 0.5)
+			p.Color = if string.find(box.Id, "Wharf") then Color3.fromRGB(172, 118, 64) else Color3.fromRGB(124, 134, 148)
+			p.Material = Enum.Material.SmoothPlastic
+			p.Parent = minimapWorld
 		end
 
 		local count = 0

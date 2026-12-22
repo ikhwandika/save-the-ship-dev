@@ -178,6 +178,10 @@ function NavigationService.Init(remotesFolder: Folder)
 		return re
 	end
 
+	local HttpService = game:GetService("HttpService")
+	local wc, wb = RouteCourse.GetWorldObstacles(true)
+	ReplicatedStorage:SetAttribute("VS08_WorldObstaclesJson", HttpService:JSONEncode({ C = wc, B = wb }))
+
 	local helmRemote = ensureRemote("VS02_HelmInput")
 	local leaveRemote = ensureRemote("VS08_LeaveHelm")
 	_hornRemote = ensureRemote("VS08_ShipHorn")

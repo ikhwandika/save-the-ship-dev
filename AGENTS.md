@@ -6,7 +6,7 @@
 
 ## Non-Negotiable Rules
 
-1. **Active Execution Authority:** Track 1 (`VS-01..VS-10` Steps 0–6) is implemented and synced on `main`. All Track 2 Soft Launch v1.0 work follows [`docs/roadmap/FINAL_EXECUTION_BLUEPRINT_V1_2.md`](docs/roadmap/FINAL_EXECUTION_BLUEPRINT_V1_2.md) and explicit Owner step approvals.
+1. **Active Execution Authority:** Track 1 & Track 2 Soft Launch v1.0 (`Steps 0–9.8B` + `f18c8c5` / `ba1400a`) are **CODE COMPLETE & AUDIT-HARDENED (`0 P0 / 0 P1`)** on `main`. All remaining Soft Launch gates follow [`docs/roadmap/FINAL_EXECUTION_BLUEPRINT_V1_2.md`](docs/roadmap/FINAL_EXECUTION_BLUEPRINT_V1_2.md) and explicit Owner approvals.
 2. **Owner is final authority.** All 48 `GDI-L1-Q01..GDI-L5-Q08` decisions are `LOCKED`. Any change to a locked decision requires a formal Owner Change Request (`AI_GOVERNANCE.md §6`).
 3. **Archive Firewall:** All files in `docs/archive/` are `SUPERSEDED — HISTORICAL DECISION — NOT ACTIVE DESIGN AUTHORITY`. Never import legacy `SYS-01` assumptions into active work.
 4. **Reference Repo Isolation:** `ikhwandika/dont-wake-the-baby-dev` is **STRICTLY READ-ONLY**. Never modify, branch, commit, PR, or copy game code/assets from it.

@@ -3,7 +3,12 @@
 **Project:** *Save The Ship!* (`ikhwandika/save-the-ship-dev`)  
 **Consensus Authors:** Gemini × Antigravity (Game Designer, Project Manager & Game Director — Verified against Live Studio `86179772544852` & `138030655940625` + Git branch `fix/minigame-and-worldmap-visibility` @ `2c36aca`)  
 **Division of Production:** Owner handles manual Roblox Studio map rebuilds (`MaritimeWorld` & `Lobby`); **Antigravity** executes Luau/Rojo engineering, live Studio wiring, and **3D Blender asset rebuilds via `blenderskill`**.  
-**Status:** **STEPS 0–9.8B CODE COMPLETE & AUDIT-HARDENED (`0 P0 / 0 P1`)** — Ready for Owner Go-Live QA (PROD Group Universe, Creator Hub IDs, Final Map Rebuild & Staging `ProcessReceipt` QA).
+**Status:** **STEPS 0–9.8B CODE COMPLETE & AUDIT-HARDENED (`0 P0 / 0 P1` — `main` @ `f18c8c5` / `ba1400a`)**  
+**Post-Audit Hardening & Live Asset State:**
+- **Navigation & Physical Pacing (`526e32e`, `f18c8c5`):** 2D OBB world obstacle hitboxes + tightened 3-circle ship capsule (`Bow 14 / Mid 20 / Stern 17`, `reef 0.92×`); invisible Wear-and-Tear & bare Superstorm breach removed (100% physical/systemic damage).
+- **Live Kraken & Animations (`ba1400a`):** `AbyssalKrakenFull` imported in Gameplay (`T_Kraken_Skin_Color` `rbxassetid://95780817987259`, 1 `SurfaceAppearance`, `CanCollide=false`, legacy Head/Tentacle removed) + 6 cloud animations published (`80431761871729`, `81000346223808`, `107768566011251`, `90969092265742`, `112760893040167`, `126838509925976`).
+- **QA Gates:** `58/58` `.luau` full-codebase audit (`0 P0 / 0 P1`); Gameplay Experience Inspector `CONDITIONAL PASS 93/100`.
+- **Remaining Owner-Only Blockers:** Save Gameplay & Lobby (`TextChatService.ChatVersion = TextChatService`), manual rebuild of `MaritimeWorld` & `ShipFacade_Mayday`, Experience Transfer to Roblox Group (+ grant 6 Animation IDs in *Permissions → Assets*), and 5 Creator Hub product IDs (`3` Gamepasses + `2` DevProducts).
 
 ## 0. Step 0 — Rojo Hygiene & Studio Cleanup Gate (Mandatory Pre-`VS-10A`)
 

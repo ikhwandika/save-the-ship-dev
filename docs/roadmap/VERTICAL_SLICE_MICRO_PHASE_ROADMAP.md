@@ -1,7 +1,7 @@
 # SAVE THE SHIP! — Vertical Slice Micro-Phase Roadmap
 
-**Status:** `TRACK 1 COMPLETE (VS-01..VS-10 STEPS 0–6 IMPLEMENTED) — PENDING OWNER CLOUD QA FOR VS-10 GO`  
-**GAME IMPLEMENTATION:** `AUTHORIZED — ACTIVE BLUEPRINT: FINAL_EXECUTION_BLUEPRINT_V1_2.md`  
+**Status:** `CODE COMPLETE & AUDIT-HARDENED (STEPS 0–9.8B, 0 P0 / 0 P1) — OWNER REBUILD & GROUP TRANSFER GATE`  
+**GAME IMPLEMENTATION:** `CODE COMPLETE — ACTIVE BLUEPRINT: FINAL_EXECUTION_BLUEPRINT_V1_2.md`  
 **Governance:** Follows the **12-Rule Micro-Scope Protocol** ([`AI_GOVERNANCE.md §4`](../governance/AI_GOVERNANCE.md)) — 1 primary deliverable per phase, explicit in/out scope, observable QA, and **STOP** gate requiring Owner GO before the next phase.  
 **Polish-As-You-Go Rule (`CR-02`):** Every micro-phase MUST deliver full production polish immediately when built (UI/UX under [`UI_UX_STYLE_GUIDE.md`](../design/UI_UX_STYLE_GUIDE.md), 3D props/tools, animations, VFX, and SFX).  
 **Execution Topology (`ADR-002` & `PlaceConfig`):** `VS-01`..`VS-08` run in Gameplay (`SaveTheShip_Permainan`, `86179772544852`), and `VS-09`..`VS-10B` wire the Unified Social Dock Lobby (`Selamatkan Kapal`, `138030655940625`, `Berth_1..4` via `DockMatchmakingService.luau` — replacing legacy `LobbyPartyService`) with `PlaceConfig.luau` auto-detecting `game.GameId`.
@@ -11,7 +11,7 @@
 ## Track 1 Completion Summary (`VS-01` .. `VS-10`)
 
 - **`VS-01` .. `VS-09`:** `IMPLEMENTED & SYNCED` on `main` (Unified 4-berth Lobby `DockMatchmakingService`, Gameplay `Standard 6,800` studs, multi-segment `CorridorBounds`, `CollisionProxy`, Hybrid `LightingPresets`, `Markers`, `$ignoreUnknownInstances = false` on 4 Git-owned leaf folders).
-- **`VS-10` (Steps 0–6) & Soft Launch Wave 1 (Steps 7–9):** `CODE COMPLETE` — DataStore `STS_PlayerProfile_v1`, 6-Item Mini Coin Shop (`6,730 Coins`), EN/ID Lobby, 5-Step Funnel, and 5-Product Monetization + Single-Handler `ProcessReceipt` implemented and Studio-verified. Pending Owner PROD Universe/IDs & DEV Staging `ProcessReceipt` QA.
+- **`VS-10` (Steps 0–6) & Soft Launch Wave 1 (Steps 7–9.8B + `f18c8c5` / `ba1400a`):** `CODE COMPLETE & AUDIT-HARDENED (0 P0 / 0 P1)` — DataStore `STS_PlayerProfile_v1` (atomic `ProcessReceipt`), 6-Item Mini Coin Shop (`6,730 Coins`), EN/ID Lobby, 5-Step Funnel, 5-Product Monetization, 2D OBB obstacle hitboxes (`Bow 14 / Mid 20 / Stern 17`), 100% physical/systemic crisis causes, `AbyssalKrakenFull` + 6 published cloud AnimationIds, and Gameplay Experience Inspector `CONDITIONAL PASS 93/100`. Pending Owner Studio saves (`TextChatService`), manual map rebuild, Group transfer (+ 6 anim permissions), & 5 Creator Hub IDs.
 
 ---
 

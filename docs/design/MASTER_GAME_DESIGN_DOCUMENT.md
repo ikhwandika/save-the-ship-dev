@@ -2,7 +2,7 @@
 
 **Status:** `DESIGN APPROVED (48/48 GDI LOCKED) — PRE-PRODUCTION`  
 **GAME IMPLEMENTATION:** `NOT AUTHORIZED`  
-**Concept Source:** [`INITIAL_GAME_CONCEPT_v0.1.md`](INITIAL_GAME_CONCEPT_v0.1.md)  
+**Concept Source (Archived):** [`INITIAL_GAME_CONCEPT_v0.1.md`](../archive/pre-soft-launch/INITIAL_GAME_CONCEPT_v0.1.md)  
 **Decision Authority:** [`DESIGN_DECISION_REGISTER.md`](../registers/DESIGN_DECISION_REGISTER.md) (`GDI-L1-Q01` .. `GDI-L5-Q08`)  
 **Growth & LiveOps Companion:** [`GROWTH_AND_LIVEOPS_STRATEGY.md`](GROWTH_AND_LIVEOPS_STRATEGY.md)
 

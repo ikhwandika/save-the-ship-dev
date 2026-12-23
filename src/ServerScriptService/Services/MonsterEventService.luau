@@ -186,9 +186,9 @@ local function attachAbyssalHighlightAndLights(model: Model, isHead: boolean)
 	local hl = Instance.new("Highlight")
 	hl.Name = "AbyssalRim"
 	hl.FillColor = if isHead then Color3.fromRGB(38, 18, 28) else Color3.fromRGB(22, 42, 56)
-	hl.FillTransparency = 0.82
+	hl.FillTransparency = 0.95
 	hl.OutlineColor = if isHead then Color3.fromRGB(255, 88, 52) else Color3.fromRGB(110, 195, 225)
-	hl.OutlineTransparency = 0.30
+	hl.OutlineTransparency = 0.55
 	hl.DepthMode = Enum.HighlightDepthMode.Occluded
 	hl.Parent = model
 

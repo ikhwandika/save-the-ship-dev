@@ -31,12 +31,21 @@ type TentacleState = {
 	ZAnchor: number,
 }
 
+type HitboxProxyEntry = {
+	Part: BasePart,
+	Bone: Bone?,
+	BoneName: string,
+	FallbackLocal: CFrame,
+}
+
 type KrakenBossState = {
 	Id: string,
 	Side: number, -- -1 port, +1 starboard
+	IsFullBody: boolean?,
 	HeadModel: Model,
 	HeadBaseLocal: CFrame,
 	Tentacles: { TentacleState },
+	HitboxProxies: { HitboxProxyEntry }?,
 	HP: number,
 	MaxHP: number,
 	Phase: number, -- 1 = Tentacle Siege, 2 = Abyssal Enrage
@@ -273,6 +282,166 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 			end
 		end
 		_boss = nil
+	end
+
+	local fullTpl = getVS06Asset("AbyssalKrakenFull")
+	if fullTpl then
+		local folder = getMonsterFolder()
+		_nextId += 1
+		local id = "AbyssalKraken_" .. tostring(_nextId)
+		local side = if math.random() < 0.5 then -1 else 1
+		-- FullBody rig is authored on Starboard (+X); mirror across Z/X for Port (-1)
+		local sideRot = if side > 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
+		local headBase = sideRot
+
+		local fullModel = fullTpl:Clone()
+		fullModel.Name = id .. "_FullBody"
+		fullModel:SetAttribute("VS06_MonsterId", id)
+
+		-- Configure visual MeshParts per Roblox Mobile Budget (CanCollide=false, Box, CanQuery=false)
+		for _, desc in ipairs(fullModel:GetDescendants()) do
+			if desc:IsA("MeshPart") then
+				desc.CanCollide = false
+				desc.CanQuery = false
+				desc.CanTouch = false
+				desc.Anchored = false
+				pcall(function()
+					desc.CollisionFidelity = Enum.CollisionFidelity.Box
+				end)
+				if desc.Name:find("Eye") and not desc:FindFirstChildOfClass("PointLight") then
+					local pl = Instance.new("PointLight")
+					pl.Name = "AbyssalEyeLight"
+					pl.Color = Color3.fromRGB(255, 110, 45)
+					pl.Brightness = 3.0
+					pl.Range = 36
+					pl.Parent = desc
+				end
+			elseif desc:IsA("BasePart") then
+				desc.CanCollide = false
+				desc.CanQuery = false
+				desc.Anchored = (desc == fullModel.PrimaryPart or desc.Name == "PivotRoot")
+			end
+		end
+
+		if not fullModel.PrimaryPart then
+			local pr = fullModel:FindFirstChild("PivotRoot")
+			if pr and pr:IsA("BasePart") then
+				fullModel.PrimaryPart = pr
+			else
+				local anyPart = fullModel:FindFirstChildWhichIsA("BasePart")
+				if anyPart then
+					fullModel.PrimaryPart = anyPart
+				end
+			end
+		end
+		if fullModel.PrimaryPart then
+			fullModel.PrimaryPart.Anchored = true
+			attachWaterSplash(fullModel.PrimaryPart, 26)
+		end
+
+		local animCtrl = fullModel:FindFirstChildOfClass("AnimationController")
+		if not animCtrl then
+			animCtrl = Instance.new("AnimationController")
+			animCtrl.Name = "AnimationController"
+			animCtrl.Parent = fullModel
+		end
+		if not animCtrl:FindFirstChildOfClass("Animator") then
+			local animator = Instance.new("Animator")
+			animator.Parent = animCtrl
+		end
+
+		attachAbyssalHighlightAndLights(fullModel, true)
+		fullModel.Parent = folder
+		fullModel:PivotTo(root.CFrame * headBase * CFrame.new(0, -24, 0))
+
+		-- Build 6 bone-tracked invisible Hitbox Proxy Parts
+		local boneByName: { [string]: Bone } = {}
+		for _, desc in ipairs(fullModel:GetDescendants()) do
+			if desc:IsA("Bone") then
+				boneByName[desc.Name] = desc
+			end
+		end
+
+		local proxyFolder = Instance.new("Folder")
+		proxyFolder.Name = "HitboxProxies"
+		proxyFolder.Parent = fullModel
+
+		local proxySpecs = {
+			{ Name = "Hitbox_Head", Bone = "Head", Size = Vector3.new(20, 20, 22), Fallback = Vector3.new(40, 22, -26) },
+			{ Name = "Hitbox_Mantle", Bone = "Mantle_Mid", Size = Vector3.new(22, 24, 22), Fallback = Vector3.new(46, 40, -24) },
+			{ Name = "Hitbox_Tentacle_BowStbd", Bone = "Tentacle_BowStbd_4", Size = Vector3.new(10, 14, 14), Fallback = Vector3.new(21, 27, -48) },
+			{ Name = "Hitbox_Tentacle_BowPort", Bone = "Tentacle_BowPort_4", Size = Vector3.new(10, 14, 14), Fallback = Vector3.new(-22, 8, -68) },
+			{ Name = "Hitbox_Tentacle_MidStbd", Bone = "Tentacle_MidStbd_4", Size = Vector3.new(10, 14, 14), Fallback = Vector3.new(30, 20, 4) },
+			{ Name = "Hitbox_Tentacle_SternStbd", Bone = "Tentacle_SternStbd_4", Size = Vector3.new(10, 14, 14), Fallback = Vector3.new(29, 25, 44) },
+		}
+		local proxies: { HitboxProxyEntry } = {}
+		for _, spec in ipairs(proxySpecs) do
+			local p = Instance.new("Part")
+			p.Name = spec.Name
+			p.Size = spec.Size
+			p.Transparency = 1
+			p.CanCollide = false
+			p.CanQuery = true
+			p.CanTouch = false
+			p.Anchored = true
+			p:SetAttribute("VS06_MonsterId", id)
+			p.Parent = proxyFolder
+			table.insert(proxies, {
+				Part = p,
+				Bone = boneByName[spec.Bone],
+				BoneName = spec.Bone,
+				FallbackLocal = CFrame.new(spec.Fallback),
+			})
+		end
+
+		local tentacles: { TentacleState } = {}
+		for _, zAnchor in ipairs({ -44, 28 }) do
+			table.insert(tentacles, {
+				Model = fullModel,
+				BaseLocal = headBase,
+				SlamTargetLocal = Vector3.new(side * 12, UPPER_DECK_LOCAL_Y, zAnchor),
+				SlamState = "Idle",
+				SlamElapsed = 0,
+				SlamInterruptHits = 0,
+				ZAnchor = zAnchor,
+			})
+		end
+
+		local pCount = math.max(1, #Players:GetPlayers())
+		local totalHP = DifficultyConfig.GetKrakenTotalHP(preset, pCount)
+
+		_boss = {
+			Id = id,
+			Side = side,
+			IsFullBody = true,
+			HeadModel = fullModel,
+			HeadBaseLocal = headBase,
+			Tentacles = tentacles,
+			HitboxProxies = proxies,
+			HP = totalHP,
+			MaxHP = totalHP,
+			Phase = 1,
+			RiseProgress = 0,
+			Sinking = false,
+			SinkProgress = 0,
+			SlamCooldown = 3.8,
+			NextTentacleIdx = 1,
+			InkCooldown = 4.0,
+			InkEmitterPart = nil,
+			HitFlashUntil = 0,
+		}
+
+		broadcastBossState(_boss)
+		if _alertRemote then
+			_alertRemote:FireAllClients({ Action = "Weather", Mode = "AbyssalBoss" })
+			_alertRemote:FireAllClients({
+				Action = "Banner",
+				Kind = "Kraken",
+				Text = "THE ABYSSAL KRAKEN RISES! FIRE [2]!",
+				Duration = 4.2,
+			})
+		end
+		return true
 	end
 
 	local headTpl = getVS06Asset("AbyssalKrakenHead")
@@ -568,15 +737,19 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 			if b.HeadModel.Parent then
 				b.HeadModel:PivotTo(root.CFrame * b.HeadBaseLocal * CFrame.new(0, sinkY, 0) * CFrame.Angles(thrash, 0, thrash))
 			end
-			for _, t in ipairs(b.Tentacles) do
-				if t.Model.Parent then
-					t.Model:PivotTo(root.CFrame * t.BaseLocal * CFrame.new(0, sinkY, 0) * CFrame.Angles(-thrash, 0, thrash))
+			if not b.IsFullBody then
+				for _, t in ipairs(b.Tentacles) do
+					if t.Model.Parent then
+						t.Model:PivotTo(root.CFrame * t.BaseLocal * CFrame.new(0, sinkY, 0) * CFrame.Angles(-thrash, 0, thrash))
+					end
 				end
 			end
 			if b.SinkProgress >= 1.0 then
 				if b.HeadModel.Parent then b.HeadModel:Destroy() end
-				for _, t in ipairs(b.Tentacles) do
-					if t.Model.Parent then t.Model:Destroy() end
+				if not b.IsFullBody then
+					for _, t in ipairs(b.Tentacles) do
+						if t.Model.Parent then t.Model:Destroy() end
+					end
 				end
 				_boss = nil
 			end
@@ -590,16 +763,26 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 			local phaseAmp = if b.Phase >= 2 then 1.45 else 1.0
 			local hitRecoil = if now < b.HitFlashUntil then -1.2 else 0
 
-			-- Animate Head bobbing & menacing tilt in ocean
-			local headBob = math.sin(now * 1.8 * phaseAmp) * 1.4
-			local headTilt = math.sin(now * 1.1) * 0.08
+			-- Animate Head bobbing & menacing tilt in ocean (or 1:1 ship-locked FullBody)
+			local headBob = if b.IsFullBody then math.sin(now * 1.4 * phaseAmp) * 0.35 else math.sin(now * 1.8 * phaseAmp) * 1.4
+			local headTilt = if b.IsFullBody then 0 else math.sin(now * 1.1) * 0.08
 			if b.HeadModel.Parent then
-				b.HeadModel:PivotTo(
-					root.CFrame
-						* b.HeadBaseLocal
-						* CFrame.new(0, riseY + headBob, hitRecoil)
-						* CFrame.Angles(headTilt, math.sin(now * 0.7) * 0.1, 0)
-				)
+				local bodyCFrame = if b.IsFullBody
+					then (root.CFrame * b.HeadBaseLocal * CFrame.new(0, riseY + headBob, hitRecoil * 0.35))
+					else (root.CFrame * b.HeadBaseLocal * CFrame.new(0, riseY + headBob, hitRecoil) * CFrame.Angles(headTilt, math.sin(now * 0.7) * 0.1, 0))
+				b.HeadModel:PivotTo(bodyCFrame)
+			end
+			if b.IsFullBody and b.HitboxProxies then
+				local pivotCf = if b.HeadModel.PrimaryPart then b.HeadModel.PrimaryPart.CFrame else b.HeadModel:GetPivot()
+				for _, px in ipairs(b.HitboxProxies) do
+					if px.Part.Parent then
+						if px.Bone and px.Bone.Parent then
+							px.Part.CFrame = px.Bone.TransformedWorldCFrame
+						else
+							px.Part.CFrame = pivotCf * px.FallbackLocal
+						end
+					end
+				end
 			end
 
 			-- Alternate Telegraphed Tentacle Slams once risen
@@ -689,12 +872,14 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 						end
 					end
 
-					t.Model:PivotTo(
-						root.CFrame
-							* t.BaseLocal
-							* CFrame.new(0, riseY + extraY, 0)
-							* CFrame.Angles(pitch, 0, math.sin(now * 2.4 + phaseOff) * 0.08)
-					)
+					if not b.IsFullBody then
+						t.Model:PivotTo(
+							root.CFrame
+								* t.BaseLocal
+								* CFrame.new(0, riseY + extraY, 0)
+								* CFrame.Angles(pitch, 0, math.sin(now * 2.4 + phaseOff) * 0.08)
+						)
+					end
 				end
 			end
 		end

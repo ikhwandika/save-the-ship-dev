@@ -1,7 +1,10 @@
 --!strict
--- LobbyClient (VS-09): Clean RoomHUD (only visible inside transparent ZoneBox),
--- Captain controls (Difficulty, MaxPlayers 1-6, Invite, Depart Now), StatusToast,
--- InviteToast, RejoinBanner, Group/Code modal, and Roles modal.
+-- LobbyClient (VS-10B Unified Lobby):
+--   * Registers VS09_LobbyHUD with UIManager (DeviceSafeInsets + 1920x1080 UIScale).
+--   * Nautical Chunky Stud micro-motion (hover scale, press squash, pop-in).
+--   * Unified Berth RoomPanel (PUBLIC / LOCK PARTY, MaxPlayers 2-6, Invite, Depart, Leave).
+--   * HUD Shortcuts: SMART QUICK PLAY & SOLO CHALLENGE confirmation modal.
+--   * Separated StatusToast vs RejoinBanner (+ Dismiss) & Stand prompts.
 
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -12,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -28,15 +32,27 @@ if not (hudInst and hudInst:IsA("ScreenGui")) then
 	return
 end
 local hud = hudInst
+hud.IgnoreGuiInset = false
+UIManager.RegisterScreenGui(hud)
+
 local roomPanel = hud:WaitForChild("RoomPanel") :: Frame
 local roomScale = roomPanel:FindFirstChildOfClass("UIScale") :: UIScale?
 local roomTitle = roomPanel:WaitForChild("RoomTitle") :: TextLabel
 local membersLbl = roomPanel:WaitForChild("MembersList") :: TextLabel
+local lockBtn = roomPanel:WaitForChild("Btn_LockParty") :: TextButton
 local diffBtn = roomPanel:WaitForChild("Btn_Difficulty") :: TextButton
 local maxBtn = roomPanel:WaitForChild("Btn_MaxPlayers") :: TextButton
 local inviteBtn = roomPanel:WaitForChild("Btn_Invite") :: TextButton
 local departBtn = roomPanel:WaitForChild("Btn_DepartNow") :: TextButton
 local leaveBtn = roomPanel:WaitForChild("Btn_Leave") :: TextButton
+
+local shortcuts = hud:WaitForChild("LobbyShortcuts") :: Frame
+local quickPlayBtn = shortcuts:WaitForChild("Btn_QuickPlay") :: TextButton
+local soloShortcutBtn = shortcuts:WaitForChild("Btn_SoloChallenge") :: TextButton
+
+local soloModal = hud:WaitForChild("SoloConfirmModal") :: Frame
+local confirmSoloBtn = soloModal:WaitForChild("Btn_ConfirmSolo") :: TextButton
+local cancelSoloBtn = soloModal:WaitForChild("Btn_CancelSolo") :: TextButton
 
 local statusToast = hud:WaitForChild("StatusToast") :: Frame
 local statusText = statusToast:WaitForChild("StatusText") :: TextLabel
@@ -48,6 +64,7 @@ local invDecline = invToast:WaitForChild("Btn_Decline") :: TextButton
 
 local rejoinBanner = hud:WaitForChild("RejoinBanner") :: Frame
 local rejoinBtn = rejoinBanner:WaitForChild("Btn_Rejoin") :: TextButton
+local dismissRejoinBtn = rejoinBanner:WaitForChild("Btn_Dismiss") :: TextButton
 
 local codeModal = hud:WaitForChild("CodeModal") :: Frame
 local codeInput = codeModal:WaitForChild("CodeInput") :: TextBox
@@ -64,20 +81,86 @@ local invCloseBtn = invModal:WaitForChild("Btn_CloseInvite") :: TextButton
 local rolesModal = hud:WaitForChild("RolesModal") :: Frame
 local rolesCloseBtn = rolesModal:WaitForChild("Btn_CloseRoles") :: TextButton
 
+local GOLD_COLOR = Color3.fromRGB(240, 170, 20)
+local GREEN_COLOR = Color3.fromRGB(46, 174, 96)
+local OUTLINE_COLOR = Color3.fromRGB(18, 18, 18)
+
 local currentDiffIdx = 1
 local currentMaxPlayers = PlaceConfig.MaxPartySize
-local currentKind = "Solo"
+local currentKind = "QuickJoin"
+local isLocked = false
 local isCaptain = true
 local pendingInvite = false
+local toastToken = 0
+
+local function bindStudMotion(btn: TextButton)
+	local sc = btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", btn)
+	btn.MouseEnter:Connect(function()
+		if GuiService.ReducedMotionEnabled or not btn.Active then return end
+		TweenService:Create(sc, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.04 }):Play()
+	end)
+	btn.MouseLeave:Connect(function()
+		TweenService:Create(sc, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end)
+	btn.MouseButton1Down:Connect(function()
+		if GuiService.ReducedMotionEnabled or not btn.Active then return end
+		TweenService:Create(sc, TweenInfo.new(0.06, Enum.EasingStyle.Quad), { Scale = 0.94 }):Play()
+	end)
+	btn.MouseButton1Up:Connect(function()
+		if GuiService.ReducedMotionEnabled then
+			sc.Scale = 1
+			return
+		end
+		TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end)
+end
+
+for _, b in ipairs({
+	lockBtn, diffBtn, maxBtn, inviteBtn, departBtn, leaveBtn,
+	quickPlayBtn, soloShortcutBtn, confirmSoloBtn, cancelSoloBtn,
+	invAccept, invDecline, rejoinBtn, dismissRejoinBtn,
+	codeVerify, codeSubmit, codeClose, invFriendsBtn, invCloseBtn, rolesCloseBtn,
+}) do
+	bindStudMotion(b)
+end
 
 local function popShow(frame: Frame, sc: UIScale?)
 	local wasVisible = frame.Visible
 	frame.Visible = true
 	if not wasVisible and sc and not GuiService.ReducedMotionEnabled then
-		sc.Scale = 0.84
-		TweenService:Create(sc, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		sc.Scale = 0.86
+		TweenService:Create(sc, TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	elseif sc then
 		sc.Scale = 1
+	end
+end
+
+UIManager.RegisterModal("CodeModal", function() codeModal.Visible = false end)
+UIManager.RegisterModal("CrewInviteModal", function() invModal.Visible = false end)
+UIManager.RegisterModal("RolesModal", function() rolesModal.Visible = false end)
+UIManager.RegisterModal("SoloConfirmModal", function() soloModal.Visible = false end)
+
+local function openModal(id: string, frame: Frame)
+	UIManager.NotifyModalOpened(id)
+	popShow(frame, frame:FindFirstChildOfClass("UIScale"))
+end
+
+local function closeModal(id: string, frame: Frame)
+	frame.Visible = false
+	UIManager.NotifyModalClosed(id)
+end
+
+local function showToast(msg: string, duration: number?)
+	toastToken += 1
+	local tok = toastToken
+	statusToast.Visible = true
+	statusText.Text = msg
+	if duration then
+		task.delay(duration, function()
+			if toastToken == tok then
+				statusToast.Visible = false
+			end
+		end)
 	end
 end
 
@@ -104,7 +187,7 @@ local function rebuildInviteList()
 
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.fromOffset(72, 26); btn.Position = UDim2.new(1, -78, 0, 4)
-			btn.BackgroundColor3 = Color3.fromRGB(46, 174, 96); btn.BorderSizePixel = 0
+			btn.BackgroundColor3 = GREEN_COLOR; btn.BorderSizePixel = 0
 			btn.Font = Enum.Font.FredokaOne; btn.TextSize = 12; btn.TextColor3 = Color3.new(1, 1, 1)
 			btn.Text = "INVITE"
 			local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 6); bc.Parent = btn
@@ -129,6 +212,11 @@ local function rebuildInviteList()
 	end
 end
 
+lockBtn.Activated:Connect(function()
+	if not isCaptain or currentKind == "Solo" then return end
+	queueRemote:FireServer({ Action = "ToggleLock" })
+end)
+
 diffBtn.Activated:Connect(function()
 	if not isCaptain then return end
 	currentDiffIdx = (currentDiffIdx % #PlaceConfig.Difficulties) + 1
@@ -137,15 +225,20 @@ diffBtn.Activated:Connect(function()
 end)
 
 maxBtn.Activated:Connect(function()
-	if not isCaptain or currentKind ~= "Party" then return end
-	local nextMax = (currentMaxPlayers % PlaceConfig.MaxPartySize) + 1
+	if not isCaptain or not isLocked or currentKind == "Solo" then return end
+	local nextMax = currentMaxPlayers + 1
+	if nextMax > PlaceConfig.MaxPartySize then nextMax = 2 end
 	queueRemote:FireServer({ Action = "SetMaxPlayers", MaxPlayers = nextMax })
 end)
 
 inviteBtn.Activated:Connect(function()
-	if not isCaptain or currentKind ~= "Party" then return end
+	if not isCaptain or not isLocked or currentKind == "Solo" then return end
 	rebuildInviteList()
-	invModal.Visible = not invModal.Visible
+	if invModal.Visible then
+		closeModal("CrewInviteModal", invModal)
+	else
+		openModal("CrewInviteModal", invModal)
+	end
 end)
 
 invFriendsBtn.Activated:Connect(function()
@@ -154,9 +247,7 @@ invFriendsBtn.Activated:Connect(function()
 	end)
 end)
 
-invCloseBtn.Activated:Connect(function()
-	invModal.Visible = false
-end)
+invCloseBtn.Activated:Connect(function() closeModal("CrewInviteModal", invModal) end)
 
 departBtn.Activated:Connect(function()
 	if isCaptain then
@@ -166,6 +257,23 @@ end)
 
 leaveBtn.Activated:Connect(function()
 	queueRemote:FireServer({ Action = "Leave" })
+end)
+
+quickPlayBtn.Activated:Connect(function()
+	queueRemote:FireServer({ Action = "SmartQuickPlay" })
+end)
+
+soloShortcutBtn.Activated:Connect(function()
+	openModal("SoloConfirmModal", soloModal)
+end)
+
+confirmSoloBtn.Activated:Connect(function()
+	closeModal("SoloConfirmModal", soloModal)
+	queueRemote:FireServer({ Action = "StartSolo" })
+end)
+
+cancelSoloBtn.Activated:Connect(function()
+	closeModal("SoloConfirmModal", soloModal)
 end)
 
 invAccept.Activated:Connect(function()
@@ -186,29 +294,28 @@ rejoinBtn.Activated:Connect(function()
 	rejoinRemote:FireServer()
 end)
 
-codeVerify.Activated:Connect(function()
-	codeRemote:FireServer({ Action = "VerifyGroup" })
+dismissRejoinBtn.Activated:Connect(function()
+	rejoinBanner.Visible = false
 end)
 
-codeSubmit.Activated:Connect(function()
-	codeRemote:FireServer({ Action = "Redeem", Code = codeInput.Text })
-end)
-
-codeClose.Activated:Connect(function()
-	codeModal.Visible = false
-end)
-
-rolesCloseBtn.Activated:Connect(function()
-	rolesModal.Visible = false
-end)
+codeVerify.Activated:Connect(function() codeRemote:FireServer({ Action = "VerifyGroup" }) end)
+codeSubmit.Activated:Connect(function() codeRemote:FireServer({ Action = "Redeem", Code = codeInput.Text }) end)
+codeClose.Activated:Connect(function() closeModal("CodeModal", codeModal) end)
+rolesCloseBtn.Activated:Connect(function() closeModal("RolesModal", rolesModal) end)
 
 task.spawn(function()
 	local stands = Workspace:WaitForChild("LobbyStands", 10)
-	local htp = if stands then stands:FindFirstChild("Stand_HowToPlay") else nil
-	local pr = if htp then htp:FindFirstChildOfClass("ProximityPrompt") or htp:FindFirstChild("StandPrompt", true) :: ProximityPrompt? else nil
-	if pr and pr:IsA("ProximityPrompt") then
-		pr.Triggered:Connect(function()
-			rolesModal.Visible = true
+	if not stands then return end
+	local htp = stands:FindFirstChild("Stand_HowToPlay")
+	local htpPr = if htp then (htp:FindFirstChildOfClass("ProximityPrompt") or htp:FindFirstChild("StandPrompt", true)) :: ProximityPrompt? else nil
+	if htpPr and htpPr:IsA("ProximityPrompt") then
+		htpPr.Triggered:Connect(function() openModal("RolesModal", rolesModal) end)
+	end
+	local shop = stands:FindFirstChild("Stand_Shop")
+	local shopPr = if shop then (shop:FindFirstChildOfClass("ProximityPrompt") or shop:FindFirstChild("StandPrompt", true)) :: ProximityPrompt? else nil
+	if shopPr and shopPr:IsA("ProximityPrompt") then
+		shopPr.Triggered:Connect(function()
+			showToast("HARBOR SHOP OPENING IN SOFT LAUNCH!", 2.5)
 		end)
 	end
 end)
@@ -217,7 +324,7 @@ partyRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then return end
 	if payload.Action == "InviteReceived" then
 		pendingInvite = true
-		invText.Text = string.format("CAPTAIN %s INVITED YOU TO PARTY!", string.upper(tostring(payload.FromName or "CREW")))
+		invText.Text = string.format("CAPTAIN %s INVITED YOU TO %s!", string.upper(tostring(payload.FromName or "CREW")), tostring(payload.BerthId or "BERTH"))
 		invToast.Visible = true
 	end
 end)
@@ -227,12 +334,13 @@ queueRemote.OnClientEvent:Connect(function(payload)
 	if payload.Action == "RoomState" then
 		if not payload.Active then
 			roomPanel.Visible = false
-			invModal.Visible = false
+			closeModal("CrewInviteModal", invModal)
 			return
 		end
 		popShow(roomPanel, roomScale)
-		currentKind = tostring(payload.Kind or "Solo")
+		currentKind = tostring(payload.Kind or "QuickJoin")
 		isCaptain = (payload.IsCaptain == true)
+		isLocked = (payload.Locked == true)
 		currentMaxPlayers = tonumber(payload.MaxPlayers) or 6
 
 		local diff = tostring(payload.Difficulty or "Normal")
@@ -243,15 +351,19 @@ queueRemote.OnClientEvent:Connect(function(payload)
 			end
 		end
 
-		local title = tostring(payload.Title or "DEPART")
+		local title = tostring(payload.Title or "BERTH")
 		local count = tonumber(payload.Count) or 1
 		local cd = tonumber(payload.Countdown) or 0
 		if payload.Launching then
 			roomTitle.Text = string.format("%s • DEPARTING...", title)
 		elseif currentKind == "Solo" then
-			roomTitle.Text = string.format("SOLO 1/1 • DEPARTING IN %ds", cd)
+			roomTitle.Text = string.format("SOLO CHALLENGE • DEPARTING IN %ds", cd)
+		elseif isLocked then
+			roomTitle.Text = string.format("%s • 🔒 LOCKED (%d/%d)", title, count, currentMaxPlayers)
+		elseif cd > 0 then
+			roomTitle.Text = string.format("%s • PUBLIC (%d/%d) • %ds", title, count, currentMaxPlayers, cd)
 		else
-			roomTitle.Text = string.format("%s (%d/%d) • DEPARTING IN %ds", title, count, currentMaxPlayers, cd)
+			roomTitle.Text = string.format("%s • PUBLIC (%d/%d) • WAITING", title, count, currentMaxPlayers)
 		end
 
 		local lines = {}
@@ -262,23 +374,29 @@ queueRemote.OnClientEvent:Connect(function(payload)
 		end
 		membersLbl.Text = table.concat(lines, "   ")
 
+		lockBtn.Visible = (currentKind ~= "Solo")
+		lockBtn.Active = isCaptain and (isLocked or payload.CanLock == true)
+		if isLocked then
+			lockBtn.Text = "🔒 LOCKED"
+			lockBtn.BackgroundColor3 = GOLD_COLOR
+			lockBtn.TextColor3 = OUTLINE_COLOR
+		else
+			lockBtn.Text = "🔓 LOCK PARTY"
+			lockBtn.BackgroundColor3 = GREEN_COLOR
+			lockBtn.TextColor3 = Color3.new(1, 1, 1)
+		end
+
 		diffBtn.Text = "MODE: " .. string.upper(diff)
 		diffBtn.Active = isCaptain
-		maxBtn.Visible = (currentKind == "Party")
+		maxBtn.Visible = (currentKind ~= "Solo" and isLocked)
 		maxBtn.Text = string.format("MAX: %dP", currentMaxPlayers)
 		maxBtn.Active = isCaptain
-		inviteBtn.Visible = (currentKind == "Party" and isCaptain)
-		departBtn.Visible = (isCaptain and payload.Launching ~= true)
+		inviteBtn.Visible = (currentKind ~= "Solo" and isLocked and isCaptain)
+		departBtn.Visible = (isCaptain and payload.Launching ~= true and (currentKind == "Solo" or isLocked or count >= 2))
 		leaveBtn.Visible = (payload.Launching ~= true)
 
 	elseif payload.Action == "TeleportStatus" then
-		statusToast.Visible = true
-		statusText.Text = tostring(payload.Message or "BOARDING...")
-		if payload.Done then
-			task.delay(2.5, function()
-				statusToast.Visible = false
-			end)
-		end
+		showToast(tostring(payload.Message or "BOARDING..."), if payload.Done then 2.5 else nil)
 	end
 end)
 
@@ -292,8 +410,8 @@ codeRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then return end
 	if payload.Action == "OpenModal" then
 		codeStatus.TextColor3 = Color3.fromRGB(205, 224, 245)
-		codeStatus.Text = "Try: MAYDAY2026, SAILOR, KRAKEN"
-		codeModal.Visible = true
+		codeStatus.Text = "Enter a valid harbor code below."
+		openModal("CodeModal", codeModal)
 	elseif payload.Action == "Result" then
 		codeStatus.Text = tostring(payload.Message or "")
 		codeStatus.TextColor3 = if payload.Ok then Color3.fromRGB(92, 236, 134) else Color3.fromRGB(255, 110, 110)

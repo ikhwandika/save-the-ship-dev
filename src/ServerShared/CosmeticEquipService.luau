@@ -47,7 +47,7 @@ local function attachHat(player: Player, char: Model)
 		band.Name = "Band"
 		band.Size = Vector3.new(1.56, 0.16, 1.56)
 		band.Color = Color3.fromRGB(24, 52, 108)
-		band.CanCollide = false; band.CanQuery = false; band.Massless = true
+		band.CanCollide = false; band.CanQuery = false; band.CanTouch = false; band.Massless = true
 		band.CFrame = head.CFrame * CFrame.new(0, 0.45, 0)
 		band.Parent = model
 		local w = Instance.new("WeldConstraint"); w.Part0 = base; w.Part1 = band; w.Parent = band
@@ -63,7 +63,7 @@ local function attachHat(player: Player, char: Model)
 		trim.Name = "GoldTrim"
 		trim.Size = Vector3.new(2.26, 0.16, 1.3)
 		trim.Color = Color3.fromRGB(240, 170, 20)
-		trim.CanCollide = false; trim.CanQuery = false; trim.Massless = true
+		trim.CanCollide = false; trim.CanQuery = false; trim.CanTouch = false; trim.Massless = true
 		trim.CFrame = head.CFrame * CFrame.new(0, 0.44, 0)
 		trim.Parent = model
 		local w = Instance.new("WeldConstraint"); w.Part0 = base; w.Part1 = trim; w.Parent = trim

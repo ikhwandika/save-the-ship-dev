@@ -231,6 +231,9 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 		local myJob = game.JobId
 
 		for attempt = 1, #RETRY_DELAYS + 1 do
+			if not player.Parent then
+				break
+			end
 			local lockConflict = false
 			local ok, res = pcall(function()
 				return store:UpdateAsync(key, function(old)
@@ -260,6 +263,14 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 			end
 			break
 		end
+	end
+
+	if not player.Parent then
+		_profiles[uid] = loaded
+		saveProfile(uid, true)
+		_profiles[uid] = nil
+		_loading[uid] = nil
+		return loaded
 	end
 
 	_profiles[uid] = loaded

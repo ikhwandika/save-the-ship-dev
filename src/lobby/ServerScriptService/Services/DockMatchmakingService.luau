@@ -476,8 +476,14 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 
 	registerUnifiedBerths()
 
+	local _queueCooldown: { [Player]: number } = {}
+	local QUEUE_COOLDOWN_SEC = 0.4
+
 	_queueRemote.OnServerEvent:Connect(function(player: Player, payload: any)
 		if type(payload) ~= "table" then return end
+		local now = os.clock()
+		if (_queueCooldown[player] or 0) > now then return end
+		_queueCooldown[player] = now + QUEUE_COOLDOWN_SEC
 		local act = payload.Action
 
 		if act == "SmartQuickPlay" then
@@ -630,6 +636,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		_pendingInvites[p.UserId] = nil
 		_lastInviteAt[p] = nil
 		_lastRejoinAt[p] = nil
+		_queueCooldown[p] = nil
 		_leaveGraceUntil[p] = nil
 		removePlayerFromBerth(p, false)
 	end)

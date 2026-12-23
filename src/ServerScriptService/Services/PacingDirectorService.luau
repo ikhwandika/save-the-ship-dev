@@ -247,7 +247,6 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 				DisasterEventService.TriggerRogueWave(_preset)
 				DisasterEventService.TriggerLightningSquall()
 			end
-			HullFloodingService.SpawnBreach()
 		end
 	end
 
@@ -382,20 +381,17 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		end
 	end
 
-	-- Hybrid Wear-and-Tear Failsafe: keeps crew engaged on long clean-steering stretches!
-	if _preset.WearAndTearSec > 0 and progressPct >= 18 and techNow == 0 and activeThreats < maxThreats and not krakenActive then
+	-- Physical Encounter Failsafe: keeps crew engaged on long clean-steering stretches via visible world hazards (zero invisible damage!)
+	if _preset.WearAndTearSec > 0 and progressPct >= 18 and techNow == 0 and activeThreats < maxThreats and not majorActive then
 		if _sinceLastTechCrisis >= _preset.WearAndTearSec then
 			_sinceLastTechCrisis = 0.0
 			local roll = math.random()
-			if roll < 0.45 then
-				HullFloodingService.SpawnBreach()
-				fireBanner("Warning", "HULL STRAIN! A PLANK SPRUNG A LEAK!", 3.2)
-			elseif roll < 0.78 then
-				CrisisSystemsService.TriggerCrisis("Engine")
-				fireBanner("Warning", "ENGINE OVERWORKED! WRENCH NEEDED IN ENGINE ROOM!", 3.2)
+			if roll < 0.40 then
+				DisasterEventService.TriggerRogueWave(_preset)
+			elseif roll < 0.75 then
+				DisasterEventService.TriggerLightningSquall()
 			else
-				CrisisSystemsService.TriggerCrisis("Fire")
-				fireBanner("Warning", "ELECTRICAL SPARK IGNITED A FIRE!", 3.2)
+				MonsterEventService.SpawnCrabs(_preset)
 			end
 		end
 	end

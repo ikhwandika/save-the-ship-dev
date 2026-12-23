@@ -1,11 +1,17 @@
 # SAVE THE SHIP! — Vertical Slice Micro-Phase Roadmap
 
-**Status:** `PROPOSED FOR OWNER APPROVAL (GAMEPLAY-FIRST REORDER)`  
-**GAME IMPLEMENTATION:** `NOT AUTHORIZED`  
+**Status:** `TRACK 1 COMPLETE (VS-01..VS-10 STEPS 0–6 IMPLEMENTED) — PENDING OWNER CLOUD QA FOR VS-10 GO`  
+**GAME IMPLEMENTATION:** `AUTHORIZED — ACTIVE BLUEPRINT: FINAL_EXECUTION_BLUEPRINT_V1_2.md`  
 **Governance:** Follows the **12-Rule Micro-Scope Protocol** ([`AI_GOVERNANCE.md §4`](../governance/AI_GOVERNANCE.md)) — 1 primary deliverable per phase, explicit in/out scope, observable QA, and **STOP** gate requiring Owner GO before the next phase.  
-**Polish-As-You-Go Rule (`CR-02`):** Every micro-phase MUST deliver full production polish immediately when built (UI/UX under [`UI_UX_STYLE_GUIDE.md`](../design/UI_UX_STYLE_GUIDE.md), 3D props/tools, animations, VFX, and SFX) — polish may NOT be deferred to `VS-08`.  
-**10x Tactile Upgrade (`CR-06`):** `VS-05` upgrades to Hybrid 3D-First mini-games with side-angle repair camera tween, attached tool/hand repair animations, 5 non-generic mini-games (*Shrinking-Ring Nail Slam*, *Pressure Gauge Hold & Release*, *Live Voltage Breaker Flip*, *Valve Crank Momentum*, *Over-the-Shoulder 3D Foam Sweep*), light slapstick miss hazards, and upgraded 3D crisis visuals + 2 systemic combos (Electrical+Water zap, Fire spread). `VS-06` adds permanent 2-slot custom equipment (`[1]` Tool | `[2]` Blender Harpoon/Flare Launcher) + 3 non-technical Chaos Events (*Kraken Tentacle Grapple*, *Giant Crab Boarders*, *Lightning Squall + Rogue Wave*).  
-**Execution Topology (`ADR-002`):** `VS-01`..`VS-08` are built directly inside the **`SaveTheShip_Gameplay` Sub-Place** of the single Private Development Universe (using local *Studio Dev Start* bypass). **`VS-09`** builds the **Start Place (Social Dock Lobby)** and wires `TeleportService:ReserveServer` + `1-Tap Rematch` with zero migration rework.
+**Polish-As-You-Go Rule (`CR-02`):** Every micro-phase MUST deliver full production polish immediately when built (UI/UX under [`UI_UX_STYLE_GUIDE.md`](../design/UI_UX_STYLE_GUIDE.md), 3D props/tools, animations, VFX, and SFX).  
+**Execution Topology (`ADR-002` & `PlaceConfig`):** `VS-01`..`VS-08` run in Gameplay (`SaveTheShip_Permainan`, `86179772544852`), and `VS-09`..`VS-10B` wire the Unified Social Dock Lobby (`Selamatkan Kapal`, `138030655940625`, `Berth_1..4` via `DockMatchmakingService.luau` — replacing legacy `LobbyPartyService`) with `PlaceConfig.luau` auto-detecting `game.GameId`.
+
+---
+
+## Track 1 Completion Summary (`VS-01` .. `VS-10`)
+
+- **`VS-01` .. `VS-09`:** `IMPLEMENTED & SYNCED` on `main` (Unified 4-berth Lobby `DockMatchmakingService`, Gameplay `Standard 6,800` studs, multi-segment `CorridorBounds`, `CollisionProxy`, Hybrid `LightingPresets`, `Markers`, `$ignoreUnknownInstances = false` on 4 Git-owned leaf folders).
+- **`VS-10` (Steps 0–6):** `COMPLETE` (`80bf404`..`0b99a88`) — Rojo Hygiene Gate, Gameplay Critical Fixes, Surfacing & Mobile UX, Map Contract v2, SFX Tier 1 & VFX Mobile Budget, Full-Body Kraken Rebuild (`AbyssalKrakenFull` + 6 `HitboxProxies`), Priority 1 Animations + 5 Kraken Actions, and Unified Lobby + `VS09_LobbyHUD` Nautical Stud migration. Pending Owner 5-min Cloud QA in DEV Staging (`10788134121`) → **`VS-10 GO`**.
 
 ---
 

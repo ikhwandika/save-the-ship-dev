@@ -7,6 +7,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
+local MonetizationService = require(Shared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 
@@ -23,6 +24,7 @@ if not remotes then
 end
 
 DataStoreProfileService.Init()
+MonetizationService.Init(remotes :: Folder)
 
 local shopRemote = remotes:FindFirstChild("VS10_ShopAction") :: RemoteEvent?
 if not shopRemote then

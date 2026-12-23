@@ -11,7 +11,7 @@
 ## Track 1 Completion Summary (`VS-01` .. `VS-10`)
 
 - **`VS-01` .. `VS-09`:** `IMPLEMENTED & SYNCED` on `main` (Unified 4-berth Lobby `DockMatchmakingService`, Gameplay `Standard 6,800` studs, multi-segment `CorridorBounds`, `CollisionProxy`, Hybrid `LightingPresets`, `Markers`, `$ignoreUnknownInstances = false` on 4 Git-owned leaf folders).
-- **`VS-10` (Steps 0–6):** `COMPLETE` (`80bf404`..`0b99a88`) — Rojo Hygiene Gate, Gameplay Critical Fixes, Surfacing & Mobile UX, Map Contract v2, SFX Tier 1 & VFX Mobile Budget, Full-Body Kraken Rebuild (`AbyssalKrakenFull` + 6 `HitboxProxies`), Priority 1 Animations + 5 Kraken Actions, and Unified Lobby + `VS09_LobbyHUD` Nautical Stud migration. Pending Owner 5-min Cloud QA in DEV Staging (`10788134121`) → **`VS-10 GO`**.
+- **`VS-10` (Steps 0–6) & Soft Launch Wave 1 (Steps 7–9):** `CODE COMPLETE` — DataStore `STS_PlayerProfile_v1`, 6-Item Mini Coin Shop (`6,730 Coins`), EN/ID Lobby, 5-Step Funnel, and 5-Product Monetization + Single-Handler `ProcessReceipt` implemented and Studio-verified. Pending Owner PROD Universe/IDs & DEV Staging `ProcessReceipt` QA.
 
 ---
 

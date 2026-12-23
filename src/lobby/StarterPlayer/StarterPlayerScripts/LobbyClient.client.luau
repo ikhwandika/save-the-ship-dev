@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
+local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
@@ -28,6 +29,7 @@ local queueRemote = remotes:WaitForChild("VS09_BerthQueue") :: RemoteEvent
 local rejoinRemote = remotes:WaitForChild("VS09_RejoinVoyage") :: RemoteEvent
 local codeRemote = remotes:WaitForChild("VS09_RedeemCode") :: RemoteEvent
 local shopRemote = remotes:WaitForChild("VS10_ShopAction") :: RemoteEvent
+local monetRemote = remotes:WaitForChild("VS10_MonetizationAction") :: RemoteEvent
 
 local hudInst = playerGui:WaitForChild("VS09_LobbyHUD", 15)
 if not (hudInst and hudInst:IsA("ScreenGui")) then
@@ -68,6 +70,9 @@ local shopTitleLbl = shopModal:WaitForChild("ShopTitle") :: TextLabel
 local shopCoinsLbl = shopModal:WaitForChild("CoinsLabel") :: TextLabel
 local shopCloseBtn = shopModal:WaitForChild("Btn_CloseShop") :: TextButton
 local shopItemList = shopModal:WaitForChild("ItemList") :: ScrollingFrame
+local tabItemsBtn = shopModal:FindFirstChild("Btn_TabItems") :: TextButton?
+local tabPassesBtn = shopModal:FindFirstChild("Btn_TabPasses") :: TextButton?
+local shopTab: "Items" | "Passes" = "Items"
 
 local statusToast = hud:WaitForChild("StatusToast") :: Frame
 local statusText = statusToast:WaitForChild("StatusText") :: TextLabel
@@ -202,6 +207,86 @@ end
 local function rebuildShopList()
 	for _, c in ipairs(shopItemList:GetChildren()) do
 		if c:IsA("Frame") then c:Destroy() end
+	end
+	if tabItemsBtn and tabPassesBtn then
+		tabItemsBtn.BackgroundColor3 = if shopTab == "Items" then BLUE_COLOR else Color3.fromRGB(48, 56, 78)
+		tabPassesBtn.BackgroundColor3 = if shopTab == "Passes" then GOLD_COLOR else Color3.fromRGB(48, 56, 78)
+		tabPassesBtn.TextColor3 = if shopTab == "Passes" then OUTLINE_COLOR else Color3.new(1, 1, 1)
+	end
+
+	if shopTab == "Passes" then
+		local passOrder = { "TwoXCoinsXP", "MasterToolbelt", "VIPCaptain" }
+		for idx, key in ipairs(passOrder) do
+			local gp = MonetizationConfig.Gamepasses[key]
+			local owned = localPlayer:GetAttribute(gp.AttributeName) == true
+			local row = Instance.new("Frame")
+			row.Name = "Pass_" .. key
+			row.LayoutOrder = idx
+			row.Size = UDim2.new(1, -6, 0, 52)
+			row.BackgroundColor3 = Color3.fromRGB(28, 34, 54)
+			row.BorderSizePixel = 0
+			local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+			row.Parent = shopItemList
+
+			local tLbl = Instance.new("TextLabel")
+			tLbl.Position = UDim2.fromOffset(10, 4); tLbl.Size = UDim2.new(1, -130, 0, 22)
+			tLbl.BackgroundTransparency = 1; tLbl.Font = Enum.Font.FredokaOne; tLbl.TextSize = 15
+			tLbl.TextXAlignment = Enum.TextXAlignment.Left; tLbl.TextColor3 = GOLD_COLOR
+			tLbl.Text = gp.DisplayName; tLbl.Parent = row
+
+			local dLbl = Instance.new("TextLabel")
+			dLbl.Position = UDim2.fromOffset(10, 26); dLbl.Size = UDim2.new(1, -130, 0, 20)
+			dLbl.BackgroundTransparency = 1; dLbl.Font = Enum.Font.GothamMedium; dLbl.TextSize = 11
+			dLbl.TextXAlignment = Enum.TextXAlignment.Left; dLbl.TextColor3 = Color3.fromRGB(178, 198, 224)
+			dLbl.Text = gp.Description; dLbl.Parent = row
+
+			local actBtn = Instance.new("TextButton")
+			actBtn.Position = UDim2.new(1, -114, 0, 9); actBtn.Size = UDim2.fromOffset(104, 34)
+			actBtn.BorderSizePixel = 0; actBtn.Font = Enum.Font.FredokaOne; actBtn.TextSize = 13
+			local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
+			local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2; bs.Parent = actBtn
+			actBtn.Parent = row
+
+			if owned then
+				actBtn.Text = "OWNED"
+				actBtn.BackgroundColor3 = GREEN_COLOR
+				actBtn.TextColor3 = Color3.new(1, 1, 1)
+				actBtn.Active = false
+			else
+				actBtn.Text = string.format("%d R$", gp.PriceRobux)
+				actBtn.BackgroundColor3 = GOLD_COLOR
+				actBtn.TextColor3 = OUTLINE_COLOR
+				actBtn.Activated:Connect(function()
+					monetRemote:FireServer({ Action = "PromptGamePass", PassKey = key })
+				end)
+			end
+		end
+
+		local pack = MonetizationConfig.DevProducts.StarterCoinPack
+		local row = Instance.new("Frame")
+		row.Name = "Pack_StarterCoinPack"; row.LayoutOrder = 10
+		row.Size = UDim2.new(1, -6, 0, 52); row.BackgroundColor3 = Color3.fromRGB(28, 34, 54); row.BorderSizePixel = 0
+		local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+		row.Parent = shopItemList
+		local tLbl = Instance.new("TextLabel")
+		tLbl.Position = UDim2.fromOffset(10, 4); tLbl.Size = UDim2.new(1, -130, 0, 22); tLbl.BackgroundTransparency = 1
+		tLbl.Font = Enum.Font.FredokaOne; tLbl.TextSize = 15; tLbl.TextXAlignment = Enum.TextXAlignment.Left
+		tLbl.TextColor3 = Color3.new(1, 1, 1); tLbl.Text = pack.DisplayName; tLbl.Parent = row
+		local dLbl = Instance.new("TextLabel")
+		dLbl.Position = UDim2.fromOffset(10, 26); dLbl.Size = UDim2.new(1, -130, 0, 20); dLbl.BackgroundTransparency = 1
+		dLbl.Font = Enum.Font.GothamMedium; dLbl.TextSize = 11; dLbl.TextXAlignment = Enum.TextXAlignment.Left
+		dLbl.TextColor3 = Color3.fromRGB(178, 198, 224); dLbl.Text = pack.Description; dLbl.Parent = row
+		local actBtn = Instance.new("TextButton")
+		actBtn.Position = UDim2.new(1, -114, 0, 9); actBtn.Size = UDim2.fromOffset(104, 34); actBtn.BorderSizePixel = 0
+		actBtn.Font = Enum.Font.FredokaOne; actBtn.TextSize = 13; actBtn.Text = string.format("%d R$", pack.PriceRobux)
+		actBtn.BackgroundColor3 = BLUE_COLOR; actBtn.TextColor3 = Color3.new(1, 1, 1)
+		local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
+		local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2; bs.Parent = actBtn
+		actBtn.Parent = row
+		actBtn.Activated:Connect(function()
+			monetRemote:FireServer({ Action = "PromptProduct", ProductKey = "StarterCoinPack" })
+		end)
+		return
 	end
 	local coins = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
 	local owned = getOwnedMap()
@@ -410,6 +495,27 @@ shopShortcutBtn.Activated:Connect(function()
 	shopRemote:FireServer({ Action = "GetState" })
 end)
 shopCloseBtn.Activated:Connect(function() closeModal("MiniShopModal", shopModal) end)
+if tabItemsBtn then
+	tabItemsBtn.Activated:Connect(function()
+		shopTab = "Items"
+		rebuildShopList()
+	end)
+end
+if tabPassesBtn then
+	tabPassesBtn.Activated:Connect(function()
+		shopTab = "Passes"
+		rebuildShopList()
+	end)
+end
+monetRemote.OnClientEvent:Connect(function(payload)
+	if type(payload) ~= "table" then return end
+	if payload.Action == "Notice" and type(payload.Message) == "string" then
+		showToast(payload.Message, 2.2)
+	elseif payload.Action == "PassActivated" then
+		showToast(string.format("%s ACTIVATED!", tostring(payload.DisplayName or "PASS")), 2.5)
+		if shopModal.Visible then rebuildShopList() end
+	end
+end)
 
 invAccept.Activated:Connect(function()
 	if pendingInvite then partyRemote:FireServer({ Action = "AcceptInvite" }) end

@@ -37,9 +37,10 @@ local function isNearAnyToolRack(player: Player): boolean
 	if not (hrp and colliders) then
 		return false
 	end
+	local maxDist = if player:GetAttribute("GP_MasterToolbelt") == true then 35 else 20
 	for _, child in ipairs(colliders:GetChildren()) do
 		if child.Name == "Col_ToolRack" and child:IsA("BasePart") then
-			if (hrp.Position - child.Position).Magnitude <= 20 then
+			if (hrp.Position - child.Position).Magnitude <= maxDist then
 				return true
 			end
 		end

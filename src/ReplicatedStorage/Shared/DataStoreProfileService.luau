@@ -275,6 +275,26 @@ function DataStoreProfileService.AwardRound(player: Player, roundTxId: string, c
 	return true
 end
 
+function DataStoreProfileService.HasProcessedReceipt(player: Player, receiptId: string): boolean
+	local prof = DataStoreProfileService.GetProfile(player)
+	for _, existing in ipairs(prof.ProcessedReceipts) do
+		if existing == receiptId then
+			return true
+		end
+	end
+	return false
+end
+
+function DataStoreProfileService.GrantCoins(player: Player, amount: number): number
+	local prof = DataStoreProfileService.GetProfile(player)
+	local add = math.max(0, math.floor(amount))
+	prof.Coins += add
+	_dirty[player.UserId] = true
+	syncAttributes(player, prof)
+	saveProfile(player.UserId, false)
+	return prof.Coins
+end
+
 function DataStoreProfileService.RecordReceipt(player: Player, receiptId: string): boolean
 	local prof = DataStoreProfileService.GetProfile(player)
 	if not pushRing(prof.ProcessedReceipts, receiptId, MAX_RECEIPTS) then

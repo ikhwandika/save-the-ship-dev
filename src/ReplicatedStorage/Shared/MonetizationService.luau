@@ -1,0 +1,236 @@
+--!strict
+-- MonetizationService (Soft Launch v1.0):
+--   * Single MarketplaceService.ProcessReceipt handler in entire repo.
+--   * Idempotent against DataStoreProfileService.ProcessedReceipts (max 100 ring buffer).
+--   * Live PromptGamePassPurchaseFinished activation + Master Toolbelt / VIP cosmetic hooks.
+
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = script.Parent
+local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
+local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+
+local MonetizationService = {}
+
+local _initialized = false
+local _monetRemote: RemoteEvent? = nil
+local _promptCooldown: { [Player]: number } = {}
+
+local function attachMasterBeltCosmetic(player: Player, char: Model)
+	if player:GetAttribute("GP_MasterToolbelt") ~= true then return end
+	if char:FindFirstChild("STS_MasterUtilityBelt") then return end
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local tpl = assets and assets:FindFirstChild("MasterUtilityBelt", true)
+	local waistPart = (char:FindFirstChild("LowerTorso") or char:FindFirstChild("Torso")) :: BasePart?
+	if tpl and tpl:IsA("Model") and tpl.PrimaryPart and waistPart then
+		local clone = tpl:Clone()
+		clone.Name = "STS_MasterUtilityBelt"
+		clone:PivotTo(waistPart.CFrame)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = waistPart
+		weld.Part1 = clone.PrimaryPart
+		weld.Parent = clone.PrimaryPart
+		clone.Parent = char
+	end
+end
+
+local function attachVIPAura(player: Player, char: Model)
+	if player:GetAttribute("GP_VIPCaptain") ~= true then return end
+	local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not hrp or hrp:FindFirstChild("STS_VIPCaptainAura") then return end
+	local p = Instance.new("ParticleEmitter")
+	p.Name = "STS_VIPCaptainAura"
+	p.Color = ColorSequence.new(Color3.fromRGB(255, 214, 72))
+	p.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	p.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	p.Lifetime = NumberRange.new(0.8, 1.3)
+	p.Speed = NumberRange.new(1, 2.5)
+	p.Rate = 6
+	p.Parent = hrp
+end
+
+local function applyPlayerPerks(player: Player)
+	local char = player.Character
+	if char then
+		attachMasterBeltCosmetic(player, char)
+		attachVIPAura(player, char)
+	end
+end
+
+local function syncGamepassesAndGroup(player: Player)
+	for _, gp in pairs(MonetizationConfig.Gamepasses) do
+		local owns = player:GetAttribute(gp.AttributeName) == true
+		if not owns and gp.Id > 0 then
+			local ok, res = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, gp.Id)
+			end)
+			if ok and res == true then
+				owns = true
+			end
+		end
+		player:SetAttribute(gp.AttributeName, owns)
+	end
+
+	local inGroup = player:GetAttribute("STS_GroupMember") == true
+	if not inGroup and PlaceConfig.GroupId > 0 then
+		local ok, res = pcall(function()
+			return player:IsInGroup(PlaceConfig.GroupId)
+		end)
+		if ok and res == true then
+			inGroup = true
+		end
+	end
+	player:SetAttribute("STS_GroupMember", inGroup)
+	applyPlayerPerks(player)
+end
+
+function MonetizationService.GetPlayerCoinMultiplier(player: Player): number
+	local has2x = player:GetAttribute("GP_TwoXCoinsXP") == true
+	local hasVIP = player:GetAttribute("GP_VIPCaptain") == true
+	local isGroup = player:GetAttribute("STS_GroupMember") == true
+	local hasShipWide = workspace:GetAttribute("STS_ShipWide2xBoost") == true
+	return MonetizationConfig.ComputeCoinMultiplier(has2x, hasVIP, isGroup, hasShipWide)
+end
+
+function MonetizationService.GetPlayerXPMultiplier(player: Player): number
+	return MonetizationConfig.ComputeXPMultiplier(player:GetAttribute("GP_TwoXCoinsXP") == true)
+end
+
+function MonetizationService.ActivateShipWideBoost(buyerName: string?)
+	workspace:SetAttribute("STS_ShipWide2xBoost", true)
+	workspace:SetAttribute("STS_ShipWide2xBuyer", buyerName or "Crew")
+end
+
+function MonetizationService.ResetRoundBoost()
+	workspace:SetAttribute("STS_ShipWide2xBoost", false)
+	workspace:SetAttribute("STS_ShipWide2xBuyer", "")
+end
+
+-- Exposed for Studio dry-run QA; also called directly by MarketplaceService.ProcessReceipt
+function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: number, ProductId: number, PurchaseId: string }, overrideProductKey: string?): Enum.ProductPurchaseDecision
+	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+	if not player or not player.Parent then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	local receiptId = tostring(receiptInfo.PurchaseId or "")
+	if receiptId == "" then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	-- Idempotency check BEFORE granting reward
+	if DataStoreProfileService.HasProcessedReceipt(player, receiptId) then
+		return Enum.ProductPurchaseDecision.PurchaseGranted
+	end
+
+	local prod = if type(overrideProductKey) == "string"
+		then MonetizationConfig.DevProducts[overrideProductKey]
+		else MonetizationConfig.FindProductById(receiptInfo.ProductId)
+
+	if not prod then
+		warn(string.format("[MonetizationService] Unknown ProductId=%s", tostring(receiptInfo.ProductId)))
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	local recorded = DataStoreProfileService.RecordReceipt(player, receiptId)
+	if not recorded then
+		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	if prod.Key == "StarterCoinPack" then
+		DataStoreProfileService.GrantCoins(player, prod.CoinGrant or 500)
+	elseif prod.Key == "ShipWide2xBoost" then
+		MonetizationService.ActivateShipWideBoost(player.DisplayName)
+	end
+
+	return Enum.ProductPurchaseDecision.PurchaseGranted
+end
+
+function MonetizationService.Init(remotesFolder: Folder)
+	if not RunService:IsServer() or _initialized then
+		return
+	end
+	_initialized = true
+
+	local existing = remotesFolder:FindFirstChild("VS10_MonetizationAction")
+	local re: RemoteEvent
+	if existing and existing:IsA("RemoteEvent") then
+		re = existing
+	else
+		re = Instance.new("RemoteEvent")
+		re.Name = "VS10_MonetizationAction"
+		re.Parent = remotesFolder
+	end
+	_monetRemote = re
+
+	re.OnServerEvent:Connect(function(player: Player, payload: any)
+		if type(payload) ~= "table" then return end
+		local now = os.clock()
+		if now - (_promptCooldown[player] or 0) < 0.8 then return end
+		_promptCooldown[player] = now
+
+		if not FeatureFlags.MonetizationEnabled then
+			re:FireClient(player, { Action = "Notice", Message = "Store purchases open at Soft Launch!" })
+			return
+		end
+
+		if payload.Action == "PromptGamePass" and type(payload.PassKey) == "string" then
+			local gp = MonetizationConfig.Gamepasses[payload.PassKey]
+			if gp and gp.Id > 0 then
+				pcall(function()
+					MarketplaceService:PromptGamePassPurchase(player, gp.Id)
+				end)
+			else
+				re:FireClient(player, { Action = "Notice", Message = "Gamepass ID not configured yet." })
+			end
+		elseif payload.Action == "PromptProduct" and type(payload.ProductKey) == "string" then
+			local prod = MonetizationConfig.DevProducts[payload.ProductKey]
+			if prod and prod.Id > 0 then
+				pcall(function()
+					MarketplaceService:PromptProductPurchase(player, prod.Id)
+				end)
+			else
+				re:FireClient(player, { Action = "Notice", Message = "Product ID not configured yet." })
+			end
+		end
+	end)
+
+	-- Live mid-session Gamepass activation without rejoin
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, wasPurchased: boolean)
+		if not wasPurchased then return end
+		local gp = MonetizationConfig.FindGamepassById(passId)
+		if gp then
+			player:SetAttribute(gp.AttributeName, true)
+			applyPlayerPerks(player)
+			if _monetRemote then
+				_monetRemote:FireClient(player, { Action = "PassActivated", PassKey = gp.Key, DisplayName = gp.DisplayName })
+			end
+		end
+	end)
+
+	-- SINGLE authoritative ProcessReceipt handler for entire project
+	MarketplaceService.ProcessReceipt = function(receiptInfo)
+		return MonetizationService.ProcessReceiptInternal(receiptInfo, nil)
+	end
+
+	Players.PlayerAdded:Connect(function(p: Player)
+		p.CharacterAdded:Connect(function(char)
+			task.defer(applyPlayerPerks, p)
+			local _ = char
+		end)
+		task.spawn(syncGamepassesAndGroup, p)
+	end)
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(syncGamepassesAndGroup, p)
+	end
+	Players.PlayerRemoving:Connect(function(p: Player)
+		_promptCooldown[p] = nil
+	end)
+end
+
+return MonetizationService

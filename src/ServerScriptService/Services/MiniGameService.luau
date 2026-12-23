@@ -162,6 +162,9 @@ function MiniGameService.Init(remotesFolder: Folder)
 			else "Normal"
 
 		local rawGain = MiniGameConfig.ComputeGain(station.Kind, q)
+		if player:GetAttribute("GP_MasterToolbelt") == true then
+			rawGain *= 1.15
+		end
 		local prevBudgetAt = _lastBudgetAt[player] or (now - 1.0)
 		local budget = math.min(limits.Burst, (_gainBudget[player] or limits.Burst) + (now - prevBudgetAt) * limits.MaxPerSec)
 		_lastBudgetAt[player] = now

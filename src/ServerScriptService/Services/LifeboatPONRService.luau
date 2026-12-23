@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local MonetizationService = require(Shared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
@@ -477,11 +478,15 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 		_peakWaterPct
 	)
 
-	-- Award Coins & XP idempotently via ProcessedRoundTxIds + log Funnel Step 5
+	-- Award Coins & XP idempotently via ProcessedRoundTxIds + additive boost stacking + Funnel Step 5
 	local isWin = (outcome == "HARBOR_ARRIVAL")
 	for _, p in ipairs(Players:GetPlayers()) do
 		task.spawn(function()
-			DataStoreProfileService.AwardRound(p, summary.RoundTxId, summary.CoinsEarned, summary.XPEarned, isWin, "Normal")
+			local coinMult = MonetizationService.GetPlayerCoinMultiplier(p)
+			local xpMult = MonetizationService.GetPlayerXPMultiplier(p)
+			local finalCoins = math.floor(summary.CoinsEarned * coinMult + 0.5)
+			local finalXP = math.floor(summary.XPEarned * xpMult + 0.5)
+			DataStoreProfileService.AwardRound(p, summary.RoundTxId, finalCoins, finalXP, isWin, "Normal")
 			OnboardingFunnel.LogStep(p, 5, "Round1Completed")
 		end)
 	end

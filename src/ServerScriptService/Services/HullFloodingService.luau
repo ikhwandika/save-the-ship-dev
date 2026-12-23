@@ -194,6 +194,9 @@ function HullFloodingService.Init(remotesFolder: Folder)
 			return
 		end
 		local bailAmt = ShipConfig.BucketBailAmount * 2
+		if player:GetAttribute("GP_MasterToolbelt") == true then
+			bailAmt *= 1.15
+		end
 		_waterLevel = math.max(0, _waterLevel - bailAmt)
 		updateWaterVisual()
 	end)

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local MonetizationService = require(Shared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local Trove = require(Shared:WaitForChild("Trove"))
@@ -205,6 +206,7 @@ function VoyageSessionService.StartRound()
 
 	_roundId += 1
 	_phase = "DOCKED"
+	MonetizationService.ResetRoundBoost()
 	local trove = Trove.new()
 	_roundTrove = trove
 

@@ -22,6 +22,7 @@ local rackStateRemote = remotes:WaitForChild("VS05_ToolRackState") :: RemoteEven
 local selectToolRemote = remotes:WaitForChild("VS05_SelectTool") :: RemoteEvent
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 local bailRemote = remotes:WaitForChild("VS03_RequestBucketBail") :: RemoteEvent
+local monetRemote = remotes:FindFirstChild("VS10_MonetizationAction") :: RemoteEvent?
 
 local screenGuiInst = playerGui:WaitForChild("VS05_ToolHUD", 15)
 if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
@@ -41,6 +42,37 @@ local actionLbl = actionBtn:FindFirstChild("Label", true) :: TextLabel
 local rackRoot = screenGui:WaitForChild("ToolRackModal") :: Frame
 local rackClose = rackRoot:WaitForChild("Btn_Close") :: TextButton
 local rackBody = rackRoot:FindFirstChild("InnerBody", true) :: Frame
+local shipWideBoostBtn = screenGui:FindFirstChild("Btn_ShipWideBoost") :: TextButton?
+
+local function applyToolRackPromptReach()
+	local hasBelt = localPlayer:GetAttribute("GP_MasterToolbelt") == true
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	local cols = if vessel then vessel:FindFirstChild("Colliders") else nil
+	if not cols then return end
+	for _, d in ipairs(cols:GetDescendants()) do
+		if d:IsA("ProximityPrompt") and (d.Name == "OpenToolRackPrompt" or (d.Parent and d.Parent.Name == "Col_ToolRack")) then
+			d.MaxActivationDistance = if hasBelt then 30 else 14
+			d.HoldDuration = if hasBelt then 0 else 0.2
+		end
+	end
+end
+
+localPlayer:GetAttributeChangedSignal("GP_MasterToolbelt"):Connect(applyToolRackPromptReach)
+task.defer(applyToolRackPromptReach)
+Workspace.ChildAdded:Connect(function(ch)
+	if ch.Name == "SaveTheShip_Vessel" then
+		task.delay(0.3, applyToolRackPromptReach)
+	end
+end)
+
+if shipWideBoostBtn then
+	shipWideBoostBtn.Activated:Connect(function()
+		local r = monetRemote or remotes:FindFirstChild("VS10_MonetizationAction")
+		if r and r:IsA("RemoteEvent") then
+			r:FireServer({ Action = "PromptProduct", ProductKey = "ShipWide2xBoost" })
+		end
+	end)
+end
 
 local function bindStudPress(btn: TextButton)
 	local face = btn:FindFirstChild("Face")
@@ -235,6 +267,11 @@ stateRemote.OnClientEvent:Connect(function(snap)
 		neededTool = computeNeededTool(snap)
 		if (currentWater >= 10) ~= prevHasWater or neededTool ~= prevNeeded then
 			refreshToolUI()
+		end
+		if shipWideBoostBtn then
+			local isDocked = (snap.Phase == "DOCKED")
+			local alreadyActive = Workspace:GetAttribute("STS_ShipWide2xBoost") == true
+			shipWideBoostBtn.Visible = isDocked and not alreadyActive
 		end
 	end
 end)

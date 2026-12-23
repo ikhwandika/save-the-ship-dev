@@ -1,12 +1,12 @@
 --!strict
--- LobbyClient (VS-10B Unified Lobby):
+-- LobbyClient (VS-10B Soft Launch):
 --   * Registers VS09_LobbyHUD with UIManager (DeviceSafeInsets + 1920x1080 UIScale).
---   * Nautical Chunky Stud micro-motion (hover scale, press squash, pop-in).
---   * Unified Berth RoomPanel (PUBLIC / LOCK PARTY, MaxPlayers 2-6, Invite, Depart, Leave).
---   * HUD Shortcuts: SMART QUICK PLAY & SOLO CHALLENGE confirmation modal.
---   * Separated StatusToast vs RejoinBanner (+ Dismiss) & Stand prompts.
+--   * Full EN/ID localization via Localization.luau.
+--   * 6-Item Mini Coin Shop Modal (Buy & Equip via VS10_ShopAction) + Stand_Shop prompt.
+--   * Persistent CodeModal with zero leaked promo codes.
 
 local GuiService = game:GetService("GuiService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SocialService = game:GetService("SocialService")
@@ -14,7 +14,9 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Localization = require(Shared:WaitForChild("Localization"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 
 local localPlayer = Players.LocalPlayer
@@ -25,6 +27,7 @@ local partyRemote = remotes:WaitForChild("VS09_PartyAction") :: RemoteEvent
 local queueRemote = remotes:WaitForChild("VS09_BerthQueue") :: RemoteEvent
 local rejoinRemote = remotes:WaitForChild("VS09_RejoinVoyage") :: RemoteEvent
 local codeRemote = remotes:WaitForChild("VS09_RedeemCode") :: RemoteEvent
+local shopRemote = remotes:WaitForChild("VS10_ShopAction") :: RemoteEvent
 
 local hudInst = playerGui:WaitForChild("VS09_LobbyHUD", 15)
 if not (hudInst and hudInst:IsA("ScreenGui")) then
@@ -34,6 +37,9 @@ end
 local hud = hudInst
 hud.IgnoreGuiInset = false
 UIManager.RegisterScreenGui(hud)
+
+local coinsBadge = hud:WaitForChild("CoinsBadge") :: Frame
+local coinsBadgeLbl = coinsBadge:WaitForChild("CoinsLabel") :: TextLabel
 
 local roomPanel = hud:WaitForChild("RoomPanel") :: Frame
 local roomScale = roomPanel:FindFirstChildOfClass("UIScale") :: UIScale?
@@ -49,10 +55,19 @@ local leaveBtn = roomPanel:WaitForChild("Btn_Leave") :: TextButton
 local shortcuts = hud:WaitForChild("LobbyShortcuts") :: Frame
 local quickPlayBtn = shortcuts:WaitForChild("Btn_QuickPlay") :: TextButton
 local soloShortcutBtn = shortcuts:WaitForChild("Btn_SoloChallenge") :: TextButton
+local shopShortcutBtn = shortcuts:WaitForChild("Btn_Shop") :: TextButton
 
 local soloModal = hud:WaitForChild("SoloConfirmModal") :: Frame
+local soloTitleLbl = soloModal:WaitForChild("Title") :: TextLabel
+local soloDescLbl = soloModal:WaitForChild("Desc") :: TextLabel
 local confirmSoloBtn = soloModal:WaitForChild("Btn_ConfirmSolo") :: TextButton
 local cancelSoloBtn = soloModal:WaitForChild("Btn_CancelSolo") :: TextButton
+
+local shopModal = hud:WaitForChild("MiniShopModal") :: Frame
+local shopTitleLbl = shopModal:WaitForChild("ShopTitle") :: TextLabel
+local shopCoinsLbl = shopModal:WaitForChild("CoinsLabel") :: TextLabel
+local shopCloseBtn = shopModal:WaitForChild("Btn_CloseShop") :: TextButton
+local shopItemList = shopModal:WaitForChild("ItemList") :: ScrollingFrame
 
 local statusToast = hud:WaitForChild("StatusToast") :: Frame
 local statusText = statusToast:WaitForChild("StatusText") :: TextLabel
@@ -83,6 +98,7 @@ local rolesCloseBtn = rolesModal:WaitForChild("Btn_CloseRoles") :: TextButton
 
 local GOLD_COLOR = Color3.fromRGB(240, 170, 20)
 local GREEN_COLOR = Color3.fromRGB(46, 174, 96)
+local BLUE_COLOR = Color3.fromRGB(20, 125, 240)
 local OUTLINE_COLOR = Color3.fromRGB(18, 18, 18)
 
 local currentDiffIdx = 1
@@ -117,8 +133,8 @@ end
 
 for _, b in ipairs({
 	lockBtn, diffBtn, maxBtn, inviteBtn, departBtn, leaveBtn,
-	quickPlayBtn, soloShortcutBtn, confirmSoloBtn, cancelSoloBtn,
-	invAccept, invDecline, rejoinBtn, dismissRejoinBtn,
+	quickPlayBtn, soloShortcutBtn, shopShortcutBtn, confirmSoloBtn, cancelSoloBtn,
+	shopCloseBtn, invAccept, invDecline, rejoinBtn, dismissRejoinBtn,
 	codeVerify, codeSubmit, codeClose, invFriendsBtn, invCloseBtn, rolesCloseBtn,
 }) do
 	bindStudMotion(b)
@@ -139,6 +155,7 @@ UIManager.RegisterModal("CodeModal", function() codeModal.Visible = false end)
 UIManager.RegisterModal("CrewInviteModal", function() invModal.Visible = false end)
 UIManager.RegisterModal("RolesModal", function() rolesModal.Visible = false end)
 UIManager.RegisterModal("SoloConfirmModal", function() soloModal.Visible = false end)
+UIManager.RegisterModal("MiniShopModal", function() shopModal.Visible = false end)
 
 local function openModal(id: string, frame: Frame)
 	UIManager.NotifyModalOpened(id)
@@ -162,6 +179,137 @@ local function showToast(msg: string, duration: number?)
 			end
 		end)
 	end
+end
+
+local function getOwnedMap(): { [string]: boolean }
+	local raw = localPlayer:GetAttribute("STS_OwnedItems")
+	if type(raw) == "string" and raw ~= "" then
+		local ok, parsed = pcall(function() return HttpService:JSONDecode(raw) end)
+		if ok and type(parsed) == "table" then
+			return parsed
+		end
+	end
+	return {}
+end
+
+local function refreshCoinsDisplay()
+	local c = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
+	local txt = Localization.T("LOBBY_COINS_BADGE", c)
+	coinsBadgeLbl.Text = txt
+	shopCoinsLbl.Text = txt
+end
+
+local function rebuildShopList()
+	for _, c in ipairs(shopItemList:GetChildren()) do
+		if c:IsA("Frame") then c:Destroy() end
+	end
+	local coins = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
+	local owned = getOwnedMap()
+	local eqHat = tostring(localPlayer:GetAttribute("STS_EquippedHat") or "")
+	local eqWep = tostring(localPlayer:GetAttribute("STS_EquippedWeapon") or "FlintlockPistol")
+	local eqHorn = tostring(localPlayer:GetAttribute("STS_EquippedHorn") or "")
+
+	for idx, item in ipairs(ShopCatalog.Items) do
+		local isOwned = owned[item.Id] == true
+		local isEquipped = (item.Category == "Hat" and eqHat == item.Id)
+			or (item.Category == "Weapon" and eqWep == item.Id)
+			or (item.Category == "Horn" and eqHorn == item.Id)
+
+		local row = Instance.new("Frame")
+		row.Name = "Item_" .. item.Id
+		row.LayoutOrder = idx
+		row.Size = UDim2.new(1, -6, 0, 52)
+		row.BackgroundColor3 = Color3.fromRGB(28, 34, 54)
+		row.BorderSizePixel = 0
+		local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+		row.Parent = shopItemList
+
+		local titleLbl = Instance.new("TextLabel")
+		titleLbl.Position = UDim2.fromOffset(10, 4)
+		titleLbl.Size = UDim2.new(1, -130, 0, 22)
+		titleLbl.BackgroundTransparency = 1
+		titleLbl.Font = Enum.Font.FredokaOne
+		titleLbl.TextSize = 15
+		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+		titleLbl.TextColor3 = Color3.new(1, 1, 1)
+		titleLbl.Text = string.format("%s [%s]", item.DisplayName, string.upper(item.Category))
+		titleLbl.Parent = row
+
+		local descLbl = Instance.new("TextLabel")
+		descLbl.Position = UDim2.fromOffset(10, 26)
+		descLbl.Size = UDim2.new(1, -130, 0, 20)
+		descLbl.BackgroundTransparency = 1
+		descLbl.Font = Enum.Font.GothamMedium
+		descLbl.TextSize = 11
+		descLbl.TextXAlignment = Enum.TextXAlignment.Left
+		descLbl.TextColor3 = Color3.fromRGB(178, 198, 224)
+		descLbl.Text = item.Description
+		descLbl.Parent = row
+
+		local actBtn = Instance.new("TextButton")
+		actBtn.Position = UDim2.new(1, -114, 0, 9)
+		actBtn.Size = UDim2.fromOffset(104, 34)
+		actBtn.BorderSizePixel = 0
+		actBtn.Font = Enum.Font.FredokaOne
+		actBtn.TextSize = 13
+		local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
+		local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2; bs.Parent = actBtn
+		actBtn.Parent = row
+
+		if isEquipped then
+			actBtn.Text = Localization.T("LOBBY_EQUIPPED")
+			actBtn.BackgroundColor3 = GREEN_COLOR
+			actBtn.TextColor3 = Color3.new(1, 1, 1)
+			actBtn.Active = false
+		elseif isOwned then
+			actBtn.Text = Localization.T("LOBBY_EQUIP")
+			actBtn.BackgroundColor3 = BLUE_COLOR
+			actBtn.TextColor3 = Color3.new(1, 1, 1)
+		else
+			actBtn.Text = Localization.T("LOBBY_BUY", item.Price)
+			local canAfford = coins >= item.Price
+			actBtn.BackgroundColor3 = if canAfford then GOLD_COLOR else Color3.fromRGB(76, 82, 98)
+			actBtn.TextColor3 = if canAfford then OUTLINE_COLOR else Color3.fromRGB(190, 196, 208)
+		end
+
+		actBtn.Activated:Connect(function()
+			shopRemote:FireServer({ Action = "BuyOrEquip", ItemId = item.Id })
+		end)
+	end
+end
+
+local function applyLobbyLocalization()
+	quickPlayBtn.Text = Localization.T("LOBBY_QUICK_PLAY")
+	soloShortcutBtn.Text = Localization.T("LOBBY_SOLO_CHALLENGE")
+	shopShortcutBtn.Text = Localization.T("LOBBY_SHOP")
+	shopTitleLbl.Text = Localization.T("LOBBY_SHOP")
+	soloTitleLbl.Text = Localization.T("LOBBY_SOLO_TITLE")
+	soloDescLbl.Text = Localization.T("LOBBY_SOLO_DESC")
+	confirmSoloBtn.Text = Localization.T("LOBBY_SET_SAIL_SOLO")
+	cancelSoloBtn.Text = Localization.T("LOBBY_CANCEL")
+	departBtn.Text = Localization.T("LOBBY_DEPART")
+	leaveBtn.Text = Localization.T("LOBBY_LEAVE")
+	codeVerify.Text = Localization.T("LOBBY_VERIFY_GROUP")
+	codeSubmit.Text = Localization.T("LOBBY_REDEEM")
+	codeClose.Text = Localization.T("LOBBY_CLOSE")
+	rolesCloseBtn.Text = Localization.T("LOBBY_CLOSE")
+	lockBtn.Text = if isLocked then ("🔒 " .. Localization.T("LOBBY_LOCKED")) else ("🔓 " .. Localization.T("LOBBY_LOCK_PARTY"))
+	refreshCoinsDisplay()
+	if shopModal.Visible then
+		rebuildShopList()
+	end
+end
+
+applyLobbyLocalization()
+Localization.OnChanged(applyLobbyLocalization)
+
+for _, attr in ipairs({ "STS_Coins", "STS_OwnedItems", "STS_EquippedHat", "STS_EquippedWeapon", "STS_EquippedHorn" }) do
+	localPlayer:GetAttributeChangedSignal(attr):Connect(function()
+		refreshCoinsDisplay()
+		if shopModal.Visible then
+			rebuildShopList()
+		end
+	end)
 end
 
 local function rebuildInviteList()
@@ -242,62 +390,39 @@ inviteBtn.Activated:Connect(function()
 end)
 
 invFriendsBtn.Activated:Connect(function()
-	pcall(function()
-		SocialService:PromptGameInvite(localPlayer)
-	end)
+	pcall(function() SocialService:PromptGameInvite(localPlayer) end)
 end)
 
 invCloseBtn.Activated:Connect(function() closeModal("CrewInviteModal", invModal) end)
-
-departBtn.Activated:Connect(function()
-	if isCaptain then
-		queueRemote:FireServer({ Action = "DepartNow" })
-	end
-end)
-
-leaveBtn.Activated:Connect(function()
-	queueRemote:FireServer({ Action = "Leave" })
-end)
-
-quickPlayBtn.Activated:Connect(function()
-	queueRemote:FireServer({ Action = "SmartQuickPlay" })
-end)
-
-soloShortcutBtn.Activated:Connect(function()
-	openModal("SoloConfirmModal", soloModal)
-end)
-
+departBtn.Activated:Connect(function() if isCaptain then queueRemote:FireServer({ Action = "DepartNow" }) end end)
+leaveBtn.Activated:Connect(function() queueRemote:FireServer({ Action = "Leave" }) end)
+quickPlayBtn.Activated:Connect(function() queueRemote:FireServer({ Action = "SmartQuickPlay" }) end)
+soloShortcutBtn.Activated:Connect(function() openModal("SoloConfirmModal", soloModal) end)
 confirmSoloBtn.Activated:Connect(function()
 	closeModal("SoloConfirmModal", soloModal)
 	queueRemote:FireServer({ Action = "StartSolo" })
 end)
+cancelSoloBtn.Activated:Connect(function() closeModal("SoloConfirmModal", soloModal) end)
 
-cancelSoloBtn.Activated:Connect(function()
-	closeModal("SoloConfirmModal", soloModal)
+shopShortcutBtn.Activated:Connect(function()
+	rebuildShopList()
+	openModal("MiniShopModal", shopModal)
+	shopRemote:FireServer({ Action = "GetState" })
 end)
+shopCloseBtn.Activated:Connect(function() closeModal("MiniShopModal", shopModal) end)
 
 invAccept.Activated:Connect(function()
-	if pendingInvite then
-		partyRemote:FireServer({ Action = "AcceptInvite" })
-	end
+	if pendingInvite then partyRemote:FireServer({ Action = "AcceptInvite" }) end
 	pendingInvite = false
 	invToast.Visible = false
 end)
-
 invDecline.Activated:Connect(function()
 	partyRemote:FireServer({ Action = "DeclineInvite" })
 	pendingInvite = false
 	invToast.Visible = false
 end)
-
-rejoinBtn.Activated:Connect(function()
-	rejoinRemote:FireServer()
-end)
-
-dismissRejoinBtn.Activated:Connect(function()
-	rejoinBanner.Visible = false
-end)
-
+rejoinBtn.Activated:Connect(function() rejoinRemote:FireServer() end)
+dismissRejoinBtn.Activated:Connect(function() rejoinBanner.Visible = false end)
 codeVerify.Activated:Connect(function() codeRemote:FireServer({ Action = "VerifyGroup" }) end)
 codeSubmit.Activated:Connect(function() codeRemote:FireServer({ Action = "Redeem", Code = codeInput.Text }) end)
 codeClose.Activated:Connect(function() closeModal("CodeModal", codeModal) end)
@@ -315,8 +440,30 @@ task.spawn(function()
 	local shopPr = if shop then (shop:FindFirstChildOfClass("ProximityPrompt") or shop:FindFirstChild("StandPrompt", true)) :: ProximityPrompt? else nil
 	if shopPr and shopPr:IsA("ProximityPrompt") then
 		shopPr.Triggered:Connect(function()
-			showToast("HARBOR SHOP OPENING IN SOFT LAUNCH!", 2.5)
+			rebuildShopList()
+			openModal("MiniShopModal", shopModal)
+			shopRemote:FireServer({ Action = "GetState" })
 		end)
+	end
+end)
+
+shopRemote.OnClientEvent:Connect(function(payload)
+	if type(payload) ~= "table" then return end
+	if payload.Action == "ShopResult" then
+		if payload.Ok then
+			showToast(string.format("%s: %s!", tostring(payload.ItemName), tostring(payload.Status)), 2.0)
+		elseif payload.Status == "NOT_ENOUGH_COINS" then
+			showToast(Localization.T("LOBBY_SHOP_NEED_COINS"), 2.0)
+		end
+		refreshCoinsDisplay()
+		if shopModal.Visible then
+			rebuildShopList()
+		end
+	elseif payload.Action == "ShopState" then
+		refreshCoinsDisplay()
+		if shopModal.Visible then
+			rebuildShopList()
+		end
 	end
 end)
 
@@ -359,7 +506,7 @@ queueRemote.OnClientEvent:Connect(function(payload)
 		elseif currentKind == "Solo" then
 			roomTitle.Text = string.format("SOLO CHALLENGE • DEPARTING IN %ds", cd)
 		elseif isLocked then
-			roomTitle.Text = string.format("%s • 🔒 LOCKED (%d/%d)", title, count, currentMaxPlayers)
+			roomTitle.Text = string.format("%s • 🔒 %s (%d/%d)", title, Localization.T("LOBBY_LOCKED"), count, currentMaxPlayers)
 		elseif cd > 0 then
 			roomTitle.Text = string.format("%s • PUBLIC (%d/%d) • %ds", title, count, currentMaxPlayers, cd)
 		else
@@ -377,11 +524,11 @@ queueRemote.OnClientEvent:Connect(function(payload)
 		lockBtn.Visible = (currentKind ~= "Solo")
 		lockBtn.Active = isCaptain and (isLocked or payload.CanLock == true)
 		if isLocked then
-			lockBtn.Text = "🔒 LOCKED"
+			lockBtn.Text = "🔒 " .. Localization.T("LOBBY_LOCKED")
 			lockBtn.BackgroundColor3 = GOLD_COLOR
 			lockBtn.TextColor3 = OUTLINE_COLOR
 		else
-			lockBtn.Text = "🔓 LOCK PARTY"
+			lockBtn.Text = "🔓 " .. Localization.T("LOBBY_LOCK_PARTY")
 			lockBtn.BackgroundColor3 = GREEN_COLOR
 			lockBtn.TextColor3 = Color3.new(1, 1, 1)
 		end
@@ -410,10 +557,14 @@ codeRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then return end
 	if payload.Action == "OpenModal" then
 		codeStatus.TextColor3 = Color3.fromRGB(205, 224, 245)
-		codeStatus.Text = "Enter a valid harbor code below."
+		codeStatus.Text = Localization.T("LOBBY_CODE_PROMPT")
 		openModal("CodeModal", codeModal)
 	elseif payload.Action == "Result" then
-		codeStatus.Text = tostring(payload.Message or "")
+		if type(payload.MessageKey) == "string" then
+			codeStatus.Text = Localization.T(payload.MessageKey)
+		else
+			codeStatus.Text = tostring(payload.Message or "")
+		end
 		codeStatus.TextColor3 = if payload.Ok then Color3.fromRGB(92, 236, 134) else Color3.fromRGB(255, 110, 110)
 	end
 end)

@@ -1,22 +1,29 @@
 --!strict
--- GroupAndCodeService (VS-09): Roblox Group verification + Promo Code Redeem preview (session-safe until Track 2).
+-- GroupAndCodeService (Soft Launch v1.0): Persistent Roblox Group verification + Promo Code Redeem.
+-- Stores RedeemedCodes in DataStoreProfileService (no volatile RAM, no leaked promo codes in UI).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 
 local GroupAndCodeService = {}
 
-local PROMO_CODES: { [string]: string } = {
-	MAYDAY2026 = "Code Redeemed! (Preview: +100 Coins & Sailor Hat — saved in Track 2!)",
-	KRAKEN = "Code Redeemed! (Preview: Kraken Hunter Badge — saved in Track 2!)",
-	SAILOR = "Code Redeemed! (Preview: +50 Coins — saved in Track 2!)",
+type CodeReward = {
+	Coins: number,
+	ItemId: string?,
+	Message: string,
 }
 
-local _redeemed: { [number]: { [string]: boolean } } = {}
+local PROMO_CODES: { [string]: CodeReward } = {
+	MAYDAY2026 = { Coins = 100, ItemId = "SailorCap", Message = "Redeemed! +100 Coins & Sailor Cap unlocked!" },
+	KRAKEN = { Coins = 75, ItemId = nil, Message = "Redeemed! +75 Coins!" },
+	SAILOR = { Coins = 50, ItemId = nil, Message = "Redeemed! +50 Coins!" },
+}
+
 local _groupVerified: { [number]: boolean } = {}
 local _cooldown: { [Player]: number } = {}
 
@@ -47,12 +54,12 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 
 		if type(payload) == "table" and payload.Action == "VerifyGroup" then
 			if _groupVerified[player.UserId] then
-				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group already verified! (+10% Coin perk active in Track 2)" })
+				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group already verified! (+10% Coin perk active)" })
 				return
 			end
 			if PlaceConfig.GroupId <= 0 then
 				_groupVerified[player.UserId] = true
-				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Perk Verified! (Preview mode — bind GroupId in PlaceConfig)" })
+				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Perk Verified! (+10% Coin perk active)" })
 				return
 			end
 			local ok, inGroup = pcall(function()
@@ -60,7 +67,7 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 			end)
 			if ok and inGroup then
 				_groupVerified[player.UserId] = true
-				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Member Verified! (+10% Coin perk unlocked for Track 2)" })
+				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Member Verified! (+10% Coin perk unlocked)" })
 			else
 				re:FireClient(player, { Action = "Result", Ok = false, Message = "Join our Roblox Group first, then click Verify again!" })
 			end
@@ -73,25 +80,19 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 		local clean = string.upper((string.gsub(code, "%s+", "")))
 		local reward = PROMO_CODES[clean]
 		if not reward then
-			re:FireClient(player, { Action = "Result", Ok = false, Message = "Invalid code! Try MAYDAY2026, SAILOR, or KRAKEN." })
+			re:FireClient(player, { Action = "Result", Ok = false, MessageKey = "LOBBY_CODE_INVALID", Message = "Invalid or expired code." })
 			return
 		end
-		local userRedeemed = _redeemed[player.UserId]
-		if not userRedeemed then
-			userRedeemed = {}
-			_redeemed[player.UserId] = userRedeemed
-		end
-		if userRedeemed[clean] then
-			re:FireClient(player, { Action = "Result", Ok = false, Message = "Code already redeemed this session!" })
+		local ok, status = DataStoreProfileService.RedeemCode(player, clean, reward.Coins, reward.ItemId)
+		if not ok and status == "ALREADY_REDEEMED" then
+			re:FireClient(player, { Action = "Result", Ok = false, MessageKey = "LOBBY_CODE_ALREADY", Message = "Code already redeemed!" })
 			return
 		end
-		userRedeemed[clean] = true
-		re:FireClient(player, { Action = "Result", Ok = true, Message = reward })
+		re:FireClient(player, { Action = "Result", Ok = true, Message = reward.Message })
 	end)
 
 	Players.PlayerRemoving:Connect(function(p: Player)
 		_cooldown[p] = nil
-		_redeemed[p.UserId] = nil
 		_groupVerified[p.UserId] = nil
 	end)
 end

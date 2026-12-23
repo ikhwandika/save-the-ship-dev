@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
 local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
 
 local WeaponCombatService = {}
@@ -26,7 +27,8 @@ local _hitCallback: ((Player, Instance, Vector3, number, number) -> boolean)? = 
 local function ensureState(player: Player): PlayerWeaponState
 	local st = _states[player]
 	if not st then
-		local def = WeaponRegistry.Get(WeaponRegistry.DefaultWeaponId)
+		local prof = DataStoreProfileService.GetProfile(player)
+		local def = WeaponRegistry.Get(prof.EquippedWeapon)
 		st = {
 			Slot = "Tool",
 			WeaponId = def.Id,

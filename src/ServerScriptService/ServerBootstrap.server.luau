@@ -5,11 +5,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
-local FeatureFlags = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("FeatureFlags"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
+local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local Services = ServerScriptService:WaitForChild("Services")
 local VoyageSessionService = require(Services:WaitForChild("VoyageSessionService"))
 local MatchSessionService = require(Services:WaitForChild("MatchSessionService"))
 
+DataStoreProfileService.Init()
 VoyageSessionService.Init()
 
 if (not RunService:IsStudio()) or FeatureFlags.StudioDevStartEnabled then

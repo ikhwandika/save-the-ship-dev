@@ -3,6 +3,10 @@
 -- Maritime Front-Page Newspaper Slapstick Awards, Grade (S/A/B/C/F), and Contextual Sub-Headlines.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
 
 local RoundAwardTracker = {}
 
@@ -58,6 +62,7 @@ end
 
 function RoundAwardTracker.RecordRepair(player: Player)
 	ensure(player).Repairs += 1
+	OnboardingFunnel.LogStep(player, 4, "FirstCrisisOrHelmInteraction")
 end
 
 function RoundAwardTracker.RecordRagdoll(player: Player)
@@ -103,6 +108,8 @@ export type NewspaperSummary = {
 	BossBounty: number,
 	ChestBonus: number,
 	TotalScore: number,
+	CoinsEarned: number,
+	XPEarned: number,
 	Awards: {
 		KrakenSlayer: { Winner: string, Detail: string },
 		MasterPlumber: { Winner: string, Detail: string },
@@ -152,6 +159,12 @@ function RoundAwardTracker.BuildSummary(
 		stars = 0
 		starLabel = "LOST CONTACT"
 	end
+
+	-- Explicit Soft Launch Payouts: 300-450 Coins per Normal Win, 100-150 Coins per Sink
+	local coinsEarned = if outcome == "HARBOR_ARRIVAL"
+		then math.clamp(300 + stars * 40 + math.floor(totalScore * 0.08), 300, 450)
+		else math.clamp(100 + (if outcome == "PARTIAL_SAVE" then 25 else 0) + math.floor(totalScore * 0.05), 100, 150)
+	local xpEarned = if outcome == "HARBOR_ARRIVAL" then (120 + stars * 30) else 45
 
 	-- Dynamic Headline & Contextual Sub-Headline reading real round events!
 	local headline = "S.S. MAYDAY TRIUMPHS! SAFE IN HARBOR!"
@@ -208,6 +221,8 @@ function RoundAwardTracker.BuildSummary(
 		BossBounty = finalBounty,
 		ChestBonus = chestBonus,
 		TotalScore = totalScore,
+		CoinsEarned = coinsEarned,
+		XPEarned = xpEarned,
 		Awards = {
 			KrakenSlayer = {
 				Winner = ksName,

@@ -5,6 +5,7 @@
 -- 7.0s 2-Shot Harbor Win & Ship Lost, Davit Drop splash + wake foam + Shot 2 explosion + SKIP [SPACE])
 -- + Spinning Maritime Front-Page Newspaper ("THE HARBOR CHRONICLE").
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -52,6 +54,9 @@ local sailBtn = paper:WaitForChild("Btn_SailAgain") :: TextButton
 local sailLbl = sailBtn:WaitForChild("Label") :: TextLabel
 local lobbyBtn = paper:FindFirstChild("Btn_ReturnLobby") :: TextButton?
 local lobbyLbl = if lobbyBtn then lobbyBtn:FindFirstChild("Label") :: TextLabel? else nil
+local nearMissFooter = paper:FindFirstChild("NearMissFooter") :: Frame?
+local nearMissFill = if nearMissFooter then nearMissFooter:FindFirstChild("Fill") :: Frame? else nil
+local nearMissLbl = if nearMissFooter then nearMissFooter:FindFirstChild("Label") :: TextLabel? else nil
 
 local letterboxTop = newsGui:FindFirstChild("LetterboxTop") :: Frame?
 local letterboxBot = newsGui:FindFirstChild("LetterboxBottom") :: Frame?
@@ -353,6 +358,25 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	stampFrame.Visible = false
 	sailLbl.Text = if isCoop then Localization.T("NEWS_SAIL_COOP") else Localization.T("NEWS_SAIL_AGAIN")
 	sailBtn.BackgroundColor3 = Color3.fromRGB(54, 198, 92)
+
+	if nearMissFooter and nearMissFill and nearMissLbl then
+		local earned = tonumber(summary.CoinsEarned) or 0
+		local currentCoins = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
+		local owned: { [string]: boolean } = {}
+		local rawOwned = localPlayer:GetAttribute("STS_OwnedItems")
+		if type(rawOwned) == "string" and rawOwned ~= "" then
+			local okJ, parsed = pcall(function() return HttpService:JSONDecode(rawOwned) end)
+			if okJ and type(parsed) == "table" then owned = parsed end
+		end
+		local nextTarget = ShopCatalog.GetNextUnownedTarget(currentCoins, owned)
+		if nextTarget then
+			nearMissFill.Size = UDim2.fromScale(math.clamp(nextTarget.Progress, 0.04, 1), 1)
+			nearMissLbl.Text = Localization.T("NEWS_NEAR_MISS", earned, nextTarget.Remaining, nextTarget.Item.DisplayName)
+		else
+			nearMissFill.Size = UDim2.fromScale(1, 1)
+			nearMissLbl.Text = Localization.T("NEWS_ALL_UNLOCKED", earned)
+		end
+	end
 
 	local cam = Workspace.CurrentCamera
 	local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)

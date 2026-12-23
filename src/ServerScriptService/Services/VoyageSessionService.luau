@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local Trove = require(Shared:WaitForChild("Trove"))
 
@@ -229,6 +230,7 @@ function VoyageSessionService.StartRound()
 	PacingDirectorService.Reset()
 	-- Anchor all live players BEFORE destroying the lifeboat/resetting ship so nobody drops into ocean void!
 	for _, player in ipairs(Players:GetPlayers()) do
+		OnboardingFunnel.LogStep(player, 3, "GameplayLoadedAndStarted")
 		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if hrp then
 			hrp.Anchored = true

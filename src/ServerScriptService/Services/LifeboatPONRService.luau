@@ -10,7 +10,9 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
@@ -474,6 +476,15 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 		chestBonus,
 		_peakWaterPct
 	)
+
+	-- Award Coins & XP idempotently via ProcessedRoundTxIds + log Funnel Step 5
+	local isWin = (outcome == "HARBOR_ARRIVAL")
+	for _, p in ipairs(Players:GetPlayers()) do
+		task.spawn(function()
+			DataStoreProfileService.AwardRound(p, summary.RoundTxId, summary.CoinsEarned, summary.XPEarned, isWin, "Normal")
+			OnboardingFunnel.LogStep(p, 5, "Round1Completed")
+		end)
+	end
 
 	-- Clear active reconnect grace entries so completed rounds do not leave 20-min ghost sessions
 	task.spawn(MatchSessionService.ClearAllSessions)

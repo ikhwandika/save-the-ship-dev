@@ -17,6 +17,8 @@ local TeleportService = game:GetService("TeleportService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
+local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 
 local DockMatchmakingService = {}
@@ -303,6 +305,11 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	tpOptions.ReservedServerAccessCode = accessCode
 	tpOptions:SetTeleportData({ MatchId = matchId })
 
+	-- CRITICAL: Release DataStore session locks BEFORE TeleportAsync to avoid contention!
+	for _, p in ipairs(playersList) do
+		DataStoreProfileService.ReleaseSession(p)
+	end
+
 	local success = false
 	for attempt = 1, PlaceConfig.TeleportMaxRetries do
 		local okTp, errTp = pcall(function()
@@ -350,6 +357,7 @@ local function enterBerth(player: Player, berth: BerthState)
 	table.insert(berth.Players, player)
 	berth.LockedIdleSec = 0
 	logEvent(player, "VS09_LobbyBoarded")
+	OnboardingFunnel.LogStep(player, 2, "BerthOrMatchInitiated")
 
 	if #berth.Players == 1 then
 		berth.Captain = player
@@ -390,6 +398,7 @@ local function startSoloChallenge(player: Player)
 	_soloRooms[player] = soloRoom
 	_playerBerth[player] = soloRoom
 	logEvent(player, "VS09_LobbyBoarded")
+	OnboardingFunnel.LogStep(player, 2, "BerthOrMatchInitiated")
 	pushRoomState(soloRoom)
 end
 
@@ -596,6 +605,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		local tpOptions = Instance.new("TeleportOptions")
 		tpOptions.ReservedServerAccessCode = sess.AccessCode
 		tpOptions:SetTeleportData({ MatchId = sess.MatchId })
+		DataStoreProfileService.ReleaseSession(player)
 		pcall(function()
 			TeleportService:TeleportAsync(PlaceConfig.GameplayPlaceId, { player }, tpOptions)
 		end)

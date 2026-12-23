@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
 
@@ -83,6 +84,8 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 	if _returnRemote then
 		_returnRemote:FireClient(player, { Status = "Teleporting", Message = "Returning to Social Dock Lobby..." })
 	end
+	-- CRITICAL: Release DataStore session lock BEFORE TeleportAsync!
+	DataStoreProfileService.ReleaseSession(player)
 	return teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
 end
 

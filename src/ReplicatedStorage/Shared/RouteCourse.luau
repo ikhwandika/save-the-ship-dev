@@ -34,7 +34,7 @@ RouteCourse.Presets = {
 	Fast20   = { RouteLength = 8200, CruiseMaxSpeed = 20.0, OverdriveExtraPerFrac = 23.0 },
 	Fast30   = { RouteLength = 8800, CruiseMaxSpeed = 21.5, OverdriveExtraPerFrac = 24.0 },
 }
-RouteCourse.ActivePreset = "Fast30"
+RouteCourse.ActivePreset = "Standard"
 
 function RouteCourse.GetActivePreset()
 	return RouteCourse.Presets[RouteCourse.ActivePreset] or RouteCourse.Presets.Fast30
@@ -207,9 +207,9 @@ RouteCourse.Reefs = {
 	{ Id = "Reef_Ab3", X = -28,  Z = -4860, Radius = 17, Height = 14, Kind = "Reef" },
 	{ Id = "Reef_Ab4", X = -126, Z = -5240, Radius = 18, Height = 15, Kind = "Reef" },
 	{ Id = "Reef_Ab5", X = -42,  Z = -5560, Radius = 16, Height = 13, Kind = "Reef" },
-	{ Id = "Reef_Ab6", X = 86,   Z = -6180, Radius = 17, Height = 14, Kind = "Reef" },
-	{ Id = "Reef_Ab7", X = -72,  Z = -6820, Radius = 18, Height = 15, Kind = "Reef" },
-	{ Id = "Reef_Ab8", X = 38,   Z = -7380, Radius = 16, Height = 13, Kind = "Reef" },
+	{ Id = "Reef_Ab6", X = 86,   Z = -4680, Radius = 17, Height = 14, Kind = "Reef" },
+	{ Id = "Reef_Ab7", X = -72,  Z = -5050, Radius = 18, Height = 15, Kind = "Reef" },
+	{ Id = "Reef_Ab8", X = 38,   Z = -5420, Radius = 16, Height = 13, Kind = "Reef" },
 
 	-- Final Harbor Sprint (auto-aligned to RouteLength via ACT4_SHIFT_Z!)
 	{ Id = "Reef_Sprint1", X = -55, Z = -4050 + ACT4_SHIFT_Z, Radius = 16, Height = 12, Kind = "Reef" },
@@ -229,8 +229,8 @@ RouteCourse.SalvageCrates = {
 	{ Id = "Salvage_Ab1", X = 95, Z = -4280, Points = 150 },
 	{ Id = "Salvage_Ab2", X = -10, Z = -4800, Points = 175 },
 	{ Id = "Salvage_Ab3", X = -95, Z = -5360, Points = 200 },
-	{ Id = "Salvage_Ab4", X = 48,  Z = -6450, Points = 200 },
-	{ Id = "Salvage_Ab5", X = -64, Z = -7200, Points = 225 },
+	{ Id = "Salvage_Ab4", X = 48,  Z = -5120, Points = 200 },
+	{ Id = "Salvage_Ab5", X = -64, Z = -5620, Points = 225 },
 	{ Id = "Salvage_Sprint1", X = 0, Z = -4220 + ACT4_SHIFT_Z, Points = 100 },
 } :: { SalvageDef }
 
@@ -246,8 +246,8 @@ RouteCourse.SeaMines = {
 	{ Id = "SeaMine_Ab1", X = 88,  Z = -4360, Radius = 11, BonusPoints = 60 },
 	{ Id = "SeaMine_Ab2", X = -18, Z = -4940, Radius = 11, BonusPoints = 60 },
 	{ Id = "SeaMine_Ab3", X = -92, Z = -5420, Radius = 11, BonusPoints = 60 },
-	{ Id = "SeaMine_Ab4", X = 54,  Z = -6520, Radius = 11, BonusPoints = 65 },
-	{ Id = "SeaMine_Ab5", X = -48, Z = -7160, Radius = 11, BonusPoints = 65 },
+	{ Id = "SeaMine_Ab4", X = 54,  Z = -5180, Radius = 11, BonusPoints = 65 },
+	{ Id = "SeaMine_Ab5", X = -48, Z = -5660, Radius = 11, BonusPoints = 65 },
 } :: { SeaMineDef }
 
 -- Shootable Floating Supply Barrels across Acts 1-3 (+40 Gold, -10% Water, -20% Boiler Heat)
@@ -261,8 +261,8 @@ RouteCourse.SupplyBarrels = {
 	{ Id = "Barrel_Ab1",    X = 76,   Z = -4180, Radius = 10, BonusPoints = 50 },
 	{ Id = "Barrel_Ab2",    X = -58,  Z = -5040, Radius = 10, BonusPoints = 50 },
 	{ Id = "Barrel_Ab3",    X = 24,   Z = -5680, Radius = 10, BonusPoints = 50 },
-	{ Id = "Barrel_Ab4",    X = -28,  Z = -6640, Radius = 10, BonusPoints = 50 },
-	{ Id = "Barrel_Ab5",    X = 62,   Z = -7320, Radius = 10, BonusPoints = 50 },
+	{ Id = "Barrel_Ab4",    X = -28,  Z = -5280, Radius = 10, BonusPoints = 50 },
+	{ Id = "Barrel_Ab5",    X = 62,   Z = -5540, Radius = 10, BonusPoints = 50 },
 } :: { SeaMineDef }
 
 -- Large MaritimeWorld Landmarks & Structures (Act 1 Wharfs/Beacons, Act 2 Wrecks/Cliffs, Act 3 Arches/Fork/Pillars, Act 4 Breakwaters)
@@ -366,12 +366,12 @@ function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDe
 	local circles: { WorldCircleDef } = {}
 	local boxes: { WorldBoxDef } = {}
 	for _, act in ipairs(mw:GetChildren()) do
-		if act.Name ~= "OceanTiles" and act.Name ~= "ParallaxHorizon" then
+		if act.Name ~= "OceanTiles" and act.Name ~= "ParallaxHorizon" and act.Name ~= "LightingPresets" and act.Name ~= "Markers" then
 			for _, cat in ipairs(act:GetChildren()) do
 				if cat.Name == "Macro" or cat.Name == "Meso" then
 					for _, d in ipairs(cat:GetDescendants()) do
 						if d:IsA("BasePart")
-							and d.Transparency < 0.85
+							and (d.Transparency < 0.85 or d:GetAttribute("CollisionProxy") == true)
 							and d.Name ~= "PivotRoot"
 							and not string.find(d.Name, "Foam")
 							and not string.find(d.Name, "Mist")
@@ -414,6 +414,93 @@ function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDe
 		_cachedWorldBoxes = boxes
 	end
 	return circles, boxes
+end
+
+local function readMarkersFolder(subfolderName: string): { Instance }?
+	local mw = game:GetService("Workspace"):FindFirstChild("MaritimeWorld")
+	local markers = mw and mw:FindFirstChild("Markers")
+	local sub = markers and markers:FindFirstChild(subfolderName)
+	if not sub then
+		return nil
+	end
+	local items = sub:GetChildren()
+	if #items == 0 then
+		return nil
+	end
+	return items
+end
+
+local function getMarkerPosition(inst: Instance): Vector3?
+	if inst:IsA("BasePart") then
+		return inst.Position
+	elseif inst:IsA("Attachment") then
+		return inst.WorldPosition
+	elseif inst:IsA("Model") then
+		return inst:GetPivot().Position
+	end
+	return nil
+end
+
+function RouteCourse.GetActiveSeaMines(): { SeaMineDef }
+	local items = readMarkersFolder("SeaMines")
+	if not items then
+		return RouteCourse.SeaMines
+	end
+	local out: { SeaMineDef } = {}
+	for i, inst in ipairs(items) do
+		local pos = getMarkerPosition(inst)
+		if pos then
+			table.insert(out, {
+				Id = inst.Name ~= "" and inst.Name or ("MarkerMine_" .. tostring(i)),
+				X = pos.X,
+				Z = pos.Z,
+				Radius = tonumber(inst:GetAttribute("Radius")) or 11,
+				BonusPoints = tonumber(inst:GetAttribute("BonusPoints")) or 50,
+			})
+		end
+	end
+	return if #out > 0 then out else RouteCourse.SeaMines
+end
+
+function RouteCourse.GetActiveSupplyBarrels(): { SeaMineDef }
+	local items = readMarkersFolder("SupplyBarrels")
+	if not items then
+		return RouteCourse.SupplyBarrels
+	end
+	local out: { SeaMineDef } = {}
+	for i, inst in ipairs(items) do
+		local pos = getMarkerPosition(inst)
+		if pos then
+			table.insert(out, {
+				Id = inst.Name ~= "" and inst.Name or ("MarkerBarrel_" .. tostring(i)),
+				X = pos.X,
+				Z = pos.Z,
+				Radius = tonumber(inst:GetAttribute("Radius")) or 10,
+				BonusPoints = tonumber(inst:GetAttribute("BonusPoints")) or 40,
+			})
+		end
+	end
+	return if #out > 0 then out else RouteCourse.SupplyBarrels
+end
+
+function RouteCourse.GetActiveSalvageCrates(): { SalvageDef }
+	local items = readMarkersFolder("SalvageCrates")
+	if not items then
+		return RouteCourse.SalvageCrates
+	end
+	local out: { SalvageDef } = {}
+	for i, inst in ipairs(items) do
+		local pos = getMarkerPosition(inst)
+		if pos then
+			table.insert(out, {
+				Id = inst.Name ~= "" and inst.Name or ("MarkerSalvage_" .. tostring(i)),
+				X = pos.X,
+				Z = pos.Z,
+				Points = tonumber(inst:GetAttribute("Points")) or 125,
+			})
+		end
+	end
+	return if #out > 0 then out else RouteCourse.SalvageCrates
 end
 
 return table.freeze(RouteCourse)

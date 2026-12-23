@@ -55,26 +55,7 @@ local function weldToRoot(root: BasePart, part: BasePart)
 end
 
 function ShipBuilderService.ApplyMaritimeLighting()
-	Lighting.Brightness = 1.35
-	Lighting.ExposureCompensation = -0.25
-	Lighting.ClockTime = 10.5
-	Lighting.GeographicLatitude = 22
-	Lighting.Ambient = Color3.fromRGB(72, 90, 110)
-	Lighting.OutdoorAmbient = Color3.fromRGB(92, 114, 136)
-	Lighting.FogColor = Color3.fromRGB(168, 212, 238)
-	Lighting.FogStart = 350
-	Lighting.FogEnd = 1900
-
-	-- Tame any default BloomEffect so white cabin walls & deck never flashbang the camera
-	for _, child in ipairs(Lighting:GetChildren()) do
-		if child:IsA("BloomEffect") then
-			child.Intensity = 0.06
-			child.Threshold = 1.85
-			child.Size = 12
-		elseif child:IsA("SunRaysEffect") then
-			child.Intensity = 0.04
-		end
-	end
+	-- Studio Lighting is preserved as the authoritative Act 1 baseline (Step 3 Hybrid LightingPresets).
 end
 
 function ShipBuilderService.ResetSalvageVisuals()
@@ -219,13 +200,20 @@ function ShipBuilderService.BuildOceanReference(): Folder
 
 	local mw = Workspace:FindFirstChild("MaritimeWorld")
 	local hasMaritimeWorld = mw ~= nil
-	-- Safety: ensure all transparent FX/emitter/pivot parts in MaritimeWorld never collide or block raycasts
+	-- Safety: ensure all CollisionProxy parts & transparent FX/emitter/pivot parts in MaritimeWorld never collide or block raycasts
 	if mw then
 		for _, d in ipairs(mw:GetDescendants()) do
-			if d:IsA("BasePart") and (d.Transparency >= 0.9 or string.find(d.Name, "Emitter") or string.find(d.Name, "Mist") or d.Name == "PivotRoot") then
-				d.CanCollide = false
-				d.CanQuery = false
-				d.CanTouch = false
+			if d:IsA("BasePart") then
+				if d:GetAttribute("CollisionProxy") == true then
+					d.Transparency = 1
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+				elseif d.Transparency >= 0.9 or string.find(d.Name, "Emitter") or string.find(d.Name, "Mist") or d.Name == "PivotRoot" then
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+				end
 			end
 		end
 	end
@@ -311,7 +299,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	minesFolder.Name = "SeaMines"
 	minesFolder.Parent = folder
 	local mineTpl = getMapKitAsset("NavalSeaMine")
-	for _, mine in ipairs(RouteCourse.SeaMines) do
+	for _, mine in ipairs(RouteCourse.GetActiveSeaMines()) do
 		if mineTpl then
 			local mc = mineTpl:Clone()
 			mc.Name = mine.Id
@@ -349,7 +337,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	local barrelsFolder = Instance.new("Folder")
 	barrelsFolder.Name = "SupplyBarrels"
 	barrelsFolder.Parent = folder
-	for _, b in ipairs(RouteCourse.SupplyBarrels) do
+	for _, b in ipairs(RouteCourse.GetActiveSupplyBarrels()) do
 		local bm = Instance.new("Model")
 		bm.Name = b.Id
 		bm:SetAttribute("VS08_SupplyBarrelId", b.Id)
@@ -400,7 +388,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	local cratesFolder = Instance.new("Folder")
 	cratesFolder.Name = "SalvageCrates"
 	cratesFolder.Parent = folder
-	for _, crate in ipairs(RouteCourse.SalvageCrates) do
+	for _, crate in ipairs(RouteCourse.GetActiveSalvageCrates()) do
 		local box = createPart({
 			Name = crate.Id,
 			Size = Vector3.new(9, 7, 9),

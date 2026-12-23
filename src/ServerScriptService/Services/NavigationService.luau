@@ -575,7 +575,7 @@ function NavigationService.CollectSupplyBarrel(barrelId: string, shotByPlayer: b
 		return false
 	end
 	local def: RouteCourse.SeaMineDef? = nil
-	for _, b in ipairs(RouteCourse.SupplyBarrels) do
+	for _, b in ipairs(RouteCourse.GetActiveSupplyBarrels()) do
 		if b.Id == barrelId then
 			def = b
 			break
@@ -631,7 +631,7 @@ function NavigationService.DetonateSeaMine(mineId: string, shotByPlayer: boolean
 		return false
 	end
 	local mineDef: RouteCourse.SeaMineDef? = nil
-	for _, m in ipairs(RouteCourse.SeaMines) do
+	for _, m in ipairs(RouteCourse.GetActiveSeaMines()) do
 		if m.Id == mineId then
 			mineDef = m
 			break
@@ -923,8 +923,8 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Shootable Naval Sea Mines hull collision (Act 3 Risky Lane)
-		for _, mine in ipairs(RouteCourse.SeaMines) do
+		-- Shootable Naval Sea Mines hull collision
+		for _, mine in ipairs(RouteCourse.GetActiveSeaMines()) do
 			if not _detonatedMines[mine.Id] then
 				local dx = _x - mine.X
 				local dz = _z - mine.Z
@@ -941,7 +941,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		end
 
 		-- Shootable Floating Supply Barrels hull graze / pickup
-		for _, barrel in ipairs(RouteCourse.SupplyBarrels) do
+		for _, barrel in ipairs(RouteCourse.GetActiveSupplyBarrels()) do
 			if not _collectedBarrels[barrel.Id] then
 				local dx = _x - barrel.X
 				local dz = _z - barrel.Z
@@ -953,7 +953,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		end
 
 		-- Floating Salvage pickup
-		for _, crate in ipairs(RouteCourse.SalvageCrates) do
+		for _, crate in ipairs(RouteCourse.GetActiveSalvageCrates()) do
 			if not _collectedSalvage[crate.Id] then
 				local dx = _x - crate.X
 				local dz = _z - crate.Z
@@ -993,7 +993,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 				scanCircle(obs.X, obs.Z, obs.Radius)
 			end
 		end
-		for _, mine in ipairs(RouteCourse.SeaMines) do
+		for _, mine in ipairs(RouteCourse.GetActiveSeaMines()) do
 			if not _detonatedMines[mine.Id] then
 				scanCircle(mine.X, mine.Z, mine.Radius + 4)
 			end

@@ -236,6 +236,44 @@ end
 -- Priority Stack: Layer 1 Base Biome (RouteCourse.BiomeProfiles 1..5) -> Layer 2 Weather/Kraken Abyssal Eclipse -> Layer 3 Power Outage.
 -- ClockTime ONLY flows smoothly across zones (wraps forward through midnight from Night -> Dawn!); Kraken/Storm thickens clouds & activates Floodlights.
 local BIOME_PROFILES = RouteCourse.BiomeProfiles
+local STUDIO_ACT1_BASELINE = {
+	ClockTime = Lighting.ClockTime,
+	Brightness = Lighting.Brightness,
+	Ambient = Lighting.Ambient,
+	OutdoorAmbient = Lighting.OutdoorAmbient,
+	Density = atmosphere.Density,
+	Haze = atmosphere.Haze,
+	AtmosColor = atmosphere.Color,
+	AtmosDecay = atmosphere.Decay,
+}
+
+local function resolveBiomeProfile(actIdx: number)
+	local base = BIOME_PROFILES[actIdx] or BIOME_PROFILES[1]
+	local merged = table.clone(base)
+	if actIdx == 1 then
+		merged.ClockTime = STUDIO_ACT1_BASELINE.ClockTime
+		merged.Brightness = STUDIO_ACT1_BASELINE.Brightness
+		merged.Ambient = STUDIO_ACT1_BASELINE.Ambient
+		merged.OutdoorAmbient = STUDIO_ACT1_BASELINE.OutdoorAmbient
+		merged.Density = STUDIO_ACT1_BASELINE.Density
+		merged.Haze = STUDIO_ACT1_BASELINE.Haze
+		merged.AtmosColor = STUDIO_ACT1_BASELINE.AtmosColor
+		merged.AtmosDecay = STUDIO_ACT1_BASELINE.AtmosDecay
+	end
+	local mw = Workspace:FindFirstChild("MaritimeWorld")
+	local presets = mw and mw:FindFirstChild("LightingPresets")
+	local node = presets and presets:FindFirstChild("Act" .. tostring(actIdx))
+	if node then
+		for _, key in ipairs({ "ClockTime", "Brightness", "Ambient", "OutdoorAmbient", "Density", "Haze", "AtmosColor", "AtmosDecay", "OceanColor", "Floodlights" }) do
+			local v = node:GetAttribute(key)
+			if v ~= nil then
+				(merged :: any)[key] = v
+			end
+		end
+	end
+	return merged
+end
+
 local clockTweenObj: Tween? = nil
 local clockValConn: RBXScriptConnection? = nil
 local clockVal: NumberValue? = nil
@@ -276,7 +314,7 @@ local function clampAmbientFloor(c: Color3): Color3
 end
 
 local function applyUnifiedAtmosphere(tweenSec: number?)
-	local b = BIOME_PROFILES[currentAct] or BIOME_PROFILES[1]
+	local b = resolveBiomeProfile(currentAct)
 	local mode = currentWeather
 	local ti = TweenInfo.new(tweenSec or 3.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 	local rain = ensureRain()
@@ -1470,7 +1508,7 @@ RunService.RenderStepped:Connect(function()
 			end
 		end
 	end
-	if z < -2600 then
+	if z < (RouteCourse.Zones.AbyssalEndZ + 1200) then
 		if not (cachedLhPivot and cachedLhPivot.Parent) then
 			local gp = Workspace:FindFirstChild("Gameplay")
 			local p = gp and gp:FindFirstChild("LighthouseBeamPivot")

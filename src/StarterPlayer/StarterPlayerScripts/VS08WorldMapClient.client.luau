@@ -145,7 +145,7 @@ local zoneDefs = {
 	{ Key = "ZONE_BAY", Z = -400 },
 	{ Key = "ZONE_SCURVE", Z = -1400 },
 	{ Key = "ZONE_FORK", Z = -2900 },
-	{ Key = "ZONE_ABYSSAL", Z = -5800 },
+	{ Key = "ZONE_ABYSSAL", Z = (RouteCourse.Zones.ForkEndZ + RouteCourse.Zones.AbyssalEndZ) * 0.5 },
 	{ Key = "ZONE_HARBOR", Z = -RouteCourse.RouteLength },
 }
 for _, zd in ipairs(zoneDefs) do

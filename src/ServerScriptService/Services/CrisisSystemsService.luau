@@ -180,18 +180,18 @@ local function syncVisuals()
 		st.Sign.Enabled = st.Burning
 		if st.Burning then
 			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
-			st.Flame.Rate = math.floor(42 * remain)
+			st.Flame.Rate = math.floor(26 * remain)
 			st.Flame.Size = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 2.8 * remain),
 				NumberSequenceKeypoint.new(0.6, 2.0 * remain),
 				NumberSequenceKeypoint.new(1, 0.5 * remain),
 			})
-			st.Core.Rate = math.floor(28 * remain)
+			st.Core.Rate = math.floor(16 * remain)
 			st.Core.Size = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 1.8 * remain),
 				NumberSequenceKeypoint.new(1, 0.4 * remain),
 			})
-			st.Embers.Rate = math.floor(24 * remain)
+			st.Embers.Rate = math.floor(11 * remain)
 			st.Light.Brightness = 3.4 * remain
 			st.RoarSound.Volume = 0.52 * remain
 			if not st.RoarSound.IsPlaying then
@@ -376,10 +376,12 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 
 		local smoke = Instance.new("ParticleEmitter")
 		smoke.Name = "EngineSmoke"
+		smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
 		smoke.Color = ColorSequence.new(Color3.fromRGB(58, 62, 68))
 		smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.8), NumberSequenceKeypoint.new(1, 4.5) })
+		smoke.Drag = 1.5
 		smoke.Lifetime = NumberRange.new(1.0, 1.8)
-		smoke.Rate = 22
+		smoke.Rate = 14
 		smoke.Speed = NumberRange.new(4, 8)
 		smoke.Enabled = false
 		smoke.Parent = enginePart
@@ -387,11 +389,13 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 
 		local steam = Instance.new("ParticleEmitter")
 		steam.Name = "EngineSteamJet"
+		steam.Texture = "rbxasset://textures/particles/smoke_main.dds"
 		steam.Color = ColorSequence.new(Color3.fromRGB(245, 250, 255))
 		steam.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 2.8) })
 		steam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		steam.Drag = 1.8
 		steam.Lifetime = NumberRange.new(0.45, 0.8)
-		steam.Rate = 28
+		steam.Rate = 18
 		steam.Speed = NumberRange.new(12, 18)
 		steam.SpreadAngle = Vector2.new(18, 18)
 		steam.Enabled = false
@@ -462,10 +466,13 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 
 		local sparks = Instance.new("ParticleEmitter")
 		sparks.Name = "ElectricalSparks"
+		sparks.Texture = "rbxasset://textures/particles/fire_main.dds"
+		sparks.LightEmission = 0.85
+		sparks.Drag = 1.5
 		sparks.Color = ColorSequence.new(Color3.fromRGB(110, 224, 255), Color3.fromRGB(255, 232, 110))
 		sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(1, 0.2) })
 		sparks.Lifetime = NumberRange.new(0.22, 0.45)
-		sparks.Rate = 34
+		sparks.Rate = 22
 		sparks.Speed = NumberRange.new(8, 15)
 		sparks.SpreadAngle = Vector2.new(180, 180)
 		sparks.Enabled = false
@@ -528,7 +535,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			flame.RotSpeed = NumberRange.new(-65, 65)
 			flame.Rotation = NumberRange.new(0, 360)
 			flame.Lifetime = NumberRange.new(0.45, 0.85)
-			flame.Rate = 42
+			flame.Rate = 26
 			flame.Speed = NumberRange.new(4, 8)
 			flame.SpreadAngle = Vector2.new(26, 26)
 			flame.Drag = 1.5
@@ -546,7 +553,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			core.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
 			core.RotSpeed = NumberRange.new(-40, 40)
 			core.Lifetime = NumberRange.new(0.28, 0.52)
-			core.Rate = 28
+			core.Rate = 16
 			core.Speed = NumberRange.new(3, 6)
 			core.SpreadAngle = Vector2.new(16, 16)
 			core.Enabled = false
@@ -559,7 +566,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			embers.LightEmission = 1
 			embers.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.38), NumberSequenceKeypoint.new(1, 0.08) })
 			embers.Lifetime = NumberRange.new(0.7, 1.35)
-			embers.Rate = 24
+			embers.Rate = 11
 			embers.Speed = NumberRange.new(8, 15)
 			embers.SpreadAngle = Vector2.new(42, 42)
 			embers.Acceleration = Vector3.new(0, 6, 0)
@@ -578,7 +585,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 			})
 			smoke.RotSpeed = NumberRange.new(-30, 30)
 			smoke.Lifetime = NumberRange.new(1.0, 1.8)
-			smoke.Rate = 18
+			smoke.Rate = 12
 			smoke.Speed = NumberRange.new(4, 7)
 			smoke.Enabled = false
 			smoke.Parent = part

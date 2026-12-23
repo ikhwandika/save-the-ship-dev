@@ -200,8 +200,19 @@ function ShipBuilderService.BuildOceanReference(): Folder
 
 	local mw = Workspace:FindFirstChild("MaritimeWorld")
 	local hasMaritimeWorld = mw ~= nil
-	-- Safety: ensure all CollisionProxy parts & transparent FX/emitter/pivot parts in MaritimeWorld never collide or block raycasts
+	-- Safety: ensure all CorridorBounds, CollisionProxy, & transparent FX/emitter/pivot parts never collide or block raycasts
 	if mw then
+		local cb = mw:FindFirstChild("CorridorBounds")
+		if cb then
+			for _, d in ipairs(cb:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.Transparency = 1
+					d.CanCollide = false
+					d.CanQuery = false
+					d.CanTouch = false
+				end
+			end
+		end
 		for _, d in ipairs(mw:GetDescendants()) do
 			if d:IsA("BasePart") then
 				if d:GetAttribute("CollisionProxy") == true then
@@ -826,16 +837,6 @@ function ShipBuilderService.BuildVessel(): Model
 			Massless = true,
 			Parent = breachFolder,
 		})
-		local emitter = Instance.new("ParticleEmitter")
-		emitter.Name = "LeakSpray"
-		emitter.Color = ColorSequence.new(Color3.fromRGB(165, 226, 255))
-		emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.1), NumberSequenceKeypoint.new(1, 2.2) })
-		emitter.Lifetime = NumberRange.new(0.45, 0.8)
-		emitter.Rate = 28
-		emitter.Speed = NumberRange.new(8, 14)
-		emitter.SpreadAngle = Vector2.new(24, 24)
-		emitter.Enabled = false
-		emitter.Parent = bp
 
 		local bb = Instance.new("BillboardGui")
 		bb.Name = "LeakSign"
@@ -905,9 +906,11 @@ function ShipBuilderService.BuildVessel(): Model
 	})
 	local bowSpray = Instance.new("ParticleEmitter")
 	bowSpray.Name = "BowSpray"
+	bowSpray.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	bowSpray.Color = ColorSequence.new(Color3.fromRGB(225, 246, 255))
 	bowSpray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 4.2) })
 	bowSpray.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	bowSpray.Drag = 1.5
 	bowSpray.Lifetime = NumberRange.new(0.6, 1.1)
 	bowSpray.Rate = 0
 	bowSpray.Speed = NumberRange.new(10, 18)
@@ -929,9 +932,11 @@ function ShipBuilderService.BuildVessel(): Model
 	})
 	local sternWake = Instance.new("ParticleEmitter")
 	sternWake.Name = "SternWake"
+	sternWake.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	sternWake.Color = ColorSequence.new(Color3.fromRGB(210, 240, 255))
 	sternWake.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.2), NumberSequenceKeypoint.new(1, 6.0) })
 	sternWake.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	sternWake.Drag = 1.5
 	sternWake.Lifetime = NumberRange.new(0.9, 1.6)
 	sternWake.Rate = 0
 	sternWake.Speed = NumberRange.new(6, 12)

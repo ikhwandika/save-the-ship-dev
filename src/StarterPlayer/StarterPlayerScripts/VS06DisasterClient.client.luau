@@ -333,6 +333,7 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 	local rainRate = 0
 	local floodOn = b.Floodlights == true
 
+	local isLowGfx = localPlayer:GetAttribute("VS08_LowSettings") == true
 	-- Layer 2: Weather / Boss Overlay (NO ClockTime jump — thickens clouds & activates Floodlights!)
 	if mode == "Storm" then
 		floodOn = true
@@ -343,7 +344,7 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		aDec = aDec:Lerp(Color3.fromRGB(34, 48, 64), 0.65)
 		sat -= 0.14; cont += 0.06
 		tint = tint:Lerp(Color3.fromRGB(214, 232, 248), 0.55)
-		rainRate = 220
+		rainRate = if isLowGfx then 40 else 90
 	elseif mode == "AbyssalBoss" then
 		floodOn = true
 		bright *= 0.42
@@ -355,7 +356,7 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		aDec = aDec:Lerp(Color3.fromRGB(18, 28, 42), 0.80)
 		sat -= 0.25; cont += 0.14
 		tint = tint:Lerp(Color3.fromRGB(178, 206, 236), 0.65)
-		rainRate = 260
+		rainRate = if isLowGfx then 40 else 105
 	elseif mode == "AbyssalEnrage" then
 		floodOn = true
 		bright *= 0.36
@@ -367,7 +368,7 @@ local function applyUnifiedAtmosphere(tweenSec: number?)
 		aDec = aDec:Lerp(Color3.fromRGB(28, 16, 24), 0.82)
 		sat -= 0.22; cont += 0.16
 		tint = tint:Lerp(Color3.fromRGB(224, 178, 188), 0.65)
-		rainRate = 320
+		rainRate = if isLowGfx then 40 else 120
 	end
 
 	-- Layer 3: Local Crisis (Power Outage) — dims interior ShipLights & pauses floodlights, restores immediately when fixed!
@@ -836,12 +837,15 @@ local function spawnForkedLightning(pos: Vector3)
 	scorch.Parent = Workspace
 
 	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/fire_main.dds"
+	sparks.LightEmission = 0.85
+	sparks.Drag = 1.5
 	sparks.Color = ColorSequence.new(Color3.fromRGB(160, 235, 255))
 	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0) })
 	sparks.Lifetime = NumberRange.new(0.25, 0.55)
 	sparks.Speed = NumberRange.new(10, 24)
 	sparks.SpreadAngle = Vector2.new(65, 65)
-	sparks.Rate = 45
+	sparks.Rate = 22
 	sparks.Parent = scorch
 
 	task.delay(2.5, function()
@@ -853,6 +857,7 @@ local function spawnForkedLightning(pos: Vector3)
 			task.delay(1.05, function() if scorch.Parent then scorch:Destroy() end end)
 		end
 	end)
+	return scorch
 end
 
 local function setRailGlow(enabled: boolean)
@@ -907,13 +912,15 @@ local function startSculptedWaveApproach(side: number, duration: number)
 	local rp = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
 	if rp then
 		local spray = Instance.new("ParticleEmitter")
+		spray.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		spray.Drag = 1.5
 		spray.Color = ColorSequence.new(Color3.fromRGB(210, 232, 245))
 		spray.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4.5), NumberSequenceKeypoint.new(1, 9.0) })
 		spray.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
 		spray.Lifetime = NumberRange.new(0.6, 1.2)
 		spray.Speed = NumberRange.new(14, 28)
 		spray.SpreadAngle = Vector2.new(40, 40)
-		spray.Rate = 75
+		spray.Rate = 32
 		spray.Parent = rp
 	end
 	waveModel = clone
@@ -1008,18 +1015,24 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		local kind = tostring(payload.Kind or "")
 		local dur = tonumber(payload.Duration) or 3.2
 		if kind == "Kraken" then
-			Sfx.play("kraken_roar", nil, 0.04)
+			local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+			local kHead = mFolder and mFolder:FindFirstChildWhichIsA("Model")
+			local kPart = if kHead then (kHead.PrimaryPart or kHead:FindFirstChildWhichIsA("BasePart")) else nil
+			Sfx.play("kraken_roar", kPart, 0.06)
 			triggerShake(0.6, 0.9)
 			showTopPill(tostring(payload.Text), dur, Color3.fromRGB(220, 48, 48))
 		elseif kind == "Clear" then
-			Sfx.play("ui_perfect", nil, 0.04)
+			Sfx.play("ui_perfect", nil, 0.08)
 			showTopPill(tostring(payload.Text), dur, Color3.fromRGB(52, 206, 108))
 		else
 			showTopPill(tostring(payload.Text), dur, Color3.fromRGB(245, 148, 42))
 		end
 
 	elseif act == "KrakenSlamTelegraph" and typeof(payload.Pos) == "Vector3" then
-		Sfx.play("kraken_roar", nil, 0.08)
+		local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		local kHead = mFolder and mFolder:FindFirstChildWhichIsA("Model")
+		local kPart = if kHead then (kHead.PrimaryPart or kHead:FindFirstChildWhichIsA("BasePart")) else nil
+		Sfx.play("kraken_roar", kPart, 0.08)
 		spawnTelegraphRing(payload.Pos, tonumber(payload.Radius) or 15, Color3.fromRGB(235, 36, 36), tonumber(payload.Duration) or 2.2)
 
 	elseif act == "KrakenSlamImpact" and typeof(payload.Pos) == "Vector3" then
@@ -1037,7 +1050,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		soundOrigin.CanQuery = false
 		soundOrigin.CFrame = impact
 		soundOrigin.Parent = Workspace
-		local slamSound = Sfx.play("wave_crash", soundOrigin, 0.04)
+		local slamSound = Sfx.play("kraken_slam", soundOrigin, 0.08)
 		if slamSound then
 			slamSound.RollOffMinDistance = 18
 			slamSound.RollOffMaxDistance = 120
@@ -1057,12 +1070,14 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		end)
 
 	elseif act == "SupplyBarrelBurst" and typeof(payload.Pos) == "Vector3" then
-		Sfx.play("ui_perfect", nil, 0.05)
 		local p = Instance.new("Part")
 		p.Size = Vector3.new(6, 3, 6); p.CFrame = CFrame.new(payload.Pos)
 		p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.Transparency = 1
 		p.Parent = Workspace
+		Sfx.play("coin_pickup", p, 0.06)
 		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		pe.Drag = 1.6
 		pe.Color = ColorSequence.new(Color3.fromRGB(118, 255, 168), Color3.fromRGB(255, 224, 96))
 		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 9) })
 		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
@@ -1070,11 +1085,10 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		pe.Speed = NumberRange.new(18, 36)
 		pe.SpreadAngle = Vector2.new(45, 45)
 		pe.Parent = p
-		pe:Emit(32)
+		pe:Emit(26)
 		task.delay(1.8, function() if p.Parent then p:Destroy() end end)
 
 	elseif act == "BoilerVent" then
-		Sfx.play("extinguisher_spray", nil, 0.05)
 		local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 		local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 		if root then
@@ -1082,23 +1096,28 @@ alertRemote.OnClientEvent:Connect(function(payload)
 			vp.Size = Vector3.new(4, 2, 4); vp.CFrame = root.CFrame * CFrame.new(0, 32, 4)
 			vp.Anchored = true; vp.CanCollide = false; vp.CanQuery = false; vp.Transparency = 1
 			vp.Parent = Workspace
+			Sfx.play("boiler_steam_vent", vp, 0.08)
 			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			pe.Drag = 2.0
 			pe.Color = ColorSequence.new(Color3.fromRGB(245, 250, 255))
 			pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 10) })
 			pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
 			pe.Lifetime = NumberRange.new(0.8, 1.5); pe.Speed = NumberRange.new(22, 38)
-			pe.SpreadAngle = Vector2.new(25, 25); pe.Parent = vp; pe:Emit(38)
+			pe.SpreadAngle = Vector2.new(25, 25); pe.Parent = vp; pe:Emit(30)
 			task.delay(2.0, function() if vp.Parent then vp:Destroy() end end)
+		else
+			Sfx.play("boiler_steam_vent", nil, 0.08)
 		end
 
 	elseif act == "DockingClimax" then
 		local isSmooth = payload.Grade == "SMOOTH"
 		local bonus = tonumber(payload.Bonus) or 50
 		if isSmooth then
-			Sfx.play("ui_perfect", nil, 0.04)
+			Sfx.play("coin_pickup", nil, 0.06)
 			showTopPill(string.format("SMOOTH BERTH! +%d GOLD!", bonus), 4.5, Color3.fromRGB(58, 214, 118))
 		else
-			Sfx.play("wave_crash", nil, 0.04)
+			Sfx.play("reef_crunch", nil, 0.06)
 			triggerShake(0.65, 1.45)
 			showTopPill(string.format("CRASH DOCKED! +%d GOLD (STILL WIN!)", bonus), 4.5, Color3.fromRGB(255, 174, 48))
 		end
@@ -1109,6 +1128,8 @@ alertRemote.OnClientEvent:Connect(function(payload)
 				local fl = gp:FindFirstChild(fName)
 				if fl and fl:IsA("BasePart") then
 					local pe = Instance.new("ParticleEmitter")
+					pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+					pe.Drag = 1.5
 					pe.Color = ColorSequence.new(Color3.fromRGB(255, 224, 92), Color3.fromRGB(82, 214, 255))
 					pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 11) })
 					pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
@@ -1117,21 +1138,23 @@ alertRemote.OnClientEvent:Connect(function(payload)
 					pe.SpreadAngle = Vector2.new(32, 32)
 					pe.Acceleration = Vector3.new(0, -24, 0)
 					pe.Parent = fl
-					pe:Emit(55)
+					pe:Emit(40)
 					task.delay(2.5, function() if pe.Parent then pe:Destroy() end end)
 				end
 			end
 		end
 
 	elseif act == "SeaMineBlast" and typeof(payload.Pos) == "Vector3" then
-		Sfx.play("wave_crash", nil, 0.05)
 		triggerShake(0.45, if payload.Safe == true then 0.65 else 1.4)
 		local geyser = Instance.new("Part")
 		geyser.Size = Vector3.new(10, 4, 10)
 		geyser.CFrame = CFrame.new(payload.Pos)
 		geyser.Anchored = true; geyser.CanCollide = false; geyser.CanQuery = false; geyser.Transparency = 1
 		geyser.Parent = Workspace
+		Sfx.play("seamine_explode", geyser, 0.08)
 		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		pe.Drag = 1.8
 		pe.Color = ColorSequence.new(Color3.fromRGB(225, 245, 255), Color3.fromRGB(255, 165, 62))
 		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 6), NumberSequenceKeypoint.new(1, 16) })
 		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
@@ -1140,7 +1163,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		pe.SpreadAngle = Vector2.new(28, 28)
 		pe.Acceleration = Vector3.new(0, -48, 0)
 		pe.Parent = geyser
-		pe:Emit(48)
+		pe:Emit(36)
 		task.delay(2.2, function()
 			if geyser.Parent then geyser:Destroy() end
 		end)
@@ -1164,8 +1187,8 @@ alertRemote.OnClientEvent:Connect(function(payload)
 		spawnTelegraphRing(payload.Pos, 12, Color3.fromRGB(110, 232, 255), tonumber(payload.Duration) or 2.0)
 
 	elseif act == "LightningStrike" and typeof(payload.Pos) == "Vector3" then
-		Sfx.play("thunder_crack", nil, 0.05)
-		spawnForkedLightning(payload.Pos)
+		local scorch = spawnForkedLightning(payload.Pos)
+		Sfx.play("thunder_crack", scorch, 0.08)
 
 	elseif act == "RogueWaveStart" then
 		local cd = tonumber(payload.Countdown) or 4.5
@@ -1270,6 +1293,8 @@ local function ensureBowWakePart(root: BasePart): BasePart
 
 	local wakeEm = Instance.new("ParticleEmitter")
 	wakeEm.Name = "WakeEmitter"
+	wakeEm.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	wakeEm.Drag = 1.5
 	wakeEm.Color = ColorSequence.new(Color3.fromRGB(242, 250, 255), Color3.fromRGB(142, 212, 245))
 	wakeEm.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 7.5) })
 	wakeEm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
@@ -1281,6 +1306,26 @@ local function ensureBowWakePart(root: BasePart): BasePart
 	wakeEm.Parent = createdBow
 	return createdBow
 end
+
+local function applyLowSettingsParticleCap()
+	local isLow = localPlayer:GetAttribute("VS08_LowSettings") == true
+	local mult = if isLow then 0.4 else 1.0
+	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+	if vessel then
+		for _, pe in ipairs(vessel:GetDescendants()) do
+			if pe:IsA("ParticleEmitter") and pe.Rate > 0 then
+				local base = pe:GetAttribute("VS10_BaseRate")
+				if type(base) ~= "number" then
+					base = pe.Rate
+					pe:SetAttribute("VS10_BaseRate", base)
+				end
+				pe.Rate = math.max(1, math.floor((base :: number) * mult + 0.5))
+			end
+		end
+	end
+	applyUnifiedAtmosphere(0.5)
+end
+localPlayer:GetAttributeChangedSignal("VS08_LowSettings"):Connect(applyLowSettingsParticleCap)
 
 RunService.RenderStepped:Connect(function()
 	local now = os.clock()
@@ -1493,7 +1538,7 @@ RunService.RenderStepped:Connect(function()
 		local wakeEm = bowPart:FindFirstChild("WakeEmitter") :: ParticleEmitter?
 		if wakeEm then
 			local shipSpd = math.abs(tonumber(Workspace:GetAttribute("VS08_ShipSpeed")) or 0)
-			wakeEm.Rate = if (not lowGfx and shipSpd > 2) then math.clamp(shipSpd * 2.2, 8, 48) else 0
+			wakeEm.Rate = if (not lowGfx and shipSpd > 2) then math.clamp(shipSpd * 1.0, 6, 22) else 0
 		end
 	end
 

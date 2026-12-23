@@ -16,6 +16,23 @@ local Sfx = {}
 local TEMPLATES = "SfxTemplates"
 local TAIL = 0.5 -- grace after TimeLength before the clone is destroyed
 
+local function ensureSoundGroup(groupName: string): SoundGroup
+	local existing = SoundService:FindFirstChild(groupName)
+	if existing and existing:IsA("SoundGroup") then
+		return existing
+	end
+	local sg = Instance.new("SoundGroup")
+	sg.Name = groupName
+	sg.Volume = 1.0
+	sg.Parent = SoundService
+	return sg
+end
+
+local _groups: { [string]: SoundGroup } = {}
+for _, gName in ipairs({ "SFX", "Ambience", "UI" }) do
+	_groups[gName] = ensureSoundGroup(gName)
+end
+
 local function templates(): Folder
 	local folder = SoundService:FindFirstChild(TEMPLATES)
 	if not folder then
@@ -42,6 +59,8 @@ local function template(role: string): Sound?
 	sound.SoundId = `rbxassetid://{entry.id}`
 	sound.Volume = entry.volume
 	sound.Looped = entry.looped
+	local gName = entry.group or "SFX"
+	sound.SoundGroup = _groups[gName] or _groups.SFX
 	sound.Parent = folder
 	return sound
 end
@@ -71,8 +90,14 @@ function Sfx.play(role: string, parent: Instance?, pitchVary: number?): Sound?
 		end
 		local entry = SoundBank[role]
 		local clone = source:Clone()
-		if pitchVary and pitchVary > 0 then
-			clone.PlaybackSpeed = 1 + (math.random() * 2 - 1) * pitchVary
+		local effectivePitchVary = if pitchVary ~= nil then pitchVary elseif entry.looped then 0 else 0.08
+		if effectivePitchVary > 0 then
+			clone.PlaybackSpeed = 1 + (math.random() * 2 - 1) * effectivePitchVary
+		end
+		if parent and (parent:IsA("BasePart") or parent:IsA("Attachment")) then
+			clone.RollOffMode = Enum.RollOffMode.InverseTapered
+			clone.RollOffMinDistance = 12
+			clone.RollOffMaxDistance = 110
 		end
 		clone.Parent = parent or SoundService
 		clone:Play()

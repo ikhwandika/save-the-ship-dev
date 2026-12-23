@@ -459,31 +459,31 @@ local function fireStep(q: string, silent: boolean?)
 		addTrauma(0.36)
 		popStageScale(1.12)
 		triggerFlash(UITheme.Colors.GlossGold, 0.20)
-		local s = Sfx.play("ui_perfect", nil, 0.02)
+		local s = Sfx.play("ui_perfect", nil, 0.08)
 		if s then s.PlaybackSpeed = math.min(1.55, 1.2 + (comboStreak - 1) * 0.06) end
 		spawnPopText(Localization.T("MG_POP_GREAT", gain), UITheme.Colors.GlossGold, 26)
 	elseif q == "SeqFast" then
 		addTrauma(0.24)
 		popStageScale(1.09)
-		local s = Sfx.play("breaker_flip", nil, 0.02)
+		local s = Sfx.play("breaker_flip", nil, 0.08)
 		if s then s.PlaybackSpeed = 1.28 end
 		spawnPopText(Localization.T("MG_POP_FAST", gain), UITheme.Colors.GlossGold, 24)
 	elseif q == "NailHalf" then
 		addTrauma(0.14)
 		popStageScale(1.05)
-		local s = Sfx.play("hammer_hit", nil, 0.02)
+		local s = Sfx.play("hammer_hit", nil, 0.08)
 		if s then s.PlaybackSpeed = 0.95 end
 		spawnPopText(Localization.T("MG_POP_HALF"), UITheme.Colors.GlossOrange, 20)
 	elseif q == "NailFull" then
 		addTrauma(0.26)
 		popStageScale(1.10)
-		local s = Sfx.play("hammer_hit", nil, 0.02)
+		local s = Sfx.play("hammer_hit", nil, 0.08)
 		if s then s.PlaybackSpeed = math.min(1.45, 1.15 + (comboStreak - 1) * 0.05) end
 		spawnPopText(Localization.T("MG_POP_NAILED", gain), UITheme.Colors.GlossGreen, 23)
 	elseif q == "Good" or q == "SeqStep" then
 		addTrauma(0.18)
 		popStageScale(1.06)
-		local s = Sfx.play(if activeKind == "Electrical" then "breaker_flip" else "ui_perfect", nil, 0.02)
+		local s = Sfx.play(if activeKind == "Electrical" then "breaker_flip" else "ui_perfect", nil, 0.08)
 		if s then s.PlaybackSpeed = math.min(1.35, 0.98 + (comboStreak - 1) * 0.05) end
 		spawnPopText(Localization.T("MG_POP_GOOD", gain), UITheme.Colors.GlossGreen, 22)
 	elseif q == "TurboTick" then
@@ -1052,7 +1052,7 @@ stateRemote.OnClientEvent:Connect(function(payload)
 		refreshHeader()
 	elseif payload.Action == "Complete" then
 		addTrauma(0.36)
-		local s = Sfx.play("ui_perfect", nil, 0.02)
+		local s = Sfx.play("repair_done", nil, 0.08)
 		if s then s.PlaybackSpeed = 1.35 end
 		localPlayer:SetAttribute("VS05_ToolPulse", "Complete|" .. activeKind .. "|" .. tostring(os.clock()))
 		closeOverlay(false)

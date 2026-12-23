@@ -21,9 +21,10 @@ local directExtinguishRemote = remotes:WaitForChild("VS05_DirectExtinguish") :: 
 local localPlayer = Players.LocalPlayer
 task.spawn(Sfx.preload)
 
--- Ambient Ocean Waves loop + Ship Fog Horn on departure / [H] key
+-- Ambient Ocean Waves + Ship Hull Wood Creak loop + Ship Fog Horn on departure / [H] key
 task.delay(0.8, function()
 	Sfx.play("ocean_waves")
+	Sfx.play("hull_wood_creak")
 	Sfx.play("ship_horn")
 end)
 
@@ -252,6 +253,11 @@ Players.PlayerRemoving:Connect(function(p: Player)
 	clearEquippedTool(p)
 end)
 
+local function getLocalRootPart(): BasePart?
+	local char = localPlayer.Character
+	return if char then (char:FindFirstChild("HumanoidRootPart") :: BasePart?) else nil
+end
+
 local function setSprayVfx(active: boolean)
 	if localFoamEmitter and localFoamEmitter.Enabled ~= active then
 		localFoamEmitter.Enabled = active
@@ -270,7 +276,7 @@ local function setSprayVfx(active: boolean)
 			tr:Play(0.1)
 		end
 		if not spraySound or not spraySound.Parent then
-			spraySound = Sfx.play("extinguisher_spray", Workspace, 0.04)
+			spraySound = Sfx.play("extinguisher_spray", getLocalRootPart() or Workspace, 0.04)
 		end
 	else
 		stopSprayTrack()
@@ -357,12 +363,13 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	if kind == "Complete" then
 		stopWrenchLoop()
 		local sub = parts[2] or ""
+		local root = getLocalRootPart()
 		if sub == "Fire" then
-			Sfx.play("fire_extinguished")
+			Sfx.play("fire_extinguished", root)
 		elseif sub == "Patch" then
-			Sfx.play("leak_sealed")
+			Sfx.play("leak_sealed", root)
 		elseif sub == "Electrical" then
-			Sfx.play("breaker_flip")
+			Sfx.play("breaker_flip", root)
 		end
 		return
 	end
@@ -372,6 +379,7 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		return
 	end
 	lastPulseAt = now
+	local root = getLocalRootPart()
 
 	if kind == "Patch" then
 		local tr = getLocalTrack("Anim_Hammer_Swing")
@@ -381,7 +389,7 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		if localImpactEmitter then
 			localImpactEmitter:Emit(16)
 		end
-		Sfx.play("hammer_hit", nil, 0.08)
+		Sfx.play("hammer_hit", root, 0.08)
 	elseif kind == "Engine" then
 		local tr = getLocalTrack("Anim_Wrench_Crank")
 		if tr then
@@ -398,13 +406,13 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		if localImpactEmitter then
 			localImpactEmitter:Emit(14)
 		end
-		Sfx.play("breaker_flip", nil, 0.08)
+		Sfx.play("breaker_flip", root, 0.08)
 	elseif kind == "Pump" then
 		local tr = getLocalTrack("Anim_Wrench_Crank")
 		if tr then
 			tr:Play(0.08, 1, 1.1)
 		end
-		Sfx.play("wrench_ratchet", nil, 0.08)
+		Sfx.play("wrench_ratchet", root, 0.08)
 	elseif kind == "Fire" then
 		local tr = getLocalTrack("Anim_Extinguisher_Spray")
 		if tr then
@@ -413,7 +421,7 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		if localFoamEmitter then
 			localFoamEmitter:Emit(18)
 		end
-		Sfx.play("extinguisher_spray", nil, 0.08)
+		Sfx.play("extinguisher_spray", root, 0.08)
 	elseif kind == "Bucket" then
 		local tr = getLocalTrack("Anim_Bucket_Toss")
 		if tr then
@@ -430,7 +438,7 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		if localSplashEmitter then
 			localSplashEmitter:Emit(28)
 		end
-		Sfx.play("bucket_splash", nil, 0.08)
+		Sfx.play("bucket_splash", root, 0.08)
 	end
 end)
 

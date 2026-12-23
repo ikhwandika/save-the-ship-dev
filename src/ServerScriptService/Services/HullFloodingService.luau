@@ -249,11 +249,14 @@ function HullFloodingService.AttachVessel(vessel: Model)
 
 				local jet = Instance.new("ParticleEmitter")
 				jet.Name = "LeakJet"
+				jet.Texture = "rbxasset://textures/particles/smoke_main.dds"
 				jet.Color = ColorSequence.new(Color3.fromRGB(215, 244, 255), Color3.fromRGB(64, 178, 245))
-				jet.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1.35) })
+				jet.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 1.8) })
 				jet.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 0.9) })
+				jet.LightEmission = 0.12
+				jet.Drag = 1.5
 				jet.Lifetime = NumberRange.new(0.35, 0.65)
-				jet.Rate = 42
+				jet.Rate = 30
 				jet.Speed = NumberRange.new(14, 22)
 				jet.SpreadAngle = Vector2.new(14, 14)
 				jet.Acceleration = Vector3.new(0, -24, 0)

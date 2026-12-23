@@ -414,20 +414,20 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			if _bowSpray then
 				_bowSpray.Enabled = nav.Speed > 2
-				_bowSpray.Rate = math.max(0, nav.Speed) * 3.2
+				_bowSpray.Rate = math.min(25, math.max(0, nav.Speed) * 1.1)
 			end
-			-- Dynamic V-Shaped Stern Ocean Wake & Reverse Foam (cached once in AttachVessel!)
+			-- Dynamic V-Shaped Stern Ocean Wake & Reverse Foam (capped for mobile particle budget)
 			if _wakePort and _wakeStbd then
-				local fwdRate = if nav.Speed > 2 then nav.Speed * 1.8 else 0
+				local fwdRate = if nav.Speed > 2 then math.min(14, nav.Speed * 0.7) else 0
 				_wakePort.Rate = fwdRate
 				_wakeStbd.Rate = fwdRate
 			end
 			if _revFoam then
-				_revFoam.Rate = if nav.Speed < -0.5 then math.abs(nav.Speed) * 6.5 else 0
+				_revFoam.Rate = if nav.Speed < -0.5 then math.min(24, math.abs(nav.Speed) * 3.0) else 0
 			end
 			if _sternWake then
 				_sternWake.Enabled = math.abs(nav.Speed) > 1
-				_sternWake.Rate = math.abs(nav.Speed) * 2.2
+				_sternWake.Rate = math.min(18, math.abs(nav.Speed) * 0.8)
 			end
 
 			if not FeatureFlags.MovingShipFallbackToAnchored then

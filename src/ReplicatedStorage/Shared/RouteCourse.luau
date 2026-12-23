@@ -139,44 +139,69 @@ end
 
 function RouteCourse.GetBounds(z: number, currentX: number): (number, number, number, number, string)
 	local Z = RouteCourse.Zones
+	local centerX, minX, maxX, halfW, laneName: string
 	if z > Z.BayEndZ then
 		-- Gentle curve past the Departure Port exit gate (-180..BayEndZ) for natural early steering onboarding
 		local t = math.clamp((-180 - z) / math.max(1, -180 - Z.BayEndZ), 0, 1)
-		local centerX = 28 * math.sin(math.pi * t)
-		local halfW = 115
-		return centerX, centerX - halfW, centerX + halfW, halfW, "BAY"
+		centerX = 28 * math.sin(math.pi * t)
+		halfW = 115
+		minX, maxX, laneName = centerX - halfW, centerX + halfW, "BAY"
 	elseif z > Z.SCurveEndZ then
 		local t = math.clamp((Z.BayEndZ - z) / math.max(1, Z.BayEndZ - Z.SCurveEndZ), 0, 1)
-		local centerX = 95 * math.sin(2 * math.pi * t)
-		local halfW = 115
-		return centerX, centerX - halfW, centerX + halfW, halfW, "S-CURVE"
+		centerX = 95 * math.sin(2 * math.pi * t)
+		halfW = 115
+		minX, maxX, laneName = centerX - halfW, centerX + halfW, "S-CURVE"
 	elseif z > Z.ForkEndZ then
 		local t = math.clamp((Z.SCurveEndZ - z) / math.max(1, Z.SCurveEndZ - Z.ForkEndZ), 0, 1)
 		local s = math.sin(math.pi * t)
 		local islandHalf = 48 * s
 		local innerPad = 8 * s
 		if currentX < 0 then
-			local minX = -120 - 55 * s
-			local maxX = -islandHalf - innerPad
-			local centerX = (minX + maxX) * 0.5
-			local halfW = (maxX - minX) * 0.5
-			return centerX, minX, maxX, halfW, "RISKY"
+			minX = -120 - 55 * s
+			maxX = -islandHalf - innerPad
+			centerX = (minX + maxX) * 0.5
+			halfW = (maxX - minX) * 0.5
+			laneName = "RISKY"
 		else
-			local minX = islandHalf + innerPad
-			local maxX = 120 + 145 * s
-			local centerX = (minX + maxX) * 0.5
-			local halfW = (maxX - minX) * 0.5
-			return centerX, minX, maxX, halfW, "SAFE"
+			minX = islandHalf + innerPad
+			maxX = 120 + 145 * s
+			centerX = (minX + maxX) * 0.5
+			halfW = (maxX - minX) * 0.5
+			laneName = "SAFE"
 		end
 	elseif z > Z.AbyssalEndZ then
 		-- Abyssal Reach (ForkEndZ .. AbyssalEndZ): wide sweeping ocean trench with reefs, sea mines & high-value salvage
 		local t = math.clamp((Z.ForkEndZ - z) / math.max(1, Z.ForkEndZ - Z.AbyssalEndZ), 0, 1)
-		local centerX = 105 * math.sin(2 * math.pi * t)
-		local halfW = 120
-		return centerX, centerX - halfW, centerX + halfW, halfW, "ABYSSAL"
+		centerX = 105 * math.sin(2 * math.pi * t)
+		halfW = 120
+		minX, maxX, laneName = centerX - halfW, centerX + halfW, "ABYSSAL"
 	else
-		return 0, -120, 120, 120, "SPRINT"
+		centerX, minX, maxX, halfW, laneName = 0, -120, 120, 120, "SPRINT"
 	end
+
+	-- Optional Studio-editable CorridorBounds walls (LeftWall / RightWall)
+	local mw = game:GetService("Workspace"):FindFirstChild("MaritimeWorld")
+	local cb = mw and mw:FindFirstChild("CorridorBounds")
+	if cb then
+		local lw = cb:FindFirstChild("LeftWall")
+		local rw = cb:FindFirstChild("RightWall")
+		if lw and lw:IsA("BasePart") and rw and rw:IsA("BasePart") then
+			local wallMinX = math.min(lw.Position.X, rw.Position.X)
+			local wallMaxX = math.max(lw.Position.X, rw.Position.X)
+			if laneName == "RISKY" then
+				minX = wallMinX
+			elseif laneName == "SAFE" then
+				maxX = wallMaxX
+			else
+				minX = wallMinX
+				maxX = wallMaxX
+			end
+			centerX = (minX + maxX) * 0.5
+			halfW = math.max(20, (maxX - minX) * 0.5)
+		end
+	end
+
+	return centerX, minX, maxX, halfW, laneName
 end
 
 RouteCourse.Reefs = {
@@ -366,7 +391,7 @@ function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDe
 	local circles: { WorldCircleDef } = {}
 	local boxes: { WorldBoxDef } = {}
 	for _, act in ipairs(mw:GetChildren()) do
-		if act.Name ~= "OceanTiles" and act.Name ~= "ParallaxHorizon" and act.Name ~= "LightingPresets" and act.Name ~= "Markers" then
+		if act.Name ~= "OceanTiles" and act.Name ~= "ParallaxHorizon" and act.Name ~= "LightingPresets" and act.Name ~= "Markers" and act.Name ~= "CorridorBounds" then
 			for _, cat in ipairs(act:GetChildren()) do
 				if cat.Name == "Macro" or cat.Name == "Meso" then
 					for _, d in ipairs(cat:GetDescendants()) do

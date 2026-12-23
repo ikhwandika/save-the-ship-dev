@@ -440,9 +440,10 @@ fxRemote.OnClientEvent:Connect(function(payload)
 				fireTr:Play(0.04, 1, 1.15)
 			end
 		end
-		Sfx.play(tostring(payload.FireSfx or "pistol_fire"), nil, 0.06)
+		local fireOriginPart = if shooter and shooter.Character then (shooter.Character:FindFirstChild("HumanoidRootPart") :: BasePart?) else nil
+		Sfx.play(tostring(payload.FireSfx or "pistol_fire"), fireOriginPart, 0.08)
 		if payload.Hit and shooter == localPlayer then
-			Sfx.play(tostring(payload.HitSfx or "pistol_hit"), nil, 0.04)
+			Sfx.play(tostring(payload.HitSfx or "pistol_hit"), nil, 0.06)
 			hitMarkerToken += 1
 			local tok = hitMarkerToken
 			hitMarker.Visible = true

@@ -364,7 +364,7 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	TweenService:Create(paperScale, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
 	task.delay(0.60, function()
 		if not backdrop.Visible then return end
-		stampScale.Scale = 2.6; stampFrame.Visible = true; Sfx.play("ui_perfect", nil, 0.04)
+		stampScale.Scale = 2.6; stampFrame.Visible = true; Sfx.play("newspaper_stamp", nil, 0.06)
 		TweenService:Create(stampScale, TweenInfo.new(0.24, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 	end)
 end
@@ -417,7 +417,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 	elseif act == "BoilerBlast" and typeof(payload.Pos) == "Vector3" then
 		Sfx.play("engine_explode", nil, 0.04); spawnExplosionFX(payload.Pos, 1.0); addTrauma(0.65)
 	elseif act == "BoardedLifeboat" then
-		inLifeboat = true; shoutBtn.Visible = true; Sfx.play("ui_perfect", nil, 0.06)
+		inLifeboat = true; shoutBtn.Visible = true; Sfx.play("coin_pickup", nil, 0.06)
 		ProximityPromptService.Enabled = false
 		-- Play R15 Brace/Hold animation while seated in lifeboat!
 		local char = localPlayer.Character
@@ -431,7 +431,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 	elseif act == "LifeboatShout" and typeof(payload.Pos) == "Vector3" then
 		Sfx.play("ship_horn", nil, 0.08); spawnRescueFlare(payload.Pos, false)
 	elseif act == "ChestEvent" then
-		Sfx.play("ui_perfect", nil, 0.06)
+		Sfx.play("coin_pickup", nil, 0.06)
 		if topPill and pillText then pillText.Text = Localization.TranslateText(tostring(payload.Text or "GOLDEN CHEST!")); topPill.Visible = true end
 	elseif act == "LifeboatLaunch" then
 		ponrActive = false; shoutBtn.Visible = false; stopSiren()

@@ -29,7 +29,7 @@ ShopCatalog.Items = {
 		Category = "Horn",
 		Price = 250,
 		Description = "Replaces ship horn with deep foghorn blast.",
-		SoundId = "rbxassetid://9114221580",
+		SoundId = "rbxassetid://1846987124",
 	},
 	{
 		Id = "PirateBandana",

@@ -5,10 +5,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
-local MonetizationService = require(Shared:WaitForChild("MonetizationService"))
-local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
+local CosmeticEquipService = require(ServerShared:WaitForChild("CosmeticEquipService"))
+local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
+local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 
 local Services = ServerScriptService:WaitForChild("Services")
@@ -24,6 +26,7 @@ if not remotes then
 end
 
 DataStoreProfileService.Init()
+CosmeticEquipService.Init()
 MonetizationService.Init(remotes :: Folder)
 
 local shopRemote = remotes:FindFirstChild("VS10_ShopAction") :: RemoteEvent?
@@ -34,8 +37,16 @@ if not shopRemote then
 	shopRemote = r
 end
 
+local _shopCooldown: { [Player]: number } = {}
+
 (shopRemote :: RemoteEvent).OnServerEvent:Connect(function(player: Player, payload: any)
 	if type(payload) ~= "table" then return end
+	local now = os.clock()
+	if now - (_shopCooldown[player] or 0) < 0.5 then
+		return
+	end
+	_shopCooldown[player] = now
+
 	local act = payload.Action
 	if act == "BuyOrEquip" and type(payload.ItemId) == "string" then
 		local ok, status = DataStoreProfileService.BuyOrEquipItem(player, payload.ItemId)
@@ -64,6 +75,9 @@ end)
 for _, p in ipairs(Players:GetPlayers()) do
 	OnboardingFunnel.LogStep(p, 1, "LobbyLoaded")
 end
+Players.PlayerRemoving:Connect(function(player: Player)
+	_shopCooldown[player] = nil
+end)
 
 DockMatchmakingService.Init(remotes :: Folder, nil)
 GroupAndCodeService.Init(remotes :: Folder)

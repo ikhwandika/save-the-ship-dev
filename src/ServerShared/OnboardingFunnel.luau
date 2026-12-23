@@ -1,6 +1,5 @@
 --!strict
--- OnboardingFunnel (Soft Launch v1.0): 5-Step Cross-Place Analytics Funnel.
--- Guarded with pcall + once-per-player-per-session deduplication.
+-- OnboardingFunnel (Server-Only, Soft Launch v1.0): 5-Step Cross-Place Analytics Funnel.
 
 local AnalyticsService = game:GetService("AnalyticsService")
 local Players = game:GetService("Players")

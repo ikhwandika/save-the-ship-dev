@@ -6,10 +6,13 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
+local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
@@ -158,6 +161,7 @@ local function acquireHelm(player: Player)
 	_lastMeaningfulInputAt = os.clock()
 	_lastSteerSent = 0
 	_lastThrottleSent = _throttle
+	OnboardingFunnel.LogStep(player, 4, "FirstCrisisOrHelmInteraction")
 	table.clear(_mutinyVotes)
 	player:SetAttribute("VS02_IsHelmsman", true)
 	updatePrompt()
@@ -328,7 +332,8 @@ function NavigationService.Init(remotesFolder: Folder)
 			_lastHornAt[player] = now
 			_lastMeaningfulInputAt = now
 			if _hornRemote then
-				_hornRemote:FireAllClients({ Sender = player.DisplayName })
+				local role = if player:GetAttribute("STS_EquippedHorn") == "MemeFoghornPack" then "meme_foghorn" else "ship_horn"
+				_hornRemote:FireAllClients({ Sender = player.DisplayName, HornRole = role })
 			end
 		end)
 	end

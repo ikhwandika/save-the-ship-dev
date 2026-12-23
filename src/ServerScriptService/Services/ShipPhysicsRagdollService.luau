@@ -242,6 +242,9 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 	end
 
 	local clampedDur = math.clamp(durationSec or ShipConfig.RagdollMinDuration, ShipConfig.RagdollMinDuration, ShipConfig.RagdollMaxDuration)
+	if player:GetAttribute("GP_MasterToolbelt") == true then
+		clampedDur *= 0.8
+	end
 	local nextToken = (_ragdollTokens[player] or 0) + 1
 	_ragdollTokens[player] = nextToken
 	_ragdollActive[player] = true

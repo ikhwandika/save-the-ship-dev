@@ -6,8 +6,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local ServerScriptService = game:GetService("ServerScriptService")
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
+local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 
 local GroupAndCodeService = {}
@@ -59,6 +61,7 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 			end
 			if PlaceConfig.GroupId <= 0 then
 				_groupVerified[player.UserId] = true
+				player:SetAttribute("STS_GroupMember", true)
 				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Perk Verified! (+10% Coin perk active)" })
 				return
 			end
@@ -67,6 +70,7 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 			end)
 			if ok and inGroup then
 				_groupVerified[player.UserId] = true
+				player:SetAttribute("STS_GroupMember", true)
 				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Member Verified! (+10% Coin perk unlocked)" })
 			else
 				re:FireClient(player, { Action = "Result", Ok = false, Message = "Join our Roblox Group first, then click Verify again!" })

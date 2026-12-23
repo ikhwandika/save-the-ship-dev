@@ -3,10 +3,10 @@
 -- Maritime Front-Page Newspaper Slapstick Awards, Grade (S/A/B/C/F), and Contextual Sub-Headlines.
 
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
-local Shared = ReplicatedStorage:WaitForChild("Shared")
-local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
+local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 
 local RoundAwardTracker = {}
 

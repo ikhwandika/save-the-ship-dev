@@ -1,16 +1,17 @@
 --!strict
--- DataStoreProfileService (Soft Launch v1.0):
+-- DataStoreProfileService (Server-Only, Step 9.5 Hardened):
 --   * Store: STS_PlayerProfile_v1 via UpdateAsync + Session Locking.
---   * Cross-Place Safe: ReleaseSession(player) MUST be called before TeleportAsync.
+--   * Concurrent LoadProfile coalescing (_loading) + 3x retry backoff on fresh lock.
+--   * Cross-Place Safe: ReleaseSession(player) before TeleportAsync, ReacquireSession(player) on failure.
 --   * Bounded Ring Buffers: ProcessedReceipts (max 100), ProcessedRoundTxIds (max 30).
---   * Safe Studio / DataStoreEnabled=false fallback (in-memory profile, 0 errors).
 
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local Shared = script.Parent
+local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 
@@ -37,10 +38,12 @@ local STORE_NAME = "STS_PlayerProfile_v1"
 local LOCK_STALE_SEC = 300
 local MAX_RECEIPTS = 100
 local MAX_ROUND_TX = 30
+local RETRY_DELAYS = { 0.5, 1.0, 1.5 }
 
 local _initialized = false
 local _store: DataStore? = nil
 local _profiles: { [number]: PlayerProfile } = {}
+local _loading: { [number]: boolean } = {}
 local _dirty: { [number]: boolean } = {}
 local _released: { [number]: boolean } = {}
 
@@ -158,7 +161,13 @@ end
 
 local function saveProfile(userId: number, releaseLock: boolean)
 	local prof = _profiles[userId]
-	if not prof or not canUseDataStore() then
+	if not prof then
+		return
+	end
+	if not releaseLock then
+		_released[userId] = nil
+	end
+	if not canUseDataStore() then
 		return
 	end
 	local store = _store :: DataStore
@@ -202,35 +211,59 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 		return _profiles[uid]
 	end
 
+	-- Coalesce concurrent LoadProfile calls for the same player
+	if _loading[uid] then
+		local waitStart = os.clock()
+		while _loading[uid] and (os.clock() - waitStart) < 8.0 do
+			task.wait(0.05)
+		end
+		if _profiles[uid] then
+			syncAttributes(player, _profiles[uid])
+			return _profiles[uid]
+		end
+	end
+
+	_loading[uid] = true
 	local loaded = defaultProfile()
 	if canUseDataStore() then
 		local store = _store :: DataStore
 		local key = "u_" .. tostring(uid)
 		local myJob = game.JobId
-		local ok, res = pcall(function()
-			return store:UpdateAsync(key, function(old)
-				local p = sanitizeProfile(old)
-				local now = os.time()
-				if type(old) == "table" and type(old.SessionLock) == "table" then
-					local lock = old.SessionLock
-					if lock.JobId ~= myJob and (now - (tonumber(lock.LockedAt) or 0)) < LOCK_STALE_SEC then
-						-- Wait-free soft steal only if stale; otherwise still allow read-copy & lock
-						p.SessionLock = { JobId = myJob, LockedAt = now }
-						return p
+
+		for attempt = 1, #RETRY_DELAYS + 1 do
+			local lockConflict = false
+			local ok, res = pcall(function()
+				return store:UpdateAsync(key, function(old)
+					local p = sanitizeProfile(old)
+					local now = os.time()
+					if type(old) == "table" and type(old.SessionLock) == "table" then
+						local lock = old.SessionLock
+						if lock.JobId ~= myJob and (now - (tonumber(lock.LockedAt) or 0)) < LOCK_STALE_SEC then
+							if attempt <= #RETRY_DELAYS then
+								lockConflict = true
+								return nil -- abort write so we can retry with backoff
+							end
+						end
 					end
-				end
-				p.SessionLock = { JobId = myJob, LockedAt = now }
-				return p
+					p.SessionLock = { JobId = myJob, LockedAt = now }
+					return p
+				end)
 			end)
-		end)
-		if ok and type(res) == "table" then
-			loaded = sanitizeProfile(res)
-		elseif not ok then
-			warn(string.format("[DataStoreProfileService] Load failed for %d (using memory fallback): %s", uid, tostring(res)))
+			if lockConflict and attempt <= #RETRY_DELAYS then
+				task.wait(RETRY_DELAYS[attempt])
+				continue
+			end
+			if ok and type(res) == "table" then
+				loaded = sanitizeProfile(res)
+			elseif not ok then
+				warn(string.format("[DataStoreProfileService] Load failed for %d (using memory fallback): %s", uid, tostring(res)))
+			end
+			break
 		end
 	end
 
 	_profiles[uid] = loaded
+	_loading[uid] = nil
 	syncAttributes(player, loaded)
 	return loaded
 end
@@ -245,6 +278,13 @@ function DataStoreProfileService.ReleaseSession(player: Player)
 	if _released[uid] then return end
 	_released[uid] = true
 	saveProfile(uid, true)
+end
+
+-- Call when TeleportAsync FAILS so the player keeps an active session lock on this server.
+function DataStoreProfileService.ReacquireSession(player: Player)
+	local uid = player.UserId
+	_released[uid] = nil
+	saveProfile(uid, false)
 end
 
 function DataStoreProfileService.AwardRound(player: Player, roundTxId: string, coins: number, xp: number, isWin: boolean, modeName: string?): boolean
@@ -380,6 +420,7 @@ function DataStoreProfileService.Init()
 	Players.PlayerRemoving:Connect(function(p: Player)
 		DataStoreProfileService.ReleaseSession(p)
 		_profiles[p.UserId] = nil
+		_loading[p.UserId] = nil
 		_dirty[p.UserId] = nil
 	end)
 

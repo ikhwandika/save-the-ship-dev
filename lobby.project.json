@@ -16,7 +16,11 @@
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "$path": "src/lobby/ServerScriptService",
-      "$ignoreUnknownInstances": false
+      "$ignoreUnknownInstances": false,
+      "SharedServices": {
+        "$path": "src/ServerShared",
+        "$ignoreUnknownInstances": false
+      }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",

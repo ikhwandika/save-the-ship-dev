@@ -1,5 +1,5 @@
 --!strict
--- MonetizationService (Soft Launch v1.0):
+-- MonetizationService (Server-Only, Soft Launch v1.0):
 --   * Single MarketplaceService.ProcessReceipt handler in entire repo.
 --   * Idempotent against DataStoreProfileService.ProcessedReceipts (max 100 ring buffer).
 --   * Live PromptGamePassPurchaseFinished activation + Master Toolbelt / VIP cosmetic hooks.
@@ -9,11 +9,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local Shared = script.Parent
-local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+
+local ServerShared = script.Parent
+local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 
 local MonetizationService = {}
 
@@ -111,7 +113,6 @@ function MonetizationService.ResetRoundBoost()
 	workspace:SetAttribute("STS_ShipWide2xBuyer", "")
 end
 
--- Exposed for Studio dry-run QA; also called directly by MarketplaceService.ProcessReceipt
 function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: number, ProductId: number, PurchaseId: string }, overrideProductKey: string?): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
 	if not player or not player.Parent then
@@ -123,7 +124,6 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
-	-- Idempotency check BEFORE granting reward
 	if DataStoreProfileService.HasProcessedReceipt(player, receiptId) then
 		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
@@ -200,7 +200,6 @@ function MonetizationService.Init(remotesFolder: Folder)
 		end
 	end)
 
-	-- Live mid-session Gamepass activation without rejoin
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, wasPurchased: boolean)
 		if not wasPurchased then return end
 		local gp = MonetizationConfig.FindGamepassById(passId)
@@ -213,15 +212,13 @@ function MonetizationService.Init(remotesFolder: Folder)
 		end
 	end)
 
-	-- SINGLE authoritative ProcessReceipt handler for entire project
 	MarketplaceService.ProcessReceipt = function(receiptInfo)
 		return MonetizationService.ProcessReceiptInternal(receiptInfo, nil)
 	end
 
 	Players.PlayerAdded:Connect(function(p: Player)
-		p.CharacterAdded:Connect(function(char)
+		p.CharacterAdded:Connect(function()
 			task.defer(applyPlayerPerks, p)
-			local _ = char
 		end)
 		task.spawn(syncGamepassesAndGroup, p)
 	end)

@@ -4,9 +4,11 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
+local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
 
 local WeaponCombatService = {}
@@ -269,6 +271,7 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 			_fxRemote:FireAllClients({
 				Action = "Shot",
 				Shooter = player,
+				WeaponId = st.WeaponId,
 				Origin = origin,
 				EndPos = endPos,
 				Color = def.TrailColor,

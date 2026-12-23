@@ -10,8 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 
+local ServerScriptService = game:GetService("ServerScriptService")
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
+local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
 
@@ -86,7 +88,11 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 	end
 	-- CRITICAL: Release DataStore session lock BEFORE TeleportAsync!
 	DataStoreProfileService.ReleaseSession(player)
-	return teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
+	local okTp = teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
+	if not okTp and player.Parent then
+		DataStoreProfileService.ReacquireSession(player)
+	end
+	return okTp
 end
 
 local function registerActiveSession(userId: number, matchId: string, accessCode: string?)

@@ -21,11 +21,29 @@ local directExtinguishRemote = remotes:WaitForChild("VS05_DirectExtinguish") :: 
 local localPlayer = Players.LocalPlayer
 task.spawn(Sfx.preload)
 
--- Ambient Ocean Waves + Ship Hull Wood Creak loop + Ship Fog Horn on departure / [H] key
+-- Ambient Ocean Waves + periodic Ship Hull Wood Creak (8-16s) + Ship Fog Horn on departure / [H] key
 task.delay(0.8, function()
 	Sfx.play("ocean_waves")
-	Sfx.play("hull_wood_creak")
 	Sfx.play("ship_horn")
+end)
+
+task.spawn(function()
+	local playerGui = localPlayer:WaitForChild("PlayerGui")
+	while true do
+		task.wait(math.random(8, 16))
+		if Workspace:GetAttribute("VS07_PONRActive") == true then
+			continue
+		end
+		local newsGui = playerGui:FindFirstChild("VS07_NewspaperHUD")
+		local backdrop = if newsGui then newsGui:FindFirstChild("NewspaperBackdrop") :: Frame? else nil
+		if backdrop and backdrop.Visible then
+			continue
+		end
+		local spd = tonumber(Workspace:GetAttribute("VS08_ShipSpeed")) or 0
+		if spd > 2 then
+			Sfx.play("hull_wood_creak", nil, 0.08)
+		end
+	end
 end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
@@ -430,7 +448,6 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 		if localFoamEmitter then
 			localFoamEmitter:Emit(18)
 		end
-		Sfx.play("extinguisher_spray", root, 0.08)
 	elseif kind == "Bucket" then
 		local tr = getLocalTrack("Anim_Bucket_Toss")
 		if tr then

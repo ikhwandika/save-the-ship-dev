@@ -3,7 +3,7 @@
 **Project:** *Save The Ship!* (`ikhwandika/save-the-ship-dev`)  
 **Consensus Authors:** Gemini × Antigravity (Game Designer, Project Manager & Game Director — Verified against Live Studio `86179772544852` & `138030655940625` + Git branch `fix/minigame-and-worldmap-visibility` @ `2c36aca`)  
 **Division of Production:** Owner handles manual Roblox Studio map rebuilds (`MaritimeWorld` & `Lobby`); **Antigravity** executes Luau/Rojo engineering, live Studio wiring, and **3D Blender asset rebuilds via `blenderskill`**.  
-**Status:** **STEPS 0–9 CODE COMPLETE** — Ready for Owner Go-Live Setup (PROD Group Universe, Creator Hub IDs, Final Map Rebuild & Staging `ProcessReceipt` QA).
+**Status:** **STEPS 0–9.5 CODE COMPLETE & AUDIT-HARDENED** — Ready for Owner Go-Live Setup (PROD Group Universe, Creator Hub IDs, Final Map Rebuild & Staging `ProcessReceipt` QA).
 
 ## 0. Step 0 — Rojo Hygiene & Studio Cleanup Gate (Mandatory Pre-`VS-10A`)
 

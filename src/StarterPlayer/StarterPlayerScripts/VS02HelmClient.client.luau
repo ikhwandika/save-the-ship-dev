@@ -656,8 +656,12 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 end)
 
 -- Ship Horn SFX + Billowing White Steam Puff from Smokestack!
-hornRemote.OnClientEvent:Connect(function()
-	Sfx.play("ship_horn", nil, 0.04)
+hornRemote.OnClientEvent:Connect(function(payload)
+	local role = if type(payload) == "table" and type(payload.HornRole) == "string" then payload.HornRole else "ship_horn"
+	local snd = Sfx.play(role, nil, 0.04)
+	if snd and role == "meme_foghorn" then
+		snd.PlaybackSpeed = 0.72
+	end
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 	if not root then return end

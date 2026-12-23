@@ -16,9 +16,11 @@ local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local Workspace = game:GetService("Workspace")
 
+local ServerScriptService = game:GetService("ServerScriptService")
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local DataStoreProfileService = require(Shared:WaitForChild("DataStoreProfileService"))
-local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
+local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 
 local DockMatchmakingService = {}
@@ -327,6 +329,9 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 
 	if not success then
 		for _, p in ipairs(playersList) do
+			if p.Parent then
+				DataStoreProfileService.ReacquireSession(p)
+			end
 			logEvent(p, "VS09_TeleportFailed")
 			if _queueRemote then
 				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "BOARDING FAILED — PLEASE RETRY!", Done = true })
@@ -606,9 +611,12 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		tpOptions.ReservedServerAccessCode = sess.AccessCode
 		tpOptions:SetTeleportData({ MatchId = sess.MatchId })
 		DataStoreProfileService.ReleaseSession(player)
-		pcall(function()
+		local okTp = pcall(function()
 			TeleportService:TeleportAsync(PlaceConfig.GameplayPlaceId, { player }, tpOptions)
 		end)
+		if not okTp and player.Parent then
+			DataStoreProfileService.ReacquireSession(player)
+		end
 	end)
 
 	Players.PlayerAdded:Connect(function(p: Player)

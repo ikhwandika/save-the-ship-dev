@@ -3,11 +3,13 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
-local MonetizationService = require(Shared:WaitForChild("MonetizationService"))
-local OnboardingFunnel = require(Shared:WaitForChild("OnboardingFunnel"))
+local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
+local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local Trove = require(Shared:WaitForChild("Trove"))
 

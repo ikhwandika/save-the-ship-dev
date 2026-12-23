@@ -433,6 +433,24 @@ fxRemote.OnClientEvent:Connect(function(payload)
 		end
 		if typeof(payload.EndPos) == "Vector3" then
 			spawnShotBeam(origin, payload.EndPos, if typeof(payload.Color) == "Color3" then payload.Color else UITheme.Colors.GlossGold)
+			if payload.WeaponId == "FlarePistol" then
+				local flarePt = Instance.new("Part")
+				flarePt.Name = "VS10_FlareLight"
+				flarePt.Size = Vector3.new(1, 1, 1)
+				flarePt.Transparency = 1
+				flarePt.Anchored = true
+				flarePt.CanCollide = false
+				flarePt.CanQuery = false
+				flarePt.Position = payload.EndPos
+				flarePt.Parent = Workspace
+				local pl = Instance.new("PointLight")
+				pl.Color = Color3.fromRGB(255, 138, 52)
+				pl.Brightness = 5
+				pl.Range = 60
+				pl.Parent = flarePt
+				TweenService:Create(pl, TweenInfo.new(3.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Brightness = 0 }):Play()
+				Debris:AddItem(flarePt, 3.6)
+			end
 		end
 		if shooter == localPlayer then
 			local fireTr = getWeaponTrack("Anim_Pistol_Fire", Enum.AnimationPriority.Action2)

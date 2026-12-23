@@ -36,6 +36,7 @@ local _roundElapsed = 0
 local _onboardingDone = false
 local _act2ChaosDone = false
 local _act3KrakenDone = false
+local _krakenTriggerPct = 48
 local _act3WaveDone = false
 local _act4SprintDone = false
 
@@ -150,6 +151,7 @@ function PacingDirectorService.Reset()
 	_onboardingDone = false
 	_act2ChaosDone = false
 	_act3KrakenDone = false
+	_krakenTriggerPct = if _forecast == "ABYSSAL HUNT" then math.random(35, 50) else math.random(42, 68)
 	_act3WaveDone = false
 	_act4SprintDone = false
 
@@ -169,6 +171,7 @@ function PacingDirectorService.Reset()
 
 	Workspace:SetAttribute("VS06_Difficulty", _preset.Name)
 	Workspace:SetAttribute("VS08_VoyageForecast", _forecast)
+	Workspace:SetAttribute("VS10_KrakenWindowPct", _krakenTriggerPct)
 	Workspace:SetAttribute("VS08_StormTimeLeft", math.ceil(_stormTimeLeft))
 	Workspace:SetAttribute("VS08_SuperstormWarnStage", 0)
 end
@@ -300,8 +303,8 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	-- ACT 3 (SEA-STACK FORK: 42-79%) — Abyssal Kraken Boss (earlier under ABYSSAL HUNT forecast!)
-	local krakenTriggerPct = if _forecast == "ABYSSAL HUNT" then 42 else 48
+	-- ACT 3 (SEA-STACK FORK / ABYSSAL: 35-68% randomized window per round) — Abyssal Kraken Boss
+	local krakenTriggerPct = _krakenTriggerPct
 	if progressPct >= krakenTriggerPct and not _act3KrakenDone and activeThreats < maxThreats then
 		_act3KrakenDone = true
 		MonsterEventService.SpawnKraken(_preset)

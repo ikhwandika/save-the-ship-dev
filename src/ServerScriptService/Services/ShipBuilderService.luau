@@ -328,9 +328,9 @@ function ShipBuilderService.BuildOceanReference(): Folder
 			local rp = mc.PrimaryPart or mc:FindFirstChildWhichIsA("BasePart")
 			if rp then
 				local bb = Instance.new("BillboardGui")
-				bb.Size = UDim2.fromOffset(104, 24)
+				bb.Size = UDim2.fromOffset(152, 26)
 				bb.StudsOffset = Vector3.new(0, 11, 0)
-				bb.MaxDistance = 240
+				bb.MaxDistance = 300
 				bb.Parent = rp
 				local ml = Instance.new("TextLabel")
 				ml.Size = UDim2.fromScale(1, 1)
@@ -339,7 +339,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 				ml.TextScaled = true
 				ml.TextColor3 = Color3.fromRGB(255, 86, 76)
 				ml.TextStrokeTransparency = 0.2
-				ml.Text = "MINE [SHOOT!]"
+				ml.Text = string.format("MINE • SHOOT [2] (+%d)", mine.BonusPoints)
 				ml.Parent = bb
 			end
 		end
@@ -381,9 +381,9 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		bm.Parent = barrelsFolder
 
 		local bb = Instance.new("BillboardGui")
-		bb.Size = UDim2.fromOffset(112, 26)
+		bb.Size = UDim2.fromOffset(182, 26)
 		bb.StudsOffset = Vector3.new(0, 7.5, 0)
-		bb.MaxDistance = 260
+		bb.MaxDistance = 300
 		bb.Parent = body
 		local bl = Instance.new("TextLabel")
 		bl.Size = UDim2.fromScale(1, 1)
@@ -392,7 +392,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		bl.TextScaled = true
 		bl.TextColor3 = Color3.fromRGB(118, 245, 168)
 		bl.TextStrokeTransparency = 0.2
-		bl.Text = "SUPPLY [SHOOT!]"
+		bl.Text = string.format("SUPPLY [2] (+%d / -20%% HEAT)", b.BonusPoints)
 		bl.Parent = bb
 	end
 

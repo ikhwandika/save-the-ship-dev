@@ -74,6 +74,15 @@ local function refreshStormTimer()
 	if forecastLabel then
 		local fc = tostring(workspace:GetAttribute("VS08_VoyageForecast") or "VOYAGE")
 		forecastLabel.Text = Localization.T(fc)
+		if fc == "SQUALL WATCH" then
+			forecastLabel.TextColor3 = UITheme.Colors.AlertInfo
+		elseif fc == "CRAB MIGRATION" then
+			forecastLabel.TextColor3 = UITheme.Colors.AlertWarn
+		elseif fc == "ABYSSAL HUNT" then
+			forecastLabel.TextColor3 = UITheme.Colors.AlertDanger
+		else
+			forecastLabel.TextColor3 = UITheme.Colors.White
+		end
 	end
 end
 

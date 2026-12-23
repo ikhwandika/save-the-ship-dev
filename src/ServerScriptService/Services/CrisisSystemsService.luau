@@ -71,6 +71,9 @@ local _enginePrompt: ProximityPrompt? = nil
 local _boilerVentPrompt: ProximityPrompt? = nil
 local _boilerVentCb: ((Player) -> ())? = nil
 local _boilerOverheatWarned = false
+local _highWaterFinalWarned = false
+local _electrifiedWarned = false
+local _fireSpreadWarned: { [string]: boolean } = {}
 local _engineSmoke: ParticleEmitter? = nil
 local _engineSteam: ParticleEmitter? = nil
 local _engineHeatLight: PointLight? = nil
@@ -654,7 +657,10 @@ function CrisisSystemsService.Reset()
 	_lightingDimmed = false
 	_highWaterCascadeAge = 0.0
 	_highWaterWarned = false
+	_highWaterFinalWarned = false
+	_electrifiedWarned = false
 	_boilerOverheatWarned = false
+	table.clear(_fireSpreadWarned)
 	workspace:SetAttribute("VS04_PowerOutage", false)
 	workspace:SetAttribute("VS05_ElectrifiedWater", false)
 	ShipBuilderService.ApplyMaritimeLighting()
@@ -773,20 +779,50 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 			end
 		end
 		_highWaterCascadeAge += 0.1
+		if not _highWaterFinalWarned and _highWaterCascadeAge >= math.max(1, preset.ShallowCascadeWarningSec - 3.0) then
+			_highWaterFinalWarned = true
+			local rem = ReplicatedStorage:FindFirstChild("Remotes")
+			local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+			if alertEv and alertEv:IsA("RemoteEvent") then
+				alertEv:FireAllClients({
+					Action = "Banner",
+					Kind = "Lightning",
+					Text = "BREAKER SHORTING IN 3s — PUMP BILGE NOW!",
+					Duration = 2.8,
+				})
+			end
+		end
 		if _highWaterCascadeAge >= preset.ShallowCascadeWarningSec then
 			_highWaterCascadeAge = 0.0
 			_highWaterWarned = false
+			_highWaterFinalWarned = false
 			CrisisSystemsService.TriggerCrisis("Electrical")
 		end
 	else
 		_highWaterCascadeAge = 0.0
 		_highWaterWarned = false
+		_highWaterFinalWarned = false
 	end
 
 	-- Systemic Combo #1: Electrical Outage + Water >= 40% => Electrified Bilge Water
 	local electrified = _electricalFailed and waterLevel >= 40
 	if workspace:GetAttribute("VS05_ElectrifiedWater") ~= electrified then
 		workspace:SetAttribute("VS05_ElectrifiedWater", electrified)
+	end
+	if electrified and not _electrifiedWarned then
+		_electrifiedWarned = true
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Lightning",
+				Text = "ELECTRIFIED BILGE WATER! STAY OFF LOWER DECK OR FIX BREAKER!",
+				Duration = 4.2,
+			})
+		end
+	elseif not electrified then
+		_electrifiedWarned = false
 	end
 
 	if waterLevel >= 60 then
@@ -796,6 +832,7 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 				st.Burning = false
 				st.SprayProgress = 0
 				st.BurnAge = 0
+				_fireSpreadWarned[st.Key] = nil
 				MiniGameService.ClearStation("Fire_" .. st.Key)
 				extinguished = true
 			end
@@ -814,20 +851,48 @@ function CrisisSystemsService.Step(waterLevel: number): CrisisState
 			st.BurnAge += 0.1
 			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
 			st.Light.Brightness = (2.4 + 1.2 * math.sin(_stepClock * 22 + fireCount)) * remain
+			if st.BurnAge >= 22 and not _fireSpreadWarned[st.Key] then
+				_fireSpreadWarned[st.Key] = true
+				local rem = ReplicatedStorage:FindFirstChild("Remotes")
+				local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+				if alertEv and alertEv:IsA("RemoteEvent") then
+					alertEv:FireAllClients({
+						Action = "Banner",
+						Kind = "Warning",
+						Text = if preset.Name ~= "Normal"
+							then "FIRE SPREADING SOON! SPRAY WITH EXTINGUISHER!"
+							else "FIRE GROWING! SPRAY WITH EXTINGUISHER!",
+						Duration = 3.2,
+					})
+				end
+			end
 			if preset.Name ~= "Normal" and st.BurnAge >= 28 and not spreadTriggered then
 				for _, other in pairs(_fireStations) do
 					if not other.Burning then
 						other.Burning = true
 						other.BurnAge = 0
 						st.BurnAge = 12
+						_fireSpreadWarned[st.Key] = nil
 						spreadTriggered = true
 						break
 					end
 				end
 			end
+		else
+			_fireSpreadWarned[st.Key] = nil
 		end
 	end
 	if spreadTriggered then
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Warning",
+				Text = "FIRE SPREAD TO ANOTHER STATION! EXTINGUISH NOW!",
+				Duration = 3.5,
+			})
+		end
 		syncVisuals()
 	end
 

@@ -6,15 +6,45 @@
 -- 4) Crisp Landing Deck Splash/Dust burst on jump landing.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local UITheme = require(Shared:WaitForChild("UITheme"))
+
 local localPlayer = Players.LocalPlayer
-local sprinting = false
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+local pcShiftHeld = false
+local mobileSprintOn = false
+local currentWater = 0
 local cachedRootJoint: Motor6D? = nil
 local cachedShipRoot: BasePart? = nil
 local currentLeanRad = 0
+local lastSprintVisualState = ""
+
+local remotes = ReplicatedStorage:WaitForChild("Remotes")
+local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
+stateRemote.OnClientEvent:Connect(function(snap)
+	if type(snap) == "table" and type(snap.WaterLevel) == "number" then
+		currentWater = math.clamp(snap.WaterLevel, 0, 100)
+	end
+end)
+
+local sprintBtn: TextButton? = nil
+local sprintLbl: TextLabel? = nil
+task.spawn(function()
+	local toolGui = playerGui:WaitForChild("VS05_ToolHUD", 15)
+	local btn = if toolGui then toolGui:WaitForChild("Btn_MobileSprint", 10) else nil
+	if btn and btn:IsA("TextButton") then
+		sprintBtn = btn
+		sprintLbl = btn:FindFirstChild("Label", true) :: TextLabel?
+		btn.Activated:Connect(function()
+			mobileSprintOn = not mobileSprintOn
+		end)
+	end
+end)
 
 local slopeRayParams = RaycastParams.new()
 slopeRayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -92,12 +122,12 @@ localPlayer.CharacterAdded:Connect(bindCharacter)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if not processed and input.KeyCode == Enum.KeyCode.LeftShift then
-		sprinting = true
+		pcShiftHeld = true
 	end
 end)
 UserInputService.InputEnded:Connect(function(input: InputObject)
 	if input.KeyCode == Enum.KeyCode.LeftShift then
-		sprinting = false
+		pcShiftHeld = false
 	end
 end)
 
@@ -143,9 +173,41 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local isRepair = localPlayer:GetAttribute("VS05_Repairing") == true
 	local isWeapon = localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon"
 
-	-- 1. Emergency Sprint [LeftShift] (21 st/s + subtle FOV 70->74)
-	if not isHelm and not isBoat and not isChest and not isRag and not isRepair then
-		local wantSprint = sprinting and hum.MoveDirection.Magnitude > 0.1
+	-- 1. Emergency Sprint [LeftShift / Mobile Toggle] (21 st/s + subtle FOV 70->74)
+	local blockedSprint = isHelm or isBoat or isChest or isRag or isRepair
+	if blockedSprint and mobileSprintOn then
+		mobileSprintOn = false
+	end
+	local shipRoot = getShipRoot()
+	if sprintBtn then
+		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch or (playerGui:FindFirstChild("TouchGui") ~= nil)
+		local showBtn = isTouch and not blockedSprint
+		sprintBtn.Visible = showBtn
+		if showBtn then
+			local onLowerFloor = false
+			if shipRoot then
+				local localPos = shipRoot.CFrame:PointToObjectSpace(hrp.Position)
+				onLowerFloor = localPos.Y < 2.8
+			end
+			local isSlippery = onLowerFloor and currentWater >= 25 and currentWater < 50
+			local nextState = if isSlippery then "SLIPPERY" elseif mobileSprintOn then "ON" else "OFF"
+			if nextState ~= lastSprintVisualState then
+				lastSprintVisualState = nextState
+				if isSlippery then
+					UITheme.ApplyButtonPalette(sprintBtn, "Gold")
+					if sprintLbl then sprintLbl.Text = "SLIPPERY!" end
+				elseif mobileSprintOn then
+					UITheme.ApplyButtonPalette(sprintBtn, "Green")
+					if sprintLbl then sprintLbl.Text = "SPRINT ON" end
+				else
+					UITheme.ApplyButtonPalette(sprintBtn, "Slate")
+					if sprintLbl then sprintLbl.Text = "SPRINT" end
+				end
+			end
+		end
+	end
+	if not blockedSprint then
+		local wantSprint = (pcShiftHeld or mobileSprintOn) and hum.MoveDirection.Magnitude > 0.1
 		local targetWS = if wantSprint then 21.0 else 16.0
 		if math.abs(hum.WalkSpeed - targetWS) > 0.2 then
 			hum.WalkSpeed = targetWS
@@ -160,7 +222,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	-- 2. Dynamic Sea-Legs Balance Lean (strictly Motor6D.Transform using cachedRootJoint)
-	local shipRoot = getShipRoot()
 	if shipRoot and not isHelm and not isBoat and not isRag and not isRepair then
 		local rightY = shipRoot.CFrame.RightVector.Y
 		local rollDeg = math.deg(math.asin(math.clamp(rightY, -1, 1)))

@@ -318,6 +318,44 @@ if radarFrame then
 	trigger.Text = ""
 	trigger.ZIndex = 15
 	trigger.Parent = radarFrame
+
+	local badge = Instance.new("Frame")
+	badge.Name = "MapHintBadge"
+	badge.AnchorPoint = Vector2.new(0.5, 1)
+	badge.Position = UDim2.new(0.5, 0, 1, -6)
+	badge.Size = UDim2.fromOffset(82, 22)
+	badge.BackgroundColor3 = Color3.fromRGB(16, 22, 36)
+	badge.BackgroundTransparency = 0.12
+	badge.BorderSizePixel = 0
+	badge.ZIndex = 16
+	badge.Parent = trigger
+
+	local bc = Instance.new("UICorner")
+	bc.CornerRadius = UDim.new(0, 8)
+	bc.Parent = badge
+
+	local bs = Instance.new("UIStroke")
+	bs.Color = Color3.fromRGB(240, 186, 62)
+	bs.Thickness = 2
+	bs.Parent = badge
+
+	local badgeLbl = Instance.new("TextLabel")
+	badgeLbl.Name = "Label"
+	badgeLbl.Size = UDim2.fromScale(1, 1)
+	badgeLbl.BackgroundTransparency = 1
+	badgeLbl.Font = Enum.Font.FredokaOne
+	badgeLbl.TextColor3 = Color3.new(1, 1, 1)
+	badgeLbl.TextSize = 12
+	badgeLbl.ZIndex = 17
+	badgeLbl.Parent = badge
+
+	local function refreshMapBadgeText()
+		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		badgeLbl.Text = if isTouch then "🗺 MAP" else "[M] MAP"
+	end
+	refreshMapBadgeText()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshMapBadgeText)
+
 	trigger.Activated:Connect(function()
 		setMapOpen(not isOpen)
 	end)

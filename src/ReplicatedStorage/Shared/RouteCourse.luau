@@ -234,9 +234,11 @@ RouteCourse.SalvageCrates = {
 	{ Id = "Salvage_Sprint1", X = 0, Z = -4220 + ACT4_SHIFT_Z, Points = 100 },
 } :: { SalvageDef }
 
--- Shootable Naval Sea Mines in Act 3 Risky Lane (steer around OR shoot with Flintlock for +50!)
+-- Shootable Naval Sea Mines across Zone 1-4 (steer around OR shoot with [2] for +50!)
 RouteCourse.SeaMines = {
-	{ Id = "SeaMine_R1", X = -112, Z = -2380, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_Bay1", X = -34,  Z = -560,  Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_SC1",  X = 72,   Z = -1260, Radius = 11, BonusPoints = 50 },
+	{ Id = "SeaMine_R1",   X = -112, Z = -2380, Radius = 11, BonusPoints = 50 },
 	{ Id = "SeaMine_R2", X = -134, Z = -2680, Radius = 11, BonusPoints = 50 },
 	{ Id = "SeaMine_R3", X = -96,  Z = -2960, Radius = 11, BonusPoints = 50 },
 	{ Id = "SeaMine_R4", X = -128, Z = -3240, Radius = 11, BonusPoints = 50 },

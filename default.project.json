@@ -10,17 +10,17 @@
       "$ignoreUnknownInstances": true,
       "Shared": {
         "$path": "src/ReplicatedStorage/Shared",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": false
       },
       "VFX": {
         "$path": "src/ReplicatedStorage/VFX",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": false
       }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "$path": "src/ServerScriptService",
-      "$ignoreUnknownInstances": true
+      "$ignoreUnknownInstances": false
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
@@ -28,7 +28,7 @@
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$path": "src/StarterPlayer/StarterPlayerScripts",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": false
       }
     }
   }

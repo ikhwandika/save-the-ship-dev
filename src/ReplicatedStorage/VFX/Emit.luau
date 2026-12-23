@@ -1,4 +1,4 @@
-﻿-- ROPILOT_VFX_EMIT 3
+-- ROPILOT_VFX_EMIT 3
 -- Ported from Roqer (S4US), used with the author's permission.
 -- Minified by Ropilot. Readable source: ask Ropilot to explain or edit this module.
 --[[ Minified for Ropilot <https://ropilot.ai/> | @Charlie <https://charliem.in/> ]]

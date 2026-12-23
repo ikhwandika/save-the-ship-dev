@@ -10,13 +10,13 @@
       "$ignoreUnknownInstances": true,
       "Shared": {
         "$path": "src/ReplicatedStorage/Shared",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": false
       }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "$path": "src/lobby/ServerScriptService",
-      "$ignoreUnknownInstances": true
+      "$ignoreUnknownInstances": false
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
@@ -24,7 +24,7 @@
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "$path": "src/lobby/StarterPlayer/StarterPlayerScripts",
-        "$ignoreUnknownInstances": true
+        "$ignoreUnknownInstances": false
       }
     }
   }

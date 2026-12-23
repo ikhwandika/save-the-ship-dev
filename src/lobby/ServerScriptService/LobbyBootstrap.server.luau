@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Services = ServerScriptService:WaitForChild("Services")
-local LobbyPartyService = require(Services:WaitForChild("LobbyPartyService"))
 local DockMatchmakingService = require(Services:WaitForChild("DockMatchmakingService"))
 local GroupAndCodeService = require(Services:WaitForChild("GroupAndCodeService"))
 
@@ -17,6 +16,5 @@ if not remotes then
 	remotes = f
 end
 
-LobbyPartyService.Init(remotes :: Folder)
-DockMatchmakingService.Init(remotes :: Folder, LobbyPartyService)
+DockMatchmakingService.Init(remotes :: Folder, nil)
 GroupAndCodeService.Init(remotes :: Folder)

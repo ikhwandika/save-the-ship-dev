@@ -834,9 +834,9 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		local fwdX = -math.sin(_yaw)
 		local fwdZ = -math.cos(_yaw)
 		local hullCircles = {
-			{ Offset = 46, Radius = 22 },
-			{ Offset = 0, Radius = 28 },
-			{ Offset = -46, Radius = 24 },
+			{ Offset = 46, Radius = 14 },
+			{ Offset = 0, Radius = 20 },
+			{ Offset = -46, Radius = 17 },
 		}
 		local function applyObstacleImpact(id: string, nx: number, nz: number, push: number)
 			_x += nx * push
@@ -869,7 +869,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 					local cz = _z + fwdZ * circle.Offset
 					local dx = cx - reef.X
 					local dz = cz - reef.Z
-					local minDist = circle.Radius + reef.Radius * 1.12
+					local minDist = circle.Radius + reef.Radius * 0.92
 					local distSq = dx * dx + dz * dz
 					if distSq < minDist * minDist then
 						local dist = math.sqrt(distSq)
@@ -910,10 +910,24 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 					for _, circle in ipairs(hullCircles) do
 						local cx = _x + fwdX * circle.Offset
 						local cz = _z + fwdZ * circle.Offset
-						local clX = math.clamp(cx, box.MinX, box.MaxX)
-						local clZ = math.clamp(cz, box.MinZ, box.MaxZ)
-						local dx = cx - clX
-						local dz = cz - clZ
+						local dx, dz = 0, 0
+						if box.CX and box.CZ and box.HalfX and box.HalfZ and box.RightX and box.RightZ then
+							local rx, rz = box.RightX, box.RightZ
+							local fx, fz = -rz, rx
+							local relX, relZ = cx - box.CX, cz - box.CZ
+							local lu = relX * rx + relZ * rz
+							local lv = relX * fx + relZ * fz
+							local clu = math.clamp(lu, -box.HalfX, box.HalfX)
+							local clv = math.clamp(lv, -box.HalfZ, box.HalfZ)
+							local du, dv = lu - clu, lv - clv
+							dx = du * rx + dv * fx
+							dz = du * rz + dv * fz
+						else
+							local clX = math.clamp(cx, box.MinX, box.MaxX)
+							local clZ = math.clamp(cz, box.MinZ, box.MaxZ)
+							dx = cx - clX
+							dz = cz - clZ
+						end
 						local distSq = dx * dx + dz * dz
 						if distSq < circle.Radius * circle.Radius then
 							local dist = math.sqrt(distSq)

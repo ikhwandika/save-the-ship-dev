@@ -322,6 +322,12 @@ export type WorldBoxDef = {
 	MaxX: number,
 	MinZ: number,
 	MaxZ: number,
+	CX: number?,
+	CZ: number?,
+	HalfX: number?,
+	HalfZ: number?,
+	RightX: number?,
+	RightZ: number?,
 }
 
 RouteCourse.WorldBoxObstacles = {
@@ -436,19 +442,28 @@ function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDe
 										Id = d.Name,
 										X = d.Position.X,
 										Z = d.Position.Z,
-										Radius = math.max(sx, sz) * 0.46,
+										Radius = math.max(sx, sz) * 0.40,
 									})
 								else
 									local cf = d.CFrame
 									local rx, ux, lz = cf.RightVector, cf.UpVector, cf.LookVector
 									local hx = (math.abs(rx.X) * d.Size.X + math.abs(ux.X) * d.Size.Y + math.abs(lz.X) * d.Size.Z) * 0.5
 									local hz = (math.abs(rx.Z) * d.Size.X + math.abs(ux.Z) * d.Size.Y + math.abs(lz.Z) * d.Size.Z) * 0.5
+									local r2Len = math.sqrt(rx.X * rx.X + rx.Z * rx.Z)
+									local rightX = if r2Len > 0.01 then (rx.X / r2Len) else 1
+									local rightZ = if r2Len > 0.01 then (rx.Z / r2Len) else 0
 									table.insert(boxes, {
 										Id = d.Name,
 										MinX = d.Position.X - hx,
 										MaxX = d.Position.X + hx,
 										MinZ = d.Position.Z - hz,
 										MaxZ = d.Position.Z + hz,
+										CX = d.Position.X,
+										CZ = d.Position.Z,
+										HalfX = d.Size.X * 0.5 * 0.92,
+										HalfZ = d.Size.Z * 0.5 * 0.92,
+										RightX = rightX,
+										RightZ = rightZ,
 									})
 								end
 							end

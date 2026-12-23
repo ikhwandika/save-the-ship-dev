@@ -26,6 +26,7 @@ local _allowedRoster: { [number]: boolean } = {}
 local _arrivedMap: { [number]: boolean } = {}
 local _returnCooldown: { [Player]: number } = {}
 local _returnRemote: RemoteEvent? = nil
+local _registeredSessionIds: { [number]: boolean } = {}
 
 local function logEvent(player: Player?, eventName: string)
 	pcall(function()
@@ -89,6 +90,7 @@ local function registerActiveSession(userId: number, matchId: string, accessCode
 	if RunService:IsStudio() or not accessCode or accessCode == "" then
 		return
 	end
+	_registeredSessionIds[userId] = true
 	local sessionMap = getSessionMap()
 	if not sessionMap then return end
 	pcall(function()
@@ -202,12 +204,23 @@ function MatchSessionService.WaitForExpectedCrew(timeoutSec: number)
 end
 
 function MatchSessionService.ClearAllSessions()
-	if RunService:IsStudio() then return end
+	if RunService:IsStudio() then
+		table.clear(_registeredSessionIds)
+		return
+	end
 	local sessionMap = getSessionMap()
 	if not sessionMap then return end
+	local seen: { [number]: boolean } = {}
 	for _, p in ipairs(Players:GetPlayers()) do
+		seen[p.UserId] = true
+	end
+	for uid in pairs(_registeredSessionIds) do
+		seen[uid] = true
+	end
+	table.clear(_registeredSessionIds)
+	for uid in pairs(seen) do
 		pcall(function()
-			sessionMap:RemoveAsync(tostring(p.UserId))
+			sessionMap:RemoveAsync(tostring(uid))
 		end)
 	end
 end
@@ -242,6 +255,10 @@ function MatchSessionService.Init(remotesFolder: Folder)
 	end
 	Players.PlayerRemoving:Connect(function(p: Player)
 		_returnCooldown[p] = nil
+	end)
+
+	game:BindToClose(function()
+		MatchSessionService.ClearAllSessions()
 	end)
 end
 

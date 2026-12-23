@@ -51,6 +51,9 @@ local function spawnLandingPuff(pos: Vector3)
 end
 
 local function bindCharacter(char: Model)
+	if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "" and localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then
+		localPlayer.CameraMaxZoomDistance = 20
+	end
 	cachedRootJoint = nil
 	slopeRayParams.FilterDescendantsInstances = { char }
 	local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
@@ -81,6 +84,9 @@ local function bindCharacter(char: Model)
 	end
 end
 
+if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "" and localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then
+	localPlayer.CameraMaxZoomDistance = 20
+end
 if localPlayer.Character then task.spawn(bindCharacter, localPlayer.Character) end
 localPlayer.CharacterAdded:Connect(bindCharacter)
 

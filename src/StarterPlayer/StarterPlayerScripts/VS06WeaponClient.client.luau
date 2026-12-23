@@ -374,6 +374,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		reloadRemote:FireServer()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 		fireActiveWeapon()
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		isAdsHeld = true
 	end
 end)
 
@@ -485,8 +487,17 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local cam = Workspace.CurrentCamera
 
 	-- Smooth Over-the-Shoulder Aim Camera (Humanoid.CameraOffset + steady FOV without RMB orbit conflict)
+	if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "" then
+		local targetMaxZoom = if isWeapon then 12 else 20
+		if math.abs(localPlayer.CameraMaxZoomDistance - targetMaxZoom) > 0.1 then
+			localPlayer.CameraMaxZoomDistance = targetMaxZoom
+		end
+	end
 	if hum then
-		local targetOff = if isWeapon then Vector3.new(1.65, 0.45, 0) else Vector3.zero
+		local targetOff = if isWeapon and isAdsHeld
+			then Vector3.new(1.95, 0.55, -0.45)
+			elseif isWeapon then Vector3.new(1.65, 0.45, 0)
+			else Vector3.zero
 		if (hum.CameraOffset - targetOff).Magnitude > 0.01 then
 			hum.CameraOffset = hum.CameraOffset:Lerp(targetOff, math.min(1, dt * 10))
 		end
@@ -499,7 +510,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	if cam and cam.CameraType == Enum.CameraType.Custom and localPlayer:GetAttribute("VS05_Spraying") ~= true then
-		local targetFov = if isWeapon then 62 else 70
+		local targetFov = if isWeapon and isAdsHeld then 52 elseif isWeapon then 62 else 70
 		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
 			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 10)
 		end

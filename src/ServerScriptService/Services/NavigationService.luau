@@ -50,11 +50,21 @@ local _smoothSteer = 0
 local _helmsman: Player? = nil
 local _helmPart: BasePart? = nil
 local _prompt: ProximityPrompt? = nil
+local _mutinyPrompt: ProximityPrompt? = nil
 local _hornRemote: RemoteEvent? = nil
+local _mutinyRemote: RemoteEvent? = nil
 local _lastHornAt: { [Player]: number } = {}
 local _lastLeaveAt: { [Player]: number } = {}
 local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = nil
 local _lastInputAt: { [Player]: number } = {}
+local _lastMeaningfulInputAt = 0
+local _lastSteerSent = 0
+local _lastThrottleSent = 0
+local _lastAnchorAt = -100
+local _lastReverseAt = -100
+local _lastMutinyAt = -100
+local _mutinyVotes: { [Player]: boolean } = {}
+local _helmLockoutUntil: { [Player]: number } = {}
 
 local _driftPhase = 0
 local _reefHits = 0
@@ -78,19 +88,23 @@ end
 
 local function updatePrompt()
 	local prompt = _prompt
-	if not prompt then
-		return
+	if prompt then
+		local helmsman = _helmsman
+		prompt.Enabled = (helmsman == nil)
+		prompt.ActionText = if helmsman then "Leave the Helm" else "Take the Helm"
+		prompt.ObjectText = if helmsman then "Helm: " .. helmsman.DisplayName else "Ship's Wheel"
 	end
-	local helmsman = _helmsman
-	prompt.Enabled = (helmsman == nil)
-	prompt.ActionText = if helmsman then "Leave the Helm" else "Take the Helm"
-	prompt.ObjectText = if helmsman then "Helm: " .. helmsman.DisplayName else "Ship's Wheel"
+	if _mutinyPrompt then
+		_mutinyPrompt.Enabled = (_helmsman ~= nil) and (#Players:GetPlayers() >= 2)
+		_mutinyPrompt.ObjectText = if _helmsman then ("Mutiny: " .. _helmsman.DisplayName) else "Eject Helmsman"
+	end
 end
 
 local function releaseHelm()
 	local player = _helmsman
 	_helmsman = nil
 	_steer = 0
+	table.clear(_mutinyVotes)
 	if not _docked and not _arrived then
 		_throttle = 0
 	end
@@ -111,6 +125,9 @@ end
 
 local function canHoldHelm(player: Player): boolean
 	if _arrived or Workspace:GetAttribute("VS07_PONRActive") == true then
+		return false
+	end
+	if (_helmLockoutUntil[player] or 0) > os.clock() then
 		return false
 	end
 	local character = player.Character
@@ -138,6 +155,10 @@ local function acquireHelm(player: Player)
 	humanoid.JumpPower = 0
 	_helmsman = player
 	_steer = 0
+	_lastMeaningfulInputAt = os.clock()
+	_lastSteerSent = 0
+	_lastThrottleSent = _throttle
+	table.clear(_mutinyVotes)
 	player:SetAttribute("VS02_IsHelmsman", true)
 	updatePrompt()
 end
@@ -185,6 +206,59 @@ function NavigationService.Init(remotesFolder: Folder)
 	local helmRemote = ensureRemote("VS02_HelmInput")
 	local leaveRemote = ensureRemote("VS08_LeaveHelm")
 	_hornRemote = ensureRemote("VS08_ShipHorn")
+	_mutinyRemote = ensureRemote("VS10_VoteMutiny")
+
+	local function fireAlertBanner(kind: string, text: string, duration: number)
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = kind,
+				Text = text,
+				Duration = duration,
+			})
+		end
+	end
+
+	local function castMutinyVote(voter: Player)
+		if not _helmsman or voter == _helmsman or voter.Parent ~= Players then
+			return
+		end
+		local totalCrew = #Players:GetPlayers()
+		if totalCrew < 2 then
+			return
+		end
+		local now = os.clock()
+		if (now - _lastMutinyAt) < 20.0 then
+			return
+		end
+		if _mutinyVotes[voter] then
+			return
+		end
+		_mutinyVotes[voter] = true
+		local voteCount = 0
+		for p in pairs(_mutinyVotes) do
+			if p.Parent == Players and p ~= _helmsman then
+				voteCount += 1
+			else
+				_mutinyVotes[p] = nil
+			end
+		end
+		local required = if totalCrew == 2 then 1 else (math.floor(totalCrew / 2) + 1)
+		if voteCount >= required then
+			local ejected = _helmsman :: Player
+			_lastMutinyAt = now
+			_helmLockoutUntil[ejected] = now + 15.0
+			releaseHelm()
+			fireAlertBanner("Warning", string.format("MUTINY! %s EJECTED FROM HELM!", string.upper(ejected.DisplayName)), 3.2)
+		else
+			fireAlertBanner("Warning", string.format("VOTE MUTINY (%d/%d) — PRESS [G] AT HELM!", voteCount, required), 2.5)
+		end
+	end
+
+	(_mutinyRemote :: RemoteEvent).OnServerEvent:Connect(castMutinyVote)
+	_G.__STS_CastMutinyVote = castMutinyVote
 
 	helmRemote.OnServerEvent:Connect(function(player: Player, steer: any, throttle: any)
 		if player ~= _helmsman or _arrived then
@@ -201,8 +275,22 @@ function NavigationService.Init(remotesFolder: Folder)
 			return
 		end
 		_lastInputAt[player] = now
-		_steer = math.clamp(steer, -1, 1)
-		_throttle = math.clamp(throttle, -1.0, 1.3)
+		local clampedSteer = math.clamp(steer, -1, 1)
+		local clampedThrottle = math.clamp(throttle, -1.0, 1.3)
+		if (_throttle >= -0.05) and (clampedThrottle < -0.05) then
+			if (now - _lastReverseAt) < 2.0 then
+				clampedThrottle = math.max(0, _throttle)
+			else
+				_lastReverseAt = now
+			end
+		end
+		if math.abs(clampedSteer) > 0.08 or math.abs(clampedSteer - _lastSteerSent) > 0.05 or math.abs(clampedThrottle - _lastThrottleSent) > 0.05 then
+			_lastMeaningfulInputAt = now
+		end
+		_lastSteerSent = clampedSteer
+		_lastThrottleSent = clampedThrottle
+		_steer = clampedSteer
+		_throttle = clampedThrottle
 		if _anchorDropped and math.abs(_throttle) > 0.06 then
 			_anchorDropped = false
 			workspace:SetAttribute("VS08_AnchorDropped", false)
@@ -210,21 +298,14 @@ function NavigationService.Init(remotesFolder: Folder)
 	end)
 
 	local function dropAnchorAndRelease(notify: boolean)
-		if not _arrived and not _docked and Workspace:GetAttribute("VS07_PONRActive") ~= true then
+		local now = os.clock()
+		if not _arrived and not _docked and Workspace:GetAttribute("VS07_PONRActive") ~= true and (now - _lastAnchorAt) >= 3.0 then
+			_lastAnchorAt = now
 			_anchorDropped = true
 			_throttle = 0
 			workspace:SetAttribute("VS08_AnchorDropped", true)
 			if notify then
-				local rem = ReplicatedStorage:FindFirstChild("Remotes")
-				local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
-				if alertEv and alertEv:IsA("RemoteEvent") then
-					alertEv:FireAllClients({
-						Action = "Banner",
-						Kind = "Clear",
-						Text = "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!",
-						Duration = 2.6,
-					})
-				end
+				fireAlertBanner("Clear", "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!", 2.6)
 			end
 		end
 		releaseHelm()
@@ -245,6 +326,7 @@ function NavigationService.Init(remotesFolder: Folder)
 			local now = os.clock()
 			if now - (_lastHornAt[player] or 0) < 2.5 then return end
 			_lastHornAt[player] = now
+			_lastMeaningfulInputAt = now
 			if _hornRemote then
 				_hornRemote:FireAllClients({ Sender = player.DisplayName })
 			end
@@ -255,8 +337,12 @@ function NavigationService.Init(remotesFolder: Folder)
 		_lastInputAt[player] = nil
 		_lastHornAt[player] = nil
 		_lastLeaveAt[player] = nil
+		_mutinyVotes[player] = nil
+		_helmLockoutUntil[player] = nil
 		if _helmsman == player then
 			releaseHelm()
+		else
+			updatePrompt()
 		end
 	end)
 end
@@ -277,7 +363,7 @@ function NavigationService.AttachVessel(vessel: Model)
 	end
 	_helmPart = helm
 	for _, old in ipairs(helm:GetChildren()) do
-		if old:IsA("ProximityPrompt") and old.Name == "HelmPrompt" then
+		if old:IsA("ProximityPrompt") and (old.Name == "HelmPrompt" or old.Name == "MutinyPrompt") then
 			old:Destroy()
 		end
 	end
@@ -291,6 +377,24 @@ function NavigationService.AttachVessel(vessel: Model)
 	prompt.Parent = helm
 	prompt.Triggered:Connect(onPromptTriggered)
 	_prompt = prompt
+
+	local mutinyPrompt = Instance.new("ProximityPrompt")
+	mutinyPrompt.Name = "MutinyPrompt"
+	mutinyPrompt.KeyboardKeyCode = Enum.KeyCode.G
+	mutinyPrompt.ActionText = "Vote Mutiny"
+	mutinyPrompt.ObjectText = "Eject Helmsman"
+	mutinyPrompt.HoldDuration = 0.4
+	mutinyPrompt.MaxActivationDistance = 12
+	mutinyPrompt.RequiresLineOfSight = false
+	mutinyPrompt.Enabled = false
+	mutinyPrompt.Parent = helm
+	mutinyPrompt.Triggered:Connect(function(voter: Player)
+		local fn = _G.__STS_CastMutinyVote
+		if type(fn) == "function" then
+			fn(voter)
+		end
+	end)
+	_mutinyPrompt = mutinyPrompt
 	updatePrompt()
 
 	-- Mount Sculpted Blender BridgeShipWheel & EngineTelegraph directly on Bridge Console (welded to HullRoot!)
@@ -372,6 +476,14 @@ function NavigationService.Reset()
 	_anchorDropped = false
 	_lastVentAt = -100
 	_arrived = false
+	_lastMeaningfulInputAt = 0
+	_lastSteerSent = 0
+	_lastThrottleSent = 0
+	_lastAnchorAt = -100
+	_lastReverseAt = -100
+	_lastMutinyAt = -100
+	table.clear(_mutinyVotes)
+	table.clear(_helmLockoutUntil)
 	workspace:SetAttribute("VS08_VoyagePhase", "DOCKED")
 	workspace:SetAttribute("VS08_AnchorDropped", false)
 	workspace:SetAttribute("VS08_DockingGrade", "")
@@ -576,6 +688,20 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 	if helmsman and (helmsman.Parent == nil or not canHoldHelm(helmsman)) then
 		releaseHelm()
 		helmsman = nil
+	elseif helmsman and not _arrived and not _docked and (os.clock() - _lastMeaningfulInputAt) >= 18.0 then
+		_helmLockoutUntil[helmsman] = os.clock() + 6.0
+		releaseHelm()
+		helmsman = nil
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+		if alertEv and alertEv:IsA("RemoteEvent") then
+			alertEv:FireAllClients({
+				Action = "Banner",
+				Kind = "Warning",
+				Text = "HELM RELEASED (AFK 18s) — TAKE THE WHEEL [E]!",
+				Duration = 2.8,
+			})
+		end
 	end
 
 	local centerX, minX, maxX, halfW, laneName = RouteCourse.GetBounds(_z, _x)

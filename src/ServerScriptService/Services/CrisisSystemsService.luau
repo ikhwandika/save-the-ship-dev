@@ -70,6 +70,7 @@ local _lastSprayAt: { [Player]: number } = {}
 local _enginePrompt: ProximityPrompt? = nil
 local _boilerVentPrompt: ProximityPrompt? = nil
 local _boilerVentCb: ((Player) -> ())? = nil
+local _boilerOverheatWarned = false
 local _engineSmoke: ParticleEmitter? = nil
 local _engineSteam: ParticleEmitter? = nil
 local _engineHeatLight: PointLight? = nil
@@ -355,7 +356,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 
 		local ventPrompt = Instance.new("ProximityPrompt")
 		ventPrompt.Name = "BoilerVentPrompt"
-		ventPrompt.KeyboardKeyCode = Enum.KeyCode.F
+		ventPrompt.KeyboardKeyCode = Enum.KeyCode.E
 		ventPrompt.ActionText = "Vent Steam (-35% Heat)"
 		ventPrompt.ObjectText = "Boiler Vent Valve"
 		ventPrompt.HoldDuration = 0.15
@@ -653,6 +654,7 @@ function CrisisSystemsService.Reset()
 	_lightingDimmed = false
 	_highWaterCascadeAge = 0.0
 	_highWaterWarned = false
+	_boilerOverheatWarned = false
 	workspace:SetAttribute("VS04_PowerOutage", false)
 	workspace:SetAttribute("VS05_ElectrifiedWater", false)
 	ShipBuilderService.ApplyMaritimeLighting()
@@ -709,18 +711,44 @@ end
 function CrisisSystemsService.Step(waterLevel: number): CrisisState
 	_stepClock += 0.1
 
+	local heat = tonumber(workspace:GetAttribute("VS08_BoilerHeat")) or 0
 	if _boilerVentPrompt then
-		local heat = tonumber(workspace:GetAttribute("VS08_BoilerHeat")) or 0
 		local fireEng = _fireStations.Engine and _fireStations.Engine.Burning == true
 		_boilerVentPrompt.Enabled = (heat >= 25) and (not _engineFailed) and (not fireEng)
+		_boilerVentPrompt.ActionText = if heat >= 60 then "VENT STEAM NOW! (-35% Heat)" else "Vent Steam (-35% Heat)"
+	end
+	if heat >= 60 and not _engineFailed then
+		if not _boilerOverheatWarned then
+			_boilerOverheatWarned = true
+			local rem = ReplicatedStorage:FindFirstChild("Remotes")
+			local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+			if alertEv and alertEv:IsA("RemoteEvent") then
+				alertEv:FireAllClients({
+					Action = "Banner",
+					Kind = "Warning",
+					Text = "BOILER OVERHEATING (60%+)! VENT STEAM [E] AT ENGINE!",
+					Duration = 3.5,
+				})
+			end
+		end
+	elseif heat < 45 then
+		_boilerOverheatWarned = false
 	end
 
 	-- Pulse Emergency Red Strobe (safe <= 2.5 Hz) & Engine Heat Glow
 	if _electricalFailed and _elecStrobeLight then
 		_elecStrobeLight.Brightness = 1.2 + 2.6 * (0.5 + 0.5 * math.sin(_stepClock * 12))
 	end
-	if _engineFailed and _engineHeatLight then
-		_engineHeatLight.Brightness = 2.0 + 1.6 * (0.5 + 0.5 * math.sin(_stepClock * 16))
+	if _engineHeatLight then
+		if _engineFailed then
+			_engineHeatLight.Enabled = true
+			_engineHeatLight.Brightness = 2.0 + 1.6 * (0.5 + 0.5 * math.sin(_stepClock * 16))
+		elseif heat >= 60 then
+			_engineHeatLight.Enabled = true
+			_engineHeatLight.Brightness = 1.2 + 1.4 * (0.5 + 0.5 * math.sin(_stepClock * 10))
+		else
+			_engineHeatLight.Enabled = false
+		end
 	end
 
 	if workspace:GetAttribute("VS04_PowerOutage") ~= _electricalFailed then

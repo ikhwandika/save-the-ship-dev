@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
+local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
 
@@ -473,6 +474,9 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 		chestBonus,
 		_peakWaterPct
 	)
+
+	-- Clear active reconnect grace entries so completed rounds do not leave 20-min ghost sessions
+	task.spawn(MatchSessionService.ClearAllSessions)
 
 	-- Co-op auto-start in 12s (Solo waits cleanly for Sail Again click or auto-start)
 	_autoRestartAt = if #Players:GetPlayers() > 1 then (os.clock() + 12.0) else 0

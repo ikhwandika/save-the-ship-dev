@@ -321,6 +321,28 @@ RunService.PreSimulation:Connect(function()
 	lastShipCF = currentCF
 end)
 
+local statusLabel: TextLabel? = nil
+
+stateRemote.OnClientEvent:Connect(function(snap)
+	if type(snap) ~= "table" then
+		return
+	end
+	currentWaterLevel = snap.WaterLevel or 0
+	if statusLabel then
+		statusLabel.Text = string.format(
+			"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
+			snap.RoundId or 0,
+			tostring(snap.Phase or "?"),
+			snap.DistanceZ or 0,
+			snap.Speed or 0,
+			if carryActive then "ON" else "OFF",
+			snap.RollDeg or 0,
+			snap.PitchDeg or 0,
+			snap.OOBRecoveries or 0
+		)
+	end
+end)
+
 -- Bind directly to physical StarterGui.VS01_DebugHUD (Studio + Owner only!)
 local isDevUser = FeatureFlags.IsDevAuthorized(localPlayer)
 local screenGuiInst = playerGui:WaitForChild("VS01_DebugHUD", 15)
@@ -329,7 +351,6 @@ if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
 	return
 end
 local screenGui = screenGuiInst
-local statusLabel: TextLabel? = nil
 
 if not isDevUser then
 	screenGui.Enabled = false
@@ -370,23 +391,3 @@ else
 	if lightBtn then lightBtn.Activated:Connect(function() eventRemote:FireServer("Lightning") end) end
 	if waveBtn then waveBtn.Activated:Connect(function() eventRemote:FireServer("RogueWave") end) end
 end
-
-stateRemote.OnClientEvent:Connect(function(snap)
-	if type(snap) ~= "table" then
-		return
-	end
-	currentWaterLevel = snap.WaterLevel or 0
-	if statusLabel then
-		statusLabel.Text = string.format(
-			"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
-			snap.RoundId or 0,
-			tostring(snap.Phase or "?"),
-			snap.DistanceZ or 0,
-			snap.Speed or 0,
-			if carryActive then "ON" else "OFF",
-			snap.RollDeg or 0,
-			snap.PitchDeg or 0,
-			snap.OOBRecoveries or 0
-		)
-	end
-end)

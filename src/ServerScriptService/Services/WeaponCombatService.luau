@@ -30,6 +30,19 @@ local function ensureState(player: Player): PlayerWeaponState
 	local st = _states[player]
 	if not st then
 		local prof = DataStoreProfileService.GetProfile(player)
+		if not player.Parent then
+			return {
+				Slot = "Tool",
+				WeaponId = "FlintlockPistol",
+				Ammo = 6,
+				Reloading = false,
+				ReloadToken = 0,
+				LastFireAt = 0,
+			}
+		end
+		if _states[player] then
+			return _states[player]
+		end
 		local def = WeaponRegistry.Get(prof.EquippedWeapon)
 		st = {
 			Slot = "Tool",
@@ -287,10 +300,10 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 	end)
 
 	Players.PlayerAdded:Connect(function(p: Player)
-		ensureState(p)
+		task.spawn(ensureState, p)
 	end)
 	for _, p in ipairs(Players:GetPlayers()) do
-		ensureState(p)
+		task.spawn(ensureState, p)
 	end
 	Players.PlayerRemoving:Connect(function(p: Player)
 		_states[p] = nil

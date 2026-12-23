@@ -76,27 +76,37 @@ local function createPromptUI(pr: ProximityPrompt, inputType: Enum.ProximityProm
 	bb.Name = "VS08_CustomPrompt"
 	bb.Adornee = adornee
 	bb.Enabled = true
-	bb.Parent = playerGui
 
-	local card = bb:WaitForChild("Card") :: TextButton
-	local scale = card:WaitForChild("CardScale") :: UIScale
+	local card = bb:FindFirstChild("Card")
+	local scale = if card then card:FindFirstChild("CardScale") else nil
+	local holdTrack = if card then card:FindFirstChild("HoldTrack") else nil
+	local holdFill = if holdTrack then holdTrack:FindFirstChild("HoldFill") else nil
+	local keyBox = if card then card:FindFirstChild("KeyBox") else nil
+	local keyLbl = if keyBox then keyBox:FindFirstChild("KeyLabel") else nil
+	local actLbl = if card then card:FindFirstChild("ActionLabel") else nil
+	local objLbl = if card then card:FindFirstChild("ObjectLabel") else nil
+	if not (
+		card and card:IsA("TextButton")
+		and scale and scale:IsA("UIScale")
+		and holdFill and holdFill:IsA("Frame")
+		and keyLbl and keyLbl:IsA("TextLabel")
+		and actLbl and actLbl:IsA("TextLabel")
+		and objLbl and objLbl:IsA("TextLabel")
+	) then
+		bb:Destroy()
+		return
+	end
+
+	bb.Parent = playerGui
 	scale.Scale = 0.65
 	TweenService:Create(scale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
-
-	local holdTrack = card:WaitForChild("HoldTrack") :: Frame
-	local holdFill = holdTrack:WaitForChild("HoldFill") :: Frame
 	holdFill.Size = UDim2.fromScale(0, 1)
 
-	local keyBox = card:WaitForChild("KeyBox") :: Frame
-	local keyLbl = keyBox:WaitForChild("KeyLabel") :: TextLabel
 	local keyText = if inputType == Enum.ProximityPromptInputType.Touch or isTouchInput()
 		then "TAP"
 		else (pr.KeyboardKeyCode.Name ~= "Unknown" and pr.KeyboardKeyCode.Name or "E")
 	keyLbl.Text = keyText
 	keyLbl.TextSize = if #keyText > 1 then 11 else 18
-
-	local actLbl = card:WaitForChild("ActionLabel") :: TextLabel
-	local objLbl = card:WaitForChild("ObjectLabel") :: TextLabel
 
 	local function refreshText()
 		local origAct = pr:GetAttribute("VS08_OrigAction")

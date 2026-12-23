@@ -184,6 +184,13 @@ function MonetizationService.Init(remotesFolder: Folder)
 				re:FireClient(player, { Action = "Notice", Message = "Gamepass ID not configured yet." })
 			end
 		elseif payload.Action == "PromptProduct" and type(payload.ProductKey) == "string" then
+			if payload.ProductKey == "ShipWide2xBoost" then
+				local phase = tostring(workspace:GetAttribute("VS01_Phase") or "")
+				if phase ~= "DOCKED" then
+					re:FireClient(player, { Action = "Notice", Message = "Ship-Wide Boost is only available while DOCKED." })
+					return
+				end
+			end
 			local prod = MonetizationConfig.DevProducts[payload.ProductKey]
 			if prod and prod.Id > 0 then
 				pcall(function()
@@ -211,14 +218,16 @@ function MonetizationService.Init(remotesFolder: Folder)
 		return MonetizationService.ProcessReceiptInternal(receiptInfo, nil)
 	end
 
-	Players.PlayerAdded:Connect(function(p: Player)
+	local function hookPlayer(p: Player)
 		p.CharacterAdded:Connect(function()
 			task.defer(applyPlayerPerks, p)
 		end)
 		task.spawn(syncGamepassesAndGroup, p)
-	end)
+	end
+
+	Players.PlayerAdded:Connect(hookPlayer)
 	for _, p in ipairs(Players:GetPlayers()) do
-		task.spawn(syncGamepassesAndGroup, p)
+		hookPlayer(p)
 	end
 	Players.PlayerRemoving:Connect(function(p: Player)
 		_promptCooldown[p] = nil

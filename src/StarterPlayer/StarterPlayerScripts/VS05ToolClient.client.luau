@@ -147,7 +147,7 @@ local function computeNeededTool(snap: { [string]: any }): string
 		return "Extinguisher"
 	elseif (tonumber(snap.ActiveBreaches) or 0) > 0 then
 		return "Hammer"
-	elseif snap.EngineFailed == true or snap.PowerOutage == true then
+	elseif snap.EngineFailed == true or snap.ElectricalFailed == true then
 		return "Wrench"
 	elseif (tonumber(snap.WaterLevel) or 0) >= 20 then
 		return "Bucket"

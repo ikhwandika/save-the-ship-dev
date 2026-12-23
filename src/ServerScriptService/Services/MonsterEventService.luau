@@ -330,6 +330,9 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 				t.Model:Destroy()
 			end
 		end
+		if _boss.InkEmitterPart and _boss.InkEmitterPart.Parent then
+			_boss.InkEmitterPart:Destroy()
+		end
 		_boss = nil
 	end
 
@@ -607,6 +610,7 @@ function MonsterEventService.SpawnCrabs(preset: DifficultyConfig.DifficultyPrese
 		_nextId += 1
 		local id = "AbyssalCrab_" .. tostring(_nextId)
 		clone.Name = id
+		clone:SetAttribute("VS06_CrabId", id)
 		tagModelMonsterId(clone, id)
 		clone.Parent = folder
 
@@ -696,6 +700,13 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 			_boss.HP = 0
 			_boss.Sinking = true
 			_boss.SinkProgress = 0
+			if _boss.HitboxProxies then
+				for _, px in ipairs(_boss.HitboxProxies) do
+					if px.Part and px.Part.Parent then
+						px.Part.CanQuery = false
+					end
+				end
+			end
 			if _boss.AnimTracks then
 				local idleTr = _boss.AnimTracks["Kraken_Coil_Idle"]
 				if idleTr and idleTr.IsPlaying then

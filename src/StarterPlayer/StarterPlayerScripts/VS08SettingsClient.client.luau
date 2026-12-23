@@ -157,9 +157,11 @@ local function applySettings()
 
 	local sfxVol = sfxLevels[sfxIdx]
 	localPlayer:SetAttribute("VS08_SfxVolume", sfxVol)
-	local grp = SoundService:FindFirstChild("SfxGroup")
-	if grp and grp:IsA("SoundGroup") then
-		grp.Volume = sfxVol
+	for _, gName in ipairs({ "SFX", "Ambience", "UI" }) do
+		local grp = SoundService:FindFirstChild(gName)
+		if grp and grp:IsA("SoundGroup") then
+			grp.Volume = sfxVol
+		end
 	end
 
 	if shakeVal > 0 then

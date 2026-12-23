@@ -163,7 +163,7 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	MG_HINT_SPACE = { en = "PRESS [SPACE / CLICK]", id = "TEKAN [SPASI / KLIK]" },
 	MG_NEED_TOOL = { en = "Need %s! Grab at Tool Rack (Lower Bow)", id = "Butuh %s! Ambil di Rak Alat (Dek Bawah)" },
 	MG_HOLD_BTN = { en = "HOLD!", id = "TAHAN!" },
-	MG_NAILS = { en = "NAILS\n%d / 5", id = "PAKU\n%d / 5" },
+	MG_NAILS = { en = "NAILS\n%d / 6", id = "PAKU\n%d / 6" },
 	MG_SW_ON = { en = "ON", id = "NYALA" },
 	MG_ENG_COOL = { en = "STEAM COOLING...", id = "MENDINGINKAN UAP..." },
 	MG_ENG_DANGER = { en = "OVERHEAT DANGER!", id = "AWAS OVERHEAT!" },

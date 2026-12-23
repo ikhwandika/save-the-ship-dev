@@ -47,6 +47,7 @@ local _oobRecoveries = 0
 local _ragdollTokens: { [Player]: number } = {}
 local _ragdollActive: { [Player]: boolean } = {}
 local _overboardRescue: { [Player]: boolean } = {}
+local _overboardRescueTokens: { [Player]: number } = {}
 
 local function getHullRoot(): BasePart?
 	if _hullRoot and _hullRoot.Parent then
@@ -248,6 +249,24 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 	local nextToken = (_ragdollTokens[player] or 0) + 1
 	_ragdollTokens[player] = nextToken
 	_ragdollActive[player] = true
+
+	if character:GetAttribute("VS01_Ragdolled") == true then
+		if _ragdollRemote then
+			_ragdollRemote:FireClient(player, {
+				Active = true,
+				Impulse = impulse or Vector3.zero,
+			})
+		elseif impulse then
+			hrp:ApplyImpulse(impulse * hrp.AssemblyMass)
+		end
+		task.delay(clampedDur, function()
+			if _ragdollTokens[player] == nextToken then
+				ShipPhysicsRagdollService.RecoverRagdoll(player)
+			end
+		end)
+		return true
+	end
+
 	RoundAwardTracker.RecordRagdoll(player)
 	character:SetAttribute("VS01_Ragdolled", true)
 
@@ -534,6 +553,9 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 							continue
 						end
 						_overboardRescue[player] = true
+						local rescueToken = (_overboardRescueTokens[player] or 0) + 1
+						_overboardRescueTokens[player] = rescueToken
+						local origChar = character
 						_oobRecoveries += 1
 
 						-- Hold player safely afloat at ocean surface during 2.5s pull-aboard (prevents FallenPartsDestroyHeight death!)
@@ -556,8 +578,11 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 							})
 						end
 						task.delay(2.5, function()
+							if _overboardRescueTokens[player] ~= rescueToken then
+								return
+							end
 							_overboardRescue[player] = nil
-							if player.Parent == nil or workspace:GetAttribute("VS07_PONRActive") == true then
+							if player.Parent == nil or player.Character ~= origChar or workspace:GetAttribute("VS07_PONRActive") == true then
 								local cEnd = player.Character
 								local hEnd = if cEnd then cEnd:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 								if hEnd and hEnd:IsA("BasePart") then hEnd.Anchored = false end

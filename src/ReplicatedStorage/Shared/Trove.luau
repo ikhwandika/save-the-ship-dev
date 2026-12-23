@@ -52,7 +52,10 @@ function Trove.Clean(self: any)
 				pcall(task.cancel, co)
 			end
 		elseif itemType == "function" then
-			(item :: () -> ())()
+			local ok, err = pcall(item :: () -> ())
+			if not ok then
+				warn("[Trove] Cleanup callback error:", tostring(err))
+			end
 		end
 	end
 end

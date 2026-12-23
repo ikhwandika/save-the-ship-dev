@@ -108,6 +108,7 @@ local function ensureRemotes()
 	NavigationService.SetCastOffCallback(function()
 		if _phase == "DOCKED" then
 			_phase = "VOYAGE"
+			workspace:SetAttribute("VS01_Phase", _phase)
 		end
 		PacingDirectorService.OnCastOff()
 	end)
@@ -208,6 +209,7 @@ function VoyageSessionService.StartRound()
 
 	_roundId += 1
 	_phase = "DOCKED"
+	workspace:SetAttribute("VS01_Phase", _phase)
 	MonetizationService.ResetRoundBoost()
 	local trove = Trove.new()
 	_roundTrove = trove

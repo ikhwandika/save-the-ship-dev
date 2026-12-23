@@ -365,6 +365,7 @@ local function rebuildShopList()
 			actBtn.BackgroundColor3 = GREEN_COLOR
 			actBtn.TextColor3 = Color3.new(1, 1, 1)
 			actBtn.Active = false
+			actBtn.Interactable = false
 		elseif isOwned then
 			actBtn.Text = Localization.T("LOBBY_EQUIP")
 			actBtn.BackgroundColor3 = BLUE_COLOR
@@ -376,9 +377,11 @@ local function rebuildShopList()
 			actBtn.TextColor3 = if canAfford then Color3.new(1, 1, 1) else Color3.fromRGB(215, 222, 234)
 		end
 
-		actBtn.Activated:Connect(function()
-			shopRemote:FireServer({ Action = "BuyOrEquip", ItemId = item.Id })
-		end)
+		if not isEquipped then
+			actBtn.Activated:Connect(function()
+				shopRemote:FireServer({ Action = "BuyOrEquip", ItemId = item.Id })
+			end)
+		end
 	end
 end
 
@@ -407,7 +410,10 @@ end
 applyLobbyLocalization()
 Localization.OnChanged(applyLobbyLocalization)
 
-for _, attr in ipairs({ "STS_Coins", "STS_OwnedItems", "STS_EquippedHat", "STS_EquippedWeapon", "STS_EquippedHorn" }) do
+for _, attr in ipairs({
+	"STS_Coins", "STS_OwnedItems", "STS_EquippedHat", "STS_EquippedWeapon", "STS_EquippedHorn",
+	"GP_TwoXCoinsXP", "GP_MasterToolbelt", "GP_VIPCaptain",
+}) do
 	localPlayer:GetAttributeChangedSignal(attr):Connect(function()
 		refreshCoinsDisplay()
 		if shopModal.Visible then
@@ -673,6 +679,9 @@ queueRemote.OnClientEvent:Connect(function(payload)
 		maxBtn.Text = string.format("MAX: %dP", currentMaxPlayers)
 		maxBtn.Active = isCaptain
 		inviteBtn.Visible = (currentKind ~= "Solo" and isLocked and isCaptain)
+		if not inviteBtn.Visible and invModal.Visible then
+			closeModal("CrewInviteModal", invModal)
+		end
 		departBtn.Visible = (isCaptain and payload.Launching ~= true and (currentKind == "Solo" or isLocked or count >= 2))
 		leaveBtn.Visible = (payload.Launching ~= true)
 

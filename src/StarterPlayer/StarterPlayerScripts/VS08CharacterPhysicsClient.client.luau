@@ -80,7 +80,16 @@ local function spawnLandingPuff(pos: Vector3)
 	task.delay(0.55, function() if p.Parent then p:Destroy() end end)
 end
 
+local boundChar: Model? = nil
+local stateConn: RBXScriptConnection? = nil
+
 local function bindCharacter(char: Model)
+	if boundChar == char then return end
+	boundChar = char
+	if stateConn then
+		stateConn:Disconnect()
+		stateConn = nil
+	end
 	if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "" and localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then
 		localPlayer.CameraMaxZoomDistance = 20
 	end
@@ -88,7 +97,7 @@ local function bindCharacter(char: Model)
 	slopeRayParams.FilterDescendantsInstances = { char }
 	local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
 	if not hum then return end
-	hum.StateChanged:Connect(function(_old, newState)
+	stateConn = hum.StateChanged:Connect(function(_old, newState)
 		if newState == Enum.HumanoidStateType.Landed then
 			local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hrp then spawnLandingPuff(hrp.Position) end
@@ -141,7 +150,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local isHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
 	local isBoat = localPlayer:GetAttribute("VS07_InLifeboat") == true
 	local isRag = char:GetAttribute("VS01_Ragdolled") == true
-	local isRepair = localPlayer:GetAttribute("VS05_Repairing") == true
+	local isRepair = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 
 	local shipRoot = getShipRoot()
 	if shipRoot and not isHelm and not isBoat and not isRag and not isRepair then
@@ -170,7 +179,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local isBoat = localPlayer:GetAttribute("VS07_InLifeboat") == true
 	local isChest = localPlayer:GetAttribute("VS07_CarryingChest") == true
 	local isRag = char:GetAttribute("VS01_Ragdolled") == true
-	local isRepair = localPlayer:GetAttribute("VS05_Repairing") == true
+	local isRepair = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 	local isWeapon = localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon"
 
 	-- 1. Emergency Sprint [LeftShift / Mobile Toggle] (21 st/s + subtle FOV 70->74)

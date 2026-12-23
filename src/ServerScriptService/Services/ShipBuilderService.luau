@@ -955,7 +955,7 @@ function ShipBuilderService.BuildVessel(): Model
 end
 
 function ShipBuilderService.EnsureBuilt(): Model
-	local oc = Workspace:FindFirstChild("OceanReference")
+	local oc = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
 	if not oc or not oc:FindFirstChild("Reefs") or not oc:FindFirstChild("SeaMines") or not oc:FindFirstChild("SalvageCrates") then
 		ShipBuilderService.BuildOceanReference()
 	end

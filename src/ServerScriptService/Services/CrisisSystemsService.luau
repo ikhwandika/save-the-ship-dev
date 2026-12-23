@@ -282,6 +282,7 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 				best.BurnAge = 0
 				best.SignLabel.Text = "! FIRE"
 				best.Steam:Emit(38)
+				MiniGameService.ClearStation("Fire_" .. best.Key)
 				syncVisuals()
 			else
 				best.SignLabel.Text = string.format("! FIRE (%d%%)", best.SprayProgress)

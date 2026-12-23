@@ -807,9 +807,8 @@ local function spawnForkedLightning(pos: Vector3)
 	flashLight.Parent = parts[#parts]
 
 	if colorCorr and localPlayer:GetAttribute("VS08_ReduceFlashing") ~= true then
-		local prevB = colorCorr.Brightness
 		colorCorr.Brightness = 0.55
-		TweenService:Create(colorCorr, TweenInfo.new(0.28, Enum.EasingStyle.Quad), { Brightness = prevB }):Play()
+		TweenService:Create(colorCorr, TweenInfo.new(0.28, Enum.EasingStyle.Quad), { Brightness = 0 }):Play()
 	end
 	triggerShake(0.45, 1.1)
 

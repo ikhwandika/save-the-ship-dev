@@ -179,22 +179,47 @@ function RouteCourse.GetBounds(z: number, currentX: number): (number, number, nu
 		centerX, minX, maxX, halfW, laneName = 0, -120, 120, 120, "SPRINT"
 	end
 
-	-- Optional Studio-editable CorridorBounds walls (LeftWall / RightWall)
+	-- Optional Studio-editable CorridorBounds walls (LeftWall* / RightWall*, supports multi-segment LeftWall_1..N / RightWall_1..N)
 	local mw = game:GetService("Workspace"):FindFirstChild("MaritimeWorld")
 	local cb = mw and mw:FindFirstChild("CorridorBounds")
 	if cb then
-		local lw = cb:FindFirstChild("LeftWall")
-		local rw = cb:FindFirstChild("RightWall")
-		if lw and lw:IsA("BasePart") and rw and rw:IsA("BasePart") then
-			local wallMinX = math.min(lw.Position.X, rw.Position.X)
-			local wallMaxX = math.max(lw.Position.X, rw.Position.X)
-			if laneName == "RISKY" then
-				minX = wallMinX
-			elseif laneName == "SAFE" then
-				maxX = wallMaxX
-			else
-				minX = wallMinX
-				maxX = wallMaxX
+		local bestLeftX: number? = nil
+		local bestLeftDist = math.huge
+		local bestRightX: number? = nil
+		local bestRightDist = math.huge
+
+		for _, d in ipairs(cb:GetDescendants()) do
+			if d:IsA("BasePart") then
+				local isLeft = string.sub(d.Name, 1, 8) == "LeftWall"
+				local isRight = string.sub(d.Name, 1, 9) == "RightWall"
+				if isLeft or isRight then
+					local cf = d.CFrame
+					local hz = (math.abs(cf.RightVector.Z) * d.Size.X + math.abs(cf.UpVector.Z) * d.Size.Y + math.abs(cf.LookVector.Z) * d.Size.Z) * 0.5
+					local zMin = d.Position.Z - hz
+					local zMax = d.Position.Z + hz
+					if z >= zMin and z <= zMax then
+						local dist = math.abs(z - d.Position.Z)
+						if isLeft and dist < bestLeftDist then
+							bestLeftDist = dist
+							bestLeftX = d.Position.X
+						elseif isRight and dist < bestRightDist then
+							bestRightDist = dist
+							bestRightX = d.Position.X
+						end
+					end
+				end
+			end
+		end
+
+		if bestLeftX ~= nil and laneName ~= "SAFE" then
+			minX = bestLeftX
+		end
+		if bestRightX ~= nil and laneName ~= "RISKY" then
+			maxX = bestRightX
+		end
+		if bestLeftX ~= nil or bestRightX ~= nil then
+			if minX > maxX then
+				minX, maxX = maxX, minX
 			end
 			centerX = (minX + maxX) * 0.5
 			halfW = math.max(20, (maxX - minX) * 0.5)

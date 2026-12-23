@@ -96,6 +96,28 @@ local function isInsideBox(pos: Vector3, box: BasePart): boolean
 		and math.abs(rel.Y) <= (half.Y + 4.0)
 end
 
+local _friendCache: { [string]: boolean } = {}
+local _friendPending: { [string]: boolean } = {}
+
+local function friendKey(uidA: number, uidB: number): string
+	return if uidA < uidB then (uidA .. ":" .. uidB) else (uidB .. ":" .. uidA)
+end
+
+local function warmFriendCache(cap: Player, other: Player)
+	local k = friendKey(cap.UserId, other.UserId)
+	if _friendCache[k] ~= nil or _friendPending[k] then
+		return
+	end
+	_friendPending[k] = true
+	task.spawn(function()
+		local ok, isFriend = pcall(function()
+			return cap:IsFriendsWith(other.UserId)
+		end)
+		_friendCache[k] = (ok and isFriend == true)
+		_friendPending[k] = nil
+	end)
+end
+
 local function isFriendOrInvited(berth: BerthState, player: Player): boolean
 	if berth.InvitedUserIds[player.UserId] then
 		return true
@@ -104,10 +126,20 @@ local function isFriendOrInvited(berth: BerthState, player: Player): boolean
 	if not cap or cap == player then
 		return true
 	end
-	local ok, isFriend = pcall(function()
-		return cap:IsFriendsWith(player.UserId)
-	end)
-	return ok and isFriend == true
+	local k = friendKey(cap.UserId, player.UserId)
+	if _friendCache[k] ~= nil then
+		return _friendCache[k]
+	end
+	warmFriendCache(cap, player)
+	return false
+end
+
+local function isPlayerLaunching(player: Player): boolean
+	local b = _playerBerth[player]
+	if b and b.Launching then
+		return true
+	end
+	return DataStoreProfileService.IsSessionReleased(player)
 end
 
 local function canLockBerth(berth: BerthState): boolean
@@ -153,7 +185,7 @@ local function updateBoardVisual(berth: BerthState)
 	end
 end
 
-local function pushRoomStateToPlayer(player: Player, berth: BerthState?)
+local function pushRoomStateToPlayer(player: Player, berth: BerthState?, canLockOverride: boolean?)
 	if not _queueRemote then return end
 	if not berth then
 		_queueRemote:FireClient(player, { Action = "RoomState", Active = false })
@@ -176,7 +208,7 @@ local function pushRoomStateToPlayer(player: Player, berth: BerthState?)
 		Count = #berth.Players,
 		MaxPlayers = berth.MaxPlayers,
 		Locked = berth.Locked,
-		CanLock = canLockBerth(berth),
+		CanLock = if canLockOverride ~= nil then canLockOverride else canLockBerth(berth),
 		IsCaptain = (berth.Captain == player),
 		Difficulty = berth.Difficulty,
 		Countdown = math.max(0, math.ceil(berth.CountdownLeft)),
@@ -186,8 +218,9 @@ local function pushRoomStateToPlayer(player: Player, berth: BerthState?)
 end
 
 local function pushRoomState(berth: BerthState)
+	local canLock = canLockBerth(berth)
 	for _, p in ipairs(berth.Players) do
-		pushRoomStateToPlayer(p, berth)
+		pushRoomStateToPlayer(p, berth, canLock)
 	end
 	updateBoardVisual(berth)
 end
@@ -233,7 +266,7 @@ local function removePlayerFromBerth(player: Player, stepOut: boolean?)
 		if berth.Captain == player then
 			berth.Captain = berth.Players[1]
 		end
-		if not berth.Locked and #berth.Players < 2 then
+		if #berth.Players < 2 then
 			berth.CountdownLeft = 0
 		end
 	end
@@ -268,9 +301,6 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 					Done = true,
 				})
 			end
-			task.delay(1.8, function()
-				if p.Parent then removePlayerFromBerth(p, false) end
-			end)
 		end
 		return
 	end
@@ -290,6 +320,14 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 		return
 	end
 
+	local activePlayers: { Player } = {}
+	for _, p in ipairs(playersList) do
+		if p.Parent then
+			table.insert(activePlayers, p)
+		end
+	end
+	if #activePlayers == 0 then return end
+
 	local matchMap = getMatchMap()
 	if matchMap then
 		pcall(function()
@@ -308,14 +346,22 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	tpOptions:SetTeleportData({ MatchId = matchId })
 
 	-- CRITICAL: Release DataStore session locks BEFORE TeleportAsync to avoid contention!
-	for _, p in ipairs(playersList) do
+	for _, p in ipairs(activePlayers) do
+		_leaveGraceUntil[p] = os.clock() + 8.0
 		DataStoreProfileService.ReleaseSession(p)
 	end
 
 	local success = false
 	for attempt = 1, PlaceConfig.TeleportMaxRetries do
+		local batch: { Player } = {}
+		for _, p in ipairs(activePlayers) do
+			if p.Parent then
+				table.insert(batch, p)
+			end
+		end
+		if #batch == 0 then break end
 		local okTp, errTp = pcall(function()
-			TeleportService:TeleportAsync(PlaceConfig.GameplayPlaceId, playersList, tpOptions)
+			TeleportService:TeleportAsync(PlaceConfig.GameplayPlaceId, batch, tpOptions)
 		end)
 		if okTp then
 			success = true
@@ -328,8 +374,9 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	end
 
 	if not success then
-		for _, p in ipairs(playersList) do
+		for _, p in ipairs(activePlayers) do
 			if p.Parent then
+				_leaveGraceUntil[p] = 0
 				DataStoreProfileService.ReacquireSession(p)
 			end
 			logEvent(p, "VS09_TeleportFailed")
@@ -481,6 +528,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 
 	_queueRemote.OnServerEvent:Connect(function(player: Player, payload: any)
 		if type(payload) ~= "table" then return end
+		if isPlayerLaunching(player) then return end
 		local now = os.clock()
 		if (_queueCooldown[player] or 0) > now then return end
 		_queueCooldown[player] = now + QUEUE_COOLDOWN_SEC
@@ -557,6 +605,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 				pushRoomState(berth)
 			end
 		elseif act == "SetMaxPlayers" and typeof(payload.MaxPlayers) == "number" then
+			if payload.MaxPlayers ~= payload.MaxPlayers or math.abs(payload.MaxPlayers) == math.huge then return end
 			if berth.Locked and berth.Id ~= "Solo" and berth.Captain == player and not berth.Launching then
 				local clamped = math.clamp(math.floor(payload.MaxPlayers), math.max(2, #berth.Players), PlaceConfig.MaxPartySize)
 				berth.MaxPlayers = clamped
@@ -590,10 +639,11 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 				FromName = player.DisplayName,
 			})
 		elseif act == "AcceptInvite" then
+			if isPlayerLaunching(player) then return end
 			local bId = _pendingInvites[player.UserId]
 			_pendingInvites[player.UserId] = nil
 			local berth = if bId then _berthById[bId] else nil
-			if berth and not berth.Launching and #berth.Players < berth.MaxPlayers then
+			if berth and not berth.Launching and #berth.Players < berth.MaxPlayers and (not berth.Locked or berth.InvitedUserIds[player.UserId] == true) then
 				local char = player.Character
 				local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 				if hrp and berth.ZoneBox then
@@ -608,6 +658,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 	end)
 
 	_rejoinRemote.OnServerEvent:Connect(function(player: Player)
+		if isPlayerLaunching(player) then return end
 		local now = os.clock()
 		if now - (_lastRejoinAt[player] or 0) < 3.0 then return end
 		_lastRejoinAt[player] = now
@@ -622,6 +673,17 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		end)
 		if not okTp and player.Parent then
 			DataStoreProfileService.ReacquireSession(player)
+		end
+	end)
+
+	TeleportService.TeleportInitFailed:Connect(function(player: Player, _tpResult, errMsg)
+		warn(string.format("[VS-10B] TeleportInitFailed for %s: %s", player.Name, tostring(errMsg)))
+		_leaveGraceUntil[player] = 0
+		if player.Parent then
+			DataStoreProfileService.ReacquireSession(player)
+			if _queueRemote then
+				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "BOARDING FAILED — PLEASE RETRY!", Done = true })
+			end
 		end
 	end)
 

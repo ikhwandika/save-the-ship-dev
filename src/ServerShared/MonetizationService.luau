@@ -124,10 +124,6 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
-	if DataStoreProfileService.HasProcessedReceipt(player, receiptId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted
-	end
-
 	local prod = if type(overrideProductKey) == "string"
 		then MonetizationConfig.DevProducts[overrideProductKey]
 		else MonetizationConfig.FindProductById(receiptInfo.ProductId)
@@ -137,14 +133,13 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
-	local recorded = DataStoreProfileService.RecordReceipt(player, receiptId)
-	if not recorded then
+	local coinGrant = if prod.Key == "StarterCoinPack" then (prod.CoinGrant or 500) else 0
+	local savedOk, alreadyProcessed = DataStoreProfileService.ProcessReceiptAtomic(player, receiptId, coinGrant)
+	if not savedOk then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
-	if prod.Key == "StarterCoinPack" then
-		DataStoreProfileService.GrantCoins(player, prod.CoinGrant or 500)
-	elseif prod.Key == "ShipWide2xBoost" then
+	if not alreadyProcessed and prod.Key == "ShipWide2xBoost" then
 		MonetizationService.ActivateShipWideBoost(player.DisplayName)
 	end
 

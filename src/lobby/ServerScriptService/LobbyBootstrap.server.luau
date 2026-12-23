@@ -47,9 +47,13 @@ local _shopCooldown: { [Player]: number } = {}
 	end
 	_shopCooldown[player] = now
 
+	if not player.Parent or DataStoreProfileService.IsSessionReleased(player) then
+		return
+	end
 	local act = payload.Action
 	if act == "BuyOrEquip" and type(payload.ItemId) == "string" then
 		local ok, status = DataStoreProfileService.BuyOrEquipItem(player, payload.ItemId)
+		if not player.Parent then return end
 		local item = ShopCatalog.Get(payload.ItemId)
 		local prof = DataStoreProfileService.GetProfile(player)
 		;(shopRemote :: RemoteEvent):FireClient(player, {
@@ -61,6 +65,7 @@ local _shopCooldown: { [Player]: number } = {}
 			Coins = prof.Coins,
 		})
 	elseif act == "GetState" then
+		if not player.Parent then return end
 		local prof = DataStoreProfileService.GetProfile(player)
 		;(shopRemote :: RemoteEvent):FireClient(player, {
 			Action = "ShopState",

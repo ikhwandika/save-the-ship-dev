@@ -426,32 +426,6 @@ local function fireStep(q: string, silent: boolean?)
 				end
 			end
 		end
-	elseif activeKind == "Patch" then
-		local cfg = MiniGameConfig.Tuning.Patch
-		local cur = nailButtons[nailActiveIdx]
-		if cur and cur.Hits == 1 then
-			nailRingScale -= dt * nailRingSpeed
-			if nailRingScale <= 0.16 then
-				-- Water pressure pushes half-set nail back out!
-				cur.Hits = 0
-				cur.Ring.Visible = false
-				cur.Head.Size = UDim2.fromOffset(30, 30)
-				cur.Head.BackgroundColor3 = UITheme.Colors.GlossGold
-				cur.Glow.Color = UITheme.Colors.White
-				cur.Glow.Thickness = 4
-				nailRingScale = 1.0
-				fireSoftMiss("Slip", "WATER PUSHED IT OUT!")
-			else
-				cur.Ring.Size = UDim2.fromScale(nailRingScale, nailRingScale)
-				local inGreat = nailRingScale >= cfg.GreatMin and nailRingScale <= cfg.GreatMax
-				local inGood = nailRingScale >= cfg.GoodMin and nailRingScale <= cfg.GoodMax
-				cur.RingStroke.Color = if inGreat
-					then UITheme.Colors.GlossGold
-					elseif inGood then UITheme.Colors.GlossGreen
-					else UITheme.Colors.White
-			end
-		end
-
 	elseif activeKind == "Electrical" then
 		spawnStationBurst(activeStationPart, Color3.fromRGB(140, 255, 180), Color3.fromRGB(60, 220, 120), 12, 8, 16, 0.35)
 	elseif activeKind == "Pump" then

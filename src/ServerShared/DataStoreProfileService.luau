@@ -46,6 +46,7 @@ local _profiles: { [number]: PlayerProfile } = {}
 local _loading: { [number]: boolean } = {}
 local _dirty: { [number]: boolean } = {}
 local _released: { [number]: boolean } = {}
+local _loadSucceeded: { [number]: boolean } = {}
 
 local function defaultProfile(): PlayerProfile
 	return {
@@ -159,21 +160,33 @@ local function canUseDataStore(): boolean
 	return _store ~= nil and FeatureFlags.DataStoreEnabled == true
 end
 
-local function saveProfile(userId: number, releaseLock: boolean)
+local function saveProfile(userId: number, releaseLock: boolean): boolean
 	local prof = _profiles[userId]
 	if not prof then
-		return
+		return false
+	end
+	if not _loadSucceeded[userId] then
+		return false
 	end
 	if not releaseLock then
 		_released[userId] = nil
 	end
 	if not canUseDataStore() then
-		return
+		_dirty[userId] = nil
+		return true
 	end
 	local store = _store :: DataStore
 	local key = "u_" .. tostring(userId)
+	local lockStolen = false
 	local ok, err = pcall(function()
 		store:UpdateAsync(key, function(old)
+			if type(old) == "table" and type(old.SessionLock) == "table" then
+				local lock = old.SessionLock
+				if lock.JobId ~= nil and lock.JobId ~= game.JobId and (os.time() - (tonumber(lock.LockedAt) or 0)) < LOCK_STALE_SEC then
+					lockStolen = true
+					return nil
+				end
+			end
 			local merged = sanitizeProfile(old)
 			merged.Coins = prof.Coins
 			merged.XP = prof.XP
@@ -196,10 +209,12 @@ local function saveProfile(userId: number, releaseLock: boolean)
 			return merged
 		end)
 	end)
-	if not ok then
-		warn(string.format("[DataStoreProfileService] Save failed for %d: %s", userId, tostring(err)))
+	if not ok or lockStolen then
+		warn(string.format("[DataStoreProfileService] Save aborted/failed for %d (stolen=%s): %s", userId, tostring(lockStolen), tostring(err)))
+		return false
 	else
 		_dirty[userId] = nil
+		return true
 	end
 end
 
@@ -224,6 +239,7 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 	end
 
 	_loading[uid] = true
+	_loadSucceeded[uid] = false
 	local loaded = defaultProfile()
 	if canUseDataStore() then
 		local store = _store :: DataStore
@@ -258,17 +274,23 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 			end
 			if ok and type(res) == "table" then
 				loaded = sanitizeProfile(res)
+				_loadSucceeded[uid] = true
 			elseif not ok then
 				warn(string.format("[DataStoreProfileService] Load failed for %d (using memory fallback): %s", uid, tostring(res)))
 			end
 			break
 		end
+	else
+		_loadSucceeded[uid] = true
 	end
 
 	if not player.Parent then
-		_profiles[uid] = loaded
-		saveProfile(uid, true)
-		_profiles[uid] = nil
+		if _loadSucceeded[uid] then
+			_profiles[uid] = loaded
+			saveProfile(uid, true)
+			_profiles[uid] = nil
+		end
+		_loadSucceeded[uid] = nil
 		_loading[uid] = nil
 		return loaded
 	end
@@ -346,17 +368,44 @@ function DataStoreProfileService.GrantCoins(player: Player, amount: number): num
 	return prof.Coins
 end
 
-function DataStoreProfileService.RecordReceipt(player: Player, receiptId: string): boolean
+function DataStoreProfileService.IsSessionReleased(player: Player): boolean
+	return _released[player.UserId] == true
+end
+
+function DataStoreProfileService.ProcessReceiptAtomic(player: Player, receiptId: string, coinGrant: number?): (boolean, boolean)
 	local prof = DataStoreProfileService.GetProfile(player)
-	if not pushRing(prof.ProcessedReceipts, receiptId, MAX_RECEIPTS) then
-		return false
+	local uid = player.UserId
+	if not _loadSucceeded[uid] then
+		return false, false
 	end
-	_dirty[player.UserId] = true
-	saveProfile(player.UserId, false)
-	return true
+	if table.find(prof.ProcessedReceipts, receiptId) ~= nil then
+		return true, true
+	end
+	local addCoins = math.max(0, math.floor(tonumber(coinGrant) or 0))
+	local prevCoins = prof.Coins
+	local prevReceipts = table.clone(prof.ProcessedReceipts)
+	pushRing(prof.ProcessedReceipts, receiptId, MAX_RECEIPTS)
+	prof.Coins += addCoins
+	_dirty[uid] = true
+	local ok = saveProfile(uid, false)
+	if not ok then
+		prof.Coins = prevCoins
+		prof.ProcessedReceipts = prevReceipts
+		return false, false
+	end
+	syncAttributes(player, prof)
+	return true, false
+end
+
+function DataStoreProfileService.RecordReceipt(player: Player, receiptId: string): boolean
+	local ok = DataStoreProfileService.ProcessReceiptAtomic(player, receiptId, 0)
+	return ok
 end
 
 function DataStoreProfileService.RedeemCode(player: Player, code: string, rewardCoins: number, rewardItemId: string?): (boolean, string)
+	if _released[player.UserId] then
+		return false, "TELEPORTING"
+	end
 	local prof = DataStoreProfileService.GetProfile(player)
 	if prof.RedeemedCodes[code] then
 		return false, "ALREADY_REDEEMED"
@@ -375,6 +424,9 @@ function DataStoreProfileService.RedeemCode(player: Player, code: string, reward
 end
 
 function DataStoreProfileService.BuyOrEquipItem(player: Player, itemId: string): (boolean, string)
+	if _released[player.UserId] then
+		return false, "TELEPORTING"
+	end
 	local item = ShopCatalog.Get(itemId)
 	if not item then
 		return false, "INVALID_ITEM"
@@ -429,10 +481,12 @@ function DataStoreProfileService.Init()
 	end
 
 	Players.PlayerRemoving:Connect(function(p: Player)
+		local uid = p.UserId
 		DataStoreProfileService.ReleaseSession(p)
-		_profiles[p.UserId] = nil
-		_loading[p.UserId] = nil
-		_dirty[p.UserId] = nil
+		_profiles[uid] = nil
+		_dirty[uid] = nil
+		_released[uid] = nil
+		_loadSucceeded[uid] = nil
 	end)
 
 	game:BindToClose(function()

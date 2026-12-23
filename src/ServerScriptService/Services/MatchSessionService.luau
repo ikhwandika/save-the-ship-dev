@@ -126,7 +126,6 @@ local function validateJoiner(player: Player)
 	if not _matchId and not _resolvingMatch and incomingMatchId then
 		_resolvingMatch = true
 		local matchMap = getMatchMap()
-		local resolved = false
 		if matchMap then
 			local ok, record = pcall(function()
 				return matchMap:GetAsync(incomingMatchId)
@@ -147,24 +146,25 @@ local function validateJoiner(player: Player)
 				if type(record.Difficulty) == "string" then
 					PacingDirectorService.SetDifficulty(record.Difficulty)
 				end
-				if not _arrivedMap[player.UserId] then
-					_arrivedMap[player.UserId] = true
-					_arrivedCount += 1
-				end
-				logEvent(player, "VS09_GameplayArrived")
-				registerActiveSession(player.UserId, incomingMatchId, if type(record.AccessCode) == "string" then record.AccessCode else nil)
-				resolved = true
 			end
 		end
 		_resolvingMatch = false
-		if resolved then
-			return
-		end
 	end
 	-- If another player is currently resolving the match, wait briefly before checking _rosterLocked
 	local waitStart = os.clock()
 	while _resolvingMatch and (os.clock() - waitStart) < 5.0 do
 		task.wait(0.1)
+	end
+
+	-- Reject unauthorized joiners lacking a MatchId on live reserved servers
+	if not _rosterLocked and game.PrivateServerId ~= "" and not incomingMatchId then
+		warn(string.format("[VS-09] Rejecting uninvited reserved-server joiner %s (%d)", player.Name, player.UserId))
+		task.delay(0.5, function()
+			if player.Parent then
+				teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
+			end
+		end)
+		return
 	end
 
 	-- Closed Round Roster enforcement for live reserved servers

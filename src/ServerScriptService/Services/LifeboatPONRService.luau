@@ -4,6 +4,7 @@
 -- Seated Whistle/Flare [Q]), Physical Golden Captain's Chest (Heavy Carry + Drop-on-Ragdoll Relay),
 -- Harbor Arrival Win settlement, & Co-op Ready-Vote (12s auto-start).
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -488,7 +489,8 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 			local xpMult = MonetizationService.GetPlayerXPMultiplier(p)
 			local finalCoins = math.floor(summary.CoinsEarned * coinMult + 0.5)
 			local finalXP = math.floor(summary.XPEarned * xpMult + 0.5)
-			DataStoreProfileService.AwardRound(p, summary.RoundTxId, finalCoins, finalXP, isWin, "Normal")
+			local activeDiff = tostring(Workspace:GetAttribute("VS06_Difficulty") or "Normal")
+			DataStoreProfileService.AwardRound(p, summary.RoundTxId, finalCoins, finalXP, isWin, activeDiff)
 			OnboardingFunnel.LogStep(p, 5, "Round1Completed")
 		end)
 	end
@@ -619,7 +621,7 @@ end
 function LifeboatPONRService.Reset(roundId: number)
 	_state = "IDLE"
 	_roundId = roundId
-	_roundTxId = string.format("RND_%d_%d", roundId, math.floor(os.clock() * 100))
+	_roundTxId = "RND_" .. HttpService:GenerateGUID(false)
 	_ponrTimer = 0
 	_ponrIntroHold = 0
 	_pendingWinOutcome = false
@@ -915,7 +917,7 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 			if os.clock() >= _autoRestartAt and _onRestartCb then
 				_autoRestartAt = 0
 				_lastBroadcastCountdown = -1
-				_onRestartCb()
+				task.defer(_onRestartCb)
 			end
 		end
 	end

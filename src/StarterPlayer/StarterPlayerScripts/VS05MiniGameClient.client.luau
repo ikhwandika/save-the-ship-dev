@@ -344,6 +344,9 @@ end
 
 local needToastGuiInst = playerGui:WaitForChild("VS05_NeedToolToastHUD", 15)
 local needToastGui = if needToastGuiInst and needToastGuiInst:IsA("ScreenGui") then needToastGuiInst else nil
+if needToastGui then
+	UIManager.RegisterScreenGui(needToastGui)
+end
 local needToastInst = if needToastGui then needToastGui:FindFirstChild("NeedToolToast") else nil
 local needToast: TextLabel? = if needToastInst and needToastInst:IsA("TextLabel") then needToastInst else nil
 local needToastToken = 0
@@ -614,9 +617,40 @@ local function setPumpScrollLocked(locked: boolean)
 	end
 end
 
+local savedToolBtnVis: boolean? = nil
+local savedWeaponZoneVis: boolean? = nil
+
+local function setMiniGameHudActive(active: boolean)
+	localPlayer:SetAttribute("VS05_MiniGameActive", active)
+	local toolHud = playerGui:FindFirstChild("VS05_ToolHUD")
+	if not toolHud then return end
+	local mobileToolBtn = toolHud:FindFirstChild("Btn_MobileToolAction")
+	local weaponZone = toolHud:FindFirstChild("WeaponActionZone")
+	if active then
+		if mobileToolBtn and mobileToolBtn:IsA("GuiObject") then
+			savedToolBtnVis = mobileToolBtn.Visible
+			mobileToolBtn.Visible = false
+		end
+		if weaponZone and weaponZone:IsA("GuiObject") then
+			savedWeaponZoneVis = weaponZone.Visible
+			weaponZone.Visible = false
+		end
+	else
+		if mobileToolBtn and mobileToolBtn:IsA("GuiObject") and savedToolBtnVis ~= nil then
+			mobileToolBtn.Visible = savedToolBtnVis
+			savedToolBtnVis = nil
+		end
+		if weaponZone and weaponZone:IsA("GuiObject") and savedWeaponZoneVis ~= nil then
+			weaponZone.Visible = savedWeaponZoneVis
+			savedWeaponZoneVis = nil
+		end
+	end
+end
+
 local function closeOverlay(notifyServer: boolean)
 	local wasOpen = screenGui.Enabled
 	screenGui.Enabled = false
+	setMiniGameHudActive(false)
 	pumpDragging = false
 	setPumpScrollLocked(false)
 	walkAwayAccum = 0
@@ -1042,6 +1076,7 @@ stateRemote.OnClientEvent:Connect(function(payload)
 		buildModeUI(activeKind)
 		refreshHeader()
 		screenGui.Enabled = true
+		setMiniGameHudActive(true)
 		UIManager.NotifyModalOpened("MiniGame")
 
 		localPlayer:SetAttribute("VS05_RepairLoop", activeKind)

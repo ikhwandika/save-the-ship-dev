@@ -162,7 +162,16 @@ UIManager.RegisterModal("RolesModal", function() rolesModal.Visible = false end)
 UIManager.RegisterModal("SoloConfirmModal", function() soloModal.Visible = false end)
 UIManager.RegisterModal("MiniShopModal", function() shopModal.Visible = false end)
 
+local _roomPanelWanted = false
+local _inviteToastWanted = false
+
 local function openModal(id: string, frame: Frame)
+	if not UIManager.IsAnyModalOpen() then
+		_roomPanelWanted = roomPanel.Visible
+		_inviteToastWanted = invToast.Visible
+	end
+	roomPanel.Visible = false
+	invToast.Visible = false
 	UIManager.NotifyModalOpened(id)
 	popShow(frame, frame:FindFirstChildOfClass("UIScale"))
 end
@@ -170,6 +179,10 @@ end
 local function closeModal(id: string, frame: Frame)
 	frame.Visible = false
 	UIManager.NotifyModalClosed(id)
+	if not UIManager.IsAnyModalOpen() then
+		roomPanel.Visible = _roomPanelWanted
+		invToast.Visible = _inviteToastWanted
+	end
 end
 
 local function showToast(msg: string, duration: number?)
@@ -211,7 +224,7 @@ local function rebuildShopList()
 	if tabItemsBtn and tabPassesBtn then
 		tabItemsBtn.BackgroundColor3 = if shopTab == "Items" then BLUE_COLOR else Color3.fromRGB(48, 56, 78)
 		tabPassesBtn.BackgroundColor3 = if shopTab == "Passes" then GOLD_COLOR else Color3.fromRGB(48, 56, 78)
-		tabPassesBtn.TextColor3 = if shopTab == "Passes" then OUTLINE_COLOR else Color3.new(1, 1, 1)
+		tabPassesBtn.TextColor3 = Color3.new(1, 1, 1)
 	end
 
 	if shopTab == "Passes" then
@@ -222,29 +235,31 @@ local function rebuildShopList()
 			local row = Instance.new("Frame")
 			row.Name = "Pass_" .. key
 			row.LayoutOrder = idx
-			row.Size = UDim2.new(1, -6, 0, 52)
+			row.Size = UDim2.new(1, -6, 0, 68)
 			row.BackgroundColor3 = Color3.fromRGB(28, 34, 54)
 			row.BorderSizePixel = 0
 			local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
 			row.Parent = shopItemList
 
 			local tLbl = Instance.new("TextLabel")
-			tLbl.Position = UDim2.fromOffset(10, 4); tLbl.Size = UDim2.new(1, -130, 0, 22)
-			tLbl.BackgroundTransparency = 1; tLbl.Font = Enum.Font.FredokaOne; tLbl.TextSize = 15
+			tLbl.Position = UDim2.fromOffset(10, 4); tLbl.Size = UDim2.new(1, -138, 0, 24)
+			tLbl.BackgroundTransparency = 1; tLbl.Font = Enum.Font.FredokaOne; tLbl.TextSize = 19
 			tLbl.TextXAlignment = Enum.TextXAlignment.Left; tLbl.TextColor3 = GOLD_COLOR
 			tLbl.Text = gp.DisplayName; tLbl.Parent = row
 
 			local dLbl = Instance.new("TextLabel")
-			dLbl.Position = UDim2.fromOffset(10, 26); dLbl.Size = UDim2.new(1, -130, 0, 20)
-			dLbl.BackgroundTransparency = 1; dLbl.Font = Enum.Font.GothamMedium; dLbl.TextSize = 11
+			dLbl.Position = UDim2.fromOffset(10, 28); dLbl.Size = UDim2.new(1, -138, 0, 34)
+			dLbl.BackgroundTransparency = 1; dLbl.Font = Enum.Font.GothamMedium; dLbl.TextSize = 16
+			dLbl.TextWrapped = true
 			dLbl.TextXAlignment = Enum.TextXAlignment.Left; dLbl.TextColor3 = Color3.fromRGB(178, 198, 224)
 			dLbl.Text = gp.Description; dLbl.Parent = row
 
 			local actBtn = Instance.new("TextButton")
-			actBtn.Position = UDim2.new(1, -114, 0, 9); actBtn.Size = UDim2.fromOffset(104, 34)
-			actBtn.BorderSizePixel = 0; actBtn.Font = Enum.Font.FredokaOne; actBtn.TextSize = 13
+			actBtn.Position = UDim2.new(1, -128, 0, 8); actBtn.Size = UDim2.fromOffset(122, 52)
+			actBtn.BorderSizePixel = 0; actBtn.Font = Enum.Font.FredokaOne; actBtn.TextSize = 18
+			actBtn.TextStrokeColor3 = OUTLINE_COLOR; actBtn.TextStrokeTransparency = 0
 			local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
-			local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2; bs.Parent = actBtn
+			local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2.5; bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; bs.Parent = actBtn
 			actBtn.Parent = row
 
 			if owned then
@@ -255,7 +270,7 @@ local function rebuildShopList()
 			else
 				actBtn.Text = string.format("%d R$", gp.PriceRobux)
 				actBtn.BackgroundColor3 = GOLD_COLOR
-				actBtn.TextColor3 = OUTLINE_COLOR
+				actBtn.TextColor3 = Color3.new(1, 1, 1)
 				actBtn.Activated:Connect(function()
 					monetRemote:FireServer({ Action = "PromptGamePass", PassKey = key })
 				end)
@@ -265,23 +280,24 @@ local function rebuildShopList()
 		local pack = MonetizationConfig.DevProducts.StarterCoinPack
 		local row = Instance.new("Frame")
 		row.Name = "Pack_StarterCoinPack"; row.LayoutOrder = 10
-		row.Size = UDim2.new(1, -6, 0, 52); row.BackgroundColor3 = Color3.fromRGB(28, 34, 54); row.BorderSizePixel = 0
+		row.Size = UDim2.new(1, -6, 0, 68); row.BackgroundColor3 = Color3.fromRGB(28, 34, 54); row.BorderSizePixel = 0
 		local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
 		row.Parent = shopItemList
 		local tLbl = Instance.new("TextLabel")
-		tLbl.Position = UDim2.fromOffset(10, 4); tLbl.Size = UDim2.new(1, -130, 0, 22); tLbl.BackgroundTransparency = 1
-		tLbl.Font = Enum.Font.FredokaOne; tLbl.TextSize = 15; tLbl.TextXAlignment = Enum.TextXAlignment.Left
+		tLbl.Position = UDim2.fromOffset(10, 4); tLbl.Size = UDim2.new(1, -138, 0, 24); tLbl.BackgroundTransparency = 1
+		tLbl.Font = Enum.Font.FredokaOne; tLbl.TextSize = 19; tLbl.TextXAlignment = Enum.TextXAlignment.Left
 		tLbl.TextColor3 = Color3.new(1, 1, 1); tLbl.Text = pack.DisplayName; tLbl.Parent = row
 		local dLbl = Instance.new("TextLabel")
-		dLbl.Position = UDim2.fromOffset(10, 26); dLbl.Size = UDim2.new(1, -130, 0, 20); dLbl.BackgroundTransparency = 1
-		dLbl.Font = Enum.Font.GothamMedium; dLbl.TextSize = 11; dLbl.TextXAlignment = Enum.TextXAlignment.Left
+		dLbl.Position = UDim2.fromOffset(10, 28); dLbl.Size = UDim2.new(1, -138, 0, 34); dLbl.BackgroundTransparency = 1
+		dLbl.Font = Enum.Font.GothamMedium; dLbl.TextSize = 16; dLbl.TextWrapped = true; dLbl.TextXAlignment = Enum.TextXAlignment.Left
 		dLbl.TextColor3 = Color3.fromRGB(178, 198, 224); dLbl.Text = pack.Description; dLbl.Parent = row
 		local actBtn = Instance.new("TextButton")
-		actBtn.Position = UDim2.new(1, -114, 0, 9); actBtn.Size = UDim2.fromOffset(104, 34); actBtn.BorderSizePixel = 0
-		actBtn.Font = Enum.Font.FredokaOne; actBtn.TextSize = 13; actBtn.Text = string.format("%d R$", pack.PriceRobux)
+		actBtn.Position = UDim2.new(1, -128, 0, 8); actBtn.Size = UDim2.fromOffset(122, 52); actBtn.BorderSizePixel = 0
+		actBtn.Font = Enum.Font.FredokaOne; actBtn.TextSize = 18; actBtn.Text = string.format("%d R$", pack.PriceRobux)
 		actBtn.BackgroundColor3 = BLUE_COLOR; actBtn.TextColor3 = Color3.new(1, 1, 1)
+		actBtn.TextStrokeColor3 = OUTLINE_COLOR; actBtn.TextStrokeTransparency = 0
 		local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
-		local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2; bs.Parent = actBtn
+		local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2.5; bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; bs.Parent = actBtn
 		actBtn.Parent = row
 		actBtn.Activated:Connect(function()
 			monetRemote:FireServer({ Action = "PromptProduct", ProductKey = "StarterCoinPack" })
@@ -303,7 +319,7 @@ local function rebuildShopList()
 		local row = Instance.new("Frame")
 		row.Name = "Item_" .. item.Id
 		row.LayoutOrder = idx
-		row.Size = UDim2.new(1, -6, 0, 52)
+		row.Size = UDim2.new(1, -6, 0, 68)
 		row.BackgroundColor3 = Color3.fromRGB(28, 34, 54)
 		row.BorderSizePixel = 0
 		local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
@@ -311,34 +327,37 @@ local function rebuildShopList()
 
 		local titleLbl = Instance.new("TextLabel")
 		titleLbl.Position = UDim2.fromOffset(10, 4)
-		titleLbl.Size = UDim2.new(1, -130, 0, 22)
+		titleLbl.Size = UDim2.new(1, -138, 0, 24)
 		titleLbl.BackgroundTransparency = 1
 		titleLbl.Font = Enum.Font.FredokaOne
-		titleLbl.TextSize = 15
+		titleLbl.TextSize = 19
 		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 		titleLbl.TextColor3 = Color3.new(1, 1, 1)
 		titleLbl.Text = string.format("%s [%s]", item.DisplayName, string.upper(item.Category))
 		titleLbl.Parent = row
 
 		local descLbl = Instance.new("TextLabel")
-		descLbl.Position = UDim2.fromOffset(10, 26)
-		descLbl.Size = UDim2.new(1, -130, 0, 20)
+		descLbl.Position = UDim2.fromOffset(10, 28)
+		descLbl.Size = UDim2.new(1, -138, 0, 34)
 		descLbl.BackgroundTransparency = 1
 		descLbl.Font = Enum.Font.GothamMedium
-		descLbl.TextSize = 11
+		descLbl.TextSize = 16
+		descLbl.TextWrapped = true
 		descLbl.TextXAlignment = Enum.TextXAlignment.Left
 		descLbl.TextColor3 = Color3.fromRGB(178, 198, 224)
 		descLbl.Text = item.Description
 		descLbl.Parent = row
 
 		local actBtn = Instance.new("TextButton")
-		actBtn.Position = UDim2.new(1, -114, 0, 9)
-		actBtn.Size = UDim2.fromOffset(104, 34)
+		actBtn.Position = UDim2.new(1, -128, 0, 8)
+		actBtn.Size = UDim2.fromOffset(122, 52)
 		actBtn.BorderSizePixel = 0
 		actBtn.Font = Enum.Font.FredokaOne
-		actBtn.TextSize = 13
+		actBtn.TextSize = 18
+		actBtn.TextStrokeColor3 = OUTLINE_COLOR
+		actBtn.TextStrokeTransparency = 0
 		local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
-		local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2; bs.Parent = actBtn
+		local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2.5; bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; bs.Parent = actBtn
 		actBtn.Parent = row
 
 		if isEquipped then
@@ -354,7 +373,7 @@ local function rebuildShopList()
 			actBtn.Text = Localization.T("LOBBY_BUY", item.Price)
 			local canAfford = coins >= item.Price
 			actBtn.BackgroundColor3 = if canAfford then GOLD_COLOR else Color3.fromRGB(76, 82, 98)
-			actBtn.TextColor3 = if canAfford then OUTLINE_COLOR else Color3.fromRGB(190, 196, 208)
+			actBtn.TextColor3 = if canAfford then Color3.new(1, 1, 1) else Color3.fromRGB(215, 222, 234)
 		end
 
 		actBtn.Activated:Connect(function()
@@ -520,11 +539,13 @@ end)
 invAccept.Activated:Connect(function()
 	if pendingInvite then partyRemote:FireServer({ Action = "AcceptInvite" }) end
 	pendingInvite = false
+	_inviteToastWanted = false
 	invToast.Visible = false
 end)
 invDecline.Activated:Connect(function()
 	partyRemote:FireServer({ Action = "DeclineInvite" })
 	pendingInvite = false
+	_inviteToastWanted = false
 	invToast.Visible = false
 end)
 rejoinBtn.Activated:Connect(function() rejoinRemote:FireServer() end)
@@ -578,7 +599,10 @@ partyRemote.OnClientEvent:Connect(function(payload)
 	if payload.Action == "InviteReceived" then
 		pendingInvite = true
 		invText.Text = string.format("CAPTAIN %s INVITED YOU TO %s!", string.upper(tostring(payload.FromName or "CREW")), tostring(payload.BerthId or "BERTH"))
-		invToast.Visible = true
+		_inviteToastWanted = true
+		if not UIManager.IsAnyModalOpen() then
+			invToast.Visible = true
+		end
 	end
 end)
 
@@ -586,11 +610,15 @@ queueRemote.OnClientEvent:Connect(function(payload)
 	if type(payload) ~= "table" then return end
 	if payload.Action == "RoomState" then
 		if not payload.Active then
+			_roomPanelWanted = false
 			roomPanel.Visible = false
 			closeModal("CrewInviteModal", invModal)
 			return
 		end
-		popShow(roomPanel, roomScale)
+		_roomPanelWanted = true
+		if not UIManager.IsAnyModalOpen() then
+			popShow(roomPanel, roomScale)
+		end
 		currentKind = tostring(payload.Kind or "QuickJoin")
 		isCaptain = (payload.IsCaptain == true)
 		isLocked = (payload.Locked == true)
@@ -632,7 +660,7 @@ queueRemote.OnClientEvent:Connect(function(payload)
 		if isLocked then
 			lockBtn.Text = "🔒 " .. Localization.T("LOBBY_LOCKED")
 			lockBtn.BackgroundColor3 = GOLD_COLOR
-			lockBtn.TextColor3 = OUTLINE_COLOR
+			lockBtn.TextColor3 = Color3.new(1, 1, 1)
 		else
 			lockBtn.Text = "🔓 " .. Localization.T("LOBBY_LOCK_PARTY")
 			lockBtn.BackgroundColor3 = GREEN_COLOR

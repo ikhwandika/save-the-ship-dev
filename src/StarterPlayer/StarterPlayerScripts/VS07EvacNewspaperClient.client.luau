@@ -19,6 +19,7 @@ local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -36,6 +37,7 @@ if not (newsGuiInst and newsGuiInst:IsA("ScreenGui")) then
 	return
 end
 local newsGui = newsGuiInst
+UIManager.RegisterScreenGui(newsGui)
 local shoutBtn = newsGui:WaitForChild("Btn_ShoutHurry") :: TextButton
 local backdrop = newsGui:WaitForChild("NewspaperBackdrop") :: Frame
 local paper = backdrop:WaitForChild("PaperSheet") :: Frame

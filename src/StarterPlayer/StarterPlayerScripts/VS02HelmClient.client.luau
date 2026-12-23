@@ -17,6 +17,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
@@ -34,7 +35,7 @@ if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
 	return
 end
 local screenGui = screenGuiInst
-screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+UIManager.RegisterScreenGui(screenGui)
 local helmRoot = screenGui:WaitForChild("HUD_Helm") :: Frame
 local headPill = helmRoot:WaitForChild("HeadingPill") :: Frame
 local headLbl = headPill:WaitForChild("HeadingText") :: TextLabel

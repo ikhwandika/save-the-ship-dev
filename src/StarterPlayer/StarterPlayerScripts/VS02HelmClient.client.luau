@@ -312,6 +312,41 @@ local latestSnap: any = nil
 local animsFolder = ReplicatedStorage:WaitForChild("Animations")
 local helmTrack: AnimationTrack? = nil
 
+local function resetHelmMotors(char: Model?)
+	if not char then return end
+	for _, motorName in ipairs({ "LeftShoulder", "RightShoulder", "LeftElbow", "RightElbow", "Waist" }) do
+		local m = char:FindFirstChild(motorName, true)
+		if m and m:IsA("Motor6D") then
+			m.Transform = CFrame.identity
+		end
+	end
+end
+
+local function applyDynamicHelmPose(char: Model?, steerVal: number)
+	if not char then return end
+	local ls = char:FindFirstChild("LeftShoulder", true)
+	local rs = char:FindFirstChild("RightShoulder", true)
+	local le = char:FindFirstChild("LeftElbow", true)
+	local re = char:FindFirstChild("RightElbow", true)
+	local waist = char:FindFirstChild("Waist", true)
+	local turn = math.clamp(steerVal, -1, 1)
+	if ls and ls:IsA("Motor6D") then
+		ls.Transform = CFrame.Angles(math.rad(56 - turn * 18), math.rad(-10), math.rad(14 + turn * 10))
+	end
+	if rs and rs:IsA("Motor6D") then
+		rs.Transform = CFrame.Angles(math.rad(56 + turn * 18), math.rad(10), math.rad(-14 + turn * 10))
+	end
+	if le and le:IsA("Motor6D") then
+		le.Transform = CFrame.Angles(math.rad(34 - turn * 10), 0, 0)
+	end
+	if re and re:IsA("Motor6D") then
+		re.Transform = CFrame.Angles(math.rad(34 + turn * 10), 0, 0)
+	end
+	if waist and waist:IsA("Motor6D") then
+		waist.Transform = CFrame.Angles(math.rad(6), math.rad(-turn * 8), math.rad(-turn * 4))
+	end
+end
+
 -- Cache base C0 for 60 Hz 3D Bridge Wheel & Telegraph animation
 local baseWheelC0: CFrame? = nil
 local baseLeverC0: CFrame? = nil
@@ -713,11 +748,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 			camLocalInit = false
 		end
 		setAvatarGhosted(camViewMode == "BridgeCockpit")
-		-- Play R15 helm grip pose
+		-- Play R15 helm grip pose (prefer Anim_Helm_Steer, fallback to Anim_Brace_Hold)
 		local char = localPlayer.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 		local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
-		local obj = animsFolder:FindFirstChild("Anim_Brace_Hold")
+		local steerObj = animsFolder:FindFirstChild("Anim_Helm_Steer")
+		local obj = if (steerObj and steerObj:IsA("Animation") and steerObj.AnimationId ~= "" and steerObj.AnimationId ~= "rbxassetid://0")
+			then steerObj
+			else animsFolder:FindFirstChild("Anim_Brace_Hold")
 		if anim and obj and obj:IsA("Animation") then
 			local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
 			if ok and tr then tr.Looped = true; tr.Priority = Enum.AnimationPriority.Action; tr:Play(0.15); helmTrack = tr end
@@ -727,6 +765,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 		bindHelmActions(false)
 		keySteer = 0; buttonSteer = 0; keyThrottleDir = 0; draggingSlider = false
 		if helmTrack and helmTrack.IsPlaying then helmTrack:Stop(0.15) end
+		resetHelmMotors(localPlayer.Character)
 		restoreDefaultCamera()
 	end
 
@@ -763,9 +802,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	-- 3. Animate 3D Blender BridgeShipWheel & EngineTelegraph at 60 Hz for ALL players!
+	local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
+	if holding then
+		applyDynamicHelmPose(localPlayer.Character, smoothSteer)
+	end
 	local props = vessel and vessel:FindFirstChild("VS08_BridgeProps")
 	if props then
-		local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
 		local srvThr = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
 		visualWheelAngle += (smoothSteer * math.rad(1080) - visualWheelAngle) * math.min(1, dt * 8)
 		visualLeverAngle += (math.clamp(srvThr, -1.0, 1.3) * math.rad(54) - visualLeverAngle) * math.min(1, dt * 10)

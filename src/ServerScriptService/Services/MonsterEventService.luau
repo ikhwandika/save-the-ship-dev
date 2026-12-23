@@ -46,6 +46,8 @@ type KrakenBossState = {
 	HeadBaseLocal: CFrame,
 	Tentacles: { TentacleState },
 	HitboxProxies: { HitboxProxyEntry }?,
+	AnimTracks: { [string]: AnimationTrack }?,
+	LastFlinchAt: number?,
 	HP: number,
 	MaxHP: number,
 	Phase: number, -- 1 = Tentacle Siege, 2 = Abyssal Enrage
@@ -98,6 +100,53 @@ local function getVS06Asset(name: string): Model?
 		return m
 	end
 	return nil
+end
+
+local function playKrakenAnim(b: KrakenBossState, clipName: string, looped: boolean, fadeTime: number, speed: number?)
+	if not b.IsFullBody or not b.HeadModel.Parent then
+		return
+	end
+	b.AnimTracks = b.AnimTracks or {}
+	local tracks = b.AnimTracks :: { [string]: AnimationTrack }
+	local tr = tracks[clipName]
+	if not tr then
+		local animCtrl = b.HeadModel:FindFirstChildOfClass("AnimationController")
+		local animator = animCtrl and animCtrl:FindFirstChildOfClass("Animator")
+		if not animator then
+			return
+		end
+		local animObj = b.HeadModel:FindFirstChild(clipName, true)
+		if not (animObj and animObj:IsA("Animation")) then
+			local animsFolder = ReplicatedStorage:FindFirstChild("Animations")
+			animObj = animsFolder and animsFolder:FindFirstChild(clipName)
+		end
+		if not (animObj and animObj:IsA("Animation")) then
+			return
+		end
+		local aid = animObj.AnimationId
+		if aid == "" or aid == "rbxassetid://0" then
+			return
+		end
+		local ok, loaded = pcall(function()
+			return animator:LoadAnimation(animObj)
+		end)
+		if not (ok and loaded) then
+			return
+		end
+		loaded.Looped = looped
+		if clipName == "Kraken_Coil_Idle" then
+			loaded.Priority = Enum.AnimationPriority.Idle
+		elseif clipName == "Kraken_Hit_Flinch" then
+			loaded.Priority = Enum.AnimationPriority.Action2
+		else
+			loaded.Priority = Enum.AnimationPriority.Action
+		end
+		tracks[clipName] = loaded
+		tr = loaded
+	end
+	if tr then
+		tr:Play(fadeTime, 1, speed or 1.0)
+	end
 end
 
 local function tagModelMonsterId(model: Model, id: string)
@@ -418,6 +467,8 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 			HeadBaseLocal = headBase,
 			Tentacles = tentacles,
 			HitboxProxies = proxies,
+			AnimTracks = {},
+			LastFlinchAt = 0,
 			HP = totalHP,
 			MaxHP = totalHP,
 			Phase = 1,
@@ -431,6 +482,7 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 			HitFlashUntil = 0,
 		}
 
+		playKrakenAnim(_boss, "Kraken_Coil_Idle", true, 0.25, 1.0)
 		broadcastBossState(_boss)
 		if _alertRemote then
 			_alertRemote:FireAllClients({ Action = "Weather", Mode = "AbyssalBoss" })
@@ -644,6 +696,13 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 			_boss.HP = 0
 			_boss.Sinking = true
 			_boss.SinkProgress = 0
+			if _boss.AnimTracks then
+				local idleTr = _boss.AnimTracks["Kraken_Coil_Idle"]
+				if idleTr and idleTr.IsPlaying then
+					idleTr:Stop(0.15)
+				end
+			end
+			playKrakenAnim(_boss, "Kraken_Death_Sink", false, 0.15, 1.0)
 			RoundAwardTracker.RecordKrakenSlain()
 			local prevBounty = tonumber(workspace:GetAttribute("VS06_BossBountyTotal")) or 0
 			workspace:SetAttribute("VS06_BossBountyTotal", prevBounty + 250)
@@ -658,6 +717,11 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 				})
 			end
 		else
+			local now = os.clock()
+			if now - (_boss.LastFlinchAt or 0) >= 0.55 then
+				_boss.LastFlinchAt = now
+				playKrakenAnim(_boss, "Kraken_Hit_Flinch", false, 0.06, 1.1)
+			end
 			-- Skill Counterplay: 2 shots during a tentacle's 2.2s rear-up telegraph INTERRUPT the slam!
 			for _, t in ipairs(_boss.Tentacles) do
 				if t.SlamState == "Telegraph" then
@@ -796,6 +860,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 						t.SlamState = "Telegraph"
 						t.SlamElapsed = 0
 						t.SlamInterruptHits = 0
+						playKrakenAnim(b, "Kraken_Slam_Telegraph", false, 0.12, 1.0)
 						local targetWorld = root.CFrame:PointToWorldSpace(t.SlamTargetLocal)
 						if _alertRemote then
 							_alertRemote:FireAllClients({
@@ -840,6 +905,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 						if t.SlamElapsed >= 2.2 then
 							t.SlamState = "Impact"
 							t.SlamElapsed = 0
+							playKrakenAnim(b, "Kraken_Slam_Impact", false, 0.05, 1.0)
 							local targetWorld = root.CFrame:PointToWorldSpace(t.SlamTargetLocal)
 							if _alertRemote then
 								_alertRemote:FireAllClients({ Action = "KrakenSlamImpact", Pos = targetWorld })

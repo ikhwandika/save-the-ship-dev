@@ -150,7 +150,7 @@ local function syncWeaponModel(p: Player)
 		local aimTr = getWeaponTrack("Anim_Pistol_Aim", Enum.AnimationPriority.Action)
 		if aimTr and not aimTr.IsPlaying then
 			aimTr.Looped = true
-			aimTr:Play(0.12)
+			aimTr:Play(0.10)
 		end
 	end
 	local gripPart = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
@@ -437,7 +437,8 @@ fxRemote.OnClientEvent:Connect(function(payload)
 		if shooter == localPlayer then
 			local fireTr = getWeaponTrack("Anim_Pistol_Fire", Enum.AnimationPriority.Action2)
 			if fireTr then
-				fireTr:Play(0.04, 1, 1.15)
+				if fireTr.IsPlaying then fireTr:Stop(0.02) end
+				fireTr:Play(0.03, 1, 1.15)
 			end
 		end
 		local fireOriginPart = if shooter and shooter.Character then (shooter.Character:FindFirstChild("HumanoidRootPart") :: BasePart?) else nil

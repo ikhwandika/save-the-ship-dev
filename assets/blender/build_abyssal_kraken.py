@@ -53,17 +53,17 @@ def generate_kraken_textures():
     u = xx / float(size)
     v = yy / float(size)
 
-    # 1. M_Kraken_Skin: deep midnight-indigo / dark crimson-slate with subtle bioluminescent abyssal pores
+    # 1. M_Kraken_Skin: deep midnight-indigo / dark crimson-slate with subtle organic bioluminescent abyssal pores
     w1 = np.sin(u * 2.0 * math.pi * 5.0 + np.sin(v * 2.0 * math.pi * 3.0) * 1.3)
     w2 = np.cos(v * 2.0 * math.pi * 9.0 + np.sin(u * 2.0 * math.pi * 6.0) * 1.1)
     mottle = 0.5 + 0.25 * w1 + 0.25 * w2
     crimson_vein = np.clip(np.sin(u * 2.0 * math.pi * 12.0 + w1 * 1.1), 0.0, 1.0) ** 3
-    bio_pore = np.clip(np.sin(u * 2.0 * math.pi * 16.0) * np.cos(v * 2.0 * math.pi * 16.0), 0.0, 1.0) ** 6
+    bio_pore = np.clip(np.sin(u * 2.0 * math.pi * 16.0) * np.cos(v * 2.0 * math.pi * 16.0), 0.0, 1.0) ** 14
 
-    # Deep abyssal indigo-teal base with bold dark crimson & bioluminescent cyan mottling
-    skin_r = np.clip(0.035 + 0.040 * mottle + 0.22 * crimson_vein + 0.02 * bio_pore, 0.0, 1.0)
-    skin_g = np.clip(0.095 + 0.075 * mottle + 0.02 * crimson_vein + 0.38 * bio_pore, 0.0, 1.0)
-    skin_b = np.clip(0.165 + 0.115 * mottle + 0.06 * crimson_vein + 0.45 * bio_pore, 0.0, 1.0)
+    # Deep abyssal indigo-teal base with bold dark crimson & subtle organic bioluminescent pores
+    skin_r = np.clip(0.035 + 0.040 * mottle + 0.22 * crimson_vein + 0.01 * bio_pore, 0.0, 1.0)
+    skin_g = np.clip(0.095 + 0.075 * mottle + 0.02 * crimson_vein + 0.15 * bio_pore, 0.0, 1.0)
+    skin_b = np.clip(0.165 + 0.115 * mottle + 0.06 * crimson_vein + 0.22 * bio_pore, 0.0, 1.0)
 
     skin_col = np.ones((size, size, 4), dtype=np.float32)
     skin_col[:, :, 0] = skin_r
@@ -694,28 +694,115 @@ def build_armature_and_skin(col_kraken, ob_body, eye_objs, tentacle_samples):
             vg_map[bn].add([v.index], w / total_w, "REPLACE")
 
     bpy.context.scene.render.fps = 24
-    bpy.context.scene.frame_start = 1
-    bpy.context.scene.frame_end = 60
-    action = bpy.data.actions.new(name="Kraken_Coil_Idle")
     arm_ob.animation_data_create()
-    arm_ob.animation_data.action = action
 
-    for frame in (1, 16, 31, 46, 60):
-        bpy.context.scene.frame_set(frame)
-        phase = (frame - 1) / 59.0 * 2.0 * math.pi
+    def reset_pose():
         for pb in arm_ob.pose.bones:
             pb.rotation_mode = "XYZ"
+            pb.rotation_euler = Euler((0.0, 0.0, 0.0), "XYZ")
+            pb.location = Vector((0.0, 0.0, 0.0))
+
+    def author_action(act_name: str, frame_end: int, key_frames: list, pose_fn):
+        act = bpy.data.actions.new(name=act_name)
+        act.use_fake_user = True
+        arm_ob.animation_data.action = act
+        if hasattr(arm_ob.animation_data, "action_slot") and len(act.slots) == 0:
+            slot = act.slots.new(id_type="OBJECT", name=arm_ob.name)
+            arm_ob.animation_data.action_slot = slot
+        bpy.context.scene.frame_start = 1
+        bpy.context.scene.frame_end = frame_end
+        for f in key_frames:
+            bpy.context.scene.frame_set(f)
+            reset_pose()
+            pose_fn(f, frame_end, arm_ob.pose.bones)
+            for pb in arm_ob.pose.bones:
+                if pb.name != "PivotRoot":
+                    pb.keyframe_insert(data_path="rotation_euler", frame=f)
+        # Push muted NLA strip so both glTF (ACTIONS) and FBX export all 5 clips cleanly
+        nla_track = arm_ob.animation_data.nla_tracks.new()
+        nla_track.name = f"CLIP_{act_name}"
+        nla_track.mute = True
+        strip = nla_track.strips.new(act_name, 1, act)
+        if hasattr(strip, "action_slot") and len(act.slots) > 0:
+            strip.action_slot = act.slots[0]
+        return act
+
+    # 1. Kraken_Coil_Idle (2.5s seamless loop, frames 1..60)
+    def pose_idle(f, f_end, pbs):
+        phase = (f - 1) / float(f_end - 1) * 2.0 * math.pi
+        for pb in pbs:
             if pb.name in ("Head", "Mantle_Lower", "Mantle_Mid"):
                 pb.rotation_euler = Euler((math.sin(phase) * 0.04, 0.0, math.cos(phase) * 0.03), "XYZ")
-                pb.keyframe_insert(data_path="rotation_euler", frame=frame)
             elif pb.name in ("Fin_L", "Fin_R"):
                 sign = 1.0 if pb.name == "Fin_L" else -1.0
                 pb.rotation_euler = Euler((0.0, sign * math.sin(phase) * 0.14, 0.0), "XYZ")
-                pb.keyframe_insert(data_path="rotation_euler", frame=frame)
             elif pb.name.startswith("Tentacle_") and (pb.name.endswith("_3") or pb.name.endswith("_4") or pb.name.endswith("_5")):
-                pb.rotation_euler = Euler((math.sin(phase + hash(pb.name) % 5) * 0.09, 0.0, math.cos(phase) * 0.07), "XYZ")
-                pb.keyframe_insert(data_path="rotation_euler", frame=frame)
+                pb.rotation_euler = Euler((math.sin(phase + (hash(pb.name) % 5)) * 0.09, 0.0, math.cos(phase) * 0.07), "XYZ")
 
+    act_idle = author_action("Kraken_Coil_Idle", 60, [1, 16, 31, 46, 60], pose_idle)
+
+    # 2. Kraken_Slam_Telegraph (2.2s rear-up threat pose, frames 1..53)
+    def pose_telegraph(f, f_end, pbs):
+        k = (f - 1) / float(f_end - 1)
+        lift = math.sin(min(1.0, k * 1.25) * math.pi * 0.5)
+        pbs["Head"].rotation_euler = Euler((-0.14 * lift, 0.0, 0.0), "XYZ")
+        pbs["Mantle_Lower"].rotation_euler = Euler((-0.12 * lift, 0.0, 0.0), "XYZ")
+        pbs["Jaw_Beak"].rotation_euler = Euler((0.25 * lift, 0.0, 0.0), "XYZ")
+        for prefix in ("Tentacle_BowStbd_", "Tentacle_SternStbd_"):
+            for i in range(1, 7):
+                pbs[f"{prefix}{i}"].rotation_euler = Euler((-0.18 * lift, 0.0, 0.08 * lift), "XYZ")
+
+    author_action("Kraken_Slam_Telegraph", 53, [1, 18, 38, 53], pose_telegraph)
+
+    # 3. Kraken_Slam_Impact (0.83s whip strike + heavy recovery, frames 1..20)
+    def pose_impact(f, _f_end, pbs):
+        if f == 1:
+            strike, rec = -0.7, 0.0
+        elif f <= 8:
+            strike, rec = 1.0, 0.0
+        elif f <= 12:
+            strike, rec = 0.85, 0.15
+        else:
+            strike, rec = 0.15, 0.85
+        pbs["Head"].rotation_euler = Euler((0.18 * strike, 0.0, 0.0), "XYZ")
+        pbs["Mantle_Mid"].rotation_euler = Euler((0.12 * strike, 0.0, 0.0), "XYZ")
+        for prefix in ("Tentacle_BowStbd_", "Tentacle_SternStbd_"):
+            for i in range(1, 7):
+                pbs[f"{prefix}{i}"].rotation_euler = Euler((0.24 * strike * (1.0 - rec * 0.5), 0.0, -0.06 * strike), "XYZ")
+
+    author_action("Kraken_Slam_Impact", 20, [1, 7, 11, 16, 20], pose_impact)
+
+    # 4. Kraken_Hit_Flinch (0.67s sudden hit recoil, frames 1..16)
+    def pose_flinch(f, _f_end, pbs):
+        amp = 1.0 if f in (4, 6) else (0.35 if f == 10 else 0.0)
+        pbs["Head"].rotation_euler = Euler((-0.22 * amp, 0.12 * amp, 0.0), "XYZ")
+        pbs["Mantle_Lower"].rotation_euler = Euler((-0.18 * amp, 0.0, 0.0), "XYZ")
+        pbs["Fin_L"].rotation_euler = Euler((0.0, 0.35 * amp, 0.0), "XYZ")
+        pbs["Fin_R"].rotation_euler = Euler((0.0, -0.35 * amp, 0.0), "XYZ")
+        for pb in pbs:
+            if pb.name.startswith("Tentacle_") and pb.name.endswith("_3"):
+                pb.rotation_euler = Euler((-0.16 * amp, 0.0, 0.14 * amp), "XYZ")
+
+    author_action("Kraken_Hit_Flinch", 16, [1, 4, 7, 11, 16], pose_flinch)
+
+    # 5. Kraken_Death_Sink (2.25s limp collapse, frames 1..54)
+    def pose_death(f, f_end, pbs):
+        k = (f - 1) / float(f_end - 1)
+        droop = k * k * (3.0 - 2.0 * k)
+        pbs["Body_Root"].rotation_euler = Euler((0.22 * droop, 0.0, 0.18 * droop), "XYZ")
+        pbs["Head"].rotation_euler = Euler((0.30 * droop, 0.0, 0.0), "XYZ")
+        pbs["Mantle_Lower"].rotation_euler = Euler((0.20 * droop, 0.0, 0.0), "XYZ")
+        for pb in pbs:
+            if pb.name.startswith("Tentacle_"):
+                pb.rotation_euler = Euler((0.18 * droop, 0.0, -0.10 * droop), "XYZ")
+
+    author_action("Kraken_Death_Sink", 54, [1, 18, 36, 54], pose_death)
+
+    arm_ob.animation_data.action = act_idle
+    if hasattr(arm_ob.animation_data, "action_slot") and len(act_idle.slots) > 0:
+        arm_ob.animation_data.action_slot = act_idle.slots[0]
+    bpy.context.scene.frame_start = 1
+    bpy.context.scene.frame_end = 60
     bpy.context.scene.frame_set(1)
     return arm_ob
 
@@ -737,6 +824,7 @@ def export_kraken_only(col_kraken):
         export_materials="EXPORT",
         export_skins=True,
         export_animations=True,
+        export_animation_mode="ACTIONS",
     )
     print(f"Exported GLB: {GLB_PATH} ({os.path.getsize(GLB_PATH)} bytes)")
 
@@ -754,6 +842,8 @@ def export_kraken_only(col_kraken):
         primary_bone_axis="Y",
         secondary_bone_axis="X",
         bake_anim=True,
+        bake_anim_use_all_actions=True,
+        bake_anim_use_nla_strips=True,
         path_mode="COPY",
         embed_textures=True,
     )

@@ -384,7 +384,8 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	if kind == "Patch" then
 		local tr = getLocalTrack("Anim_Hammer_Swing")
 		if tr then
-			tr:Play(0.06, 1, 1.15)
+			if tr.IsPlaying then tr:Stop(0.02) end
+			tr:Play(0.04, 1, 1.22)
 		end
 		if localImpactEmitter then
 			localImpactEmitter:Emit(16)
@@ -393,7 +394,9 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	elseif kind == "Engine" then
 		local tr = getLocalTrack("Anim_Wrench_Crank")
 		if tr then
-			tr:Play(0.08, 1, 1.1)
+			if not tr.IsPlaying then
+				tr:Play(0.06, 1, 1.05)
+			end
 		end
 		if localImpactEmitter then
 			localImpactEmitter:Emit(14)
@@ -401,7 +404,9 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	elseif kind == "Electrical" then
 		local tr = getLocalTrack("Anim_Wrench_Crank")
 		if tr then
-			tr:Play(0.08, 1, 1.1)
+			if not tr.IsPlaying then
+				tr:Play(0.06, 1, 1.05)
+			end
 		end
 		if localImpactEmitter then
 			localImpactEmitter:Emit(14)
@@ -410,13 +415,17 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	elseif kind == "Pump" then
 		local tr = getLocalTrack("Anim_Wrench_Crank")
 		if tr then
-			tr:Play(0.08, 1, 1.1)
+			if not tr.IsPlaying then
+				tr:Play(0.06, 1, 1.05)
+			end
 		end
 		Sfx.play("wrench_ratchet", root, 0.08)
 	elseif kind == "Fire" then
 		local tr = getLocalTrack("Anim_Extinguisher_Spray")
 		if tr then
-			tr:Play(0.06, 1, 1.1)
+			if not tr.IsPlaying then
+				tr:Play(0.08, 1, 1.08)
+			end
 		end
 		if localFoamEmitter then
 			localFoamEmitter:Emit(18)
@@ -425,7 +434,8 @@ localPlayer:GetAttributeChangedSignal("VS05_ToolPulse"):Connect(function()
 	elseif kind == "Bucket" then
 		local tr = getLocalTrack("Anim_Bucket_Toss")
 		if tr then
-			tr:Play(0.06, 1, 1.1)
+			if tr.IsPlaying then tr:Stop(0.02) end
+			tr:Play(0.05, 1, 1.18)
 		end
 		if localSplashAtt then
 			local char = localPlayer.Character

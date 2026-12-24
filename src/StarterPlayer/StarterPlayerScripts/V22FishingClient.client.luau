@@ -548,6 +548,8 @@ local rodSlotStroke: UIStroke? = nil
 local mobileCastBtn: TextButton? = nil
 local mobileCastLbl: TextLabel? = nil
 local secretBanner: TextLabel? = nil
+local trawlToast: TextLabel? = nil
+local _trawlToastToken = 0
 local bagModal: Frame? = nil
 
 local function refreshBagModal()
@@ -711,6 +713,24 @@ local function buildOrBindHUD()
 	Instance.new("UICorner", banner).CornerRadius = UDim.new(0, 12)
 	Instance.new("UIStroke", banner).Color = Color3.fromRGB(0, 245, 255)
 	secretBanner = banner
+
+	local toast = Instance.new("TextLabel")
+	toast.Name = "TrawlToast"
+	toast.AnchorPoint = Vector2.new(0.5, 1)
+	toast.Position = UDim2.new(0.5, 0, 1, -76)
+	toast.Size = UDim2.fromOffset(390, 32)
+	toast.BackgroundColor3 = UITheme.Colors.PanelBody
+	toast.BackgroundTransparency = 0.12
+	toast.Font = UITheme.Fonts.Body
+	toast.TextSize = 14
+	toast.TextColor3 = UITheme.Colors.GoldTrim
+	toast.Visible = false
+	toast.Parent = toolGui
+	Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 10)
+	local tStroke = Instance.new("UIStroke", toast)
+	tStroke.Color = UITheme.Colors.OutlineBlack
+	tStroke.Thickness = 2
+	trawlToast = toast
 
 	local modal = Instance.new("Frame")
 	modal.Name = "VoyageBagModal"
@@ -1030,6 +1050,30 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		end
 	elseif action == "Lost" and payload.Player == localPlayer then
 		showLostMsg("The Fish Got Away!")
+	elseif action == "TrawlCatch" and trawlToast then
+		_trawlToastToken += 1
+		local tok = _trawlToastToken
+		local rarity = tostring(payload.Rarity or "Common")
+		local meta = (FishCatalog.RarityMeta :: any)[rarity]
+		trawlToast.TextColor3 = if meta then meta.Color else UITheme.Colors.GoldTrim
+		trawlToast.Text = string.format("STERN TRAWL CAUGHT: %s (%.1f kg)", tostring(payload.DisplayName or "Fish"), tonumber(payload.WeightKg) or 0)
+		trawlToast.Visible = true
+		task.delay(3.2, function()
+			if _trawlToastToken == tok and trawlToast then
+				trawlToast.Visible = false
+			end
+		end)
+	elseif action == "TrawlBagFull" and trawlToast then
+		_trawlToastToken += 1
+		local tok = _trawlToastToken
+		trawlToast.TextColor3 = Color3.fromRGB(255, 198, 72)
+		trawlToast.Text = "STERN TRAWL: FISH BAG FULL!"
+		trawlToast.Visible = true
+		task.delay(3.2, function()
+			if _trawlToastToken == tok and trawlToast then
+				trawlToast.Visible = false
+			end
+		end)
 	elseif action == "Cancel" and payload.Player == localPlayer then
 		charging, holding, pressedDown = false, false, false
 		if type(payload.Reason) == "string" then

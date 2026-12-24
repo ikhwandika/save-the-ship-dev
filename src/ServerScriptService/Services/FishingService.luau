@@ -742,7 +742,7 @@ function FishingService.ClearVoyageBag(player: Player)
 	syncBagAttributesAndClient(player, st)
 end
 
--- Captain's Stern Trawl Net: monotonic -Z progress every 700 studs
+-- Captain's Stern Trawl Net: monotonic -Z progress every 700 studs while Helmsman holds Helm
 function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 	local progressZ = -shipHorizCF.Position.Z
 	if progressZ <= _bestTrawlProgressZ then
@@ -752,21 +752,44 @@ function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 	if _bestTrawlProgressZ < _nextTrawlThresholdZ then
 		return
 	end
-	_nextTrawlThresholdZ += FishingConfig.Bag.SternTrawlIntervalStuds
 
-	local sectorDef = SectorConfig.Get(_currentSector)
+	local helmsman: Player? = nil
 	for _, player in ipairs(Players:GetPlayers()) do
-		if player:GetAttribute("VS07_InLifeboat") ~= true and not DataStoreProfileService.IsSessionReleased(player) then
-			local st = ensureState(player)
-			local prof = DataStoreProfileService.GetProfile(player)
-			local rodDef = RodCatalog.Get(prof.EquippedRod)
-			local fishDef = rollFishSpecies(player, rodDef, 1.0, 1.0)
-			local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
-			if addToVoyageBag(player, st, record) and _fxRemote then
-				_fxRemote:FireClient(player, {
+		if player:GetAttribute("VS02_IsHelmsman") == true
+			and player:GetAttribute("VS07_InLifeboat") ~= true
+			and not DataStoreProfileService.IsSessionReleased(player)
+		then
+			helmsman = player
+			break
+		end
+	end
+
+	while _bestTrawlProgressZ >= _nextTrawlThresholdZ do
+		_nextTrawlThresholdZ += FishingConfig.Bag.SternTrawlIntervalStuds
+		if not helmsman then
+			continue
+		end
+		local st = ensureState(helmsman)
+		local prof = DataStoreProfileService.GetProfile(helmsman)
+		local rodDef = RodCatalog.Get(prof.EquippedRod)
+		local sectorDef = SectorConfig.Get(_currentSector)
+		local fishDef = rollFishSpecies(helmsman, rodDef, 1.0, 1.0)
+		local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
+		local added = addToVoyageBag(helmsman, st, record)
+		if _fxRemote then
+			if added then
+				_fxRemote:FireClient(helmsman, {
 					Action = "TrawlCatch",
 					Record = record,
+					DisplayName = fishDef.DisplayName,
+					Rarity = fishDef.Rarity,
+					WeightKg = record.WeightKg,
 					SectorName = sectorDef.Name,
+				})
+			else
+				_fxRemote:FireClient(helmsman, {
+					Action = "TrawlBagFull",
+					Cap = getBagCap(helmsman),
 				})
 			end
 		end

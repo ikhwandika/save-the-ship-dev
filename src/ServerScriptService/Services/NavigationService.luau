@@ -111,6 +111,10 @@ local function releaseHelm()
 	table.clear(_mutinyVotes)
 	if not _docked and not _arrived then
 		_throttle = 0
+		if #Players:GetPlayers() <= 1 and Workspace:GetAttribute("VS07_PONRActive") ~= true then
+			_anchorDropped = true
+			workspace:SetAttribute("VS08_AnchorDropped", true)
+		end
 	end
 	if player then
 		player:SetAttribute("VS02_IsHelmsman", false)

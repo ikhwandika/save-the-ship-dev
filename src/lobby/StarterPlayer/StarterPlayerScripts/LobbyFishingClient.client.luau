@@ -15,12 +15,13 @@ local FishingShared = Shared:WaitForChild("Fishing")
 
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
 local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
-local Sfx = require(Shared:WaitForChild("Sfx"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local FishBody = require(FishingShared:WaitForChild("FishBody"))
+local FishingSfx = require(FishingShared:WaitForChild("Sfx"))
 local Merchant = require(FishingShared:WaitForChild("Merchant"))
 local SellToss = require(FishingShared:WaitForChild("SellToss"))
+local WaterFx = require(FishingShared:WaitForChild("WaterFx"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -39,7 +40,8 @@ if not fxFolder then
 	fxFolder = f
 end
 
-Sfx.start(fxFolder :: Instance)
+FishingSfx.start(fxFolder :: Instance)
+WaterFx.start(fxFolder :: Instance)
 Merchant.start()
 SellToss.start(fxFolder :: Instance)
 

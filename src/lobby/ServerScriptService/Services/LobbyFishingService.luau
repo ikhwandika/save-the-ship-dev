@@ -290,14 +290,37 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 
 		if action == "SellFish" then
 			local res = DataStoreProfileService.SellFish(player, arg1)
-			if res.Ok and res.SoldFish and #res.SoldFish > 0 and _fxRemote then
-				_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+			if res.Ok then
+				local held = _heldTools[player]
+				if held and held:GetAttribute("FishUid") == arg1 then
+					clearHeldFish(player)
+				end
+				if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
+					_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+				end
 			end
 			return res
 		elseif action == "SellAllFish" then
 			local res = DataStoreProfileService.SellAllFish(player)
-			if res.Ok and res.SoldFish and #res.SoldFish > 0 and _fxRemote then
-				_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+			if res.Ok then
+				local held = _heldTools[player]
+				if held then
+					local heldUid = held:GetAttribute("FishUid")
+					local stillExists = false
+					local prof = DataStoreProfileService.GetProfile(player)
+					for _, rec in ipairs(prof.FishInventory) do
+						if rec.Uid == heldUid then
+							stillExists = true
+							break
+						end
+					end
+					if not stillExists then
+						clearHeldFish(player)
+					end
+				end
+				if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
+					_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+				end
 			end
 			return res
 		elseif action == "BuyRod" then

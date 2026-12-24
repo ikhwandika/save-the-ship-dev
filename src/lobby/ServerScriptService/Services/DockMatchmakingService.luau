@@ -111,7 +111,7 @@ local function warmFriendCache(cap: Player, other: Player)
 	_friendPending[k] = true
 	task.spawn(function()
 		local ok, isFriend = pcall(function()
-			return cap:IsFriendsWith(other.UserId)
+			return cap:IsFriendsWithAsync(other.UserId)
 		end)
 		_friendCache[k] = (ok and isFriend == true)
 		_friendPending[k] = nil
@@ -305,20 +305,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 		return
 	end
 
-	local okReserve, accessCode = pcall(function()
-		return TeleportService:ReserveServer(PlaceConfig.GameplayPlaceId)
-	end)
-	if not okReserve or type(accessCode) ~= "string" then
-		warn("[VS-10B] ReserveServer failed:", tostring(accessCode))
-		for _, p in ipairs(playersList) do
-			logEvent(p, "VS09_TeleportFailed")
-			if _queueRemote then
-				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "RESERVE FAILED — TRY AGAIN!", Done = true })
-			end
-			removePlayerFromBerth(p, false)
-		end
-		return
-	end
+	local reservedId = HttpService:GenerateGUID(false)
 
 	local activePlayers: { Player } = {}
 	for _, p in ipairs(playersList) do
@@ -332,7 +319,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	if matchMap then
 		pcall(function()
 			matchMap:SetAsync(matchId, {
-				AccessCode = accessCode,
+				ReservedServerId = reservedId,
 				RosterUserIds = rosterIds,
 				LeaderUserId = captainId,
 				Difficulty = difficulty,
@@ -342,7 +329,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	end
 
 	local tpOptions = Instance.new("TeleportOptions")
-	tpOptions.ReservedServerAccessCode = accessCode
+	;(tpOptions :: any).ReservedServerId = reservedId
 	tpOptions:SetTeleportData({ MatchId = matchId })
 
 	-- CRITICAL: Release DataStore session locks BEFORE TeleportAsync to avoid contention!
@@ -524,8 +511,9 @@ local function checkReconnectSession(player: Player)
 	local ok, rec = pcall(function()
 		return sessionMap:GetAsync(tostring(player.UserId))
 	end)
-	if ok and type(rec) == "table" and type(rec.AccessCode) == "string" and type(rec.MatchId) == "string" then
-		_activeSessions[player.UserId] = { MatchId = rec.MatchId, AccessCode = rec.AccessCode }
+	if ok and type(rec) == "table" and type(rec.MatchId) == "string" and (type(rec.ReservedServerId) == "string" or type(rec.AccessCode) == "string") then
+		local code = if type(rec.ReservedServerId) == "string" then rec.ReservedServerId else rec.AccessCode
+		_activeSessions[player.UserId] = { MatchId = rec.MatchId, AccessCode = code }
 		if _rejoinRemote then
 			_rejoinRemote:FireClient(player, { Action = "OfferRejoin", MatchId = rec.MatchId })
 		end
@@ -648,7 +636,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 	_partyRemote.OnServerEvent:Connect(function(player: Player, payload: any)
 		if type(payload) ~= "table" then return end
 		local act = payload.Action
-		if act == "InvitePlayer" and typeof(payload.TargetUserId) == "number" then
+		if act == "InvitePlayer" and typeof(payload.TargetUserId) == "number" and payload.TargetUserId == payload.TargetUserId and math.abs(payload.TargetUserId) < math.huge then
 			local now = os.clock()
 			if now - (_lastInviteAt[player] or 0) < 2.0 then return end
 			_lastInviteAt[player] = now
@@ -690,17 +678,30 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		local sess = _activeSessions[player.UserId]
 		if not sess then return end
 		local tpOptions = Instance.new("TeleportOptions")
-		tpOptions.ReservedServerAccessCode = sess.AccessCode
+		;(tpOptions :: any).ReservedServerId = sess.AccessCode
 		tpOptions:SetTeleportData({ MatchId = sess.MatchId })
 		if not DataStoreProfileService.ReleaseSession(player) then
 			warn("[VS-10B] Aborting Rejoin: ReleaseSession failed for " .. player.Name)
 			return
 		end
-		local okTp = pcall(function()
-			TeleportService:TeleportAsync(PlaceConfig.GameplayPlaceId, { player }, tpOptions)
-		end)
+		local okTp = false
+		for attempt = 1, PlaceConfig.TeleportMaxRetries do
+			local ok = pcall(function()
+				TeleportService:TeleportAsync(PlaceConfig.GameplayPlaceId, { player }, tpOptions)
+			end)
+			if ok then
+				okTp = true
+				break
+			end
+			if attempt < PlaceConfig.TeleportMaxRetries then
+				task.wait(0.8 * attempt)
+			end
+		end
 		if not okTp and player.Parent then
 			DataStoreProfileService.ReacquireSession(player)
+			if _queueRemote then
+				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "REJOIN FAILED — PLEASE RETRY!", Done = true })
+			end
 		end
 	end)
 
@@ -709,7 +710,9 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		_leaveGraceUntil[player] = 0
 		if player.Parent then
 			DataStoreProfileService.ReacquireSession(player)
+			removePlayerFromBerth(player, false)
 			if _queueRemote then
+				_queueRemote:FireClient(player, { Action = "RoomState", Active = false })
 				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "BOARDING FAILED — PLEASE RETRY!", Done = true })
 			end
 		end

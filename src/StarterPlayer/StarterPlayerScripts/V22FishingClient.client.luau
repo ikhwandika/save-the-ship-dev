@@ -841,7 +841,7 @@ local function buildOrBindHUD()
 	local toast = Instance.new("TextLabel")
 	toast.Name = "TrawlToast"
 	toast.AnchorPoint = Vector2.new(0.5, 0)
-	toast.Position = UDim2.new(0.5, 0, 0, 56)
+	toast.Position = UDim2.new(0.5, 0, 0, 82)
 	toast.Size = UDim2.new(0.72, 0, 0, 32)
 	toast.BackgroundColor3 = UITheme.Colors.PanelBody
 	toast.BackgroundTransparency = 0.12

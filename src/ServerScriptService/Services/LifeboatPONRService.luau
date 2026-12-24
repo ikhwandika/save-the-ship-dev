@@ -613,8 +613,35 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 		end
 	end)
 
+	local charRemConns: { [Player]: RBXScriptConnection } = {}
+	local function hookLifeboatChar(player: Player)
+		if charRemConns[player] then
+			charRemConns[player]:Disconnect()
+		end
+		charRemConns[player] = player.CharacterRemoving:Connect(function()
+			if _state == "PONR_EVAC" or _state == "LAUNCHING" then
+				if _seatWelds[player] then
+					_seatWelds[player]:Destroy()
+					_seatWelds[player] = nil
+				end
+				if _boarded[player] then
+					_boarded[player] = nil
+					updateLifeboatCounter()
+				end
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(hookLifeboatChar)
+	for _, p in ipairs(Players:GetPlayers()) do
+		hookLifeboatChar(p)
+	end
+
 	-- Clean up carrier/seated/ready state on disconnect (zero leaks!)
 	Players.PlayerRemoving:Connect(function(player: Player)
+		if charRemConns[player] then
+			charRemConns[player]:Disconnect()
+			charRemConns[player] = nil
+		end
 		if _chestCarrier == player then
 			dropChestFromCarrier(player, Vector3.zero)
 		end

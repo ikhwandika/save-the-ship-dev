@@ -48,9 +48,14 @@ function UIManager.RegisterScreenGui(gui: ScreenGui)
 
 	if not _boundCamera then
 		_boundCamera = true
+		local vpConn: RBXScriptConnection? = nil
 		local function bindCam(cam: Camera?)
+			if vpConn then
+				vpConn:Disconnect()
+				vpConn = nil
+			end
 			if cam then
-				cam:GetPropertyChangedSignal("ViewportSize"):Connect(refreshAllScales)
+				vpConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(refreshAllScales)
 				refreshAllScales()
 			end
 		end

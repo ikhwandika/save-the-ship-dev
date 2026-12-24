@@ -979,7 +979,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 
 	-- 2. Step Abyssal Barnacle Crabs across ALL 3 DECKS (Lower Deck, Main Deck, Bridge Deck via Stairs!)
 	local LOWER_Y = ShipConfig.DeckLowerY -- -2.5
-	local BRIDGE_Y = ShipConfig.DeckBridgeY -- +25.5
+	local BRIDGE_Y = ShipConfig.BridgeDeckY -- +25.5
 	local MAIN_STAIR_TOP = Vector3.new(0, UPPER_DECK_LOCAL_Y, -14.8)
 	local MAIN_STAIR_BOT = Vector3.new(0, LOWER_Y, 15.8)
 	local BRIDGE_STAIR_BOT = Vector3.new(6.8, UPPER_DECK_LOCAL_Y, -33.4)

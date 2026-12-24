@@ -1544,7 +1544,7 @@ local function step(dt: number)
 	local clock = os.clock()
 	for tagged, s in merchants do
 		if not tagged.Parent then
-			merchants[tagged] = nil
+			remove(tagged)
 			continue
 		end
 		local base = s.root.CFrame

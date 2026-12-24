@@ -147,6 +147,11 @@ local function validateJoiner(player: Player)
 				if type(record.Difficulty) == "string" then
 					PacingDirectorService.SetDifficulty(record.Difficulty)
 				end
+				if type(record.ReservedServerId) == "string" and record.ReservedServerId ~= "" then
+					(_G :: any).__STS_CachedAccessCode = record.ReservedServerId
+				elseif type(record.AccessCode) == "string" and record.AccessCode ~= "" then
+					(_G :: any).__STS_CachedAccessCode = record.AccessCode
+				end
 			end
 		end
 		_resolvingMatch = false
@@ -157,8 +162,8 @@ local function validateJoiner(player: Player)
 		task.wait(0.1)
 	end
 
-	-- Reject unauthorized joiners lacking a MatchId on live reserved servers
-	if not _rosterLocked and game.PrivateServerId ~= "" and not incomingMatchId then
+	-- Reject unauthorized joiners lacking a valid MatchId on live reserved servers (fail closed)
+	if not _rosterLocked and game.PrivateServerId ~= "" then
 		warn(string.format("[VS-09] Rejecting uninvited reserved-server joiner %s (%d)", player.Name, player.UserId))
 		task.delay(0.5, function()
 			if player.Parent then
@@ -185,14 +190,17 @@ local function validateJoiner(player: Player)
 		end
 		logEvent(player, "VS09_GameplayArrived")
 		if _matchId then
-			local matchMap = getMatchMap()
-			local accessCode: string? = nil
-			if matchMap then
-				local ok, record = pcall(function()
-					return matchMap:GetAsync(_matchId :: string)
-				end)
-				if ok and type(record) == "table" and type(record.AccessCode) == "string" then
-					accessCode = record.AccessCode
+			local accessCode: string? = (_G :: any).__STS_CachedAccessCode
+			if not accessCode then
+				local matchMap = getMatchMap()
+				if matchMap then
+					local ok, record = pcall(function()
+						return matchMap:GetAsync(_matchId :: string)
+					end)
+					if ok and type(record) == "table" then
+						accessCode = if type(record.ReservedServerId) == "string" then record.ReservedServerId elseif type(record.AccessCode) == "string" then record.AccessCode else nil
+						(_G :: any).__STS_CachedAccessCode = accessCode
+					end
 				end
 			end
 			registerActiveSession(player.UserId, _matchId :: string, accessCode)
@@ -278,6 +286,14 @@ function MatchSessionService.Init(remotesFolder: Folder)
 	end
 	Players.PlayerRemoving:Connect(function(p: Player)
 		_returnCooldown[p] = nil
+	end)
+
+	TeleportService.TeleportInitFailed:Connect(function(player: Player, _tpResult, errMsg)
+		warn(string.format("[VS-09] TeleportInitFailed for %s: %s", player.Name, tostring(errMsg)))
+		if player.Parent then
+			DataStoreProfileService.ReacquireSession(player)
+			player:SetAttribute("STS_CashOutPending", false)
+		end
 	end)
 
 	game:BindToClose(function()

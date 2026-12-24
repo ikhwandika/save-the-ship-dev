@@ -249,6 +249,10 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 		directExt = r
 	end
 	(directExt :: RemoteEvent).OnServerEvent:Connect(function(player: Player)
+		local ph = workspace:GetAttribute("VS08_VoyagePhase")
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" then
+			return
+		end
 		if player:GetAttribute("VS06_ActiveSlot") ~= "Tool" or player:GetAttribute("VS05_ActiveTool") ~= "Extinguisher" or not isPlayerAble(player) then
 			return
 		end
@@ -799,7 +803,7 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 				})
 			end
 		end
-		_highWaterCascadeAge += 0.1
+		_highWaterCascadeAge += dt
 		if not _highWaterFinalWarned and _highWaterCascadeAge >= math.max(1, preset.ShallowCascadeWarningSec - 3.0) then
 			_highWaterFinalWarned = true
 			local rem = ReplicatedStorage:FindFirstChild("Remotes")
@@ -869,7 +873,7 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 	for _, st in pairs(_fireStations) do
 		if st.Burning then
 			fireCount += 1
-			st.BurnAge += 0.1
+			st.BurnAge += dt
 			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
 			st.Light.Brightness = (2.4 + 1.2 * math.sin(_stepClock * 22 + fireCount)) * remain
 			if st.BurnAge >= 22 and not _fireSpreadWarned[st.Key] then

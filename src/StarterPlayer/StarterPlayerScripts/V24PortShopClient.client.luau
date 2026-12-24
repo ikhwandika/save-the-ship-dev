@@ -190,8 +190,10 @@ local function refreshUpgrades()
 			btn.MouseButton1Click:Connect(function()
 				if not pitstopFunc then return end
 				Sfx.play("ui_click", nil, 0.08)
-				local res = pitstopFunc:InvokeServer("BuyUpgrade", u.Id)
-				if type(res) == "table" and res.Ok then
+				local ok, res = pcall(function()
+					return pitstopFunc:InvokeServer("BuyUpgrade", u.Id)
+				end)
+				if ok and type(res) == "table" and res.Ok then
 					showFeedback(upgFeedback, "Purchased " .. u.Name .. "!", true)
 					refreshUpgrades()
 				else
@@ -211,7 +213,7 @@ end
 local portBar = Instance.new("Frame")
 portBar.Name = "PortDecisionBar"
 portBar.AnchorPoint = Vector2.new(0.5, 0)
-portBar.Position = UDim2.new(0.5, 0, 0, 48)
+portBar.Position = UDim2.new(0.5, 0, 0, 82)
 portBar.Size = UDim2.new(0.86, 0, 0, 74)
 portBar.BackgroundColor3 = UITheme.Colors.PanelBody
 portBar.Visible = false
@@ -266,11 +268,13 @@ Instance.new("UICorner", cashBtn).CornerRadius = UDim.new(0, 8)
 sailBtn.MouseButton1Click:Connect(function()
 	if not pitstopFunc then return end
 	Sfx.play("ui_click", nil, 0.08)
-	local res = pitstopFunc:InvokeServer("ChooseDecision", "SAIL_DEEPER")
-	if type(res) == "table" and res.Ok then
+	local ok, res = pcall(function()
+		return pitstopFunc:InvokeServer("ChooseDecision", "SAIL_DEEPER")
+	end)
+	if ok and type(res) == "table" and res.Ok then
 		pbStatus.TextColor3 = UITheme.Colors.GlossGreen
 		pbStatus.Text = "READY TO SAIL DEEPER!"
-	elseif type(res) == "table" and res.Reason == "OVERFLOW_SELL_FIRST" then
+	elseif ok and type(res) == "table" and res.Reason == "OVERFLOW_SELL_FIRST" then
 		pbStatus.TextColor3 = UITheme.Colors.GlossRed
 		pbStatus.Text = "STORAGE FULL! SELL FISH AT MERCHANT FIRST!"
 	end
@@ -279,8 +283,10 @@ end)
 cashBtn.MouseButton1Click:Connect(function()
 	if not pitstopFunc then return end
 	Sfx.play("ui_click", nil, 0.08)
-	local res = pitstopFunc:InvokeServer("ChooseDecision", "CASH_OUT")
-	if type(res) == "table" and res.Ok then
+	local ok, res = pcall(function()
+		return pitstopFunc:InvokeServer("ChooseDecision", "CASH_OUT")
+	end)
+	if ok and type(res) == "table" and res.Ok then
 		pbStatus.TextColor3 = UITheme.Colors.GoldTrim
 		pbStatus.Text = "CASHING OUT TO LOBBY..."
 	end
@@ -291,12 +297,18 @@ UIManager.RegisterModal("RunUpgradesModal", function()
 end)
 
 local function openFishMerchant()
-	upgradesModal.Visible = false
+	if upgradesModal.Visible then
+		upgradesModal.Visible = false
+		UIManager.NotifyModalClosed("RunUpgradesModal")
+	end
 	BagUI.openMerchantTalk()
 end
 
 local function openRodShop()
-	upgradesModal.Visible = false
+	if upgradesModal.Visible then
+		upgradesModal.Visible = false
+		UIManager.NotifyModalClosed("RunUpgradesModal")
+	end
 	BagUI.openRods()
 end
 
@@ -345,7 +357,10 @@ end
 Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(function()
 	if Workspace:GetAttribute("VS08_VoyagePhase") ~= "PORT_PITSTOP" then
 		portBar.Visible = false
-		upgradesModal.Visible = false
+		if upgradesModal.Visible then
+			upgradesModal.Visible = false
+			UIManager.NotifyModalClosed("RunUpgradesModal")
+		end
 		BagUI.closeAll()
 	end
 end)

@@ -189,6 +189,10 @@ function HullFloodingService.Init(remotesFolder: Folder)
 	local leakTestRemote = ensureRemote("VS03_RequestTestLeak")
 
 	bailRemote.OnServerEvent:Connect(function(player: Player)
+		local ph = workspace:GetAttribute("VS08_VoyagePhase")
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" then
+			return
+		end
 		if _waterLevel < ShipConfig.BucketBailMinWater then
 			return
 		end

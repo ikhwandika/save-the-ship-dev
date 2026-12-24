@@ -93,6 +93,8 @@ function WeaponCombatService.SetHitHandler(cb: (Player, Instance, Vector3, numbe
 	_hitCallback = cb
 end
 
+local lastSlotAt: { [Player]: number } = {}
+
 function WeaponCombatService.Init(remotesFolder: Folder)
 	local function getRemote(name: string): RemoteEvent
 		local existing = remotesFolder:FindFirstChild(name)
@@ -110,7 +112,6 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 	local reloadRemote = getRemote("VS06_WeaponReload")
 	_fxRemote = getRemote("VS06_WeaponFX")
 
-	local lastSlotAt: { [Player]: number } = {}
 	slotRemote.OnServerEvent:Connect(function(player: Player, slot: any)
 		if slot ~= "Tool" and slot ~= "Weapon" and slot ~= "Rod" and slot ~= "Fish" and slot ~= "Empty" then
 			return
@@ -269,9 +270,12 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 				incParams.FilterDescendantsInstances = combatInclude
 				local incRes = workspace:Raycast(origin, aimUnit * maxRange, incParams)
 				if incRes and incRes.Instance:IsA("BasePart") then
-					resolvedTarget = incRes.Instance
-					resolvedPos = incRes.Position
-					endPos = incRes.Position
+					local losRes = raycastCombat(origin, incRes.Position - origin, baseExclude, nil, nil)
+					if not losRes or losRes.Instance == incRes.Instance or isCombatTargetPart(losRes.Instance) or (losRes.Position - origin).Magnitude >= (incRes.Position - origin).Magnitude - 0.5 then
+						resolvedTarget = incRes.Instance
+						resolvedPos = incRes.Position
+						endPos = incRes.Position
+					end
 				end
 			end
 
@@ -347,6 +351,7 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 	end
 	Players.PlayerRemoving:Connect(function(p: Player)
 		_states[p] = nil
+		lastSlotAt[p] = nil
 	end)
 end
 

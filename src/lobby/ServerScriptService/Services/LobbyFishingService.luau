@@ -323,6 +323,10 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 		econTimes[player] = pruned
 
 		if action == "SellFish" then
+			if (now - (econHeavyAt[player] or 0)) < 0.25 then
+				return { Ok = false, Reason = "RATE_LIMITED" }
+			end
+			econHeavyAt[player] = now
 			local res = DataStoreProfileService.SellFish(player, arg1)
 			if res.Ok then
 				local held = _heldTools[player]
@@ -389,12 +393,6 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 		end
 	end)
 
-	Players.PlayerRemoving:Connect(function(player)
-		econTimes[player] = nil
-		econHeavyAt[player] = nil
-		fishActAt[player] = nil
-	end)
-
 	Players.PlayerAdded:Connect(function(player)
 		player.CharacterRemoving:Connect(function() clearHeldFish(player) end)
 	end)
@@ -403,6 +401,8 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		econTimes[player] = nil
+		econHeavyAt[player] = nil
+		fishActAt[player] = nil
 		clearHeldFish(player)
 	end)
 

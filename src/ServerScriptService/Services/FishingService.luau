@@ -1098,6 +1098,10 @@ function FishingService.Init(remotesFolder: Folder)
 		end
 
 		if action == "SellFish" then
+			if (now - (econHeavyAt[player] or 0)) < 0.25 then
+				return { Ok = false, Reason = "RATE_LIMITED" }
+			end
+			econHeavyAt[player] = now
 			local res = DataStoreProfileService.SellFish(player, arg1)
 			if res.Ok then
 				local stHeld = _states[player]

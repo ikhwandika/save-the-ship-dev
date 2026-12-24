@@ -364,4 +364,11 @@ function WaterFx.breach(pos: Vector3, heft: number, out: boolean)
 	end
 end
 
+function WaterFx.plop(pos: Vector3)
+	Sfx.play("Plop", pos)
+	if WaterFx.nibble then
+		WaterFx.nibble(pos, 0.8)
+	end
+end
+
 return WaterFx

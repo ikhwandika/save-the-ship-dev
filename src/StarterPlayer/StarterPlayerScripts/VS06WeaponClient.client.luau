@@ -27,8 +27,8 @@ local slotRemote = remotes:WaitForChild("VS06_SetSlot") :: RemoteEvent
 local fireRemote = remotes:WaitForChild("VS06_WeaponFire") :: RemoteEvent
 local reloadRemote = remotes:WaitForChild("VS06_WeaponReload") :: RemoteEvent
 local fxRemote = remotes:WaitForChild("VS06_WeaponFX") :: RemoteEvent
-local toolsFolder = ReplicatedStorage:WaitForChild("Tools")
-local animsFolder = ReplicatedStorage:WaitForChild("Animations")
+local toolsFolder = ReplicatedStorage:WaitForChild("Tools", 10)
+local animsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
 
 local cachedAnimator: Animator? = nil
 local cachedTracks: { [string]: AnimationTrack } = {}
@@ -45,6 +45,7 @@ local function getWeaponTrack(animName: string, priority: Enum.AnimationPriority
 	if cachedTracks[animName] then
 		return cachedTracks[animName]
 	end
+	if not animsFolder then return nil end
 	local obj = animsFolder:FindFirstChild(animName)
 	if not (obj and obj:IsA("Animation")) then return nil end
 	local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
@@ -158,6 +159,7 @@ local function syncWeaponModel(p: Player)
 	end
 	local gripPart = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
 	local wId = tostring(p:GetAttribute("VS06_WeaponId") or WeaponRegistry.DefaultWeaponId)
+	if not toolsFolder then return end
 	local template = toolsFolder:FindFirstChild(wId) or toolsFolder:FindFirstChild("FlintlockPistol")
 	if not (gripPart and template and template:IsA("Model") and template.PrimaryPart) then return end
 

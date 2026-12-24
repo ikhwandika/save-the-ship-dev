@@ -106,7 +106,7 @@ local camLifeboat: Model? = nil
 local savedCamType: Enum.CameraType = Enum.CameraType.Custom
 local cutsceneEventsFired: { [string]: boolean } = {}
 
-local animsFolder = ReplicatedStorage:WaitForChild("Animations")
+local animsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
 local seatedTrack: AnimationTrack? = nil
 
 local function addTrauma(amount: number)
@@ -261,7 +261,7 @@ local function stopCutscene()
 	setLetterbox(false, nil, nil)
 	if skipBtn then skipBtn.Visible = false end
 	if seatedTrack and seatedTrack.IsPlaying then seatedTrack:Stop(0.15) end
-	if not inLifeboat then ProximityPromptService.Enabled = true end
+	if not inLifeboat and not UIManager.IsAnyModalOpen() then ProximityPromptService.Enabled = true end
 	if ponrActive and topPill then topPill.Visible = true end
 	localPlayer:SetAttribute("VS07_CutsceneActive", false)
 	if camMode == "None" then return end
@@ -444,7 +444,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 	local act = payload.Action
 	if act == "Reset" then
 		ponrActive = false; inLifeboat = false; shoutBtn.Visible = false; backdrop.Visible = false
-		ProximityPromptService.Enabled = true
+		if not UIManager.IsAnyModalOpen() then ProximityPromptService.Enabled = true end
 		stopSiren(); clearSinkingVFX(); stopCutscene()
 		if topPill then topPill.Visible = false end
 	elseif act == "PONRStart" then
@@ -464,7 +464,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 		local char = localPlayer.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 		local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
-		local obj = animsFolder:FindFirstChild("Anim_Brace_Hold")
+		local obj = if animsFolder then animsFolder:FindFirstChild("Anim_Brace_Hold") else nil
 		if anim and obj and obj:IsA("Animation") then
 			local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
 			if ok and tr then tr.Looped = true; tr.Priority = Enum.AnimationPriority.Action2; tr:Play(0.15); seatedTrack = tr end

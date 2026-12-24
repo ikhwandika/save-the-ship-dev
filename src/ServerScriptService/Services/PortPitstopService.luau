@@ -42,6 +42,7 @@ local _activePropsFolder: Folder? = nil
 local _pitstopActive = false
 local _pitstopToken = 0
 local _decisions: { [Player]: "SAIL_DEEPER" | "CASH_OUT" } = {}
+local _bankingInFlight: { [Player]: boolean } = {}
 local _cashOutPendingCb: ((Player, boolean) -> ())? = nil
 local _activeCrewCb: (() -> number)? = nil
 
@@ -378,7 +379,10 @@ local function executeCashOut(player: Player)
 		_cashOutPendingCb(player, true)
 	end
 	player:SetAttribute("STS_CashOutPending", true)
-	MatchSessionService.ClearPlayerSession(player)
+	local waitStart = os.clock()
+	while _bankingInFlight[player] and (os.clock() - waitStart) < 8.0 do
+		task.wait(0.05)
+	end
 	local released = DataStoreProfileService.ReleaseSession(player)
 	if not released then
 		warn(string.format("[PortPitstopService] ReleaseSession returned false for %s; aborting teleport.", player.Name))
@@ -388,6 +392,7 @@ local function executeCashOut(player: Player)
 		end
 		return
 	end
+	MatchSessionService.ClearPlayerSession(player)
 	if _eventRemote then
 		_eventRemote:FireClient(player, { Action = "CashOutConfirmed" })
 	end
@@ -447,6 +452,7 @@ function PortPitstopService.EnterPortPitstop(
 	local summary = RoundAwardTracker.BuildSummary(roundTxId, sectorNumber, "HARBOR_ARRIVAL", survived, salvageScore, bossBounty, 0, 0)
 
 	for _, p in ipairs(survived) do
+		_bankingInFlight[p] = true
 		task.spawn(function()
 			local coinMult = MonetizationService.GetPlayerCoinMultiplier(p)
 			local xpMult = MonetizationService.GetPlayerXPMultiplier(p)
@@ -462,6 +468,7 @@ function PortPitstopService.EnterPortPitstop(
 				VoyageFish = voyageFish,
 				SectorReached = sectorNumber,
 			})
+			_bankingInFlight[p] = nil
 			if ok then
 				FishingService.ClearVoyageBag(p)
 			else
@@ -524,7 +531,7 @@ function PortPitstopService.EnterPortPitstop(
 			if p.Parent and not DataStoreProfileService.IsSessionReleased(p) then
 				local choice = _decisions[p] or "CASH_OUT" -- AFK default = CASH OUT
 				if choice == "CASH_OUT" then
-					executeCashOut(p)
+					task.spawn(executeCashOut, p)
 				else
 					sailors += 1
 				end
@@ -581,6 +588,9 @@ function PortPitstopService.Init(remotesFolder: Folder)
 		if Workspace:GetAttribute("VS08_VoyagePhase") ~= "PORT_PITSTOP" then
 			return { Ok = false, Reason = "PORT_ONLY" }
 		end
+		if DataStoreProfileService.IsSessionReleased(player) or player:GetAttribute("STS_CashOutPending") == true then
+			return { Ok = false, Reason = "SESSION_RELEASED" }
+		end
 
 		if action == "BuyUpgrade" then
 			local upg = UPGRADES[tostring(arg1)]
@@ -615,7 +625,7 @@ function PortPitstopService.Init(remotesFolder: Folder)
 					return { Ok = false, Reason = "FINAL_SECTOR" }
 				end
 				local prof = DataStoreProfileService.GetProfile(player)
-				local cap = tonumber(player:GetAttribute("STS_FishCap")) or 300
+				local cap = DataStoreProfileService.GetFishInventoryCap(player)
 				if #prof.FishInventory > cap then
 					return { Ok = false, Reason = "OVERFLOW_SELL_FIRST" }
 				end
@@ -629,6 +639,7 @@ function PortPitstopService.Init(remotesFolder: Folder)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		rateMap[player] = nil
 		_decisions[player] = nil
+		_bankingInFlight[player] = nil
 	end)
 end
 

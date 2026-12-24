@@ -72,6 +72,22 @@ local onlyFavs = false
 local search = ""
 local _started = false
 local _catchSeq = 0
+local _econBusy = false
+
+local function safeInvoke(action: string, arg1: any): any
+	if not _econFunc or _econBusy then
+		return nil
+	end
+	_econBusy = true
+	local ok, res = pcall(function()
+		return (_econFunc :: RemoteFunction):InvokeServer(action, arg1)
+	end)
+	_econBusy = false
+	if not ok then
+		return nil
+	end
+	return res
+end
 
 local caps: { string } = {}
 for name in pairs(Config.Rarities) do
@@ -725,13 +741,13 @@ local function rodList(w: GuiObject)
 					if _equippedRod == rod.Id then
 						return
 					end
-					local res = _econFunc:InvokeServer("EquipRod", rod.Id)
+					local res = safeInvoke("EquipRod", rod.Id)
 					if type(res) == "table" and res.Ok then
 						_equippedRod = tostring(res.EquippedRod or rod.Id)
 						showRods()
 					end
 				elseif canSellNow() and RodCatalog.CanUnlock(rod.Id, tonumber(plr:GetAttribute("STS_HighestSector")) or 1) and _coins >= rod.Price then
-					local res = _econFunc:InvokeServer("BuyRod", rod.Id)
+					local res = safeInvoke("BuyRod", rod.Id)
 					if type(res) == "table" and res.Ok then
 						_ownedRods[rod.Id] = true
 						_equippedRod = tostring(res.EquippedRod or rod.Id)
@@ -867,7 +883,7 @@ local function answer(n: number)
 	if n == 1 then
 		if _econFunc and canSellNow() then
 			task.spawn(function()
-				local res = _econFunc:InvokeServer("SellAllFish")
+				local res = safeInvoke("SellAllFish")
 				if type(res) == "table" and res.Ok then
 					BagUI.sold(tonumber(res.SoldCount) or 0, tonumber(res.CoinsEarned) or 0)
 				end
@@ -1062,13 +1078,15 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 		_isLobby = opts.IsLobby == true
 	end
 
-	local remotes = ReplicatedStorage:WaitForChild("Remotes")
-	_econFunc = remotes:WaitForChild("STS_PortEconomyAction", 15) :: RemoteFunction?
-	_profSyncRemote = remotes:WaitForChild("STS_ProfileFishingSync", 15) :: RemoteEvent?
-	if _isLobby then
-		_fishActRemote = remotes:WaitForChild("STS_LobbyFishAction", 15) :: RemoteEvent?
-	else
-		_fishActRemote = remotes:WaitForChild("STS_FishingAction", 15) :: RemoteEvent?
+	local remotes = ReplicatedStorage:WaitForChild("Remotes", 15)
+	if remotes then
+		_econFunc = remotes:WaitForChild("STS_PortEconomyAction", 15) :: RemoteFunction?
+		_profSyncRemote = remotes:WaitForChild("STS_ProfileFishingSync", 15) :: RemoteEvent?
+		if _isLobby then
+			_fishActRemote = remotes:WaitForChild("STS_LobbyFishAction", 15) :: RemoteEvent?
+		else
+			_fishActRemote = remotes:WaitForChild("STS_FishingAction", 15) :: RemoteEvent?
+		end
 	end
 
 	if _profSyncRemote then
@@ -1135,7 +1153,8 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 	end)
 
 	task.spawn(function()
-		local g = plr:WaitForChild("PlayerGui"):WaitForChild("FishingKit", 30)
+		local pg = plr:WaitForChild("PlayerGui", 15)
+		local g = if pg then pg:WaitForChild("FishingKit", 30) else nil
 		if not g or not g:IsA("ScreenGui") then
 			warn("[Fishing] no FishingKit in PlayerGui")
 			return
@@ -1211,7 +1230,7 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 			end
 			local uid = selected
 			task.spawn(function()
-				local res = _econFunc:InvokeServer("ToggleFavorite", uid)
+				local res = safeInvoke("ToggleFavorite", uid)
 				if type(res) == "table" and res.Ok then
 					local e = entry(uid)
 					if e then
@@ -1230,7 +1249,7 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 			end
 			local uid = selected
 			task.spawn(function()
-				local res = _econFunc:InvokeServer("SellFish", uid)
+				local res = safeInvoke("SellFish", uid)
 				if type(res) == "table" and res.Ok then
 					BagUI.sold(tonumber(res.SoldCount) or 1, tonumber(res.CoinsEarned) or 0)
 					for i, rec in ipairs(_storageFish) do
@@ -1250,7 +1269,7 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 			end
 			local maxOrder = (FishCatalog.RarityOrder :: any)[caps[cap]] or 7
 			task.spawn(function()
-				local res = _econFunc:InvokeServer("SellAllFish", maxOrder)
+				local res = safeInvoke("SellAllFish", maxOrder)
 				if type(res) == "table" and res.Ok then
 					BagUI.sold(tonumber(res.SoldCount) or 0, tonumber(res.CoinsEarned) or 0)
 					local kept: { BagEntry } = {}
@@ -1294,9 +1313,14 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 
 		wireSettings()
 		applySettings()
+		local vpConn: RBXScriptConnection? = nil
 		local function bindCam(cam: Camera?)
+			if vpConn then
+				vpConn:Disconnect()
+				vpConn = nil
+			end
 			if cam then
-				cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
+				vpConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
 				applyScale()
 			end
 		end

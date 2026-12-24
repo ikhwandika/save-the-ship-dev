@@ -322,6 +322,7 @@ FishingConfig.Sell = {
 	TossMax = 12,
 	TossGap = 0.09,
 	TossSize = 1.5,
+	Glints = true,
 }
 
 FishingConfig.Merchant = {

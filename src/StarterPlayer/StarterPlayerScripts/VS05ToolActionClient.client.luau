@@ -100,6 +100,9 @@ local function getLocalTrack(animName: string): AnimationTrack?
 	if cachedTracks[animName] then
 		return cachedTracks[animName]
 	end
+	if not AnimsFolder then
+		return nil
+	end
 	local animObj = AnimsFolder:FindFirstChild(animName)
 	if not (animObj and animObj:IsA("Animation")) then
 		return nil
@@ -164,6 +167,9 @@ local function equipToolForPlayer(player: Player)
 		return
 	end
 	local gripPart = findGripPart(char)
+	if not ToolsFolder then
+		return
+	end
 	local template = ToolsFolder:FindFirstChild(toolName)
 	if not (gripPart and template and template:IsA("Model")) then
 		return

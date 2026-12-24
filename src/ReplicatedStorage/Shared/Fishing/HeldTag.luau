@@ -96,6 +96,9 @@ local function watch(tool: Instance)
 	conns[tool] = tool.AncestryChanged:Connect(check)
 	task.spawn(function()
 		tool:WaitForChild("Handle", 5)
+		if not conns[tool] or not tool:HasTag(TAG) then
+			return
+		end
 		check()
 	end)
 end

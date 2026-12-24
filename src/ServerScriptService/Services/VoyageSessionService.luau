@@ -259,6 +259,9 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	FishingService.ResetForVoyage(_currentSector)
 	-- Anchor all live players BEFORE destroying the lifeboat/resetting ship so nobody drops into ocean void!
 	for _, player in ipairs(Players:GetPlayers()) do
+		if _cashOutPending[player] or DataStoreProfileService.IsSessionReleased(player) then
+			continue
+		end
 		OnboardingFunnel.LogStep(player, 3, "GameplayLoadedAndStarted")
 		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if hrp then
@@ -272,6 +275,9 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	ShipPhysicsRagdollService.ResetShipTransform()
 
 	for _, player in ipairs(Players:GetPlayers()) do
+		if _cashOutPending[player] or DataStoreProfileService.IsSessionReleased(player) then
+			continue
+		end
 		ShipPhysicsRagdollService.RecoverRagdoll(player)
 		task.spawn(function()
 			local char = player.Character
@@ -280,7 +286,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			if not char or not hrp or not hum or hum.Health <= 0 then
 				-- Player died in void while waiting on Newspaper -> force clean respawn on deck!
 				pcall(function()
-					player:LoadCharacter()
+					player:LoadCharacterAsync()
 				end)
 			else
 				placeCharacterOnDeck(player, char)
@@ -331,7 +337,9 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			outcomeLogged = true
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "RoundOutcome", { Outcome = "PONR", WaterLevel = snap.WaterLevel or 0 })
 		end
-		LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, false)
+		if _phase ~= "PORT_PITSTOP" then
+			LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, false)
+		end
 		if not LifeboatPONRService.IsActive() and _phase ~= "PORT_PITSTOP" then
 			-- Always step Monsters & Disasters even while Docked so [DEV] / early spawns never freeze!
 			MonsterEventService.Step(dt, PacingDirectorService.GetPreset())
@@ -414,6 +422,9 @@ end
 
 function VoyageSessionService.StartRound()
 	table.clear(_cashOutPending)
+	for _, p in ipairs(Players:GetPlayers()) do
+		p:SetAttribute("STS_CashOutPending", false)
+	end
 	startVoyageLoop(1, false)
 end
 

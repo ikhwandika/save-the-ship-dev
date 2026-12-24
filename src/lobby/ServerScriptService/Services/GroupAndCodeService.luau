@@ -4,6 +4,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -70,7 +71,7 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 				return
 			end
 			local ok, inGroup = pcall(function()
-				return player:IsInGroup(PlaceConfig.GroupId)
+				return player:IsInGroupAsync(PlaceConfig.GroupId)
 			end)
 			if ok and inGroup then
 				_groupVerified[player.UserId] = true
@@ -92,8 +93,12 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 			return
 		end
 		local ok, status = DataStoreProfileService.RedeemCode(player, clean, reward.Coins, reward.ItemId)
-		if not ok and status == "ALREADY_REDEEMED" then
-			re:FireClient(player, { Action = "Result", Ok = false, MessageKey = "LOBBY_CODE_ALREADY", Message = "Code already redeemed!" })
+		if not ok then
+			if status == "ALREADY_REDEEMED" then
+				re:FireClient(player, { Action = "Result", Ok = false, MessageKey = "LOBBY_CODE_ALREADY", Message = "Code already redeemed!" })
+			else
+				re:FireClient(player, { Action = "Result", Ok = false, Message = "Unable to redeem code right now (" .. tostring(status) .. ")." })
+			end
 			return
 		end
 		re:FireClient(player, { Action = "Result", Ok = true, Message = reward.Message })

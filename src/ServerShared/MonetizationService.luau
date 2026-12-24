@@ -81,7 +81,7 @@ local function syncGamepassesAndGroup(player: Player)
 	local inGroup = player:GetAttribute("STS_GroupMember") == true
 	if not inGroup and PlaceConfig.GroupId > 0 then
 		local ok, res = pcall(function()
-			return player:IsInGroup(PlaceConfig.GroupId)
+			return player:IsInGroupAsync(PlaceConfig.GroupId)
 		end)
 		if ok and res == true then
 			inGroup = true

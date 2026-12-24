@@ -1,6 +1,7 @@
 --!strict
 -- FeatureFlags: Vertical Slice safety & isolation flags (GDI-L3-Q08, L5-Q05).
 
+local GroupService = game:GetService("GroupService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
@@ -35,10 +36,17 @@ function FeatureFlags.IsDevAuthorized(player: Player?): boolean
 	if game.CreatorType == Enum.CreatorType.User then
 		allowed = (player.UserId == game.CreatorId)
 	elseif game.CreatorType == Enum.CreatorType.Group then
-		local ok, rank = pcall(function()
-			return player:GetRankInGroup(game.CreatorId)
+		local ok, groups = pcall(function()
+			return GroupService:GetGroupsAsync(player.UserId)
 		end)
-		allowed = ok and (rank >= 254)
+		if ok and type(groups) == "table" then
+			for _, g in ipairs(groups) do
+				if g.Id == game.CreatorId and (tonumber(g.Rank) or 0) >= 254 then
+					allowed = true
+					break
+				end
+			end
+		end
 	end
 	_devAuthCache[player.UserId] = allowed
 	return allowed

@@ -295,13 +295,19 @@ local function countActiveTechHighlights(excludeKey: string): number
 			n += 1
 		end
 	end
+	if excludeKey ~= "__Wayfind" and wayfindHighlight and wayfindHighlight.Enabled then
+		n += 1
+	end
+	if excludeKey ~= "__Chest" and chestHighlight and chestHighlight.Enabled then
+		n += 1
+	end
 	return n
 end
 
 local function setTechnicalHighlight(key: string, adornee: Instance?, color: Color3?, pulseAlpha: number?)
 	local hl = techHighlights[key]
 	if adornee and color then
-		if isMobileClient() and countActiveTechHighlights(key) >= 2 then
+		if isMobileClient() and countActiveTechHighlights(key) >= 3 then
 			if hl then
 				hl.Enabled = false
 				hl.Adornee = nil
@@ -348,6 +354,13 @@ local function clearAllTechnicalHighlights()
 end
 
 local function setSingleHighlight(slot: "Wayfind" | "Chest", target: Instance?, color: Color3)
+	if isMobileClient() and target ~= nil and slot == "Chest" and countActiveTechHighlights("__Chest") >= 3 then
+		if chestHighlight then
+			chestHighlight.Enabled = false
+			chestHighlight.Adornee = nil
+		end
+		return
+	end
 	local current = if slot == "Wayfind" then wayfindHighlight else chestHighlight
 	if not current or not current.Parent then
 		local hl = Instance.new("Highlight")

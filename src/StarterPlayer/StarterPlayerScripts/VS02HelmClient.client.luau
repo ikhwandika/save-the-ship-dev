@@ -145,6 +145,10 @@ trawlLbl.Text = "TRAWL NET 0%"
 trawlLbl.ZIndex = 2
 trawlLbl.Parent = trawlBarFrame
 
+local function isHelmsman(): boolean
+	return localPlayer:GetAttribute("VS02_IsHelmsman") == true
+end
+
 local trawlFlashUntil = 0
 local trawlFlashText = ""
 local trawlFlashColor = UITheme.Colors.GoldTrim
@@ -423,7 +427,7 @@ local lastPeekAt = 0
 local lastPeekPos: Vector2? = nil
 
 local latestSnap: any = nil
-local animsFolder = ReplicatedStorage:WaitForChild("Animations")
+local animsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
 local helmTrack: AnimationTrack? = nil
 
 local function resetHelmMotors(char: Model?)
@@ -467,10 +471,6 @@ local baseLeverC0: CFrame? = nil
 local visualWheelAngle = 0
 local uiWheelRot = 0
 local visualLeverAngle = 0
-
-local function isHelmsman(): boolean
-	return localPlayer:GetAttribute("VS02_IsHelmsman") == true
-end
 
 local function bindStudPress(btn: TextButton)
 	local face = btn:FindFirstChild("Face")
@@ -1027,10 +1027,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local char = localPlayer.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 		local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
-		local steerObj = animsFolder:FindFirstChild("Anim_Helm_Steer")
+		local steerObj = if animsFolder then animsFolder:FindFirstChild("Anim_Helm_Steer") else nil
 		local obj = if (steerObj and steerObj:IsA("Animation") and steerObj.AnimationId ~= "" and steerObj.AnimationId ~= "rbxassetid://0")
 			then steerObj
-			else animsFolder:FindFirstChild("Anim_Brace_Hold")
+			elseif animsFolder then animsFolder:FindFirstChild("Anim_Brace_Hold")
+			else nil
 		if anim and obj and obj:IsA("Animation") then
 			local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
 			if ok and tr then tr.Looped = true; tr.Priority = Enum.AnimationPriority.Action; tr:Play(0.15); helmTrack = tr end

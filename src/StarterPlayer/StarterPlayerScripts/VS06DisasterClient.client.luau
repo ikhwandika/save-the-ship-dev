@@ -88,7 +88,7 @@ local sirenSound: Sound? = nil
 local shakeEndAt = 0
 local shakeAmp = 0
 
-local animsFolder = ReplicatedStorage:WaitForChild("Animations")
+local animsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
 local braceTrack: AnimationTrack? = nil
 local braceAnimator: Animator? = nil
 
@@ -595,7 +595,7 @@ local function getBraceTrack(): AnimationTrack?
 		braceTrack = nil
 	end
 	if braceTrack then return braceTrack end
-	local obj = animsFolder:FindFirstChild("Anim_Brace_Hold")
+	local obj = if animsFolder then animsFolder:FindFirstChild("Anim_Brace_Hold") else nil
 	if not (obj and obj:IsA("Animation")) then return nil end
 	local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
 	if ok and tr then

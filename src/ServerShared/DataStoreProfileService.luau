@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 
 local FISHING_SYNC_REMOTE_NAME = "STS_ProfileFishingSync"
@@ -342,6 +343,8 @@ local function sendPrivateFishingSync(player: Player, prof: PlayerProfile)
 	local remote = ensureFishingSyncRemote()
 	remote:FireClient(player, {
 		SchemaVersion = prof.SchemaVersion,
+		Coins = prof.Coins,
+		StorageCap = if player:GetAttribute("GP_VIPCaptain") == true then MAX_FISH_VIP else MAX_FISH_STANDARD,
 		OwnedRods = table.clone(prof.OwnedRods),
 		EquippedRod = prof.EquippedRod,
 		FishInventory = cloneFishInventory(prof.FishInventory),
@@ -726,6 +729,99 @@ function DataStoreProfileService.GrantCoins(player: Player, amount: number): num
 	syncAttributes(player, prof)
 	saveProfile(player.UserId, false)
 	return prof.Coins
+end
+
+function DataStoreProfileService.SellFish(player: Player, uid: string): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, Reason: string? }
+	local prof = DataStoreProfileService.GetProfile(player)
+	if type(uid) ~= "string" or uid == "" then
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "INVALID_UID" }
+	end
+	local foundIdx: number? = nil
+	local foundRec: CaughtFishRecord? = nil
+	for i, rec in ipairs(prof.FishInventory) do
+		if rec.Uid == uid then
+			foundIdx = i
+			foundRec = rec
+			break
+		end
+	end
+	if not (foundIdx and foundRec) then
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "NOT_FOUND" }
+	end
+	if (foundRec :: any).Locked == true then
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "LOCKED" }
+	end
+	local earned = math.max(0, math.floor(tonumber(foundRec.ValueCoins) or 0))
+	table.remove(prof.FishInventory, foundIdx)
+	prof.Coins += earned
+	_dirty[player.UserId] = true
+	syncAttributes(player, prof)
+	return { Ok = true, SoldCount = 1, CoinsEarned = earned, NewCoins = prof.Coins }
+end
+
+function DataStoreProfileService.SellAllFish(player: Player): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, Reason: string? }
+	local prof = DataStoreProfileService.GetProfile(player)
+	local kept: { CaughtFishRecord } = {}
+	local soldCount = 0
+	local coinsEarned = 0
+	for _, rec in ipairs(prof.FishInventory) do
+		if (rec :: any).Locked == true then
+			table.insert(kept, rec)
+		else
+			soldCount += 1
+			coinsEarned += math.max(0, math.floor(tonumber(rec.ValueCoins) or 0))
+		end
+	end
+	if soldCount == 0 then
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "EMPTY" }
+	end
+	prof.FishInventory = kept
+	prof.Coins += coinsEarned
+	_dirty[player.UserId] = true
+	syncAttributes(player, prof)
+	saveProfile(player.UserId, false)
+	return { Ok = true, SoldCount = soldCount, CoinsEarned = coinsEarned, NewCoins = prof.Coins }
+end
+
+function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: boolean, EquippedRod: string?, NewCoins: number, Reason: string? }
+	local prof = DataStoreProfileService.GetProfile(player)
+	if type(rodId) ~= "string" or rodId == "" then
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "INVALID_ROD" }
+	end
+	local rodDef: RodCatalog.RodDef? = nil
+	for _, r in ipairs(RodCatalog.GetAll()) do
+		if r.Id == rodId then
+			rodDef = r
+			break
+		end
+	end
+	if not rodDef then
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "UNKNOWN_ROD" }
+	end
+	if prof.OwnedRods[rodId] == true then
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "ALREADY_OWNED" }
+	end
+	if prof.Coins < rodDef.Price then
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "INSUFFICIENT_COINS" }
+	end
+	prof.Coins -= rodDef.Price
+	prof.OwnedRods[rodId] = true
+	prof.EquippedRod = rodId
+	_dirty[player.UserId] = true
+	syncAttributes(player, prof)
+	saveProfile(player.UserId, false)
+	return { Ok = true, EquippedRod = rodId, NewCoins = prof.Coins }
+end
+
+function DataStoreProfileService.EquipRod(player: Player, rodId: string): { Ok: boolean, EquippedRod: string?, NewCoins: number, Reason: string? }
+	local prof = DataStoreProfileService.GetProfile(player)
+	if type(rodId) ~= "string" or prof.OwnedRods[rodId] ~= true then
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "NOT_OWNED" }
+	end
+	prof.EquippedRod = rodId
+	_dirty[player.UserId] = true
+	syncAttributes(player, prof)
+	return { Ok = true, EquippedRod = rodId, NewCoins = prof.Coins }
 end
 
 function DataStoreProfileService.IsSessionReleased(player: Player): boolean

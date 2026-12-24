@@ -1079,6 +1079,68 @@ function FishingService.Init(remotesFolder: Folder)
 	_fxRemote = getRemote("STS_FishingFX")
 	_bagSyncRemote = getRemote("STS_VoyageBagSync")
 
+	local econFunc = remotesFolder:FindFirstChild("STS_PortEconomyAction")
+	if not (econFunc and econFunc:IsA("RemoteFunction")) then
+		local rf = Instance.new("RemoteFunction")
+		rf.Name = "STS_PortEconomyAction"
+		rf.Parent = remotesFolder
+		econFunc = rf
+	end
+	local econTimes: { [Player]: { number } } = {}
+	local econHeavyAt: { [Player]: number } = {}
+	(econFunc :: RemoteFunction).OnServerInvoke = function(player: Player, action: any, arg1: any)
+		if type(action) ~= "string" then
+			return { Ok = false, Reason = "INVALID_ACTION" }
+		end
+		local now = os.clock()
+		local list = econTimes[player] or {}
+		local pruned: { number } = {}
+		for _, t in ipairs(list) do
+			if now - t < 1.0 then
+				table.insert(pruned, t)
+			end
+		end
+		if #pruned >= 10 then
+			econTimes[player] = pruned
+			return { Ok = false, Reason = "RATE_LIMITED" }
+		end
+		table.insert(pruned, now)
+		econTimes[player] = pruned
+
+		if action == "SellFish" then
+			return DataStoreProfileService.SellFish(player, arg1)
+		elseif action == "SellAllFish" then
+			if (now - (econHeavyAt[player] or 0)) < 0.15 then
+				return { Ok = false, Reason = "RATE_LIMITED" }
+			end
+			econHeavyAt[player] = now
+			return DataStoreProfileService.SellAllFish(player)
+		elseif action == "BuyRod" then
+			if (now - (econHeavyAt[player] or 0)) < 0.15 then
+				return { Ok = false, Reason = "RATE_LIMITED" }
+			end
+			econHeavyAt[player] = now
+			local res = DataStoreProfileService.BuyRod(player, arg1)
+			if res.Ok and player:GetAttribute("VS06_ActiveSlot") == "Rod" then
+				FishingService.ForceCancel(player)
+				FishingService.EquipRodTool(player)
+			end
+			return res
+		elseif action == "EquipRod" then
+			local res = DataStoreProfileService.EquipRod(player, arg1)
+			if res.Ok and player:GetAttribute("VS06_ActiveSlot") == "Rod" then
+				FishingService.ForceCancel(player)
+				FishingService.EquipRodTool(player)
+			end
+			return res
+		end
+		return { Ok = false, Reason = "UNKNOWN_ACTION" }
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		econTimes[player] = nil
+		econHeavyAt[player] = nil
+	end)
+
 	actionEv.OnServerEvent:Connect(function(player: Player, action: any, arg1: any, arg2: any)
 		if type(action) ~= "string" then
 			return

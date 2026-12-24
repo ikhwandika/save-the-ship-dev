@@ -731,7 +731,20 @@ function DataStoreProfileService.GrantCoins(player: Player, amount: number): num
 	return prof.Coins
 end
 
-function DataStoreProfileService.SellFish(player: Player, uid: string): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, Reason: string? }
+function DataStoreProfileService.SpendCoins(player: Player, amount: number): (boolean, number)
+	local prof = DataStoreProfileService.GetProfile(player)
+	local cost = math.max(0, math.floor(amount))
+	if prof.Coins < cost then
+		return false, prof.Coins
+	end
+	prof.Coins -= cost
+	_dirty[player.UserId] = true
+	syncAttributes(player, prof)
+	saveProfile(player.UserId, false)
+	return true, prof.Coins
+end
+
+function DataStoreProfileService.SellFish(player: Player, uid: string): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, SoldFish: { { SpeciesId: string, WeightKg: number } }?, Reason: string? }
 	local prof = DataStoreProfileService.GetProfile(player)
 	if type(uid) ~= "string" or uid == "" then
 		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "INVALID_UID" }
@@ -752,16 +765,18 @@ function DataStoreProfileService.SellFish(player: Player, uid: string): { Ok: bo
 		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "LOCKED" }
 	end
 	local earned = math.max(0, math.floor(tonumber(foundRec.ValueCoins) or 0))
+	local soldFish = { { SpeciesId = foundRec.SpeciesId, WeightKg = foundRec.WeightKg } }
 	table.remove(prof.FishInventory, foundIdx)
 	prof.Coins += earned
 	_dirty[player.UserId] = true
 	syncAttributes(player, prof)
-	return { Ok = true, SoldCount = 1, CoinsEarned = earned, NewCoins = prof.Coins }
+	return { Ok = true, SoldCount = 1, CoinsEarned = earned, NewCoins = prof.Coins, SoldFish = soldFish }
 end
 
-function DataStoreProfileService.SellAllFish(player: Player): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, Reason: string? }
+function DataStoreProfileService.SellAllFish(player: Player): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, SoldFish: { { SpeciesId: string, WeightKg: number } }?, Reason: string? }
 	local prof = DataStoreProfileService.GetProfile(player)
 	local kept: { CaughtFishRecord } = {}
+	local soldFish: { { SpeciesId: string, WeightKg: number } } = {}
 	local soldCount = 0
 	local coinsEarned = 0
 	for _, rec in ipairs(prof.FishInventory) do
@@ -770,6 +785,9 @@ function DataStoreProfileService.SellAllFish(player: Player): { Ok: boolean, Sol
 		else
 			soldCount += 1
 			coinsEarned += math.max(0, math.floor(tonumber(rec.ValueCoins) or 0))
+			if #soldFish < 12 then
+				table.insert(soldFish, { SpeciesId = rec.SpeciesId, WeightKg = rec.WeightKg })
+			end
 		end
 	end
 	if soldCount == 0 then
@@ -780,7 +798,7 @@ function DataStoreProfileService.SellAllFish(player: Player): { Ok: boolean, Sol
 	_dirty[player.UserId] = true
 	syncAttributes(player, prof)
 	saveProfile(player.UserId, false)
-	return { Ok = true, SoldCount = soldCount, CoinsEarned = coinsEarned, NewCoins = prof.Coins }
+	return { Ok = true, SoldCount = soldCount, CoinsEarned = coinsEarned, NewCoins = prof.Coins, SoldFish = soldFish }
 end
 
 function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: boolean, EquippedRod: string?, NewCoins: number, Reason: string? }

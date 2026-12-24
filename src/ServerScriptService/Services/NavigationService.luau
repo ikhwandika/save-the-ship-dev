@@ -1388,7 +1388,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			local dockGrade = if isSmooth then "SMOOTH" else "CRASH"
 			_salvageScore += dockBonus
 			workspace:SetAttribute("VS08_DockingGrade", dockGrade)
-			workspace:SetAttribute("VS08_VoyagePhase", "ARRIVED")
+			workspace:SetAttribute("VS08_VoyagePhase", "PORT_PITSTOP")
 
 			_z = -RouteCourse.RouteLength
 			_arrived = true

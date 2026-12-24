@@ -28,6 +28,7 @@ local WeaponCombatService = require(script.Parent:WaitForChild("WeaponCombatServ
 local MonsterEventService = require(script.Parent:WaitForChild("MonsterEventService"))
 local DisasterEventService = require(script.Parent:WaitForChild("DisasterEventService"))
 local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
+local PortPitstopService = require(script.Parent:WaitForChild("PortPitstopService"))
 local LifeboatPONRService = require(script.Parent:WaitForChild("LifeboatPONRService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
@@ -238,7 +239,12 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	NavigationService.AttachVessel(vessel)
 	NavigationService.Reset(_currentSector)
 	HullFloodingService.AttachVessel(vessel)
-	HullFloodingService.Reset()
+	if not preserveBoosts then
+		HullFloodingService.Reset()
+		PortPitstopService.ResetRunUpgrades()
+	end
+	PortPitstopService.SetGangplankVisible(false)
+	PortPitstopService.ApplySectorBiome(_currentSector)
 	CrisisSystemsService.AttachVessel(vessel)
 	CrisisSystemsService.Reset()
 	ToolRoleService.AttachVessel(vessel)
@@ -306,8 +312,15 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			actMilestones[4] = true
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act4", { RoundId = _roundId })
 		end
-		if snap.Arrived and _phase == "VOYAGE" then
-			_phase = "ARRIVED"
+		if snap.Arrived and _phase ~= "PORT_PITSTOP" and not PortPitstopService.IsPitstopActive() then
+			_phase = "PORT_PITSTOP"
+			workspace:SetAttribute("VS01_Phase", _phase)
+			PortPitstopService.EnterPortPitstop(
+				_currentSector,
+				snap.SalvageScore or 0,
+				VoyageSessionService.AdvanceSector,
+				VoyageSessionService.StartRound
+			)
 		end
 		if snap.Arrived and not outcomeLogged then
 			outcomeLogged = true
@@ -316,7 +329,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			outcomeLogged = true
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "RoundOutcome", { Outcome = "PONR", WaterLevel = snap.WaterLevel or 0 })
 		end
-		LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, snap.Arrived == true)
+		LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, false)
 		if not LifeboatPONRService.IsActive() then
 			-- Always step Monsters & Disasters even while Docked so [DEV] / early spawns never freeze!
 			MonsterEventService.Step(dt, PacingDirectorService.GetPreset())
@@ -389,7 +402,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			tostring(snap.FloodCritical == true), tostring(snap.EngineFailed == true),
 			tostring(snap.ElectricalFailed == true), snap.ActiveFires or 0, tostring(snap.PowerOnline == true)
 		)
-		if sig ~= lastBroadcastSig or (now - lastBroadcastAt) >= 0.5 then
+		if (sig ~= lastBroadcastSig or (now - lastBroadcastAt) >= 0.5) and _stateRemote then
 			lastBroadcastSig = sig
 			lastBroadcastAt = now
 			_stateRemote:FireAllClients(payload)
@@ -443,6 +456,9 @@ end
 
 function VoyageSessionService.Init()
 	ensureRemotes()
+	PortPitstopService.Init(ReplicatedStorage:WaitForChild("Remotes") :: Folder)
+	PortPitstopService.SetCrewCallbacks(VoyageSessionService.MarkCashOutPending, VoyageSessionService.GetActiveCrewCount)
+	PortPitstopService.EnsureBuilt()
 
 	local vessel = ShipBuilderService.EnsureBuilt()
 	ShipPhysicsRagdollService.AttachVessel(vessel)

@@ -285,6 +285,42 @@ FishingConfig.Hotspots = {
 	MinHazardClearanceStuds = 40,
 }
 
+FishingConfig.Sell = {
+	Tag = "VantaSell",
+	Anywhere = false,
+	Range = 22,
+	Toss = true,
+	TossMax = 12,
+	TossGap = 0.09,
+	TossSize = 1.5,
+}
+
+FishingConfig.Merchant = {
+	Enabled = true,
+	Name = "Fish Merchant",
+	Look = true,
+	LookRange = 26,
+	Range = 90,
+	Body = true,
+	Bounce = 0.55,
+	Rest = { 8, 16 },
+	Hops = 2,
+	Fidget = { 1.5, 3.5 },
+	ShowOff = 0.15,
+	Waddle = true,
+	Stance = 3,
+	Give = 1,
+	Toss = true,
+	Moves = { 3.5, 8 },
+	Greet = true,
+	GreetRange = 14,
+	Cheer = true,
+	HopAt = 4,
+	RareAt = 3,
+	Talk = false,
+	Lines = {},
+}
+
 FishingConfig.Colors = {
 	Bobber = Color3.fromRGB(124, 92, 255),
 	BobberTop = Color3.fromRGB(242, 242, 247),

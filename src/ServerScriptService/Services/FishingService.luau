@@ -866,6 +866,9 @@ function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 		local rodDef = RodCatalog.Get(prof.EquippedRod)
 		local sectorDef = SectorConfig.Get(_currentSector)
 		local hotspotLuck = if inBonus then 1.5 else 1.0
+		if Workspace:GetAttribute("STS_RunUpgrade_TrawlLuck") == true then
+			hotspotLuck *= 1.25
+		end
 		local fishDef = rollFishSpecies(helmsman, rodDef, 1.0, hotspotLuck, true)
 		local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
 		addToVoyageBag(helmsman, st, record)
@@ -1107,14 +1110,28 @@ function FishingService.Init(remotesFolder: Folder)
 		table.insert(pruned, now)
 		econTimes[player] = pruned
 
+		local isLobbyPlace = (game.PlaceId == 138030655940625)
+		local isPortPhase = Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP"
+		if (action == "SellFish" or action == "SellAllFish" or action == "BuyRod") and not isLobbyPlace and not isPortPhase then
+			return { Ok = false, Reason = "PORT_ONLY" }
+		end
+
 		if action == "SellFish" then
-			return DataStoreProfileService.SellFish(player, arg1)
+			local res = DataStoreProfileService.SellFish(player, arg1)
+			if res.Ok and res.SoldFish and #res.SoldFish > 0 and _fxRemote then
+				_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+			end
+			return res
 		elseif action == "SellAllFish" then
 			if (now - (econHeavyAt[player] or 0)) < 0.15 then
 				return { Ok = false, Reason = "RATE_LIMITED" }
 			end
 			econHeavyAt[player] = now
-			return DataStoreProfileService.SellAllFish(player)
+			local res = DataStoreProfileService.SellAllFish(player)
+			if res.Ok and res.SoldFish and #res.SoldFish > 0 and _fxRemote then
+				_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+			end
+			return res
 		elseif action == "BuyRod" then
 			if (now - (econHeavyAt[player] or 0)) < 0.15 then
 				return { Ok = false, Reason = "RATE_LIMITED" }

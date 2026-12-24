@@ -452,6 +452,9 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 	if activeBreaches > 0 then
 		local preset = DifficultyConfig.GetActivePreset()
 		local inflowMult = DifficultyConfig.GetFloodInflowMult(preset, getActiveCrewCount())
+		if Workspace:GetAttribute("STS_RunUpgrade_ReinforcedHull") == true then
+			inflowMult *= 0.75
+		end
 		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * inflowMult * dt
 	end
 

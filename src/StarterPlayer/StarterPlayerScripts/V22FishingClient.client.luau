@@ -36,9 +36,11 @@ local FishingConfig = require(FishingShared:WaitForChild("FishingConfig"))
 local FishPuff = require(FishingShared:WaitForChild("FishPuff"))
 local Hooked = require(FishingShared:WaitForChild("Hooked"))
 local Line = require(FishingShared:WaitForChild("Line"))
+local Merchant = require(FishingShared:WaitForChild("Merchant"))
 local PlainIdle = require(FishingShared:WaitForChild("PlainIdle"))
 local RodFlex = require(FishingShared:WaitForChild("RodFlex"))
 local RodPose = require(FishingShared:WaitForChild("RodPose"))
+local SellToss = require(FishingShared:WaitForChild("SellToss"))
 local Sfx = require(FishingShared:WaitForChild("Sfx"))
 local ShipFrame = require(FishingShared:WaitForChild("ShipFrame"))
 local Water = require(FishingShared:WaitForChild("Water"))
@@ -64,6 +66,8 @@ WaterFx.start(fxFolder)
 CastCamera.start()
 CatchShow.start(fxFolder :: Folder)
 FishPuff.start()
+Merchant.start()
+SellToss.start(fxFolder)
 
 type Rod = {
 	tool: Tool,
@@ -1662,6 +1666,8 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		end
 	elseif action == "Lost" and payload.Player == localPlayer then
 		showLostMsg("The Fish Got Away!")
+	elseif action == "SellToss" and typeof(payload.Player) == "Instance" and payload.Player:IsA("Player") then
+		SellToss.play(payload.Player, payload.Fish)
 	elseif action == "TrawlCatch" and trawlToast then
 		_trawlToastToken += 1
 		local tok = _trawlToastToken

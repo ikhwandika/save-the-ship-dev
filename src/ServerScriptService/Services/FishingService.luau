@@ -511,29 +511,49 @@ local function handleCast(player: Player, power: any, landWorld: any)
 		end
 		local fishDef = rollFishSpecies(player, rodDef, castLuck, hotspotLuck)
 		local active = st.Active :: ActiveCast
-		active.Phase = "Reel"
 		active.SpeciesId = fishDef.Id
-		active.ReelStartedAt = os.clock()
-
-		if st.EquippedTool then
-			st.EquippedTool:SetAttribute("Phase", "Reel")
-			st.EquippedTool:SetAttribute("Fish", fishDef.Id)
-			st.EquippedTool:SetAttribute("FishSpeed", fishDef.Speed)
-			st.EquippedTool:SetAttribute("FishRarity", fishDef.Rarity)
-			st.EquippedTool:SetAttribute("ReelSpeed", rodDef.ReelSpeed)
-		end
 
 		if _fxRemote then
 			_fxRemote:FireAllClients({
-				Action = "Bite",
+				Action = "BiteAlert",
 				Player = player,
-				SpeciesId = fishDef.Id,
 				Rarity = fishDef.Rarity,
-				FishSpeed = fishDef.Speed,
-				ReelSpeed = rodDef.ReelSpeed,
 				LandLocal = active.LandLocal,
 			})
 		end
+
+		local alertDur = math.max(0.1, FishingConfig.Bite.Alert or 0.6)
+		task.delay(alertDur, function()
+			if not player.Parent or st.SessionToken ~= myToken or not st.Active then
+				return
+			end
+			if isPlayerBusyOrBlocked(player) or player:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
+				FishingService.ForceCancel(player)
+				return
+			end
+			active.Phase = "Reel"
+			active.ReelStartedAt = os.clock()
+
+			if st.EquippedTool then
+				st.EquippedTool:SetAttribute("Phase", "Reel")
+				st.EquippedTool:SetAttribute("Fish", fishDef.Id)
+				st.EquippedTool:SetAttribute("FishSpeed", fishDef.Speed)
+				st.EquippedTool:SetAttribute("FishRarity", fishDef.Rarity)
+				st.EquippedTool:SetAttribute("ReelSpeed", rodDef.ReelSpeed)
+			end
+
+			if _fxRemote then
+				_fxRemote:FireAllClients({
+					Action = "Bite",
+					Player = player,
+					SpeciesId = fishDef.Id,
+					Rarity = fishDef.Rarity,
+					FishSpeed = fishDef.Speed,
+					ReelSpeed = rodDef.ReelSpeed,
+					LandLocal = active.LandLocal,
+				})
+			end
+		end)
 	end)
 end
 

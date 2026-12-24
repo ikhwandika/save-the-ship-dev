@@ -153,8 +153,66 @@ FishingConfig.Fight = {
 FishingConfig.Catch = {
 	FlyTime = 0.8,
 	Height = 9,
+	Heave = true,
+	Back = 0.55,
+	HoldUp = true,
+	HoldTime = 0.3,
+	SignTime = 2.8,
 	ChatFrom = "Epic",
 	ServerWideFrom = "Secret",
+}
+
+FishingConfig.Hooked = {
+	Enabled = true,
+	Show = 1,
+	Jump = {
+		Enabled = true,
+		From = "Epic",
+		Every = 5,
+		Height = 1,
+		Gravity = 70,
+		Splash = true,
+	},
+	Silhouette = false,
+	Leader = 0.9,
+	Yank = 1,
+	Shake = 1,
+	Body = {
+		Enabled = true,
+		Swim = 1,
+		Follow = 1,
+		Burst = "Uncommon",
+		Twist = "Rare",
+		Heave = "Epic",
+		Shiver = "Legendary",
+		Jaw = true,
+	},
+}
+
+FishingConfig.Monster = {
+	Enabled = true,
+	Length = 90,
+	HeadDown = 24,
+	Glow = false,
+	Deep = 10,
+	Tail = {
+		Enabled = true,
+		First = 1.6,
+		Every = 4,
+		High = 11,
+	},
+	Leap = {
+		Wait = 0.45,
+		Air = 1,
+		High = 28,
+		Pull = 1.6,
+	},
+	Look = {
+		Enabled = true,
+		Most = 24,
+		Frame = 0.7,
+	},
+	Splash = true,
 }
 
 FishingConfig.Bag = {

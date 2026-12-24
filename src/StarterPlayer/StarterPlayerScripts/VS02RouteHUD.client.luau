@@ -65,7 +65,7 @@ if not fishBagRow then
 	lbl.TextSize = 13
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.TextColor3 = Color3.fromRGB(255, 208, 72)
-	lbl.Text = "FISH BAG 0/15 (UNSECURED)"
+	lbl.Text = "FISH BAG: 0 (UNSECURED)"
 	lbl.Parent = row
 	fishBagRow = row
 	fishBagVal = lbl
@@ -73,16 +73,37 @@ else
 	fishBagVal = fishBagRow:FindFirstChild("ValueLabel") :: TextLabel?
 end
 
+if fishBagRow and not fishBagRow:FindFirstChild("OpenDrawerBtn") then
+	local clickBtn = Instance.new("TextButton")
+	clickBtn.Name = "OpenDrawerBtn"
+	clickBtn.BackgroundTransparency = 1
+	clickBtn.Size = UDim2.fromScale(1, 1)
+	clickBtn.Text = ""
+	clickBtn.ZIndex = 5
+	clickBtn.Parent = fishBagRow
+	clickBtn.MouseButton1Click:Connect(function()
+		local cur = tonumber(localPlayer:GetAttribute("STS_FishDrawerToggle")) or 0
+		localPlayer:SetAttribute("STS_FishDrawerToggle", cur + 1)
+	end)
+end
+
 local function refreshFishBagBadge()
 	if not fishBagVal then
 		return
 	end
 	local count = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or 0
-	local cap = tonumber(localPlayer:GetAttribute("STS_VoyageFishCap")) or 15
-	fishBagVal.Text = string.format("FISH BAG %d/%d (UNSECURED)", count, cap)
+	local ph = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "")
+	local banked = ph == "PORT_PITSTOP" or ph == "ARRIVED"
+	if banked then
+		fishBagVal.TextColor3 = Color3.fromRGB(110, 238, 150)
+		fishBagVal.Text = string.format("FISH BAG: %d (BANKED)", count)
+	else
+		fishBagVal.TextColor3 = Color3.fromRGB(255, 208, 72)
+		fishBagVal.Text = string.format("FISH BAG: %d (UNSECURED)", count)
+	end
 end
 localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(refreshFishBagBadge)
-localPlayer:GetAttributeChangedSignal("STS_VoyageFishCap"):Connect(refreshFishBagBadge)
+Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshFishBagBadge)
 refreshFishBagBadge()
 local fireRow = leftCol:WaitForChild("FireAlertBadge") :: Frame
 local fireVal = fireRow:WaitForChild("ValueLabel") :: TextLabel

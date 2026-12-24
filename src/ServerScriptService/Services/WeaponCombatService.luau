@@ -111,18 +111,24 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 	_fxRemote = getRemote("VS06_WeaponFX")
 
 	slotRemote.OnServerEvent:Connect(function(player: Player, slot: any)
-		if slot ~= "Tool" and slot ~= "Weapon" and slot ~= "Rod" and slot ~= "Empty" then
+		if slot ~= "Tool" and slot ~= "Weapon" and slot ~= "Rod" and slot ~= "Fish" and slot ~= "Empty" then
 			return
 		end
 		local st = ensureState(player)
-		local prevSlot = st.Slot
+		local prevSlot = (player:GetAttribute("VS06_ActiveSlot") :: string?) or st.Slot
 		st.Slot = slot
 		player:SetAttribute("VS06_ActiveSlot", slot)
+		if prevSlot == "Fish" and slot ~= "Fish" then
+			FishingService.UnequipHeldFish(player)
+		end
 		if prevSlot == "Rod" and slot ~= "Rod" then
 			FishingService.ForceCancel(player)
 			FishingService.UnequipRodTool(player)
 		elseif slot == "Rod" then
 			FishingService.EquipRodTool(player)
+		elseif slot == "Fish" then
+			FishingService.ForceCancel(player)
+			FishingService.UnequipRodTool(player)
 		end
 	end)
 

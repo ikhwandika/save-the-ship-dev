@@ -1,7 +1,7 @@
 # Save The Ship! — Final Execution Blueprint v2.2 (LOCKED FOR `V2.1`)
 **Produk:** `Save The Ship! 🎣 [Fishing & Survival]` — *Co-op Extraction Fishing × Maritime Survival × Multi-Port Push-Your-Luck*  
 **Base Codebase:** `main` @ `55ec0fc` (`0 P0 / 0 P1`, `58/58` Luau files audited, Experience Inspector `93/100`)  
-**Status:** **V2.2 + V2.2.1 + V2.2.2 COMPLETE & VERIFIED (`0 P0 / 0 P1`) — READY FOR `V2.3` (2026-12-25)**  
+**Status:** **V2.2 + V2.2.1–V2.2.3 COMPLETE & VERIFIED (`0 P0 / 0 P1`) — READY FOR `V2.3` (2026-12-25)**  
 **Tombstoned / Rejected:** Jalur B (Open World 4 ships), `Nexum-FishingSysemV3` (exploit P0 `FishGiver`, 60–103 MeshPart/ikan, risiko DMCA), Searchlight 60-stud `SpotLight`, tagging `"FishingWater"` pada `OceanTiles` (`CanQuery=false` + `StreamingEnabled`), `Highlight` 260-stud tanpa cap (limit 31 `Highlight`/client), Solo Cruise Hold/Auto-Trim (diganti Drop Anchor + `stormRate = 0.35`), Lobby Casting, `Satchel`/`VantaGuard`/`DemoMap`/`Installer`/`AUTO`/`Admin` publik/`Assets/SaturnRod_Parts`/DataStore `Bag.luau`.
 
 ---
@@ -21,7 +21,7 @@
 | **D2** | **Skala & Berat Asli VantaFishing (Override)** | **25/25 ikan Vanta mempertahankan 100% `Weight` & `Length` asli VantaFishing** (termasuk `Leviathan` **`40,000–90,000 kg`**, `Length = 14` di tangan / `90` stud di laut). `RodCatalog` diskalakan hingga **`100,000 kg`** (`LeviathanBaneRod`), mutasi `Giant 2×–5×` tetap **trophy non-snap**, dan `ComputeValue` tetap memakai kurva ekonomi `BaseValue` V2.1. |
 | **D3** | **Flare Spotter (Act 4)** | **Free Bridge Flare** di Helm (`VS08_FireBridgeFlare`, `CD 45s`, kerucut depan `±20°`, `160` stud, `6s`, cap `<= 4` Highlight + sonar). **`FlarePistol` Tier 2** (`550` Coins) tetap unggul: tembak 360° dari dek, `220` stud, `12s`, ungkap Hotspot tersembunyi + `+1.25` dmg/stun Kraken. |
 | **D4** | **Lobby (`Selamatkan Kapal`)** | **No-Cast Total** (esensi *Extraction* terjaga). Gunakan **`LobbyFishingClient.client.luau`** ringan (hanya `Sfx`, `Merchant`, `SellToss`, `HeldTag`, `BagUI`). |
-| **D5** | **Kapasitas Tas & Overflow** | **`VoyageCatchBag` per-voyage:** `15` slot (Standard) / `25` slot (`VIPCaptain`) + tombol cepat *Release / Swap*. **`FishInventory` permanen:** `60` / `110` VIP dengan **Soft-Overflow sementara** di Port (blokir *cast* baru & *Sail Deeper* sampai jual `<= cap`, 0 *silent drop* / *auto-sell*). |
+| **D5** | **Kapasitas Tas & Deck HOLD (Override)** | **`VoyageCatchBag` di laut:** **UNLIMITED** (hapus batas `15`/`25` & hapus tombol Release; 1 panel terpadu `VOYAGE` urut rarity/value + klik ikan untuk **HOLD** pamer di dek dengan `Massless/CanCollide=false`, auto-simpan saat ganti slot/Helm/krisis). **`FishInventory` permanen:** **`300` (Standard) / `600` (`VIPCaptain`)** dengan **Soft-Overflow** sementara di Port. |
 | **D6** | **Durasi Boost DevProduct** | `ShipWide2xBoost` (`29 R$`) & `ShipLuckStorm` (`49 R$`) berlaku **lintas Sektor `1 → 3`** selama kru belum `CASH OUT` / `SHIP_LOST`. |
 
 ---

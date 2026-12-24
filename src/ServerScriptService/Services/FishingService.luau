@@ -23,6 +23,7 @@ local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local Arc = require(FishingShared:WaitForChild("Arc"))
 local Bar = require(FishingShared:WaitForChild("Bar"))
+local FishLook = require(FishingShared:WaitForChild("FishLook"))
 local FishingConfig = require(FishingShared:WaitForChild("FishingConfig"))
 local ShipFrame = require(FishingShared:WaitForChild("ShipFrame"))
 
@@ -64,6 +65,8 @@ type PlayerFishingState = {
 	LastBagReleaseAt: number,
 	EventTimes: { number },
 	EquippedTool: Tool?,
+	HeldFishTool: Tool?,
+	HeldFishUid: string?,
 }
 
 type HotspotData = {
@@ -87,24 +90,14 @@ local _nextTrawlThresholdZ = FishingConfig.Bag.SternTrawlIntervalStuds
 local _lastTrawlAttrAt = 0
 local _rng = Random.new()
 
-local function getBagCap(player: Player): number
-	if player:GetAttribute("GP_VIPCaptain") == true then
-		return FishingConfig.Bag.VIPCap
-	end
-	return FishingConfig.Bag.StandardCap
-end
-
 local function syncBagAttributesAndClient(player: Player, st: PlayerFishingState)
 	if not player.Parent then
 		return
 	end
-	local cap = getBagCap(player)
 	player:SetAttribute("STS_VoyageFishCount", #st.VoyageBag)
-	player:SetAttribute("STS_VoyageFishCap", cap)
 	if _bagSyncRemote then
 		_bagSyncRemote:FireClient(player, {
 			Bag = st.VoyageBag,
-			Cap = cap,
 			RescuedUid = if st.RescuedFish then st.RescuedFish.Uid else nil,
 		})
 	end
@@ -123,6 +116,8 @@ local function ensureState(player: Player): PlayerFishingState
 			LastBagReleaseAt = 0,
 			EventTimes = {},
 			EquippedTool = nil,
+			HeldFishTool = nil,
+			HeldFishUid = nil,
 		}
 		_states[player] = st
 		syncBagAttributesAndClient(player, st)
@@ -251,6 +246,40 @@ function FishingService.UnequipRodTool(player: Player)
 	end
 end
 
+local function clearHeldFishFromPlayer(player: Player, st: PlayerFishingState)
+	if st.HeldFishTool then
+		st.HeldFishTool:Destroy()
+		st.HeldFishTool = nil
+	end
+	st.HeldFishUid = nil
+	local char = player.Character
+	if char then
+		for _, ch in ipairs(char:GetChildren()) do
+			if ch:IsA("Tool") and string.sub(ch.Name, 1, 9) == "HeldFish_" then
+				ch:Destroy()
+			end
+		end
+	end
+	local bp = player:FindFirstChildOfClass("Backpack")
+	if bp then
+		for _, ch in ipairs(bp:GetChildren()) do
+			if ch:IsA("Tool") and string.sub(ch.Name, 1, 9) == "HeldFish_" then
+				ch:Destroy()
+			end
+		end
+	end
+end
+
+function FishingService.UnequipHeldFish(player: Player)
+	local st = _states[player]
+	if st then
+		clearHeldFishFromPlayer(player, st)
+	end
+	if player:GetAttribute("VS06_ActiveSlot") == "Fish" then
+		player:SetAttribute("VS06_ActiveSlot", "Tool")
+	end
+end
+
 function FishingService.ForceCancel(player: Player)
 	local st = _states[player]
 	if not st then
@@ -267,6 +296,9 @@ function FishingService.ForceCancel(player: Player)
 	end
 	if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
 		clearToolFromPlayer(player, st)
+	end
+	if player:GetAttribute("VS06_ActiveSlot") == "Fish" or st.HeldFishTool ~= nil then
+		FishingService.UnequipHeldFish(player)
 	end
 	if hadActive and _fxRemote then
 		_fxRemote:FireAllClients({
@@ -408,10 +440,6 @@ local function buildFishRecord(fish: FishCatalog.FishDef, sectorId: number, rodM
 end
 
 local function addToVoyageBag(player: Player, st: PlayerFishingState, record: DataStoreProfileService.CaughtFishRecord): boolean
-	local cap = getBagCap(player)
-	if #st.VoyageBag >= cap then
-		return false
-	end
 	table.insert(st.VoyageBag, record)
 	RoundAwardTracker.RecordFishCatch(player, record.ValueCoins)
 	syncBagAttributesAndClient(player, st)
@@ -443,13 +471,6 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	end
 	local now = os.clock()
 	if now - st.LastCastAt < FishingConfig.Cast.Cooldown then
-		rejectCast(player, nil)
-		return
-	end
-	if #st.VoyageBag >= getBagCap(player) then
-		if _fxRemote then
-			_fxRemote:FireClient(player, { Action = "BagFull", Cap = getBagCap(player) })
-		end
 		rejectCast(player, nil)
 		return
 	end
@@ -758,7 +779,104 @@ function FishingService.ClearVoyageBag(player: Player)
 	end
 	table.clear(st.VoyageBag)
 	st.RescuedFish = nil
+	FishingService.UnequipHeldFish(player)
 	syncBagAttributesAndClient(player, st)
+end
+
+function FishingService.EquipHeldFish(player: Player, uid: string)
+	if type(uid) ~= "string" or uid == "" then
+		return
+	end
+	if isPlayerBusyOrBlocked(player) then
+		return
+	end
+	local char = player.Character
+	if not char then
+		return
+	end
+	local st = ensureState(player)
+	local targetRec: DataStoreProfileService.CaughtFishRecord? = nil
+	for _, rec in ipairs(st.VoyageBag) do
+		if rec.Uid == uid then
+			targetRec = rec
+			break
+		end
+	end
+	if not targetRec then
+		return
+	end
+	local fishDef = FishCatalog.Get(targetRec.SpeciesId)
+	if not fishDef then
+		return
+	end
+
+	FishingService.ForceCancel(player)
+	clearToolFromPlayer(player, st)
+	clearHeldFishFromPlayer(player, st)
+
+	player:SetAttribute("VS06_ActiveSlot", "Fish")
+
+	local tool = Instance.new("Tool")
+	tool.Name = "HeldFish_" .. fishDef.Id
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	tool:SetAttribute("FishUid", targetRec.Uid)
+	tool:SetAttribute("SpeciesId", fishDef.Id)
+
+	local handle = FishLook.make(fishDef.Id, fishDef.Color, targetRec.WeightKg, FishLook.getAssetsFolder())
+	handle.Name = "Handle"
+	handle.Anchored = false
+	handle.Massless = true
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.CanTouch = false
+	for _, d in ipairs(handle:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.Massless = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+		end
+	end
+	handle.Parent = tool
+	tool.Grip = CFrame.new(0, 0, -math.max(0.4, handle.Size.Z * 0.25))
+
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "HeldTag"
+	tag.Size = UDim2.fromOffset(170, 44)
+	tag.StudsOffset = Vector3.new(0, math.max(1.8, handle.Size.Y * 0.7 + 1.1), 0)
+	tag.AlwaysOnTop = true
+	tag.MaxDistance = 60
+	tag.Adornee = handle
+	tag.Parent = handle
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Name = "FishName"
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Size = UDim2.new(1, 0, 0.56, 0)
+	nameLbl.Font = Enum.Font.FredokaOne
+	nameLbl.TextScaled = true
+	nameLbl.TextColor3 = FishCatalog.RarityMeta[fishDef.Rarity].Color
+	nameLbl.TextStrokeTransparency = 0.2
+	nameLbl.Text = if targetRec.IsGiant then ("GIANT " .. fishDef.DisplayName) else fishDef.DisplayName
+	nameLbl.Parent = tag
+
+	local weightLbl = Instance.new("TextLabel")
+	weightLbl.Name = "Weight"
+	weightLbl.BackgroundTransparency = 1
+	weightLbl.Position = UDim2.fromScale(0, 0.56)
+	weightLbl.Size = UDim2.new(1, 0, 0.44, 0)
+	weightLbl.Font = Enum.Font.BuilderSansBold
+	weightLbl.TextScaled = true
+	weightLbl.TextColor3 = Color3.fromRGB(242, 246, 255)
+	weightLbl.TextStrokeTransparency = 0.25
+	weightLbl.Text = string.format("%.2f kg", targetRec.WeightKg)
+	weightLbl.Parent = tag
+
+	tool.Parent = char
+	st.HeldFishTool = tool
+	st.HeldFishUid = targetRec.Uid
 end
 
 local function isSternInHotspotOrRisky(shipHorizCF: CFrame): boolean
@@ -822,77 +940,37 @@ function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 		local hotspotLuck = if inBonus then 1.5 else 1.0
 		local fishDef = rollFishSpecies(helmsman, rodDef, 1.0, hotspotLuck, true)
 		local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
-		local added = addToVoyageBag(helmsman, st, record)
-		local upgraded = false
-		local replacedName: string? = nil
-
-		if not added and #st.VoyageBag > 0 then
-			local minIdx = 1
-			local minVal = st.VoyageBag[1].ValueCoins
-			for i = 2, #st.VoyageBag do
-				if st.VoyageBag[i].ValueCoins < minVal then
-					minVal = st.VoyageBag[i].ValueCoins
-					minIdx = i
-				end
-			end
-			if record.ValueCoins > minVal then
-				local oldRec = st.VoyageBag[minIdx]
-				local oldDef = FishCatalog.Get(oldRec.SpeciesId)
-				replacedName = if oldDef then oldDef.DisplayName else oldRec.SpeciesId
-				st.VoyageBag[minIdx] = record
-				RoundAwardTracker.RecordFishCatch(helmsman, record.ValueCoins - minVal)
-				syncBagAttributesAndClient(helmsman, st)
-				upgraded = true
-			end
-		end
+		addToVoyageBag(helmsman, st, record)
 
 		if _fxRemote then
-			if added then
-				_fxRemote:FireClient(helmsman, {
-					Action = "TrawlCatch",
-					Record = record,
-					DisplayName = fishDef.DisplayName,
-					Rarity = fishDef.Rarity,
-					WeightKg = record.WeightKg,
-					SectorName = sectorDef.Name,
-					Boosted = inBonus,
-				})
-			elseif upgraded then
-				_fxRemote:FireClient(helmsman, {
-					Action = "TrawlUpgraded",
-					Record = record,
-					DisplayName = fishDef.DisplayName,
-					Rarity = fishDef.Rarity,
-					WeightKg = record.WeightKg,
-					ReplacedName = replacedName or "Fish",
-				})
-			else
-				_fxRemote:FireClient(helmsman, {
-					Action = "TrawlBagFull",
-					Cap = getBagCap(helmsman),
-				})
-			end
+			_fxRemote:FireClient(helmsman, {
+				Action = "TrawlCatch",
+				Record = record,
+				DisplayName = fishDef.DisplayName,
+				Rarity = fishDef.Rarity,
+				WeightKg = record.WeightKg,
+				SectorName = sectorDef.Name,
+				Boosted = inBonus,
+			})
 		end
 
-		if added or upgraded then
-			local nonHelmsmen: { Player } = {}
-			for _, p in ipairs(Players:GetPlayers()) do
-				if p ~= helmsman
-					and p:GetAttribute("VS07_InLifeboat") ~= true
-					and not DataStoreProfileService.IsSessionReleased(p)
-				then
-					table.insert(nonHelmsmen, p)
-				end
+		local nonHelmsmen: { Player } = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= helmsman
+				and p:GetAttribute("VS07_InLifeboat") ~= true
+				and not DataStoreProfileService.IsSessionReleased(p)
+			then
+				table.insert(nonHelmsmen, p)
 			end
-			if #nonHelmsmen >= 1 then
-				for _, p in ipairs(nonHelmsmen) do
-					DataStoreProfileService.GrantCoins(p, 15)
-					if _fxRemote then
-						_fxRemote:FireClient(p, {
-							Action = "TrawlCrewAssist",
-							Coins = 15,
-						})
-					end
+		end
+		if #nonHelmsmen >= 1 then
+			for _, p in ipairs(nonHelmsmen) do
+				DataStoreProfileService.GrantCoins(p, 15)
+				if _fxRemote then
+					_fxRemote:FireClient(p, {
+						Action = "TrawlCrewAssist",
+						Coins = 15,
+					})
 				end
 			end
 		end
@@ -1134,25 +1212,10 @@ function FishingService.Init(remotesFolder: Folder)
 			handleReelDone(player, arg1)
 		elseif action == "Cancel" or action == "Stop" then
 			FishingService.ForceCancel(player)
-		elseif action == "BagRelease" and type(arg1) == "string" then
-			local st = _states[player]
-			if st then
-				local nowRel = os.clock()
-				if nowRel - st.LastBagReleaseAt < 0.25 then
-					return
-				end
-				st.LastBagReleaseAt = nowRel
-				for i, rec in ipairs(st.VoyageBag) do
-					if rec.Uid == arg1 then
-						table.remove(st.VoyageBag, i)
-						if st.RescuedFish and st.RescuedFish.Uid == arg1 then
-							st.RescuedFish = nil
-						end
-						syncBagAttributesAndClient(player, st)
-						break
-					end
-				end
-			end
+		elseif action == "HoldFish" and type(arg1) == "string" then
+			FishingService.EquipHeldFish(player, arg1)
+		elseif action == "StoreFish" then
+			FishingService.UnequipHeldFish(player)
 		end
 	end)
 
@@ -1161,6 +1224,7 @@ function FishingService.Init(remotesFolder: Folder)
 		player.CharacterRemoving:Connect(function()
 			FishingService.ForceCancel(player)
 			FishingService.UnequipRodTool(player)
+			FishingService.UnequipHeldFish(player)
 		end)
 		player.CharacterAdded:Connect(function(char)
 			local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?

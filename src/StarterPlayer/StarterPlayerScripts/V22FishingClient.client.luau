@@ -581,55 +581,90 @@ local secretBanner: TextLabel? = nil
 local trawlToast: TextLabel? = nil
 local _trawlToastToken = 0
 local bagModal: Frame? = nil
+local storeFishBtn: TextButton? = nil
+local _activeDrawerTab = "VOYAGE"
+
+local function isDockedPhase(): boolean
+	local ph = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "")
+	return ph == "PORT_PITSTOP" or ph == "ARRIVED"
+end
 
 local function refreshBagModal()
 	if not bagModal then
 		return
 	end
 	local list = bagModal:FindFirstChild("List") :: ScrollingFrame?
+	local subHeader = bagModal:FindFirstChild("SubHeader") :: TextLabel?
 	local title = bagModal:FindFirstChild("Title") :: TextLabel?
 	if title then
-		title.Text = string.format("VOYAGE FISH BAG (%d/%d UNSECURED)", #_voyageBag, _bagCap)
+		title.Text = string.format("FISH INVENTORY (%d)", #_voyageBag)
+	end
+	local totalEst = 0
+	for _, rec in ipairs(_voyageBag) do
+		totalEst += tonumber(rec.ValueCoins) or 0
+	end
+	if subHeader then
+		if isDockedPhase() then
+			subHeader.TextColor3 = UITheme.Colors.GlossGreen
+			subHeader.Text = string.format("BANKED AT PORT — %d Fish (Est. +%d Coins)", #_voyageBag, totalEst)
+		else
+			subHeader.TextColor3 = Color3.fromRGB(255, 198, 72)
+			subHeader.Text = string.format("UNSECURED — DOCK TO KEEP (Est. +%d Coins)", totalEst)
+		end
 	end
 	if not list then
 		return
 	end
 	for _, ch in ipairs(list:GetChildren()) do
-		if ch:IsA("Frame") then
+		if ch:IsA("TextButton") or ch:IsA("Frame") then
 			ch:Destroy()
 		end
 	end
-	for idx, rec in ipairs(_voyageBag) do
+	local sorted = table.clone(_voyageBag)
+	table.sort(sorted, function(a, b)
+		local da = FishCatalog.Get(a.SpeciesId)
+		local db = FishCatalog.Get(b.SpeciesId)
+		local oa = if da then (FishCatalog.RarityOrder[da.Rarity] or 1) else 1
+		local ob = if db then (FishCatalog.RarityOrder[db.Rarity] or 1) else 1
+		if oa ~= ob then
+			return oa > ob
+		end
+		return (a.ValueCoins or 0) > (b.ValueCoins or 0)
+	end)
+	for idx, rec in ipairs(sorted) do
 		local def = FishCatalog.Get(rec.SpeciesId)
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, -8, 0, 40)
+		local row = Instance.new("TextButton")
+		row.Size = UDim2.new(1, -8, 0, 38)
 		row.BackgroundColor3 = UITheme.Colors.TrackNavy
+		row.Text = ""
+		row.AutoButtonColor = true
 		row.LayoutOrder = idx
 		row.Parent = list
 		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
 		local lbl = Instance.new("TextLabel")
 		lbl.BackgroundTransparency = 1
 		lbl.Position = UDim2.fromOffset(10, 0)
-		lbl.Size = UDim2.new(1, -98, 1, 0)
+		lbl.Size = UDim2.new(1, -76, 1, 0)
 		lbl.Font = UITheme.Fonts.Body
-		lbl.TextSize = 14
+		lbl.TextSize = 13
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
 		lbl.TextColor3 = if def then (FishCatalog.RarityMeta[def.Rarity] :: any).Color else Color3.new(1, 1, 1)
-		lbl.Text = string.format("%s (%.1f kg) — %d c", if def then def.DisplayName else rec.SpeciesId, rec.WeightKg, rec.ValueCoins)
+		local giantTag = if rec.IsGiant then "GIANT " else ""
+		lbl.Text = string.format("%s%s (%.1f kg) — %d c", giantTag, if def then def.DisplayName else rec.SpeciesId, rec.WeightKg, rec.ValueCoins)
 		lbl.Parent = row
-		local relBtn = Instance.new("TextButton")
-		relBtn.AnchorPoint = Vector2.new(1, 0.5)
-		relBtn.Position = UDim2.new(1, -8, 0.5, 0)
-		relBtn.Size = UDim2.fromOffset(78, 28)
-		relBtn.BackgroundColor3 = UITheme.Colors.GlossRedBot
-		relBtn.Font = UITheme.Fonts.Display
-		relBtn.TextSize = 13
-		relBtn.TextColor3 = Color3.new(1, 1, 1)
-		relBtn.Text = "RELEASE"
-		relBtn.Parent = row
-		Instance.new("UICorner", relBtn).CornerRadius = UDim.new(0, 6)
-		relBtn.MouseButton1Click:Connect(function()
-			actionRemote:FireServer("BagRelease", rec.Uid)
+		local holdHint = Instance.new("TextLabel")
+		holdHint.BackgroundTransparency = 1
+		holdHint.AnchorPoint = Vector2.new(1, 0.5)
+		holdHint.Position = UDim2.new(1, -10, 0.5, 0)
+		holdHint.Size = UDim2.fromOffset(56, 22)
+		holdHint.Font = UITheme.Fonts.Display
+		holdHint.TextSize = 11
+		holdHint.TextColor3 = UITheme.Colors.GoldTrim
+		holdHint.Text = "HOLD"
+		holdHint.Parent = row
+		row.MouseButton1Click:Connect(function()
+			bagModal.Visible = false
+			actionRemote:FireServer("HoldFish", rec.Uid)
 		end)
 	end
 end
@@ -766,7 +801,7 @@ local function buildOrBindHUD()
 	modal.Name = "VoyageBagModal"
 	modal.AnchorPoint = Vector2.new(0.5, 0.5)
 	modal.Position = UDim2.fromScale(0.5, 0.5)
-	modal.Size = UDim2.fromOffset(380, 300)
+	modal.Size = UDim2.fromOffset(390, 290)
 	modal.BackgroundColor3 = UITheme.Colors.PanelBody
 	modal.Visible = false
 	modal.Parent = toolGui
@@ -775,18 +810,52 @@ local function buildOrBindHUD()
 	local mTitle = Instance.new("TextLabel")
 	mTitle.Name = "Title"
 	mTitle.BackgroundTransparency = 1
-	mTitle.Position = UDim2.fromOffset(14, 10)
-	mTitle.Size = UDim2.new(1, -60, 0, 26)
+	mTitle.Position = UDim2.fromOffset(14, 8)
+	mTitle.Size = UDim2.new(1, -60, 0, 22)
 	mTitle.Font = UITheme.Fonts.Display
 	mTitle.TextSize = 15
 	mTitle.TextXAlignment = Enum.TextXAlignment.Left
 	mTitle.TextColor3 = UITheme.Colors.GoldTrim
-	mTitle.Text = "VOYAGE FISH BAG"
+	mTitle.Text = "FISH INVENTORY (0)"
 	mTitle.Parent = modal
+
+	-- Modular Tab Bar (V2.2.3: VOYAGE active; V2.4 adds STORAGE & RODS)
+	local tabBar = Instance.new("Frame")
+	tabBar.Name = "TabBar"
+	tabBar.BackgroundTransparency = 1
+	tabBar.Position = UDim2.fromOffset(12, 32)
+	tabBar.Size = UDim2.new(1, -24, 0, 24)
+	tabBar.Parent = modal
+	local tabLayout = Instance.new("UIListLayout", tabBar)
+	tabLayout.FillDirection = Enum.FillDirection.Horizontal
+	tabLayout.Padding = UDim.new(0, 6)
+	local voyageTab = Instance.new("TextButton")
+	voyageTab.Name = "Tab_VOYAGE"
+	voyageTab.Size = UDim2.fromOffset(88, 22)
+	voyageTab.BackgroundColor3 = UITheme.Colors.GlossGreenBot
+	voyageTab.Font = UITheme.Fonts.Display
+	voyageTab.TextSize = 12
+	voyageTab.TextColor3 = Color3.new(1, 1, 1)
+	voyageTab.Text = "VOYAGE"
+	voyageTab.Parent = tabBar
+	Instance.new("UICorner", voyageTab).CornerRadius = UDim.new(0, 6)
+
+	local subHeader = Instance.new("TextLabel")
+	subHeader.Name = "SubHeader"
+	subHeader.BackgroundTransparency = 1
+	subHeader.Position = UDim2.fromOffset(14, 58)
+	subHeader.Size = UDim2.new(1, -28, 0, 18)
+	subHeader.Font = UITheme.Fonts.Body
+	subHeader.TextSize = 11
+	subHeader.TextXAlignment = Enum.TextXAlignment.Left
+	subHeader.TextColor3 = Color3.fromRGB(255, 198, 72)
+	subHeader.Text = "UNSECURED — DOCK TO KEEP (Est. +0 Coins)"
+	subHeader.Parent = modal
+
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.AnchorPoint = Vector2.new(1, 0)
 	closeBtn.Position = UDim2.new(1, -10, 0, 8)
-	closeBtn.Size = UDim2.fromOffset(30, 28)
+	closeBtn.Size = UDim2.fromOffset(30, 26)
 	closeBtn.BackgroundColor3 = UITheme.Colors.GlossRedBot
 	closeBtn.Font = UITheme.Fonts.Display
 	closeBtn.TextSize = 14
@@ -800,8 +869,8 @@ local function buildOrBindHUD()
 	local list = Instance.new("ScrollingFrame")
 	list.Name = "List"
 	list.BackgroundTransparency = 1
-	list.Position = UDim2.fromOffset(10, 44)
-	list.Size = UDim2.new(1, -20, 1, -54)
+	list.Position = UDim2.fromOffset(10, 80)
+	list.Size = UDim2.new(1, -20, 1, -88)
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.ScrollBarThickness = 6
 	list.Parent = modal
@@ -809,45 +878,34 @@ local function buildOrBindHUD()
 	ll.Padding = UDim.new(0, 6)
 	bagModal = modal
 
-	task.spawn(function()
-		local routeGui = playerGui:WaitForChild("VS02_RouteHUD", 15) :: ScreenGui?
-		if not routeGui then
-			return
-		end
-		local card = routeGui:FindFirstChild("Card")
-		if not card then
-			return
-		end
-		local badge = Instance.new("TextButton")
-		badge.Name = "FishBagBadge"
-		badge.Size = UDim2.new(0, 210, 0, 30)
-		badge.Position = UDim2.new(0, 14, 0, 154)
-		badge.BackgroundColor3 = UITheme.Colors.PanelBody
-		badge.BackgroundTransparency = 0.12
-		badge.Font = UITheme.Fonts.Body
-		badge.TextSize = 12
-		badge.TextColor3 = Color3.fromRGB(255, 198, 72)
-		badge.Text = "FISH BAG 0/15 (UNSECURED)"
-		badge.Parent = routeGui
-		Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 8)
-		local bStroke = Instance.new("UIStroke", badge)
-		bStroke.Color = Color3.fromRGB(255, 198, 72)
-		bStroke.Thickness = 1.5
-		badge.MouseButton1Click:Connect(function()
-			if bagModal then
-				refreshBagModal()
-				bagModal.Visible = not bagModal.Visible
-			end
-		end)
-		local function updateBadge()
-			local count = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or 0
-			local cap = tonumber(localPlayer:GetAttribute("STS_VoyageFishCap")) or 15
-			badge.Text = string.format("FISH BAG %d/%d (UNSECURED)", count, cap)
-		end
-		updateBadge()
-		localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(updateBadge)
-		localPlayer:GetAttributeChangedSignal("STS_VoyageFishCap"):Connect(updateBadge)
+	local sBtn = Instance.new("TextButton")
+	sBtn.Name = "StoreHeldFishButton"
+	sBtn.AnchorPoint = Vector2.new(0.5, 1)
+	sBtn.Position = UDim2.new(0.5, 0, 1, -72)
+	sBtn.Size = UDim2.fromOffset(110, 34)
+	sBtn.BackgroundColor3 = UITheme.Colors.GlossOrangeBot
+	sBtn.Font = UITheme.Fonts.Display
+	sBtn.TextSize = 14
+	sBtn.TextColor3 = Color3.new(1, 1, 1)
+	sBtn.Text = "SIMPAN"
+	sBtn.Visible = localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish"
+	sBtn.Parent = toolGui
+	Instance.new("UICorner", sBtn).CornerRadius = UDim.new(0, 10)
+	local sStroke = Instance.new("UIStroke", sBtn)
+	sStroke.Color = UITheme.Colors.OutlineBlack
+	sStroke.Thickness = 2.5
+	sBtn.MouseButton1Click:Connect(function()
+		actionRemote:FireServer("StoreFish")
 	end)
+	storeFishBtn = sBtn
+
+	localPlayer:GetAttributeChangedSignal("STS_FishDrawerToggle"):Connect(function()
+		if bagModal then
+			refreshBagModal()
+			bagModal.Visible = not bagModal.Visible
+		end
+	end)
+	Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshBagModal)
 end
 
 buildOrBindHUD()
@@ -919,6 +977,21 @@ UserInputService.TouchEnded:Connect(function(touch)
 end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if not processed and localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish" then
+		if input.KeyCode == Enum.KeyCode.One then
+			slotRemote:FireServer("Tool")
+			return
+		elseif input.KeyCode == Enum.KeyCode.Two then
+			slotRemote:FireServer("Weapon")
+			return
+		elseif input.KeyCode == Enum.KeyCode.Three then
+			slotRemote:FireServer("Rod")
+			return
+		elseif input.KeyCode == Enum.KeyCode.E then
+			actionRemote:FireServer("StoreFish")
+			return
+		end
+	end
 	if input.KeyCode == Enum.KeyCode.Three and not processed then
 		local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
 		slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
@@ -958,18 +1031,26 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 	end
 end)
 
+local _wasRodSlot = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
 localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function()
-	local isRod = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
+	local slot = localPlayer:GetAttribute("VS06_ActiveSlot")
+	local isRod = slot == "Rod"
+	if storeFishBtn then
+		storeFishBtn.Visible = slot == "Fish"
+	end
 	if rodSlotStroke then
 		rodSlotStroke.Color = if isRod then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
 		rodSlotStroke.Thickness = if isRod then 4 else 3
 	end
 	if not isRod then
 		charging, holding, pressedDown = false, false, false
-		actionRemote:FireServer("Cancel")
+		if _wasRodSlot then
+			actionRemote:FireServer("Cancel")
+		end
 	else
 		stopDefaultToolNone(localPlayer.Character)
 	end
+	_wasRodSlot = isRod
 end)
 
 localPlayer:GetAttributeChangedSignal("VS06_Bracing"):Connect(function()
@@ -1095,7 +1176,6 @@ bagSyncRemote.OnClientEvent:Connect(function(payload: any)
 		return
 	end
 	_voyageBag = if type(payload.Bag) == "table" then payload.Bag else {}
-	_bagCap = tonumber(payload.Cap) or 15
 	refreshBagModal()
 end)
 
@@ -1199,30 +1279,6 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 				trawlToast.Visible = false
 			end
 		end)
-	elseif action == "TrawlUpgraded" and trawlToast then
-		_trawlToastToken += 1
-		local tok = _trawlToastToken
-		local rarity = tostring(payload.Rarity or "Common")
-		trawlToast.TextColor3 = UITheme.Colors.GoldTrim
-		trawlToast.Text = string.format("TRAWL UPGRADED: +%s (replaced %s)", tostring(payload.DisplayName or "Fish"), tostring(payload.ReplacedName or "Fish"))
-		trawlToast.Visible = true
-		triggerTrawlVisualBurst(rarity)
-		task.delay(3.5, function()
-			if _trawlToastToken == tok and trawlToast then
-				trawlToast.Visible = false
-			end
-		end)
-	elseif action == "TrawlBagFull" and trawlToast then
-		_trawlToastToken += 1
-		local tok = _trawlToastToken
-		trawlToast.TextColor3 = Color3.fromRGB(255, 198, 72)
-		trawlToast.Text = "TRAWL: BAG FULL (kept better fish)"
-		trawlToast.Visible = true
-		task.delay(3.2, function()
-			if _trawlToastToken == tok and trawlToast then
-				trawlToast.Visible = false
-			end
-		end)
 	elseif action == "TrawlCrewAssist" and trawlToast then
 		_trawlToastToken += 1
 		local tok = _trawlToastToken
@@ -1238,11 +1294,6 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		charging, holding, pressedDown = false, false, false
 		if type(payload.Reason) == "string" then
 			showLostMsg(payload.Reason)
-		end
-	elseif action == "BagFull" and payload.Player == nil then
-		if bagModal then
-			refreshBagModal()
-			bagModal.Visible = true
 		end
 	elseif action == "SecretAnnounce" and secretBanner then
 		secretBanner.Text = string.format("SECRET CATCH! %s reeled in %s (%.1f kg)!", tostring(payload.PlayerName or "Angler"), tostring(payload.SpeciesName or "Leviathan"), tonumber(payload.WeightKg) or 0)

@@ -16,7 +16,9 @@ local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 
 local FISHING_SYNC_REMOTE_NAME = "STS_ProfileFishingSync"
-local MAX_FISH_INVENTORY = 110
+local MAX_FISH_STANDARD = 300
+local MAX_FISH_VIP = 600
+local MAX_FISH_HARD_SAFETY = 650
 
 export type CaughtFishRecord = {
 	Uid: string,
@@ -206,7 +208,7 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	if type(raw.FishInventory) == "table" then
 		local seenUid: { [string]: boolean } = {}
 		for _, item in ipairs(raw.FishInventory) do
-			if #d.FishInventory >= MAX_FISH_INVENTORY then
+			if #d.FishInventory >= MAX_FISH_HARD_SAFETY then
 				break
 			end
 			local rec = cloneFishRecord(item)
@@ -366,6 +368,7 @@ local function syncAttributes(player: Player, prof: PlayerProfile)
 	player:SetAttribute("STS_HighestSector", prof.Stats.HighestSector)
 	player:SetAttribute("STS_TotalFishCaught", prof.Stats.TotalFishCaught)
 	player:SetAttribute("STS_FishCount", #prof.FishInventory)
+	player:SetAttribute("STS_FishCap", if player:GetAttribute("GP_VIPCaptain") == true then MAX_FISH_VIP else MAX_FISH_STANDARD)
 	local okJson, json = pcall(function()
 		return HttpService:JSONEncode(prof.OwnedItems)
 	end)
@@ -534,6 +537,18 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 	return loaded
 end
 
+function DataStoreProfileService.GetFishInventoryCap(player: Player): number
+	if player:GetAttribute("GP_VIPCaptain") == true then
+		return MAX_FISH_VIP
+	end
+	return MAX_FISH_STANDARD
+end
+
+function DataStoreProfileService.IsFishInventoryOverflow(player: Player): boolean
+	local prof = DataStoreProfileService.GetProfile(player)
+	return #prof.FishInventory > DataStoreProfileService.GetFishInventoryCap(player)
+end
+
 function DataStoreProfileService.GetProfile(player: Player): PlayerProfile
 	return _profiles[player.UserId] or DataStoreProfileService.LoadProfile(player)
 end
@@ -641,7 +656,7 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 			if rec then
 				if existingUids[rec.Uid] then
 					skippedDupeCount += 1
-				elseif #prof.FishInventory < MAX_FISH_INVENTORY then
+				elseif #prof.FishInventory < MAX_FISH_HARD_SAFETY then
 					existingUids[rec.Uid] = true
 					table.insert(prof.FishInventory, rec)
 					bankedCount += 1

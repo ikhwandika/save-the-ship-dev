@@ -50,8 +50,61 @@ FishingConfig.Sounds = {
 }
 
 FishingConfig.Flow = {
-	ReelMode = "Bar",
+	ReelMode = "Tap",
 	Shake = false,
+}
+
+FishingConfig.Tap = {
+	Start = 0.15,
+	Clicks = {
+		Common = 5,
+		Uncommon = 7,
+		Rare = 9,
+		Epic = 12,
+		Legendary = 16,
+		Mythic = 20,
+		Secret = 24,
+	} :: { [string]: number },
+	Drain = 0.03,
+	MaxPerSecond = 14,
+	SafeUpTo = "Uncommon",
+}
+
+FishingConfig.Sea = {
+	Enabled = false,
+	Float = {
+		Follow = 14,
+		Bob = 0.35,
+		Dunk = 5,
+		Lean = 0.8,
+	},
+	Fish = {
+		Ride = false,
+		Lean = 1,
+	},
+}
+
+FishingConfig.Puff = {
+	Enabled = true,
+	SlimTime = 2.6,
+	FullTime = 2.2,
+	FirstPuff = 0.4,
+	Range = 120,
+}
+
+FishingConfig.UI = {
+	Dim = 0.55,
+	Blur = 10,
+	CastBehind = false,
+	Motion = {
+		Fold = true,
+		Open = 0.3,
+		Close = 0.18,
+		Speed = 1,
+		Grow = 1.05,
+		TabGrow = 1.09,
+		Brackets = true,
+	},
 }
 
 FishingConfig.Rod = {
@@ -92,6 +145,7 @@ FishingConfig.Cast = {
 	Gravity = 80,
 	Cooldown = 0.4,
 	DryReturn = 0.9,
+	FingerSlip = 0.08,
 	Ratings = {
 		{ Name = "Perfect!", Min = 0.92, Luck = 1.5, Color = Color3.fromRGB(120, 238, 150) },
 		{ Name = "Great!", Min = 0.72, Luck = 1.2, Color = Color3.fromRGB(235, 250, 240) },
@@ -157,7 +211,9 @@ FishingConfig.Catch = {
 	Back = 0.55,
 	HoldUp = true,
 	HoldTime = 0.3,
+	Sign = true,
 	SignTime = 2.8,
+	SignMotion = true,
 	ChatFrom = "Epic",
 	ServerWideFrom = "Secret",
 }

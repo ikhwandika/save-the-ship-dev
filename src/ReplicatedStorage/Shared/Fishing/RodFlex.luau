@@ -107,6 +107,10 @@ function Flex.spin(f: State, roll: number, wave: number?)
 	f.waveVel += wave or 0
 end
 
+function Flex.pull(f: State, degrees: number): number
+	return f.len * math.rad(degrees) / math.max(f.c.Gain, 0.01)
+end
+
 function Flex.step(f: State, handle: BasePart, bones: { Bone }, weights: { number }, pull: Vector3, dt: number)
 	local c = f.c
 	local cf = handle.CFrame

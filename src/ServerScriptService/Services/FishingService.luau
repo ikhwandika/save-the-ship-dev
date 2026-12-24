@@ -5,6 +5,7 @@
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 
@@ -20,6 +21,7 @@ local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
+local Arc = require(FishingShared:WaitForChild("Arc"))
 local Bar = require(FishingShared:WaitForChild("Bar"))
 local FishingConfig = require(FishingShared:WaitForChild("FishingConfig"))
 local ShipFrame = require(FishingShared:WaitForChild("ShipFrame"))
@@ -30,7 +32,7 @@ local FishingService = {}
 
 type ActiveCast = {
 	Token: number,
-	Phase: "Cast" | "Wait" | "Bite" | "Reel",
+	Phase: "Charge" | "Cast" | "Wait" | "Bite" | "Reel",
 	Power: number,
 	LandLocal: Vector3,
 	InHotspot: boolean,
@@ -44,6 +46,12 @@ type ActiveCast = {
 	ValueCoins: number?,
 	ReelStartedAt: number,
 	BiteWaitSec: number,
+	Progress: number,
+	PerTap: number,
+	FishSpeed: number,
+	FishRarity: string?,
+	PendingRecord: DataStoreProfileService.CaughtFishRecord?,
+	TapTimes: { number },
 }
 
 type PlayerFishingState = {
@@ -176,7 +184,10 @@ function FishingService.EquipRodTool(player: Player)
 	tool:SetAttribute("BobberName", rodDef.Bobber or "VantaFloat")
 	tool:SetAttribute("BobberSpin", rodDef.BobberSpin or 0)
 	tool:SetAttribute("Phase", "Idle")
-	tool:SetAttribute("Mode", "Bar")
+	tool:SetAttribute("Mode", "Tap")
+	tool:SetAttribute("Progress", 0)
+	tool:SetAttribute("PerTap", 0.2)
+	tool:SetAttribute("LandOk", false)
 
 	local function boneLocal(handlePart: BasePart, boneName: string): CFrame?
 		local bone = handlePart:FindFirstChild(boneName, true)
@@ -245,6 +256,9 @@ function FishingService.ForceCancel(player: Player)
 	st.Active = nil
 	if st.EquippedTool then
 		st.EquippedTool:SetAttribute("Phase", "Idle")
+		st.EquippedTool:SetAttribute("Progress", 0)
+		st.EquippedTool:SetAttribute("LandOk", false)
+		st.EquippedTool:SetAttribute("BiteRarity", nil)
 	end
 	if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
 		clearToolFromPlayer(player, st)
@@ -473,6 +487,12 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	local waitMax = FishingConfig.Bite.WaitMax * (1 - rodDef.LureSpeed)
 	local biteWait = _rng:NextNumber(math.max(1.0, waitMin), math.max(1.5, waitMax))
 
+	local castOriginLocal = Vector3.new(charLocal.X, charLocal.Y + 1.5, charLocal.Z)
+	local castVelLocal = Arc.launchAt(castOriginLocal, landLocal, FishingConfig.Cast)
+	local g = FishingConfig.Cast.Gravity
+	local disc = castVelLocal.Y * castVelLocal.Y - 2 * g * (landLocal.Y - castOriginLocal.Y)
+	local landT = math.clamp(if disc > 0 then (castVelLocal.Y + math.sqrt(disc)) / g else 0.45, 0.25, 1.4)
+
 	st.Active = {
 		Token = myToken,
 		Phase = "Cast",
@@ -484,11 +504,22 @@ local function handleCast(player: Player, power: any, landWorld: any)
 		ReelSpeed = rodDef.ReelSpeed,
 		ReelStartedAt = 0,
 		BiteWaitSec = biteWait,
+		Progress = 0,
+		PerTap = 0.2,
+		FishSpeed = 1.0,
+		TapTimes = {},
 	}
 
 	if st.EquippedTool then
-		st.EquippedTool:SetAttribute("Phase", "Wait")
+		st.EquippedTool:SetAttribute("Phase", "Cast")
 		st.EquippedTool:SetAttribute("LandLocal", landLocal)
+		st.EquippedTool:SetAttribute("LandOk", true)
+		st.EquippedTool:SetAttribute("CastT0", workspace:GetServerTimeNow())
+		st.EquippedTool:SetAttribute("LandT", landT)
+		st.EquippedTool:SetAttribute("CastOriginLocal", castOriginLocal)
+		st.EquippedTool:SetAttribute("CastVelLocal", castVelLocal)
+		st.EquippedTool:SetAttribute("Progress", 0)
+		st.EquippedTool:SetAttribute("BiteRarity", nil)
 	end
 
 	if _fxRemote then
@@ -501,7 +532,19 @@ local function handleCast(player: Player, power: any, landWorld: any)
 		})
 	end
 
-	task.delay(0.45 + biteWait, function()
+	task.delay(landT, function()
+		if not player.Parent or st.SessionToken ~= myToken or not st.Active then
+			return
+		end
+		if st.Active.Phase == "Cast" then
+			st.Active.Phase = "Wait"
+			if st.EquippedTool then
+				st.EquippedTool:SetAttribute("Phase", "Wait")
+			end
+		end
+	end)
+
+	task.delay(landT + biteWait, function()
 		if not player.Parent or st.SessionToken ~= myToken or not st.Active then
 			return
 		end
@@ -510,8 +553,31 @@ local function handleCast(player: Player, power: any, landWorld: any)
 			return
 		end
 		local fishDef = rollFishSpecies(player, rodDef, castLuck, hotspotLuck)
+		local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
+		local clicksNeeded = math.max(3, math.ceil(FishingConfig.GetClicks(fishDef.Rarity) / math.max(rodDef.ReelSpeed, 0.5)))
+		local perTap = (1 - FishingConfig.Tap.Start) / clicksNeeded
+
 		local active = st.Active :: ActiveCast
+		active.Phase = "Bite"
 		active.SpeciesId = fishDef.Id
+		active.FishSpeed = fishDef.Speed
+		active.FishRarity = fishDef.Rarity
+		active.PerTap = perTap
+		active.PendingRecord = record
+		active.Progress = FishingConfig.Tap.Start
+		active.TapTimes = {}
+
+		local rarityOrder = FishCatalog.RarityOrder[fishDef.Rarity] or 1
+		if st.EquippedTool then
+			st.EquippedTool:SetAttribute("Phase", "Bite")
+			st.EquippedTool:SetAttribute("Fish", fishDef.Id)
+			st.EquippedTool:SetAttribute("FishWeight", record.WeightKg)
+			st.EquippedTool:SetAttribute("FishSpeed", fishDef.Speed)
+			st.EquippedTool:SetAttribute("FishRarity", fishDef.Rarity)
+			st.EquippedTool:SetAttribute("ReelSpeed", rodDef.ReelSpeed)
+			st.EquippedTool:SetAttribute("PerTap", perTap)
+			st.EquippedTool:SetAttribute("BiteRarity", if rarityOrder >= 5 then fishDef.Rarity else nil)
+		end
 
 		if _fxRemote then
 			_fxRemote:FireAllClients({
@@ -536,10 +602,7 @@ local function handleCast(player: Player, power: any, landWorld: any)
 
 			if st.EquippedTool then
 				st.EquippedTool:SetAttribute("Phase", "Reel")
-				st.EquippedTool:SetAttribute("Fish", fishDef.Id)
-				st.EquippedTool:SetAttribute("FishSpeed", fishDef.Speed)
-				st.EquippedTool:SetAttribute("FishRarity", fishDef.Rarity)
-				st.EquippedTool:SetAttribute("ReelSpeed", rodDef.ReelSpeed)
+				st.EquippedTool:SetAttribute("Progress", active.Progress)
 			end
 
 			if _fxRemote then
@@ -605,6 +668,9 @@ local function handleReelDone(player: Player, telemetry: any)
 	st.Active = nil
 	if st.EquippedTool then
 		st.EquippedTool:SetAttribute("Phase", "Idle")
+		st.EquippedTool:SetAttribute("Progress", 0)
+		st.EquippedTool:SetAttribute("LandOk", false)
+		st.EquippedTool:SetAttribute("BiteRarity", nil)
 	end
 
 	local added = addToVoyageBag(player, st, record)
@@ -841,11 +907,89 @@ function FishingService.Init(remotesFolder: Folder)
 		if type(action) ~= "string" then
 			return
 		end
-		if action == "Cast" then
+		if action == "Charge" then
+			local st = _states[player]
+			if st and not st.Active and player:GetAttribute("VS06_ActiveSlot") == "Rod" and not isPlayerBusyOrBlocked(player) then
+				if st.EquippedTool then
+					st.EquippedTool:SetAttribute("Phase", "Charge")
+					st.EquippedTool:SetAttribute("ChargeT0", workspace:GetServerTimeNow())
+				end
+			end
+		elseif action == "Cast" then
 			handleCast(player, arg1, arg2)
+		elseif action == "Tap" then
+			local st = _states[player]
+			if not st or not st.Active or st.Active.Phase ~= "Reel" then
+				return
+			end
+			local active = st.Active
+			local now = os.clock()
+			local pruned: { number } = {}
+			for _, t in ipairs(active.TapTimes) do
+				if now - t < 1.0 then
+					table.insert(pruned, t)
+				end
+			end
+			active.TapTimes = pruned
+			if #active.TapTimes >= FishingConfig.Tap.MaxPerSecond then
+				return
+			end
+			table.insert(active.TapTimes, now)
+			active.Progress = math.clamp(active.Progress + active.PerTap, 0, 1)
+			if st.EquippedTool then
+				st.EquippedTool:SetAttribute("Progress", active.Progress)
+			end
+			if active.Progress >= 1.0 then
+				local fishDef = FishCatalog.Get(active.SpeciesId)
+				local record = active.PendingRecord
+				if fishDef and record then
+					local prof = DataStoreProfileService.GetProfile(player)
+					local isNew = prof.FishBestiary[fishDef.Id] == nil
+					local oddsNum = math.max(2, math.floor(100 / math.max(fishDef.Chance, 0.05)))
+					st.LastCatchAt = now
+					st.Active = nil
+					if st.EquippedTool then
+						st.EquippedTool:SetAttribute("Phase", "Idle")
+						st.EquippedTool:SetAttribute("Progress", 0)
+						st.EquippedTool:SetAttribute("BiteRarity", nil)
+					end
+					local added = addToVoyageBag(player, st, record)
+					if _fxRemote then
+						_fxRemote:FireAllClients({
+							Action = "Caught",
+							Player = player,
+							Record = record,
+							SpeciesId = fishDef.Id,
+							Rarity = fishDef.Rarity,
+							Fish = {
+								Name = fishDef.DisplayName,
+								Id = fishDef.Id,
+								Rarity = fishDef.Rarity,
+								Weight = record.WeightKg,
+								Value = record.ValueCoins,
+								New = isNew,
+								Odds = oddsNum,
+							},
+							LandLocal = active.LandLocal,
+							AddedToBag = added,
+						})
+						if FishingConfig.ShouldAnnounceServerWide(fishDef.Rarity) then
+							_fxRemote:FireAllClients({
+								Action = "SecretAnnounce",
+								PlayerName = player.DisplayName,
+								SpeciesName = fishDef.DisplayName,
+								WeightKg = record.WeightKg,
+								Rarity = fishDef.Rarity,
+							})
+						end
+					end
+				else
+					FishingService.ForceCancel(player)
+				end
+			end
 		elseif action == "ReelDone" then
 			handleReelDone(player, arg1)
-		elseif action == "Cancel" then
+		elseif action == "Cancel" or action == "Stop" then
 			FishingService.ForceCancel(player)
 		elseif action == "BagRelease" and type(arg1) == "string" then
 			local st = _states[player]
@@ -890,6 +1034,36 @@ function FishingService.Init(remotesFolder: Folder)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		FishingService.ForceCancel(player)
 		_states[player] = nil
+	end)
+
+	RunService.Heartbeat:Connect(function(dt: number)
+		for player, st in pairs(_states) do
+			local active = st.Active
+			if active and active.Phase == "Reel" then
+				active.Progress -= FishingConfig.Tap.Drain * active.FishSpeed * dt
+				local order = FishCatalog.RarityOrder[active.FishRarity :: any] or 1
+				if order <= 2 then
+					active.Progress = math.max(active.Progress, 0.05)
+				elseif active.Progress <= 0 then
+					st.Active = nil
+					if st.EquippedTool then
+						st.EquippedTool:SetAttribute("Phase", "Idle")
+						st.EquippedTool:SetAttribute("Progress", 0)
+						st.EquippedTool:SetAttribute("BiteRarity", nil)
+					end
+					if _fxRemote then
+						_fxRemote:FireAllClients({
+							Action = "Lost",
+							Player = player,
+						})
+					end
+					continue
+				end
+				if st.EquippedTool then
+					st.EquippedTool:SetAttribute("Progress", active.Progress)
+				end
+			end
+		end
 	end)
 end
 

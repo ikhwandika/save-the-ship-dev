@@ -362,6 +362,14 @@ function Hooked.giant(s: State): boolean
 	return s.giant ~= nil
 end
 
+function Hooked.jumping(s: State): boolean
+	return s.jt >= s.jWind and s.jt < s.jWind + s.jAir
+end
+
+function Hooked.quiet(s: State): boolean
+	return Hooked.jumping(s) or s.giant ~= nil
+end
+
 function Hooked.angler(s: State, at: Vector3)
 	if s.giant then
 		Monster.angler(s.giant, at)

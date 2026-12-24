@@ -1,7 +1,7 @@
 --!strict
--- V22FishingClient (V2.2): Gameplay-only Moving-Ship Fishing client.
--- Handles Slot [3] ("Rod"), CoreGui Backpack disable, toolnone stop, Mode "Bar" + 3D Fight/Hooked,
--- deltaShipHorizCF advection, Mobile CAST/REEL button (667x375 safe), & VoyageCatchBag Release UI.
+-- V22FishingClient (V2.2): Authentic VantaFishing Client (Mode "Tap" — Click Fast!) adapted for S.S. Mayday.
+-- Uses real Vanta modules (CastBar, CatchShow, CatchTag, FishPuff, PlainIdle, RodPose, RodFlex, Line, Bobber, Fight, Hooked, Monster)
+-- with ShipHorizCF + deltaShipHorizCF advection, Slot [3] ("Rod"), CoreGui Backpack disable, and VoyageCatchBag UI.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,16 +23,18 @@ local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local Arc = require(FishingShared:WaitForChild("Arc"))
-local Bar = require(FishingShared:WaitForChild("Bar"))
 local Bobber = require(FishingShared:WaitForChild("Bobber"))
 local CastBar = require(FishingShared:WaitForChild("CastBar"))
 local CastCamera = require(FishingShared:WaitForChild("CastCamera"))
 local CatchShow = require(FishingShared:WaitForChild("CatchShow"))
+local Device = require(FishingShared:WaitForChild("Device"))
 local Fight = require(FishingShared:WaitForChild("Fight"))
 local FishLook = require(FishingShared:WaitForChild("FishLook"))
 local FishingConfig = require(FishingShared:WaitForChild("FishingConfig"))
+local FishPuff = require(FishingShared:WaitForChild("FishPuff"))
 local Hooked = require(FishingShared:WaitForChild("Hooked"))
 local Line = require(FishingShared:WaitForChild("Line"))
+local PlainIdle = require(FishingShared:WaitForChild("PlainIdle"))
 local RodFlex = require(FishingShared:WaitForChild("RodFlex"))
 local RodPose = require(FishingShared:WaitForChild("RodPose"))
 local Sfx = require(FishingShared:WaitForChild("Sfx"))
@@ -57,53 +59,160 @@ end
 
 Sfx.start(fxFolder)
 WaterFx.start(fxFolder)
-CatchShow.start(fxFolder)
 CastCamera.start()
+CatchShow.start(fxFolder :: Folder)
+FishPuff.start()
 
-local fishingMeter = playerGui:FindFirstChild("FishingMeter") :: BillboardGui?
-local fishingVignette = playerGui:FindFirstChild("FishingVignette") :: ScreenGui?
-local fishingAlert = playerGui:FindFirstChild("FishingAlert") :: BillboardGui?
+type Rod = {
+	tool: Tool,
+	press: () -> (),
+	lift: () -> (),
+	handle: BasePart,
+	tip: Bone?,
+	bones: { Bone },
+	weights: { number },
+	bob: Bobber.State,
+	fight: Fight.State,
+	hook: Hooked.State,
+	line: Line.State,
+	linePts: { Bone },
+	linePos: { Vector3 },
+	lineOn: boolean,
+	castOff: Vector3,
+	bobPos: Vector3,
+	pose: RodPose.State,
+	flex: RodFlex.State,
+	pullDir: Vector3,
+	phase: string,
+	phaseAt: number,
+	nibbleAt: number,
+	nibbleNext: number,
+	spool: Bone?,
+	crank: Bone?,
+	spin: number,
+	spinVel: number,
+	lastProg: number,
+	splashed: boolean,
+	fxProg: number,
+	thrashAt: number,
+	reelAt: Vector3?,
+	reelDry: boolean,
+	buoyOn: boolean,
+	buoyY: number,
+	buoyV: number,
+	buoyN: Vector3,
+	conns: { RBXScriptConnection },
+}
 
--- Local minigame & visual state
-local _phase: "Idle" | "Charging" | "Wait" | "Reel" = "Idle"
-local _chargeAt = 0
-local _holding = false
-local _bar = Bar.new()
-local _activeSpeciesId: string? = nil
-local _activeFishSpeed = 1.0
-local _activeReelSpeed = 1.0
-local _landLocal = Vector3.new(0, 0, -24)
-local _castFlightStart = 0
-local _castFlightDur = 0
-local _castOriginLocal = Vector3.zero
-local _castVelLocal = Vector3.zero
-local _castLanded = false
-local _alertHideToken = 0
+local rods: { [Tool]: Rod } = {}
+local rng = Random.new()
+
+local charging, chargeAt = false, 0
+local holding = false
+local pressedDown = false
+local finger: InputObject? = nil
+local fingerAt: Vector2? = nil
+local fingerFrom: Vector2? = nil
+local tapCount = 0
+local tapBump = 0
+local tapsOut: { number } = {}
+local tapOwed = 0
+local TAP_LOST = 0.6
+local seenProg = 0
+
 local _prevShipHorizCF: CFrame? = nil
-local _prevShipYaw: number? = nil
-
-local _bob = Bobber.new(ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Fishing"), "VantaFloat", 0)
-local _line = Line.new(fxFolder, 4)
-local _fight = Fight.new()
-local _hook = Hooked.new()
-local _pose: RodPose.State? = nil
-local _poseTool: Tool? = nil
-local _tipBone: Bone? = nil
-local _spoolBone: Bone? = nil
-local _crankBone: Bone? = nil
-local _linePts: { Bone } = {}
-local _toolConns: { RBXScriptConnection } = {}
-local _spin = 0
-local beginPress: () -> ()
-local endPress: () -> ()
-local _thrashAt = 0
-local _nibbleAt = 0
-local _flex: RodFlex.State? = nil
-local _flexHandle: BasePart? = nil
-local _flexBones: { Bone } = {}
-local _flexWeights: { number } = {}
 local _voyageBag: { { Uid: string, SpeciesId: string, WeightKg: number, ValueCoins: number } } = {}
 local _bagCap = 15
+
+local function gui(name: string): Instance?
+	return playerGui:FindFirstChild(name)
+end
+
+local function overWater(pos: Vector3): boolean
+	local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
+	local lp = shipHorizCF:PointToObjectSpace(pos)
+	return not ShipFrame.IsInsideHull2D(lp, 4.0)
+end
+
+local function chainZ(bone: Bone): number
+	local cf = bone.CFrame
+	local p = bone.Parent
+	while p and p:IsA("Bone") do
+		cf = p.CFrame * cf
+		p = p.Parent
+	end
+	return -cf.Position.Z
+end
+
+local function blankBones(handle: BasePart): ({ Bone }, { number })
+	local list: { Bone } = {}
+	for _, d in ipairs(handle:GetDescendants()) do
+		local n = d:IsA("Bone") and tonumber(string.match(d.Name, "^Blank(%d+)$"))
+		if n then
+			list[n] = d :: Bone
+		end
+	end
+	local n = #list
+	local ws, sum = {}, 0
+	if n < 2 then
+		return list, ws
+	end
+	local zs = {}
+	for i, b in ipairs(list) do
+		zs[i] = chainZ(b)
+	end
+	local tip = zs[n] + (zs[n] - zs[n - 1])
+	for i = 1, n do
+		local z1 = if i < n then zs[i + 1] else tip
+		local mid = ((zs[i] + z1) / 2 - zs[1]) / (tip - zs[1])
+		ws[i] = (z1 - zs[i]) * mid ^ 1.6
+		sum += ws[i]
+	end
+	for i = 1, n do
+		ws[i] /= sum
+	end
+	return list, ws
+end
+
+local function aimPoint(): Vector3
+	local cam = Workspace.CurrentCamera
+	local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
+	local char = localPlayer.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local dir = -shipHorizCF.RightVector
+	if cam then
+		local look = cam.CFrame.LookVector
+		local dev = Device.now()
+		if dev == "Touch" and fingerAt then
+			look = cam:ScreenPointToRay(fingerAt.X, fingerAt.Y).Direction
+		elseif dev == "Mouse" and UserInputService.MouseBehavior == Enum.MouseBehavior.Default then
+			local m = UserInputService:GetMouseLocation()
+			look = cam:ViewportPointToRay(m.X, m.Y).Direction
+		end
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude > 0.05 then
+			dir = flat.Unit
+		end
+	elseif hrp then
+		local flat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+		if flat.Magnitude > 0.05 then
+			dir = flat.Unit
+		end
+	end
+	local origin = if hrp then hrp.Position else shipHorizCF.Position
+	local power = Arc.meter(os.clock() - chargeAt, FishingConfig.Cast.FillTime)
+	local dist = FishingConfig.Cast.MinDistance + (FishingConfig.Cast.MaxDistance - FishingConfig.Cast.MinDistance) * power
+	local candidateWorld = Vector3.new(origin.X + dir.X * dist, Water.seaLevel(), origin.Z + dir.Z * dist)
+	local lp = shipHorizCF:PointToObjectSpace(candidateWorld)
+	if ShipFrame.IsInsideHull2D(lp, 4.5) then
+		lp = ShipFrame.ClampOutsideHull2D(lp, 4.5)
+	end
+	return shipHorizCF:PointToWorldSpace(lp)
+end
+
+local function mine(r: Rod): boolean
+	return r.tool.Parent ~= nil and r.tool.Parent == localPlayer.Character
+end
 
 local function stopDefaultToolNone(char: Model?)
 	if not char then
@@ -123,158 +232,380 @@ local function stopDefaultToolNone(char: Model?)
 	end
 end
 
-local function findEquippedRodTool(): (Tool?, BasePart?)
-	local char = localPlayer.Character
-	if not char then
-		return nil, nil
+local function untrack(tool: Instance)
+	local r = rods[tool :: Tool]
+	if r then
+		rods[tool :: Tool] = nil
+		for _, c in ipairs(r.conns) do
+			c:Disconnect()
+		end
+		Bobber.destroy(r.bob)
+		Line.destroy(r.line)
+		Hooked.destroy(r.hook)
+		RodPose.release(r.pose)
+		PlainIdle.stop(tool :: Tool)
 	end
+end
+
+local function track(tool: Instance)
+	if not tool:IsA("Tool") or string.sub(tool.Name, 1, 11) ~= "FishingRod_" or rods[tool] then
+		return
+	end
+	local handle = tool:WaitForChild("Handle", 10)
+	if not handle or not handle:IsA("BasePart") or rods[tool] then
+		return
+	end
+	local tip = handle:FindFirstChild("TipRing", true)
+	local spool = handle:FindFirstChild("Spool", true)
+	local crank = handle:FindFirstChild("Crank", true)
+	local rodId = tostring(tool:GetAttribute("RodId") or localPlayer:GetAttribute("STS_EquippedRod") or "DriftwoodRod")
+	local rodDef = RodCatalog.Get(rodId)
+	local bobberName = tostring(tool:GetAttribute("BobberName") or rodDef.Bobber or "VantaFloat")
+	local bobberSpin = tonumber(tool:GetAttribute("BobberSpin")) or rodDef.BobberSpin or 0
+	local bones, weights = blankBones(handle)
+	local linePts: { Bone } = {}
+	for _, name in ipairs({ "LineOut", "Guide1", "Guide2", "Guide3", "Guide4", "Guide5", "Guide6", "Guide7", "Guide8" }) do
+		local b = handle:FindFirstChild(name, true)
+		if b and b:IsA("Bone") then
+			table.insert(linePts, b)
+		end
+	end
+
+	local r: Rod = {
+		tool = tool,
+		handle = handle,
+		tip = if tip and tip:IsA("Bone") then tip else nil,
+		bones = bones,
+		weights = weights,
+		bob = Bobber.new(FishLook.getAssetsFolder(), bobberName, bobberSpin),
+		fight = Fight.new(),
+		hook = Hooked.new(),
+		line = Line.new(fxFolder, #linePts),
+		linePts = linePts,
+		linePos = table.create(#linePts, Vector3.zero),
+		lineOn = true,
+		castOff = Vector3.new(0, -1.4, 0),
+		bobPos = handle.Position,
+		pose = RodPose.new(tool, rodDef),
+		flex = RodFlex.new(handle, bones, rodDef.Flex),
+		pullDir = Vector3.new(0, -1, 0),
+		phase = "Idle",
+		phaseAt = os.clock(),
+		nibbleAt = -1,
+		nibbleNext = 0,
+		splashed = false,
+		fxProg = 0,
+		thrashAt = 0,
+		reelAt = nil,
+		reelDry = false,
+		buoyOn = false,
+		buoyY = 0,
+		buoyV = 0,
+		buoyN = Vector3.yAxis,
+		spool = if spool and spool:IsA("Bone") then spool else nil,
+		crank = if crank and crank:IsA("Bone") then crank else nil,
+		spin = 0,
+		spinVel = 0,
+		lastProg = 0,
+		press = function() end,
+		lift = function() end,
+		conns = {},
+	}
+	rods[tool] = r
+
+	function r.press()
+		if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
+			return
+		end
+		if localPlayer:GetAttribute("VS02_IsHelmsman") == true or localPlayer:GetAttribute("VS07_InLifeboat") == true then
+			return
+		end
+		if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+			return
+		end
+		local phase = tool:GetAttribute("Phase") or "Idle"
+		if phase == "Idle" then
+			local char = localPlayer.Character
+			if char and (CatchShow.flying(char) or Hooked.showing(r.hook)) then
+				return
+			end
+			charging, chargeAt = true, os.clock()
+			actionRemote:FireServer("Charge")
+		elseif phase == "Reel" then
+			table.insert(tapsOut, os.clock())
+			tapBump = #tapsOut * ((tool:GetAttribute("PerTap") :: number?) or 0.1)
+			tapCount += 1
+			Fight.click(r.fight)
+			Sfx.play("Reel")
+			Hooked.click(r.hook)
+			RodFlex.kick(r.flex, r.pullDir * 4)
+			Line.pluck(r.line, 0.45)
+			RodFlex.spin(r.flex, if tapCount % 2 == 0 then 1.2 else -1.2, 40)
+			RodPose.tug(r.pose, -70)
+			actionRemote:FireServer("Tap")
+		end
+	end
+
+	function r.lift()
+		holding = false
+		if charging then
+			charging = false
+			local power = Arc.meter(os.clock() - chargeAt, FishingConfig.Cast.FillTime)
+			CastBar.release(power)
+			CastCamera.cast(power >= FishingConfig.Cast.Ratings[1].Min)
+			RodPose.cast(r.pose)
+			local aim = aimPoint()
+			local char = localPlayer.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp then
+				local to = Vector3.new(aim.X - hrp.Position.X, 0, aim.Z - hrp.Position.Z)
+				if to.Magnitude > 1 then
+					hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + to)
+				end
+			end
+			actionRemote:FireServer("Cast", power, aim)
+		end
+	end
+
+	table.insert(r.conns, tool.Activated:Connect(function()
+		if Device.now() ~= "Touch" and not pressedDown then
+			pressedDown = true
+			r.press()
+		end
+	end))
+	table.insert(r.conns, tool.Deactivated:Connect(function()
+		if Device.now() ~= "Touch" then
+			pressedDown = false
+			r.lift()
+		end
+	end))
+	table.insert(r.conns, tool.Unequipped:Connect(function()
+		charging, holding, pressedDown = false, false, false
+		actionRemote:FireServer("Stop")
+	end))
+	table.insert(r.conns, tool.Destroying:Connect(function()
+		untrack(tool)
+	end))
+end
+
+local function watchCharacter(char: Model)
 	for _, ch in ipairs(char:GetChildren()) do
-		if ch:IsA("Tool") and string.sub(ch.Name, 1, 11) == "FishingRod_" then
-			local h = ch:FindFirstChild("Handle")
-			if h and h:IsA("BasePart") then
-				return ch, h
+		track(ch)
+	end
+	char.ChildAdded:Connect(track)
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+	if p.Character then
+		watchCharacter(p.Character)
+	end
+	p.CharacterAdded:Connect(watchCharacter)
+end
+Players.PlayerAdded:Connect(function(p)
+	p.CharacterAdded:Connect(watchCharacter)
+end)
+
+local function inHand(): Rod?
+	for _, r in pairs(rods) do
+		if mine(r) then
+			return r
+		end
+	end
+	return nil
+end
+
+local function onPhase(r: Rod, phase: string)
+	r.phase, r.phaseAt = phase, os.clock()
+	if phase == "Cast" then
+		RodPose.cast(r.pose)
+		Sfx.play("Cast", r.handle.Position)
+		RodFlex.spin(r.flex, if rng:NextNumber() < 0.5 then 5 else -5, 260)
+		r.splashed = false
+		local tip = if r.tip then r.tip.TransformedWorldCFrame.Position else r.handle.Position
+		r.castOff = r.bobPos - tip
+	elseif phase == "Wait" then
+		r.nibbleNext = r.phaseAt + rng:NextNumber(0.6, 1.3)
+	elseif phase == "Reel" then
+		r.lastProg = (r.tool:GetAttribute("Progress") :: number?) or 0
+		r.fxProg = r.lastProg
+		local name = r.tool:GetAttribute("Fish")
+		local kind = if typeof(name) == "string" then FishCatalog.Get(name) else nil
+		local fury = if kind then FishingConfig.GetFury(kind.Rarity) else 1.0
+		Fight.start(r.fight, (r.tool:GetAttribute("FishSpeed") :: number?) or 1, fury)
+	end
+	if phase == "Bite" then
+		RodFlex.kick(r.flex, r.pullDir * 9)
+		RodFlex.spin(r.flex, 4, 120)
+		Line.pluck(r.line, 1.2)
+		if mine(r) then
+			Sfx.play("Bite")
+		end
+		local landLocal = r.tool:GetAttribute("LandLocal")
+		if typeof(landLocal) == "Vector3" then
+			local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
+			WaterFx.bite(shipHorizCF:PointToWorldSpace(landLocal))
+		end
+	elseif phase == "Reel" and mine(r) then
+		tapBump, tapCount, tapOwed = 0, 0, 0
+		table.clear(tapsOut)
+		seenProg = (r.tool:GetAttribute("Progress") :: number?) or 0
+		holding = false
+	end
+end
+
+local function setVisible(ui: Instance?, name: string, on: boolean): Instance?
+	local g = ui and ui:FindFirstChild(name)
+	if g and g:IsA("GuiObject") then
+		g.Visible = on
+	end
+	return g
+end
+
+local function showLostMsg(text: string)
+	local ui = gui("FishingUI")
+	local msg = ui and ui:FindFirstChild("Lost") :: TextLabel?
+	if msg then
+		msg.Text = text
+		msg.Visible = true
+		task.delay(1.8, function()
+			if msg and msg.Text == text then
+				msg.Visible = false
 			end
-		end
-	end
-	return nil, nil
-end
-
-local function clearRodRig()
-	for _, c in ipairs(_toolConns) do
-		c:Disconnect()
-	end
-	table.clear(_toolConns)
-	if _pose then
-		RodPose.release(_pose)
-		_pose = nil
-	end
-	_poseTool = nil
-	_tipBone = nil
-	_spoolBone = nil
-	_crankBone = nil
-	table.clear(_linePts)
-end
-
-local function ensureFlexAndPoseForTool(tool: Tool, handle: BasePart)
-	if _poseTool ~= tool then
-		clearRodRig()
-		_poseTool = tool
-		table.insert(_toolConns, tool.Activated:Connect(function()
-			beginPress()
-		end))
-		table.insert(_toolConns, tool.Deactivated:Connect(function()
-			endPress()
-		end))
-		local profRodId = tostring(tool:GetAttribute("RodId") or localPlayer:GetAttribute("STS_EquippedRod") or "WoodRod")
-		local rodDef = RodCatalog.Get(profRodId)
-		_pose = RodPose.new(tool, rodDef)
-
-		local tip = handle:FindFirstChild("TipRing", true)
-		local spool = handle:FindFirstChild("Spool", true)
-		local crank = handle:FindFirstChild("Crank", true)
-		_tipBone = if tip and tip:IsA("Bone") then tip else nil
-		_spoolBone = if spool and spool:IsA("Bone") then spool else nil
-		_crankBone = if crank and crank:IsA("Bone") then crank else nil
-
-		table.clear(_linePts)
-		for _, name in ipairs({ "LineOut", "Guide1", "Guide2", "Guide3", "Guide4", "Guide5", "Guide6", "Guide7", "Guide8" }) do
-			local b = handle:FindFirstChild(name, true)
-			if b and b:IsA("Bone") then
-				table.insert(_linePts, b)
-			end
-		end
-		if #_linePts ~= #_line.rodAtts then
-			Line.destroy(_line)
-			_line = Line.new(fxFolder, #_linePts)
-		end
-	end
-
-	if _flexHandle == handle and _flex then
-		return
-	end
-	_flexHandle = handle
-	table.clear(_flexBones)
-	table.clear(_flexWeights)
-	for _, d in ipairs(handle:GetDescendants()) do
-		local n = d:IsA("Bone") and tonumber(string.match(d.Name, "^Blank(%d+)$"))
-		if n then
-			_flexBones[n] = d :: Bone
-		end
-	end
-	local n = #_flexBones
-	for i = 1, n do
-		_flexWeights[i] = i / math.max(1, n)
-	end
-	local profRodId = tostring(localPlayer:GetAttribute("STS_EquippedRod") or "WoodRod")
-	local rodDef = RodCatalog.Get(profRodId)
-	_flex = RodFlex.new(handle, _flexBones, rodDef.Flex)
-end
-
-local function hideFishingAlert()
-	_alertHideToken += 1
-	local alert = fishingAlert or (playerGui:FindFirstChild("FishingAlert") :: BillboardGui?)
-	if alert then
-		fishingAlert = alert
-		alert.Enabled = false
+		end)
 	end
 end
 
-local function showFishingAlert(rarity: string)
+local function drawUI(r: Rod?, dt: number)
+	local ui = gui("FishingUI")
+	local meter = gui("FishingMeter")
+	local alert = gui("FishingAlert")
+	local phase = if r then r.phase else "Idle"
 	local char = localPlayer.Character
-	local head = char and char:FindFirstChild("Head")
-	local alert = fishingAlert or (playerGui:FindFirstChild("FishingAlert") :: BillboardGui?)
-	if not alert or not head or not head:IsA("BasePart") then
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local head = char and char:FindFirstChild("Head") :: BasePart?
+	local dev = Device.now()
+
+	if meter and meter:IsA("BillboardGui") then
+		local reeling = r ~= nil and phase == "Reel"
+		if reeling and r then
+			local prog = (r.tool:GetAttribute("Progress") :: number?) or 0
+			local perTap = math.max((r.tool:GetAttribute("PerTap") :: number?) or 0.1, 0.001)
+			tapOwed += math.max(prog - seenProg, 0)
+			seenProg = prog
+			while #tapsOut > 0 and tapOwed >= perTap * 0.5 do
+				table.remove(tapsOut, 1)
+				tapOwed = math.max(tapOwed - perTap, 0)
+			end
+			local now = os.clock()
+			while #tapsOut > 0 and now - tapsOut[1] > TAP_LOST do
+				table.remove(tapsOut, 1)
+			end
+			if #tapsOut == 0 then
+				tapOwed = 0
+			end
+			tapBump = #tapsOut * perTap
+		end
+		local reel = if reeling and r then math.clamp(((r.tool:GetAttribute("Progress") :: number?) or 0) + tapBump, 0, 1) else nil
+		local held = if charging and r ~= nil then chargeAt else nil
+		local vg = gui("FishingVignette")
+		local hint, left = nil, nil
+		if reel and r then
+			hint = if dev == "Touch" then "Tap Fast!" elseif dev == "Pad" then "Mash R2!" else "Click Fast!"
+			local clicks = (1 - reel) / math.max((r.tool:GetAttribute("PerTap") :: number?) or 0.1, 0.001)
+			left = if clicks <= 0 then 0 else math.ceil(clicks + 0.02)
+		end
+		CastBar.draw(meter, hrp, dt, held, reel, if vg and vg:IsA("ScreenGui") then vg else nil, hint, left)
+		CastCamera.charge(if held then Arc.meter(os.clock() - held, FishingConfig.Cast.FillTime) else 0)
+	end
+
+	if alert and alert:IsA("BillboardGui") then
+		alert.Adornee = head
+		alert.Enabled = phase == "Bite"
+		local mark = alert:FindFirstChild("Mark") :: TextLabel?
+		if mark and r and phase == "Bite" then
+			local tease = r.tool:GetAttribute("BiteRarity") :: string?
+			local meta = if tease then (FishCatalog.RarityMeta :: any)[tease] else nil
+			mark.TextColor3 = if meta then meta.Color else FishingConfig.Colors.Alert
+		end
+	end
+
+	if not ui then
 		return
 	end
-	fishingAlert = alert
-	_alertHideToken += 1
-	local tok = _alertHideToken
-	alert.Adornee = head
-	local lbl = alert:FindFirstChildWhichIsA("TextLabel", true)
-	if lbl then
-		local order = FishCatalog.RarityOrder[rarity] or 1
-		local meta = FishCatalog.RarityMeta[rarity]
-		lbl.TextColor3 = if order >= 5 and meta then meta.Color else Color3.new(1, 1, 1)
+	local prompt = setVisible(ui, "Prompt", r ~= nil and phase == "Idle" and not Hooked.showing(r.hook)) :: TextLabel?
+	if prompt then
+		prompt.Text = if dev == "Touch" then "Hold To Cast" elseif dev == "Pad" then "Hold R2 To Cast" else "Hold Click To Cast"
 	end
-	alert.Enabled = true
-	task.delay(math.max(0.1, FishingConfig.Bite.Alert or 0.6), function()
-		if _alertHideToken == tok and fishingAlert then
-			fishingAlert.Enabled = false
-		end
-	end)
+	setVisible(ui, "Shake", false)
+	setVisible(ui, "Reel", false)
+	setVisible(ui, "Tap", false)
 end
 
-local function teardownFishingVisuals()
-	_phase = "Idle"
-	_holding = false
-	_castLanded = false
-	_activeSpeciesId = nil
-	hideFishingAlert()
-	CastCamera.reset()
-	Bobber.show(_bob, nil)
-	Line.show(_line, false)
-	Hooked.destroy(_hook)
-end
-
--- Compact VS05_ToolHUD + Slot [3] Rod Card + Mobile CAST/REEL button + Bar Minigame UI
+-- Compact VS05_ToolHUD Slot [3] Rod Card + Mobile CAST/TAP button + VoyageBag Release UI
 local toolGui = playerGui:WaitForChild("VS05_ToolHUD", 15) :: ScreenGui?
 local rodSlotBtn: TextButton? = nil
 local rodSlotStroke: UIStroke? = nil
 local mobileCastBtn: TextButton? = nil
 local mobileCastLbl: TextLabel? = nil
-local barFrame: Frame? = nil
-local barWhiteBox: Frame? = nil
-local barFishPip: Frame? = nil
-local barProgFill: Frame? = nil
 local secretBanner: TextLabel? = nil
 local bagModal: Frame? = nil
+
+local function refreshBagModal()
+	if not bagModal then
+		return
+	end
+	local list = bagModal:FindFirstChild("List") :: ScrollingFrame?
+	local title = bagModal:FindFirstChild("Title") :: TextLabel?
+	if title then
+		title.Text = string.format("VOYAGE FISH BAG (%d/%d UNSECURED)", #_voyageBag, _bagCap)
+	end
+	if not list then
+		return
+	end
+	for _, ch in ipairs(list:GetChildren()) do
+		if ch:IsA("Frame") then
+			ch:Destroy()
+		end
+	end
+	for idx, rec in ipairs(_voyageBag) do
+		local def = FishCatalog.Get(rec.SpeciesId)
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -8, 0, 40)
+		row.BackgroundColor3 = UITheme.Colors.TrackNavy
+		row.LayoutOrder = idx
+		row.Parent = list
+		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+		local lbl = Instance.new("TextLabel")
+		lbl.BackgroundTransparency = 1
+		lbl.Position = UDim2.fromOffset(10, 0)
+		lbl.Size = UDim2.new(1, -98, 1, 0)
+		lbl.Font = UITheme.Fonts.Body
+		lbl.TextSize = 14
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextColor3 = if def then (FishCatalog.RarityMeta[def.Rarity] :: any).Color else Color3.new(1, 1, 1)
+		lbl.Text = string.format("%s (%.1f kg) — %d c", if def then def.DisplayName else rec.SpeciesId, rec.WeightKg, rec.ValueCoins)
+		lbl.Parent = row
+		local relBtn = Instance.new("TextButton")
+		relBtn.AnchorPoint = Vector2.new(1, 0.5)
+		relBtn.Position = UDim2.new(1, -8, 0.5, 0)
+		relBtn.Size = UDim2.fromOffset(78, 28)
+		relBtn.BackgroundColor3 = UITheme.Colors.GlossRedBot
+		relBtn.Font = UITheme.Fonts.Display
+		relBtn.TextSize = 13
+		relBtn.TextColor3 = Color3.new(1, 1, 1)
+		relBtn.Text = "RELEASE"
+		relBtn.Parent = row
+		Instance.new("UICorner", relBtn).CornerRadius = UDim.new(0, 6)
+		relBtn.MouseButton1Click:Connect(function()
+			actionRemote:FireServer("BagRelease", rec.Uid)
+		end)
+	end
+end
 
 local function buildOrBindHUD()
 	if not toolGui then
 		return
 	end
-
-	-- Clean 3-slot centered hotbar layout (667x375 safe, 0 overlap)
 	local activeBar = toolGui:FindFirstChild("ActiveToolBar")
 	local slot2Card = toolGui:FindFirstChild("WeaponSlotCard")
 	if activeBar and activeBar:IsA("GuiObject") then
@@ -286,7 +617,6 @@ local function buildOrBindHUD()
 		slot2Card.Position = UDim2.new(0.5, 25, 1, -10)
 	end
 
-	-- Slot [3] Rod Card next to Slot [2]
 	local existingRod = toolGui:FindFirstChild("RodSlotCard")
 	if existingRod and existingRod:IsA("TextButton") then
 		rodSlotBtn = existingRod
@@ -294,357 +624,249 @@ local function buildOrBindHUD()
 		local btn = Instance.new("TextButton")
 		btn.Name = "RodSlotCard"
 		btn.AnchorPoint = Vector2.new(0.5, 1)
-		btn.Position = UDim2.new(0.5, 161, 1, -10)
-		btn.Size = UDim2.fromOffset(120, 54)
-		btn.BackgroundColor3 = Color3.fromRGB(26, 44, 72)
+		btn.Position = UDim2.new(0.5, 170, 1, -10)
+		btn.Size = UDim2.fromOffset(136, 54)
+		btn.BackgroundColor3 = UITheme.Colors.PanelBody
 		btn.Text = ""
 		btn.AutoButtonColor = false
 		btn.Parent = toolGui
-
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 12)
-		corner.Parent = btn
-
-		local st = Instance.new("UIStroke")
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 12)
+		local st = Instance.new("UIStroke", btn)
 		st.Color = UITheme.Colors.OutlineBlack
 		st.Thickness = 3
-		st.Parent = btn
-
+		rodSlotStroke = st
 		local keyLbl = Instance.new("TextLabel")
-		keyLbl.Size = UDim2.fromOffset(20, 18)
-		keyLbl.Position = UDim2.fromOffset(6, 4)
+		keyLbl.Name = "KeyBadge"
 		keyLbl.BackgroundTransparency = 1
-		keyLbl.Font = Enum.Font.FredokaOne
+		keyLbl.Position = UDim2.fromOffset(8, 4)
+		keyLbl.Size = UDim2.fromOffset(24, 16)
+		keyLbl.Font = UITheme.Fonts.Body
+		keyLbl.TextSize = 11
+		keyLbl.TextColor3 = UITheme.Colors.GoldTrim
 		keyLbl.Text = "[3]"
-		keyLbl.TextSize = 13
-		keyLbl.TextColor3 = Color3.fromRGB(255, 224, 96)
+		keyLbl.TextXAlignment = Enum.TextXAlignment.Left
 		keyLbl.Parent = btn
-
-		local title = Instance.new("TextLabel")
-		title.Name = "RodTitle"
-		title.Size = UDim2.new(1, -12, 0, 22)
-		title.Position = UDim2.fromOffset(6, 20)
-		title.BackgroundTransparency = 1
-		title.Font = Enum.Font.FredokaOne
-		title.Text = "ROD"
-		title.TextSize = 15
-		title.TextColor3 = Color3.new(1, 1, 1)
-		title.TextTruncate = Enum.TextTruncate.AtEnd
-		title.Parent = btn
-
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Name = "SlotName"
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Position = UDim2.fromOffset(8, 18)
+		nameLbl.Size = UDim2.new(1, -16, 0, 28)
+		nameLbl.Font = UITheme.Fonts.Display
+		nameLbl.TextSize = 14
+		nameLbl.TextColor3 = UITheme.Colors.White
+		nameLbl.Text = "ROD"
+		nameLbl.Parent = btn
 		rodSlotBtn = btn
 	end
 	if rodSlotBtn then
-		rodSlotStroke = rodSlotBtn:FindFirstChildOfClass("UIStroke")
-		rodSlotBtn.Activated:Connect(function()
+		rodSlotBtn.MouseButton1Click:Connect(function()
 			local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
 			slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
 		end)
 	end
 
-	-- Dedicated Mobile CAST / REEL Button (bottom-right, consistent with Btn_Fire)
-	local mob = toolGui:FindFirstChild("Btn_FishCastReel")
-	if mob and mob:IsA("TextButton") then
-		mobileCastBtn = mob
+	local existingCast = toolGui:FindFirstChild("MobileCastButton")
+	if existingCast and existingCast:IsA("TextButton") then
+		mobileCastBtn = existingCast
+		mobileCastLbl = existingCast:FindFirstChild("Label") :: TextLabel?
 	else
-		local btn = Instance.new("TextButton")
-		btn.Name = "Btn_FishCastReel"
-		btn.AnchorPoint = Vector2.new(1, 1)
-		btn.Size = UDim2.fromOffset(88, 88)
-		btn.Position = UDim2.new(1, -118, 1, -30)
-		btn.BackgroundColor3 = Color3.fromRGB(36, 152, 235)
-		btn.Text = ""
-		btn.Visible = false
-		btn.Parent = toolGui
-
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(0.5, 0)
-		c.Parent = btn
-
-		local st = Instance.new("UIStroke")
-		st.Color = UITheme.Colors.OutlineBlack
-		st.Thickness = 4
-		st.Parent = btn
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Name = "Label"
-		lbl.Size = UDim2.fromScale(0.9, 0.9)
-		lbl.Position = UDim2.fromScale(0.5, 0.5)
-		lbl.AnchorPoint = Vector2.new(0.5, 0.5)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.FredokaOne
-		lbl.Text = "CAST"
-		lbl.TextSize = 18
-		lbl.TextColor3 = Color3.new(1, 1, 1)
-		lbl.Parent = btn
-
-		mobileCastBtn = btn
-	end
-	if mobileCastBtn then
-		mobileCastLbl = mobileCastBtn:FindFirstChild("Label") :: TextLabel?
+		local mBtn = Instance.new("TextButton")
+		mBtn.Name = "MobileCastButton"
+		mBtn.AnchorPoint = Vector2.new(1, 1)
+		mBtn.Position = UDim2.new(1, -18, 1, -138)
+		mBtn.Size = UDim2.fromOffset(84, 84)
+		mBtn.BackgroundColor3 = UITheme.Colors.GlossGreen
+		mBtn.Text = ""
+		mBtn.Visible = false
+		mBtn.Parent = toolGui
+		Instance.new("UICorner", mBtn).CornerRadius = UDim.new(1, 0)
+		local mStroke = Instance.new("UIStroke", mBtn)
+		mStroke.Color = UITheme.Colors.OutlineBlack
+		mStroke.Thickness = 3
+		local mLbl = Instance.new("TextLabel")
+		mLbl.Name = "Label"
+		mLbl.BackgroundTransparency = 1
+		mLbl.Size = UDim2.fromScale(1, 1)
+		mLbl.Font = UITheme.Fonts.Display
+		mLbl.TextSize = 15
+		mLbl.TextColor3 = Color3.new(1, 1, 1)
+		mLbl.Text = "CAST"
+		mLbl.Parent = mBtn
+		mobileCastBtn = mBtn
+		mobileCastLbl = mLbl
 	end
 
-	-- Compact Mode "Bar" Minigame Track
-	local bf = Instance.new("Frame")
-	bf.Name = "V22_ReelBarFrame"
-	bf.AnchorPoint = Vector2.new(0.5, 0.5)
-	bf.Position = UDim2.new(0.5, 0, 0.74, 0)
-	bf.Size = UDim2.fromOffset(300, 44)
-	bf.BackgroundColor3 = Color3.fromRGB(16, 22, 34)
-	bf.Visible = false
-	bf.Parent = toolGui
-	Instance.new("UICorner", bf).CornerRadius = UDim.new(0, 10)
-	local bfStroke = Instance.new("UIStroke", bf)
-	bfStroke.Color = UITheme.Colors.OutlineBlack
-	bfStroke.Thickness = 3
+	local banner = Instance.new("TextLabel")
+	banner.Name = "SecretCatchBanner"
+	banner.AnchorPoint = Vector2.new(0.5, 0)
+	banner.Position = UDim2.new(0.5, 0, 0.12, 0)
+	banner.Size = UDim2.fromOffset(480, 44)
+	banner.BackgroundColor3 = Color3.fromRGB(16, 12, 34)
+	banner.BackgroundTransparency = 0.15
+	banner.Font = UITheme.Fonts.Display
+	banner.TextSize = 18
+	banner.TextColor3 = Color3.fromRGB(0, 245, 255)
+	banner.Visible = false
+	banner.Parent = toolGui
+	Instance.new("UICorner", banner).CornerRadius = UDim.new(0, 12)
+	Instance.new("UIStroke", banner).Color = Color3.fromRGB(0, 245, 255)
+	secretBanner = banner
 
-	local track = Instance.new("Frame")
-	track.Name = "Track"
-	track.Size = UDim2.new(1, -16, 0, 18)
-	track.Position = UDim2.fromOffset(8, 6)
-	track.BackgroundColor3 = Color3.fromRGB(34, 46, 68)
-	track.BorderSizePixel = 0
-	track.Parent = bf
-	Instance.new("UICorner", track).CornerRadius = UDim.new(0, 6)
-
-	local box = Instance.new("Frame")
-	box.Name = "Box"
-	box.Size = UDim2.fromScale(FishingConfig.Bar.BoxSize, 1)
-	box.BackgroundColor3 = Color3.fromRGB(240, 246, 255)
-	box.BackgroundTransparency = 0.25
-	box.BorderSizePixel = 0
-	box.Parent = track
-	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
-
-	local pip = Instance.new("Frame")
-	pip.Name = "Pip"
-	pip.Size = UDim2.fromOffset(10, 22)
-	pip.AnchorPoint = Vector2.new(0.5, 0.5)
-	pip.Position = UDim2.fromScale(0.5, 0.5)
-	pip.BackgroundColor3 = Color3.fromRGB(255, 204, 64)
-	pip.BorderSizePixel = 0
-	pip.Parent = track
-	Instance.new("UICorner", pip).CornerRadius = UDim.new(0, 4)
-
-	local pBg = Instance.new("Frame")
-	pBg.Size = UDim2.new(1, -16, 0, 8)
-	pBg.Position = UDim2.fromOffset(8, 29)
-	pBg.BackgroundColor3 = Color3.fromRGB(24, 30, 44)
-	pBg.BorderSizePixel = 0
-	pBg.Parent = bf
-	Instance.new("UICorner", pBg).CornerRadius = UDim.new(0, 4)
-
-	local pFill = Instance.new("Frame")
-	pFill.Size = UDim2.fromScale(FishingConfig.Bar.Start, 1)
-	pFill.BackgroundColor3 = Color3.fromRGB(92, 232, 138)
-	pFill.BorderSizePixel = 0
-	pFill.Parent = pBg
-	Instance.new("UICorner", pFill).CornerRadius = UDim.new(0, 4)
-
-	barFrame = bf
-	barWhiteBox = box
-	barFishPip = pip
-	barProgFill = pFill
-
-	-- Secret Announcement Banner
-	local sb = Instance.new("TextLabel")
-	sb.Name = "V22_SecretBanner"
-	sb.AnchorPoint = Vector2.new(0.5, 0)
-	sb.Position = UDim2.new(0.5, 0, 0.14, 0)
-	sb.Size = UDim2.fromOffset(520, 40)
-	sb.BackgroundColor3 = Color3.fromRGB(10, 24, 42)
-	sb.BackgroundTransparency = 0.2
-	sb.Font = Enum.Font.FredokaOne
-	sb.TextSize = 18
-	sb.TextColor3 = Color3.fromRGB(0, 245, 255)
-	sb.Visible = false
-	sb.Parent = toolGui
-	Instance.new("UICorner", sb).CornerRadius = UDim.new(0, 10)
-	secretBanner = sb
-
-	-- Quick Voyage Bag Release Modal (for full bag management at sea)
-	local bm = Instance.new("Frame")
-	bm.Name = "V22_VoyageBagModal"
-	bm.AnchorPoint = Vector2.new(0.5, 0.5)
-	bm.Position = UDim2.fromScale(0.5, 0.5)
-	bm.Size = UDim2.fromOffset(360, 260)
-	bm.BackgroundColor3 = Color3.fromRGB(22, 32, 52)
-	bm.Visible = false
-	bm.Parent = toolGui
-	Instance.new("UICorner", bm).CornerRadius = UDim.new(0, 12)
-	local bmStroke = Instance.new("UIStroke", bm)
-	bmStroke.Color = UITheme.Colors.OutlineBlack
-	bmStroke.Thickness = 3
-
-	local bmTitle = Instance.new("TextLabel")
-	bmTitle.Size = UDim2.new(1, -40, 0, 32)
-	bmTitle.Position = UDim2.fromOffset(12, 6)
-	bmTitle.BackgroundTransparency = 1
-	bmTitle.Font = Enum.Font.FredokaOne
-	bmTitle.TextSize = 16
-	bmTitle.TextXAlignment = Enum.TextXAlignment.Left
-	bmTitle.TextColor3 = Color3.new(1, 1, 1)
-	bmTitle.Text = "VOYAGE FISH BAG (TAP TO RELEASE)"
-	bmTitle.Parent = bm
-
-	local bmClose = Instance.new("TextButton")
-	bmClose.Size = UDim2.fromOffset(28, 28)
-	bmClose.Position = UDim2.new(1, -34, 0, 6)
-	bmClose.BackgroundColor3 = Color3.fromRGB(210, 64, 64)
-	bmClose.Font = Enum.Font.FredokaOne
-	bmClose.Text = "X"
-	bmClose.TextSize = 14
-	bmClose.TextColor3 = Color3.new(1, 1, 1)
-	bmClose.Parent = bm
-	Instance.new("UICorner", bmClose).CornerRadius = UDim.new(0, 6)
-	bmClose.Activated:Connect(function()
-		bm.Visible = false
+	local modal = Instance.new("Frame")
+	modal.Name = "VoyageBagModal"
+	modal.AnchorPoint = Vector2.new(0.5, 0.5)
+	modal.Position = UDim2.fromScale(0.5, 0.5)
+	modal.Size = UDim2.fromOffset(380, 300)
+	modal.BackgroundColor3 = UITheme.Colors.PanelBody
+	modal.Visible = false
+	modal.Parent = toolGui
+	Instance.new("UICorner", modal).CornerRadius = UDim.new(0, 14)
+	Instance.new("UIStroke", modal).Thickness = 3
+	local mTitle = Instance.new("TextLabel")
+	mTitle.Name = "Title"
+	mTitle.BackgroundTransparency = 1
+	mTitle.Position = UDim2.fromOffset(14, 10)
+	mTitle.Size = UDim2.new(1, -60, 0, 26)
+	mTitle.Font = UITheme.Fonts.Display
+	mTitle.TextSize = 15
+	mTitle.TextXAlignment = Enum.TextXAlignment.Left
+	mTitle.TextColor3 = UITheme.Colors.GoldTrim
+	mTitle.Text = "VOYAGE FISH BAG"
+	mTitle.Parent = modal
+	local closeBtn = Instance.new("TextButton")
+	closeBtn.AnchorPoint = Vector2.new(1, 0)
+	closeBtn.Position = UDim2.new(1, -10, 0, 8)
+	closeBtn.Size = UDim2.fromOffset(30, 28)
+	closeBtn.BackgroundColor3 = UITheme.Colors.GlossRedBot
+	closeBtn.Font = UITheme.Fonts.Display
+	closeBtn.TextSize = 14
+	closeBtn.TextColor3 = Color3.new(1, 1, 1)
+	closeBtn.Text = "X"
+	closeBtn.Parent = modal
+	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
+	closeBtn.MouseButton1Click:Connect(function()
+		modal.Visible = false
 	end)
+	local list = Instance.new("ScrollingFrame")
+	list.Name = "List"
+	list.BackgroundTransparency = 1
+	list.Position = UDim2.fromOffset(10, 44)
+	list.Size = UDim2.new(1, -20, 1, -54)
+	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	list.ScrollBarThickness = 6
+	list.Parent = modal
+	local ll = Instance.new("UIListLayout", list)
+	ll.Padding = UDim.new(0, 6)
+	bagModal = modal
 
-	local bmScroll = Instance.new("ScrollingFrame")
-	bmScroll.Name = "List"
-	bmScroll.Size = UDim2.new(1, -20, 1, -46)
-	bmScroll.Position = UDim2.fromOffset(10, 40)
-	bmScroll.BackgroundTransparency = 1
-	bmScroll.CanvasSize = UDim2.fromOffset(0, 0)
-	bmScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	bmScroll.Parent = bm
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 4)
-	layout.Parent = bmScroll
-
-	bagModal = bm
+	task.spawn(function()
+		local routeGui = playerGui:WaitForChild("VS02_RouteHUD", 15) :: ScreenGui?
+		if not routeGui then
+			return
+		end
+		local card = routeGui:FindFirstChild("Card")
+		if not card then
+			return
+		end
+		local badge = Instance.new("TextButton")
+		badge.Name = "FishBagBadge"
+		badge.Size = UDim2.new(0, 210, 0, 30)
+		badge.Position = UDim2.new(0, 14, 0, 154)
+		badge.BackgroundColor3 = UITheme.Colors.PanelBody
+		badge.BackgroundTransparency = 0.12
+		badge.Font = UITheme.Fonts.Body
+		badge.TextSize = 12
+		badge.TextColor3 = Color3.fromRGB(255, 198, 72)
+		badge.Text = "FISH BAG 0/15 (UNSECURED)"
+		badge.Parent = routeGui
+		Instance.new("UICorner", badge).CornerRadius = UDim.new(0, 8)
+		local bStroke = Instance.new("UIStroke", badge)
+		bStroke.Color = Color3.fromRGB(255, 198, 72)
+		bStroke.Thickness = 1.5
+		badge.MouseButton1Click:Connect(function()
+			if bagModal then
+				refreshBagModal()
+				bagModal.Visible = not bagModal.Visible
+			end
+		end)
+		local function updateBadge()
+			local count = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or 0
+			local cap = tonumber(localPlayer:GetAttribute("STS_VoyageFishCap")) or 15
+			badge.Text = string.format("FISH BAG %d/%d (UNSECURED)", count, cap)
+		end
+		updateBadge()
+		localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(updateBadge)
+		localPlayer:GetAttributeChangedSignal("STS_VoyageFishCap"):Connect(updateBadge)
+	end)
 end
 
 buildOrBindHUD()
 
-local function refreshBagModal()
-	if not bagModal then
-		return
-	end
-	local list = bagModal:FindFirstChild("List")
-	if not list then
-		return
-	end
-	for _, ch in ipairs(list:GetChildren()) do
-		if ch:IsA("TextButton") then
-			ch:Destroy()
-		end
-	end
-	for _, rec in ipairs(_voyageBag) do
-		local def = FishCatalog.Get(rec.SpeciesId)
-		local row = Instance.new("TextButton")
-		row.Size = UDim2.new(1, -8, 0, 28)
-		row.BackgroundColor3 = Color3.fromRGB(34, 48, 76)
-		row.Font = Enum.Font.FredokaOne
-		row.TextSize = 13
-		row.TextColor3 = Color3.new(1, 1, 1)
-		row.Text = string.format("%s (%.1f kg) — %d C  [RELEASE]", if def then def.DisplayName else rec.SpeciesId, rec.WeightKg, rec.ValueCoins)
-		row.Parent = list
-		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
-		row.Activated:Connect(function()
-			actionRemote:FireServer("BagRelease", rec.Uid)
-		end)
-	end
-end
-
-local function computeAimWorld(powerOverride: number?): Vector3
-	local shipRoot = ShipFrame.GetShipRoot()
-	local shipHorizCF = ShipFrame.GetShipHorizCF(shipRoot)
-	local char = localPlayer.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not hrp then
-		return shipHorizCF:PointToWorldSpace(Vector3.new(38, 0, 0))
-	end
-	local cam = Workspace.CurrentCamera
-	local dir: Vector3
-	if cam then
-		local look = cam.CFrame.LookVector
-		if not UserInputService.TouchEnabled and UserInputService.MouseBehavior == Enum.MouseBehavior.Default then
-			local m = UserInputService:GetMouseLocation()
-			local ray = cam:ViewportPointToRay(m.X, m.Y)
-			look = ray.Direction
-		end
-		local flat = Vector3.new(look.X, 0, look.Z)
-		dir = if flat.Magnitude > 0.05 then flat.Unit else -shipHorizCF.RightVector
-	else
-		local flat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
-		dir = if flat.Magnitude > 0.05 then flat.Unit else -shipHorizCF.RightVector
-	end
-	local power = powerOverride or Arc.meter(os.clock() - _chargeAt, FishingConfig.Cast.FillTime)
-	local dist = FishingConfig.Cast.MinDistance + (FishingConfig.Cast.MaxDistance - FishingConfig.Cast.MinDistance) * power
-	local candidateWorld = Vector3.new(hrp.Position.X + dir.X * dist, Water.seaLevel(), hrp.Position.Z + dir.Z * dist)
-	local lp = shipHorizCF:PointToObjectSpace(candidateWorld)
-	if ShipFrame.IsInsideHull2D(lp, 4.5) then
-		lp = ShipFrame.ClampOutsideHull2D(lp, 4.5)
-	end
-	return shipHorizCF:PointToWorldSpace(lp)
-end
-
-beginPress = function()
-	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
-		return
-	end
-	if localPlayer:GetAttribute("VS02_IsHelmsman") == true or localPlayer:GetAttribute("VS07_InLifeboat") == true then
-		return
-	end
-	if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
-		return
-	end
-	if _phase == "Idle" then
-		_phase = "Charging"
-		_chargeAt = os.clock()
-	elseif _phase == "Reel" then
-		_holding = true
-	end
-end
-
-endPress = function()
-	if _phase == "Charging" then
-		local power = Arc.meter(os.clock() - _chargeAt, FishingConfig.Cast.FillTime)
-		local aimWorld = computeAimWorld(power)
-		local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
-		_landLocal = shipHorizCF:PointToObjectSpace(aimWorld)
-		local char = localPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if hrp then
-			local to = Vector3.new(aimWorld.X - hrp.Position.X, 0, aimWorld.Z - hrp.Position.Z)
-			if to.Magnitude > 1 then
-				hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + to.Unit)
-			end
-		end
-		_phase = "Wait"
-		CastBar.release(power)
-		CastCamera.cast(power >= FishingConfig.Cast.Ratings[1].Min)
-		if _pose then
-			RodPose.cast(_pose)
-		end
-		Sfx.play("Cast", aimWorld)
-		local tipWorld = if _tipBone then _tipBone.TransformedWorldCFrame.Position elseif hrp then (hrp.Position + hrp.CFrame.LookVector * 3 + Vector3.new(0, 3, 0)) else aimWorld
-		local tipLocal = shipHorizCF:PointToObjectSpace(tipWorld)
-		local velLocal = Arc.launchAt(tipLocal, _landLocal, FishingConfig.Cast)
-		local g = FishingConfig.Cast.Gravity
-		local disc = velLocal.Y * velLocal.Y - 2 * g * (_landLocal.Y - tipLocal.Y)
-		local tFlight = if disc > 0 then (velLocal.Y + math.sqrt(disc)) / g else 0.45
-		_castOriginLocal = tipLocal
-		_castVelLocal = velLocal
-		_castFlightStart = os.clock()
-		_castFlightDur = math.clamp(tFlight, 0.25, 1.4)
-		_castLanded = false
-		Bobber.show(_bob, fxFolder)
-		Line.show(_line, true)
-		actionRemote:FireServer("Cast", power, aimWorld)
-	end
-	_holding = false
-end
-
 if mobileCastBtn then
-	mobileCastBtn.MouseButton1Down:Connect(beginPress)
-	mobileCastBtn.MouseButton1Up:Connect(endPress)
-	mobileCastBtn.MouseLeave:Connect(function()
-		_holding = false
+	mobileCastBtn.MouseButton1Down:Connect(function()
+		local r = inHand()
+		if r then
+			r.press()
+		end
+	end)
+	mobileCastBtn.MouseButton1Up:Connect(function()
+		local r = inHand()
+		if r then
+			r.lift()
+		else
+			charging, holding = false, false
+		end
 	end)
 end
+
+UserInputService.TouchStarted:Connect(function(touch, onGui)
+	local r = if onGui or Device.read(touch) ~= "Touch" then nil else inHand()
+	if not r then
+		return
+	end
+	local p, view = touch.Position, Workspace.CurrentCamera.ViewportSize
+	if p.X < view.X * 0.4 and p.Y > view.Y * 0.35 then
+		return
+	end
+	if finger then
+		if r.tool:GetAttribute("Phase") == "Reel" then
+			r.press()
+		end
+		return
+	end
+	finger, fingerAt = touch, Vector2.new(p.X, p.Y)
+	fingerFrom = fingerAt
+	r.press()
+end)
+
+UserInputService.TouchMoved:Connect(function(touch)
+	if touch ~= finger then
+		return
+	end
+	local at = Vector2.new(touch.Position.X, touch.Position.Y)
+	if charging and fingerFrom then
+		local slip = (FishingConfig.Cast.FingerSlip or 0.08) * Workspace.CurrentCamera.ViewportSize.Y
+		if (at - fingerFrom).Magnitude > slip then
+			charging = false
+			actionRemote:FireServer("Stop")
+		end
+	else
+		fingerAt = at
+	end
+end)
+
+UserInputService.TouchEnded:Connect(function(touch)
+	if touch ~= finger then
+		return
+	end
+	finger = nil
+	local r = inHand()
+	if r then
+		r.lift()
+	else
+		charging, holding = false, false
+	end
+end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if input.KeyCode == Enum.KeyCode.Three and not processed then
@@ -656,24 +878,36 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		-- Tool equips consume MouseButton1 (processed == true); only skip if pointer is over a GuiButton
 		local guiHits = playerGui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
 		for _, g in ipairs(guiHits) do
 			if g:IsA("GuiButton") and g.Visible then
 				return
 			end
 		end
-		beginPress()
+		if not pressedDown then
+			local r = inHand()
+			if r then
+				pressedDown = true
+				r.press()
+			end
+		end
 	end
 end)
 
 UserInputService.InputEnded:Connect(function(input: InputObject)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
-		endPress()
+		if pressedDown then
+			pressedDown = false
+			local r = inHand()
+			if r then
+				r.lift()
+			else
+				charging, holding = false, false
+			end
+		end
 	end
 end)
 
--- Auto-cancel triggers on client state transitions
 localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function()
 	local isRod = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
 	if rodSlotStroke then
@@ -681,8 +915,7 @@ localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function()
 		rodSlotStroke.Thickness = if isRod then 4 else 3
 	end
 	if not isRod then
-		teardownFishingVisuals()
-		clearRodRig()
+		charging, holding, pressedDown = false, false, false
 		actionRemote:FireServer("Cancel")
 	else
 		stopDefaultToolNone(localPlayer.Character)
@@ -690,15 +923,15 @@ localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function()
 end)
 
 localPlayer:GetAttributeChangedSignal("VS06_Bracing"):Connect(function()
-	if localPlayer:GetAttribute("VS06_Bracing") == true and _phase ~= "Idle" then
-		teardownFishingVisuals()
+	if localPlayer:GetAttribute("VS06_Bracing") == true then
+		charging, holding, pressedDown = false, false, false
 		actionRemote:FireServer("Cancel")
 	end
 end)
 
 localPlayer:GetAttributeChangedSignal("STS_FloodMoveMode"):Connect(function()
-	if localPlayer:GetAttribute("STS_FloodMoveMode") == "SWIM" and _phase ~= "Idle" then
-		teardownFishingVisuals()
+	if localPlayer:GetAttribute("STS_FloodMoveMode") == "SWIM" then
+		charging, holding, pressedDown = false, false, false
 		actionRemote:FireServer("Cancel")
 	end
 end)
@@ -717,80 +950,90 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		return
 	end
 	local action = payload.Action
-	if action == "BiteAlert" and payload.Player == localPlayer then
-		local rarity = tostring(payload.Rarity or "Common")
-		showFishingAlert(rarity)
-		Sfx.play("Bite")
-	elseif action == "Bite" and payload.Player == localPlayer then
-		hideFishingAlert()
-		_phase = "Reel"
-		_activeSpeciesId = tostring(payload.SpeciesId or "Minnow")
-		_activeFishSpeed = tonumber(payload.FishSpeed) or 1.0
-		_activeReelSpeed = tonumber(payload.ReelSpeed) or 1.0
-		if typeof(payload.LandLocal) == "Vector3" then
-			_landLocal = payload.LandLocal
-		end
-		local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
-		local waterWorld = shipHorizCF:PointToWorldSpace(_landLocal)
-		Bar.reset(_bar)
-		WaterFx.bite(waterWorld)
-		local def = FishCatalog.Get(_activeSpeciesId)
-		local fury = FishingConfig.GetFury(if def then def.Rarity else "Common")
-		Fight.start(_fight, _activeFishSpeed, fury)
-		local hrp = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local awayVec = if hrp then Vector3.new(waterWorld.X - hrp.Position.X, 0, waterWorld.Z - hrp.Position.Z) else -shipHorizCF.RightVector
-		local away = if awayVec.Magnitude > 0.05 then awayVec.Unit else -shipHorizCF.RightVector
-		local baseWeight = if def then def.WeightMinKg else 2
-		Hooked.start(_hook, _activeSpeciesId :: string, baseWeight, FishLook.getAssetsFolder(), fxFolder, waterWorld, away)
-	elseif action == "Caught" and payload.Player == localPlayer then
-		hideFishingAlert()
-		local speciesId = tostring(payload.SpeciesId or "Minnow")
-		local rarity = tostring(payload.Rarity or "Common")
-		local record = payload.Record
-		local weightKg = if type(record) == "table" then tonumber(record.WeightKg) else nil
-		local valueCoins = if type(record) == "table" then tonumber(record.ValueCoins) else nil
-		local def = FishCatalog.Get(speciesId)
-		local isMonster = def ~= nil and def.Monster == true
-		Sfx.play(FishingConfig.GetCatchSfxSlot(rarity))
-		CastCamera.pulse("Heave")
-		local char = localPlayer.Character
-		local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
-		local waterWorld = shipHorizCF:PointToWorldSpace(_landLocal)
-		WaterFx.leap(waterWorld)
-		if _pose then
-			RodPose.heave(_pose, 0.35, if isMonster then 1.6 else 1.0)
-			RodPose.jolt(_pose, if isMonster then 1.4 else 1.0)
-		end
-		local handledByGiant = Hooked.caught(_hook, function()
-			if char then
-				CatchShow.spawn(char, speciesId, waterWorld, fxFolder, weightKg, valueCoins)
-			end
-			teardownFishingVisuals()
-		end)
-		if not handledByGiant then
-			if char then
-				CatchShow.spawn(char, speciesId, waterWorld, fxFolder, weightKg, valueCoins)
-			end
-			teardownFishingVisuals()
-		else
-			_phase = "Idle"
-			_holding = false
-			_activeSpeciesId = nil
-			Bobber.show(_bob, nil)
-			Line.show(_line, false)
-		end
-	elseif action == "Cancel" and payload.Player == localPlayer then
-		teardownFishingVisuals()
-		if type(payload.Reason) == "string" and secretBanner then
-			secretBanner.TextColor3 = Color3.fromRGB(255, 208, 72)
-			secretBanner.Text = payload.Reason
-			secretBanner.Visible = true
-			task.delay(2.5, function()
-				if secretBanner then
-					secretBanner.Visible = false
-					secretBanner.TextColor3 = Color3.fromRGB(0, 245, 255)
+	if action == "Caught" then
+		local a = payload.Player
+		local fishInfo = payload.Fish
+		if typeof(a) == "Instance" and a:IsA("Player") and type(fishInfo) == "table" then
+			local from: Vector3? = nil
+			local rod: Rod? = nil
+			local dry = false
+			for tool, r in pairs(rods) do
+				if tool.Parent ~= nil and tool.Parent == a.Character then
+					from, rod, dry = r.reelAt, r, r.reelDry
+					r.reelAt, r.reelDry = nil, false
 				end
-			end)
+			end
+			local rarity = tostring(fishInfo.Rarity or "Common")
+			if rod and Hooked.giant(rod.hook) then
+				local caught = rod
+				local show = CatchShow.later(a, fishInfo)
+				local started = Hooked.caught(caught.hook, function()
+					show()
+					if a == localPlayer then
+						Sfx.play(FishingConfig.GetCatchSfxSlot(rarity))
+					end
+					if rods[caught.tool] == caught then
+						RodPose.jolt(caught.pose, 1.6)
+						RodFlex.kick(caught.flex, Vector3.new(0, -8, 0))
+						if a == localPlayer then
+							CastCamera.pulse("Catch")
+						end
+					end
+				end, function()
+					if rods[caught.tool] == caught then
+						RodFlex.kick(caught.flex, Vector3.new(0, 14, 0))
+						Line.pluck(caught.line, 1)
+					end
+				end)
+				if started then
+					local leap = FishingConfig.Monster.Leap
+					if FishingConfig.Catch.Heave then
+						RodPose.heave(caught.pose, (leap.Wait or 0.45) + (leap.Air or 1) + 0.3, leap.Pull or 1.6)
+					end
+					RodFlex.kick(caught.flex, Vector3.new(0, -18, 0))
+					Line.pluck(caught.line, 1)
+					if a == localPlayer then
+						CastCamera.pulse("Heave")
+					end
+					return
+				end
+				show()
+				if a == localPlayer then
+					Sfx.play(FishingConfig.GetCatchSfxSlot(rarity))
+				end
+				return
+			end
+
+			local air, heft = CatchShow.play(a, fishInfo, if FishingConfig.Catch.Heave then from else nil, dry and FishingConfig.Catch.Heave)
+			if a == localPlayer then
+				Sfx.play(FishingConfig.GetCatchSfxSlot(rarity))
+			end
+			if rod then
+				if FishingConfig.Catch.Heave then
+					RodPose.heave(rod.pose, air, heft)
+				end
+				RodFlex.kick(rod.flex, Vector3.new(0, -14 * heft, 0))
+				Line.pluck(rod.line, 0.9)
+				if a == localPlayer then
+					CastCamera.pulse("Heave")
+				end
+				task.delay(air, function()
+					if rods[rod.tool] == rod then
+						RodPose.jolt(rod.pose, heft)
+						RodFlex.kick(rod.flex, Vector3.new(0, 5 * heft, 0))
+						if a == localPlayer then
+							CastCamera.pulse("Catch")
+						end
+					end
+				end)
+			end
+		end
+	elseif action == "Lost" and payload.Player == localPlayer then
+		showLostMsg("The Fish Got Away!")
+	elseif action == "Cancel" and payload.Player == localPlayer then
+		charging, holding, pressedDown = false, false, false
+		if type(payload.Reason) == "string" then
+			showLostMsg(payload.Reason)
 		end
 	elseif action == "BagFull" and payload.Player == nil then
 		if bagModal then
@@ -811,240 +1054,360 @@ end)
 RunService.RenderStepped:Connect(function(dt: number)
 	local shipRoot = ShipFrame.GetShipRoot()
 	local shipHorizCF = ShipFrame.GetShipHorizCF(shipRoot)
-	local shipYaw = ShipFrame.ExtractYaw(shipHorizCF)
-	local yawRate = 0
-	if _prevShipHorizCF and _prevShipYaw then
+	if _prevShipHorizCF then
 		local deltaHorizCF = shipHorizCF * (_prevShipHorizCF :: CFrame):Inverse()
-		local dyaw = (shipYaw - (_prevShipYaw :: number) + math.pi) % (math.pi * 2) - math.pi
-		yawRate = dyaw / math.max(dt, 1 / 120)
-		Line.advect(_line, deltaHorizCF)
-		if _flex then
-			RodFlex.advect(_flex, deltaHorizCF)
-		end
-		Fight.advect(_fight, deltaHorizCF)
-		Hooked.advect(_hook, deltaHorizCF)
 		CatchShow.advect(deltaHorizCF)
+		for _, r in pairs(rods) do
+			Line.advect(r.line, deltaHorizCF)
+			RodFlex.advect(r.flex, deltaHorizCF)
+			Fight.advect(r.fight, deltaHorizCF)
+			Hooked.advect(r.hook, deltaHorizCF)
+		end
 	end
 	_prevShipHorizCF = shipHorizCF
-	_prevShipYaw = shipYaw
 
-	CatchShow.step(dt)
+	local now = Workspace:GetServerTimeNow()
+	local clock = os.clock()
+	local myRod: Rod? = nil
 
-	local isRodSlot = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
-	if isRodSlot then
-		stopDefaultToolNone(localPlayer.Character)
-	end
-
-	local equippedTool: Tool? = nil
-	local handle: BasePart? = nil
-	if isRodSlot then
-		equippedTool, handle = findEquippedRodTool()
-	end
-	if equippedTool and handle then
-		ensureFlexAndPoseForTool(equippedTool, handle)
-	elseif _pose then
-		clearRodRig()
-	end
-
-	-- Update full 2-hand R15 RodPose springs
-	local char = localPlayer.Character
-	if _pose and char and isRodSlot then
-		local fill = if _phase == "Charging" then Arc.meter(os.clock() - _chargeAt, FishingConfig.Cast.FillTime) else 0
-		if _phase == "Reel" and _holding then
-			_spin = (_spin + dt * 14) % (math.pi * 2)
+	for tool, r in pairs(rods) do
+		local char = tool.Parent
+		local equipped = char ~= nil and char:FindFirstChildOfClass("Humanoid") ~= nil
+		if not equipped then
+			Bobber.show(r.bob, nil)
+			Hooked.destroy(r.hook)
+			if r.lineOn then
+				r.lineOn = false
+				Line.show(r.line, false)
+			end
+			RodPose.release(r.pose)
+			PlainIdle.stop(tool)
+			continue
 		end
-		if _spoolBone then
-			_spoolBone.Transform = CFrame.Angles(_spin, 0, 0)
+		if mine(r) then
+			myRod = r
+			stopDefaultToolNone(char :: Model)
+			PlainIdle.step(tool, char :: Model)
 		end
-		if _crankBone then
-			_crankBone.Transform = CFrame.Angles(_spin, 0, 0)
+
+		local phase = (tool:GetAttribute("Phase") :: string?) or "Idle"
+		if phase ~= r.phase then
+			onPhase(r, phase)
 		end
-		RodPose.update(_pose, char, {
-			phase = if _phase == "Charging" then "Charge" else _phase,
-			fill = fill,
-			spin = _spin,
-			side = math.clamp(_fight.head / 1.5, -1, 1),
-			pull = if _phase == "Reel" then math.clamp(_fight.strain, 0, 1) else 0,
-		}, dt)
+
+		local target = 0
+		if phase == "Reel" then
+			target = 22 + 10 * r.fight.rage + math.min(r.fight.speed / 10, 1) * 8 + 16 * r.fight.strain
+		elseif phase == "Idle" and char:IsA("Model") and (CatchShow.flying(char) or Hooked.showing(r.hook)) then
+			target = 30
+		elseif phase == "Bite" then
+			target = 14
+		elseif phase == "Wait" then
+			target = 4
+		end
+		RodFlex.step(r.flex, r.handle, r.bones, r.weights, r.pullDir * RodFlex.pull(r.flex, target), dt)
+		local tipPos = if r.tip then r.tip.TransformedWorldCFrame.Position else r.handle.Position
+
+		local landLocal = tool:GetAttribute("LandLocal") :: Vector3?
+		local land = if landLocal then shipHorizCF:PointToWorldSpace(landLocal) else tipPos
+		local wet = tool:GetAttribute("LandOk") == true
+		local pos: Vector3? = nil
+		local out, rate, floats = 1, 7, true
+
+		if phase == "Cast" then
+			local t = now - ((tool:GetAttribute("CastT0") :: number?) or now)
+			local landT = (tool:GetAttribute("LandT") :: number?) or 0
+			local oLocal = tool:GetAttribute("CastOriginLocal") :: Vector3?
+			local vLocal = tool:GetAttribute("CastVelLocal") :: Vector3?
+			if oLocal and vLocal and t < landT then
+				local o = shipHorizCF:PointToWorldSpace(oLocal)
+				local v = shipHorizCF:VectorToWorldSpace(vLocal)
+				local arc = Arc.at(o, v, FishingConfig.Cast.Gravity, t)
+				local leave = math.clamp(t / 0.2, 0, 1)
+				pos = (tipPos + r.castOff):Lerp(arc, leave * leave * (3 - 2 * leave))
+			else
+				pos = land
+				if not r.splashed then
+					r.splashed = true
+					if wet then
+						WaterFx.land(land)
+					end
+				end
+			end
+			out, rate = 1.12, 30
+		elseif phase == "Wait" then
+			local float = land + Vector3.new(0, math.sin(clock * 2.4) * 0.05, 0)
+			pos = float
+			out, rate = 1 + r.line.c.Slack, 3
+			if FishingConfig.Bite.Nibbles then
+				if clock >= r.nibbleNext then
+					r.nibbleAt, r.nibbleNext = clock, clock + rng:NextNumber(0.7, 1.8)
+					RodFlex.kick(r.flex, r.pullDir * 2)
+					WaterFx.ripple(land)
+				end
+				local n = clock - r.nibbleAt
+				if n < 0.28 then
+					pos = float - Vector3.new(0, 0.16 * math.sin(math.pi * n / 0.28), 0)
+				end
+			end
+		elseif phase == "Bite" then
+			pos = land + Vector3.new(0, -0.3 - 0.08 * math.sin((clock - r.phaseAt) * 32), 0)
+			out, rate = 1.004, 18
+		elseif phase == "Reel" then
+			local p = (tool:GetAttribute("Progress") :: number?) or 0.4
+			local shore = Vector3.new(tipPos.X, land.Y, tipPos.Z)
+			local prog = (tool:GetAttribute("Progress") :: number?) or 0
+			local gained = prog > r.fxProg + 0.002
+			local f = r.fight
+			if myRod == r then
+				p += tapBump
+			elseif gained then
+				Fight.click(f)
+				Hooked.click(r.hook)
+			end
+			local fish = Fight.step(f, land, shore, p, dt, overWater)
+			r.reelAt = fish
+			local at = fish - Vector3.new(0, 0.12 + 0.16 * math.min(f.speed / 10, 1) + 0.14 * f.strain, 0)
+			local inAir = Hooked.quiet(r.hook)
+			if f.ran then
+				local hard = 0.6 + 0.4 * f.fury
+				if not inAir then
+					WaterFx.thrash(Vector3.new(fish.X, land.Y, fish.Z))
+				end
+				RodFlex.kick(r.flex, f.runDir * ((2 + 3 * f.rage) * hard))
+				Line.pluck(r.line, (0.2 + 0.3 * f.rage) * hard, f.runDir)
+				Hooked.bolt(r.hook)
+			end
+			if f.speed > 4 and clock - f.wakeAt > 0.16 and not inAir then
+				f.wakeAt = clock
+				WaterFx.ripple(Vector3.new(fish.X, land.Y, fish.Z))
+			end
+			pos = at
+			out, rate = 1.003, 18
+			if gained and clock - r.thrashAt > 0.14 then
+				r.thrashAt = clock
+				if not Hooked.quiet(r.hook) then
+					WaterFx.thrash(Vector3.new(at.X, land.Y, at.Z))
+				end
+				if myRod ~= r then
+					Line.pluck(r.line, 0.45)
+				end
+			end
+			r.fxProg = prog
+		elseif phase == "Idle" and char:IsA("Model") then
+			local fly = CatchShow.flying(char) or Hooked.showing(r.hook)
+			if fly then
+				pos = fly
+				out, rate, floats = 1.01, 40, false
+			end
+		end
+
+		local late = false
+		if not r.splashed and phase ~= "Cast" and phase ~= "Idle" and phase ~= "Charge" then
+			r.splashed, late = true, true
+			if wet then
+				WaterFx.land(land)
+			end
+		end
+
+		local fl = FishingConfig.Sea.Float
+		if pos and floats and wet and not (phase == "Cast" and not r.splashed) then
+			local water = land.Y
+			local deep = pos.Y - land.Y
+			if not r.buoyOn then
+				r.buoyOn, r.buoyY, r.buoyN = true, water, Vector3.yAxis
+				r.buoyV = if phase == "Cast" or late then -fl.Dunk else 0
+			end
+			local w, z = fl.Follow, fl.Bob
+			local steps = math.clamp(math.ceil(dt * 120), 1, 8)
+			local step = dt / steps
+			for _ = 1, steps do
+				r.buoyV += (w * w * (water - r.buoyY) - 2 * z * w * r.buoyV) * step
+				r.buoyY += r.buoyV * step
+			end
+			pos = Vector3.new(pos.X, r.buoyY + deep, pos.Z)
+		else
+			r.buoyOn = false
+		end
+
+		local h = r.hook
+		if Hooked.giant(h) then
+			local hrp = char:FindFirstChild("HumanoidRootPart")
+			if hrp and hrp:IsA("BasePart") then
+				Hooked.angler(h, hrp.Position)
+			end
+			if char == localPlayer.Character then
+				CastCamera.look(Hooked.showing(h))
+			end
+		end
+		local outFlat = Vector3.new(land.X - tipPos.X, 0, land.Z - tipPos.Z)
+		local outDir = if outFlat.Magnitude > 0.1 then outFlat.Unit else -Vector3.zAxis
+		if (phase == "Bite" or phase == "Reel") and pos then
+			if not h.tried then
+				local name, weight = tool:GetAttribute("Fish"), tool:GetAttribute("FishWeight")
+				if typeof(name) == "string" and typeof(weight) == "number" then
+					Hooked.start(h, name, weight, FishLook.getAssetsFolder(), fxFolder, land, outDir)
+				end
+			end
+			local foot = Bobber.foot(r.bob, pos)
+			if phase == "Reel" then
+				Hooked.step(h, foot, land.Y, outDir, Fight.swim(r.fight, land), r.fight.strain, r.fight.tired, false, dt, shipHorizCF)
+			else
+				Hooked.step(h, foot, land.Y, outDir, Vector3.zero, 0.4, 1, true, dt, shipHorizCF)
+			end
+			local did = h.event
+			if did then
+				h.event = nil
+				local jSplash = FishingConfig.Hooked.Jump.Splash
+				if did == "wind" then
+					Fight.leap(r.fight, h.air)
+					Line.pluck(r.line, 0.5)
+				elseif did == "out" then
+					if jSplash then
+						WaterFx.breach(h.eventAt, h.heft, true)
+					end
+					RodFlex.kick(r.flex, Vector3.new(0, 4 + 3 * h.heft, 0) + r.pullDir * (3 * h.heft))
+					Line.pluck(r.line, 0.9)
+					RodPose.tug(r.pose, 40 + 25 * h.heft)
+				elseif did == "in" then
+					if jSplash then
+						WaterFx.breach(h.eventAt, h.heft, false)
+					end
+					RodFlex.kick(r.flex, r.pullDir * (4 + 3 * h.heft))
+					Line.pluck(r.line, 1.1)
+					RodPose.tug(r.pose, -(50 + 30 * h.heft))
+				elseif did == "thrash" then
+					if clock - r.thrashAt > 0.14 then
+						r.thrashAt = clock
+						WaterFx.thrash(h.eventAt)
+					end
+					Line.pluck(r.line, 0.25)
+				end
+			end
+			if h.lift then
+				pos = h.lift
+				floats = false
+			end
+			if phase == "Reel" then
+				local body = h.body
+				r.reelDry = body ~= nil and h.above and Hooked.jumping(h)
+				if r.reelDry and body then
+					r.reelAt = body.Position
+				end
+			end
+		else
+			h.tried = false
+			if h.body then
+				if Hooked.giant(h) then
+					Hooked.step(h, nil, land.Y, outDir, Vector3.zero, 0, 1, false, dt, shipHorizCF)
+				elseif char:IsA("Model") and CatchShow.flying(char) then
+					Hooked.destroy(h)
+				else
+					Hooked.step(h, nil, land.Y, outDir, Vector3.zero, 0, 1, false, dt, shipHorizCF)
+				end
+			end
+		end
+
+		for i, b in ipairs(r.linePts) do
+			r.linePos[i] = b.TransformedWorldCFrame.Position
+		end
+		if not r.lineOn then
+			r.lineOn = true
+			Line.show(r.line, true)
+		end
+
+		local b = r.bob
+		local tie: Vector3? = nil
+		local turn = 0.4
+		if pos then
+			local toTip = tipPos - pos
+			local lean = if (phase == "Cast" and not r.splashed) or phase == "Idle" then 1.3 elseif phase == "Reel" then 0.7 else 0
+			local up = if lean > 0 and toTip.Magnitude > 0.1 then Vector3.yAxis + toTip.Unit * lean else Vector3.yAxis
+			local swim = if phase == "Reel" then r.fight.vel.Magnitude else 0
+			local dragged = swim > 0.5
+			if h.tension > 0 then
+				up -= h.pull * (0.25 + 0.6 * h.tension)
+				dragged = true
+			elseif dragged then
+				up -= r.fight.vel.Unit * (math.min(swim / 12, 1) * 0.9)
+			end
+			Bobber.aim(b, up.Unit, if dragged then 14 else 9, dt)
+			tie = Bobber.tie(b, pos)
+			turn = if phase == "Cast" and not r.splashed then 8 elseif phase == "Reel" then 3 + swim * 0.4 else 1
+		end
+
+		local want = if tie then (tie - tipPos).Magnitude * out else r.line.c.Hang
+		local floor = if pos and floats then (if r.buoyOn then r.buoyY else land.Y) + 0.02 else nil
+		local last = Line.step(r.line, r.linePos, tipPos, tie, want, rate, floor, Workspace.CurrentCamera, dt, nil)
+		if not pos then
+			local before = r.line.p[r.line.n]
+			if before and (before - last).Magnitude > 1e-3 then
+				Bobber.aim(b, (before - last).Unit, 18, dt)
+			end
+		end
+		r.bobPos = Bobber.place(b, if pos then nil else last, pos, turn, dt)
+		Bobber.show(b, fxFolder)
+		if pos and (last - tipPos).Magnitude > 0.05 then
+			r.pullDir = (last - tipPos).Unit
+		end
+
+		if char:IsA("Model") then
+			local posePhase, fill = phase, 0
+			if myRod == r and charging then
+				posePhase, fill = "Charge", Arc.meter(os.clock() - chargeAt, FishingConfig.Cast.FillTime)
+			elseif phase == "Charge" then
+				if os.clock() - r.pose.castAt < 1 then
+					posePhase = "Cast"
+				else
+					fill = Arc.meter(now - ((tool:GetAttribute("ChargeT0") :: number?) or now), FishingConfig.Cast.FillTime)
+				end
+			end
+			local side = if phase ~= "Reel" then 0 else math.clamp(-r.fight.side / 5, -1, 1)
+			local pull = if phase == "Reel" then r.fight.strain else 0
+			RodPose.update(r.pose, char, {
+				phase = posePhase,
+				fill = fill,
+				spin = r.spin + r.spinVel * dt * 2,
+				side = side,
+				pull = pull,
+			}, dt)
+		end
+
+		if r.spool then
+			if phase == "Reel" then
+				local prog = (tool:GetAttribute("Progress") :: number?) or 0
+				if prog > r.lastProg then
+					r.spinVel = math.min(r.spinVel + (prog - r.lastProg) * 260, 26)
+				end
+				r.lastProg = prog
+			end
+			r.spinVel *= math.exp(-3.5 * dt)
+			r.spin = (r.spin + r.spinVel * dt) % (math.pi * 2)
+			r.spool.Transform = CFrame.Angles(r.spin, 0, 0)
+			if r.crank then
+				r.crank.Transform = r.spool.Transform
+			end
+		end
 	end
 
-	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	drawUI(myRod, dt)
+
+	local isTouch = Device.now() == "Touch"
 	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+	local isRodSlot = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
 	if mobileCastBtn then
 		mobileCastBtn.Visible = isRodSlot and isTouch and not inMiniGame
-		if mobileCastLbl then
-			mobileCastLbl.Text = if _phase == "Reel" then "REEL" elseif _phase == "Charging" then "RELEASE" else "CAST"
-		end
-	end
-
-	local meter = fishingMeter or (playerGui:FindFirstChild("FishingMeter") :: BillboardGui?)
-	local vg = fishingVignette or (playerGui:FindFirstChild("FishingVignette") :: ScreenGui?)
-	if meter then
-		fishingMeter = meter
-	end
-	if vg then
-		fishingVignette = vg
-	end
-	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if _phase == "Charging" and isRodSlot then
-		local p = Arc.meter(os.clock() - _chargeAt, FishingConfig.Cast.FillTime)
-		CastBar.draw(meter, hrp, dt, _chargeAt, vg)
-		CastCamera.charge(p)
-	else
-		CastBar.draw(meter, hrp, dt, nil, vg)
-		CastCamera.charge(0)
-	end
-
-	if _phase == "Reel" and isRodSlot then
-		Bar.step(_bar, _holding, dt, _activeFishSpeed, _activeReelSpeed)
-		if barFrame and barWhiteBox and barFishPip and barProgFill then
-			barFrame.Visible = true
-			barWhiteBox.Position = UDim2.fromScale(_bar.x, 0)
-			barFishPip.Position = UDim2.fromScale(_bar.fish, 0.5)
-			barProgFill.Size = UDim2.fromScale(_bar.progress, 1)
-		end
-		local anchorWorld = Bobber.resolveShipWaterPos(_bob, shipHorizCF, _landLocal, yawRate, dt)
-		local shoreWorld = if handle then Vector3.new(handle.Position.X, Water.seaLevel(), handle.Position.Z) else shipHorizCF.Position
-		local fightPos = Fight.step(_fight, anchorWorld, shoreWorld, _bar.progress, dt, shipHorizCF)
-		local hookTip = Bobber.tie(_bob, fightPos)
-		Bobber.place(_bob, nil, fightPos, 1.5, dt)
-
-		local awayVec = Vector3.new(anchorWorld.X - shoreWorld.X, 0, anchorWorld.Z - shoreWorld.Z)
-		local away = if awayVec.Magnitude > 0.05 then awayVec.Unit else -shipHorizCF.RightVector
-		if Hooked.giant(_hook) and hrp then
-			Hooked.angler(_hook, hrp.Position)
-		end
-		Hooked.step(_hook, hookTip, Water.seaLevel(), away, _fight.vel, _fight.strain, _bar.progress, _bar.inside, dt, shipHorizCF)
-		if _hook.event then
-			if _hook.event == "out" or _hook.event == "in" then
-				WaterFx.breach(_hook.eventAt, _hook.heft, _hook.event == "out")
-			elseif _hook.event == "thrash" then
-				WaterFx.thrash(_hook.eventAt)
-			elseif _hook.event == "wind" and _pose then
-				RodPose.tug(_pose, -28)
-			end
-			_hook.event = nil
-		end
-		local giantShow = Hooked.showing(_hook)
-		if giantShow then
-			CastCamera.look(giantShow)
-		end
-		if handle then
-			local tipPos = if _tipBone then _tipBone.TransformedWorldCFrame.Position else (handle.Position + handle.CFrame.LookVector * 3.5)
-			local rodWorldPts: { Vector3 } = {}
-			for i, b in ipairs(_linePts) do
-				rodWorldPts[i] = b.TransformedWorldCFrame.Position
-			end
-			if #rodWorldPts == 0 then
-				rodWorldPts = { handle.Position, tipPos }
-			end
-			local cam = Workspace.CurrentCamera
-			Line.step(_line, tipPos, hookTip, true, rodWorldPts, if cam then cam.CFrame.Position else tipPos, dt)
-			if _flex then
-				RodFlex.step(_flex, handle, _flexBones, _flexWeights, (fightPos - tipPos).Unit * 0.6, dt)
-			end
-		end
-		local now = os.clock()
-		if now - _thrashAt >= 0.45 then
-			_thrashAt = now
-			WaterFx.thrash(fightPos)
-			if _pose and _holding then
-				RodPose.tug(_pose, -38)
-			end
-		end
-		if _bar.done then
-			_phase = "Wait"
-			if barFrame then
-				barFrame.Visible = false
-			end
-			actionRemote:FireServer("ReelDone", {
-				holds = _bar.holds,
-				holdSec = _bar.holdSec,
-			})
-		end
-	else
-		if barFrame then
-			barFrame.Visible = false
-		end
-		if _hook.giant and not _hook.giant.done then
-			local away = -shipHorizCF.RightVector
-			if hrp then
-				Hooked.angler(_hook, hrp.Position)
-			end
-			Hooked.step(_hook, nil, Water.seaLevel(), away, Vector3.zero, 0, 1, false, dt, shipHorizCF)
-			local giantShow = Hooked.showing(_hook)
-			if giantShow then
-				CastCamera.look(giantShow)
-			end
-		end
-		if _phase == "Wait" and isRodSlot then
-			local waterPos: Vector3
-			if not _castLanded then
-				local elapsed = os.clock() - _castFlightStart
-				if elapsed < _castFlightDur then
-					local localPos = Arc.at(_castOriginLocal, _castVelLocal, FishingConfig.Cast.Gravity, elapsed)
-					local worldPos = shipHorizCF:PointToWorldSpace(localPos)
-					Bobber.place(_bob, worldPos, nil, 0.6, dt)
-					waterPos = worldPos
-				else
-					_castLanded = true
-					waterPos = Bobber.resolveShipWaterPos(_bob, shipHorizCF, _landLocal, yawRate, dt)
-					Bobber.place(_bob, nil, waterPos, 0.4, dt)
-					WaterFx.land(waterPos)
-				end
-			else
-				waterPos = Bobber.resolveShipWaterPos(_bob, shipHorizCF, _landLocal, yawRate, dt)
-				Bobber.place(_bob, nil, waterPos, 0.4, dt)
-				if os.clock() - _nibbleAt >= 1.8 then
-					_nibbleAt = os.clock()
-					WaterFx.ripple(waterPos)
-				end
-			end
-			if handle then
-				local tipPos = if _tipBone then _tipBone.TransformedWorldCFrame.Position else (handle.Position + handle.CFrame.LookVector * 3.5)
-				local rodWorldPts: { Vector3 } = {}
-				for i, b in ipairs(_linePts) do
-					rodWorldPts[i] = b.TransformedWorldCFrame.Position
-				end
-				if #rodWorldPts == 0 then
-					rodWorldPts = { handle.Position, tipPos }
-				end
-				local cam = Workspace.CurrentCamera
-				Line.step(_line, tipPos, Bobber.tie(_bob, waterPos), false, rodWorldPts, if cam then cam.CFrame.Position else tipPos, dt)
-				if _flex then
-					RodFlex.step(_flex, handle, _flexBones, _flexWeights, Vector3.zero, dt)
-				end
-			end
-		elseif isRodSlot and handle then
-			-- Idle / Charging: keep rod flex alive and hang bobber from tip
-			Bobber.show(_bob, fxFolder)
-			Line.show(_line, true)
-			local tipPos = if _tipBone then _tipBone.TransformedWorldCFrame.Position else (handle.Position + handle.CFrame.LookVector * 3.5)
-			local rodWorldPts: { Vector3 } = {}
-			for i, b in ipairs(_linePts) do
-				rodWorldPts[i] = b.TransformedWorldCFrame.Position
-			end
-			if #rodWorldPts == 0 then
-				rodWorldPts = { handle.Position, tipPos }
-			end
-			local cam = Workspace.CurrentCamera
-			Line.step(_line, tipPos, nil, false, rodWorldPts, if cam then cam.CFrame.Position else tipPos, dt)
-			local tailPos = _line.p[_line.n + 1] or (tipPos - Vector3.new(0, 1.4, 0))
-			Bobber.aim(_bob, Vector3.yAxis, 6, dt)
-			Bobber.place(_bob, tailPos, nil, 0.2, dt)
-			if _flex then
-				RodFlex.step(_flex, handle, _flexBones, _flexWeights, Vector3.zero, dt)
-			end
-		elseif not isRodSlot then
-			Bobber.show(_bob, nil)
-			Line.show(_line, false)
+		if mobileCastLbl and myRod then
+			mobileCastLbl.Text = if myRod.phase == "Reel" then "TAP!" elseif charging then "RELEASE" else "CAST"
 		end
 	end
 end)
 
 RunService.PreSimulation:Connect(function()
-	local char = localPlayer.Character
-	if _pose and char and localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod" then
-		RodPose.lean(_pose, char)
+	for tool, r in pairs(rods) do
+		local char = tool.Parent
+		if char and char:IsA("Model") and char:FindFirstChildOfClass("Humanoid") then
+			RodPose.lean(r.pose, char)
+		end
 	end
 end)

@@ -1,7 +1,12 @@
 --!strict
--- CastBar (V2.2): Real Vanta StarterGui.FishingMeter + FishingVignette driver (spring-faded upright bar + Perfect! grade).
+-- the cast bar (StarterGui.FishingMeter): an upright bar, a white fill from the bottom, green at the top = Perfect.
+-- The same bar shows the click-fast reel, with what to do over it and the clicks still to go under it (the
+-- number rolls like the coins do).
+-- While you hold, the screen edges darken (FishingVignette).
+-- Timing numbers here and in CastCamera are from Skater Studios' free fishing system. The code is ours.
 
-local FishingConfig = require(script.Parent:WaitForChild("FishingConfig"))
+local Config = require(script.Parent:WaitForChild("FishingConfig"))
+local Motion = require(script.Parent:WaitForChild("Motion"))
 
 local CastBar = {}
 
@@ -13,21 +18,25 @@ local T = {
 	InShare = 0.18,
 	OutShare = 0.25,
 }
+-- the board's resting values (Dev/BuildKit buildMeter)
 local BAR_T = 0.38
 local EDGE_T = 0.4
 local EDGE = Color3.new(1, 1, 1)
 local EDGE_GREEN = Color3.fromRGB(150, 255, 180)
 
-local _opacity, _opacityVel = 0, 0
-local _dark = 0
-local _castAt, _castPower = -math.huge, 0
+local opacity, opacityVel = 0, 0
+local leftWas: number? = nil -- the clicks to go the bar shows
+local reeled = false -- a reel was on at the last frame
+local words = false -- the reel's words are on show (when the reel ends they go out with the bar)
+local dark = 0 -- the vignette's darkness, eased
+local castAt, castPower = -math.huge, 0
 
 local function perfectAt(): number
-	return FishingConfig.Cast.Ratings[1].Min
+	return Config.Cast.Ratings[1].Min
 end
 
 local function gradeOf(v: number): (string, Color3)
-	for _, rt in ipairs(FishingConfig.Cast.Ratings) do
+	for _, rt in Config.Cast.Ratings do
 		if v >= rt.Min then
 			return rt.Name, rt.Color
 		end
@@ -43,8 +52,9 @@ local function easeOut(a: number): number
 	return 1 - (1 - a) ^ 3
 end
 
+-- the word after a release: settles in over the first 18 %, holds, fades over the last 25 %
 local function labelTransparency(now: number): number
-	local p = (now - _castAt) / T.LabelDuration
+	local p = (now - castAt) / T.LabelDuration
 	if p < 0 or p > 1 then
 		return 1
 	elseif p < T.InShare then
@@ -56,18 +66,20 @@ local function labelTransparency(now: number): number
 end
 
 local function meterAt(t: number): number
-	local u = (math.max(t, 0) / FishingConfig.Cast.FillTime) % 2
+	local u = (math.max(t, 0) / Config.Cast.FillTime) % 2
 	return if u <= 1 then u else 2 - u
 end
 
+-- you let go: freeze the fill where it stopped and start the word
 function CastBar.release(power: number)
-	_castAt, _castPower = os.clock(), power
+	castAt, castPower = os.clock(), power
 end
 
 local function child(parent: Instance?, name: string): any
 	return parent and parent:FindFirstChild(name)
 end
 
+-- a word and its outline, faded as one (t = 1 clear)
 local function inkWord(l: any, t: number)
 	l.TextTransparency = t
 	local edge = l:FindFirstChildOfClass("UIStroke")
@@ -76,6 +88,7 @@ local function inkWord(l: any, t: number)
 	end
 end
 
+-- the screen edges while you hold: dark near Perfect, clear when the fill is far from it. Eased so it never flickers
 local function drawVignette(vg: ScreenGui?, dt: number, chargeAt: number?, v: number)
 	if not vg then
 		return
@@ -83,42 +96,53 @@ local function drawVignette(vg: ScreenGui?, dt: number, chargeAt: number?, v: nu
 	local want = 0
 	if chargeAt then
 		local near = math.clamp(v / perfectAt(), 0, 1)
-		want = (FishingConfig.Cast :: any).Vignette or 0.6
-		want *= near * near
+		want = (Config.Cast :: any).Vignette or 0.6
+		want *= near * near -- slow at first, strongest at the green top
 	end
-	_dark += (want - _dark) * (1 - math.exp(-(if want > _dark then 14 else 9) * dt))
-	vg.Enabled = _dark > 0.003
+	dark += (want - dark) * (1 - math.exp(-(if want > dark then 14 else 9) * dt))
+	vg.Enabled = dark > 0.003
 	local e = vg:FindFirstChild("Edges") :: ImageLabel?
 	if e then
-		e.ImageTransparency = 1 - _dark
+		e.ImageTransparency = 1 - dark
 	end
 end
 
-function CastBar.draw(m: BillboardGui, adornee: BasePart?, dt: number, chargeAt: number?, vg: ScreenGui?)
+-- every frame. chargeAt: since when you hold (or nil); reel: the reel progress 0..1 (or nil), with the words over
+-- the bar (hint) and the clicks still to go (left)
+function CastBar.draw(m: BillboardGui, adornee: BasePart?, dt: number, chargeAt: number?, reel: number?, vg: ScreenGui?, hint: string?, left: number?)
 	local now = os.clock()
-	if chargeAt then
+	if chargeAt and not reel then
 		drawVignette(vg, dt, chargeAt, meterAt(now - chargeAt))
 	else
 		drawVignette(vg, dt, nil, 0)
 	end
 	m.Adornee = adornee
-
-	local goal = if chargeAt then 1 else 0
+	-- the bar's opacity: a critically damped spring to 1 while it is in use, to 0 after (period 0.25 s)
+	local goal = if chargeAt or reel then 1 else 0
 	local w = 2 * math.pi / T.FadePeriod
 	local step = math.min(dt, 1 / 20) / 2
 	for _ = 1, 2 do
-		_opacityVel += (w * w * (goal - _opacity) - 2 * w * _opacityVel) * step
-		_opacity += _opacityVel * step
+		opacityVel += (w * w * (goal - opacity) - 2 * w * opacityVel) * step
+		opacity += opacityVel * step
 	end
-	_opacity = math.clamp(_opacity, 0, 1)
-	local o = _opacity
-	local labelT = if chargeAt then 1 else labelTransparency(now)
+	opacity = math.clamp(opacity, 0, 1)
+	local o = opacity
+	local labelT = if chargeAt or reel then 1 else labelTransparency(now)
 	m.Enabled = o > 0.002 or labelT < 1
 	if not m.Enabled then
+		reeled = false
 		return
 	end
 
-	local v = if chargeAt then meterAt(now - chargeAt) else _castPower
+	local v: number
+	if reel then
+		v = reel
+	elseif chargeAt then
+		v = meterAt(now - chargeAt)
+	else
+		v = castPower -- frozen where it stopped
+	end
+
 	local bar = child(m, "Bar")
 	local clip = child(bar, "Clip")
 	local fill, zone = child(clip, "Fill"), child(clip, "Zone")
@@ -126,6 +150,7 @@ function CastBar.draw(m: BillboardGui, adornee: BasePart?, dt: number, chargeAt:
 		bar.BackgroundTransparency = faded(BAR_T, o)
 		local edge = child(bar, "Edge")
 		if edge then
+			-- in Perfect while you hold: the edge breathes green (let go now)
 			local k = 0
 			if chargeAt ~= nil and v >= perfectAt() then
 				k = (1 - math.cos(now * T.PulseSpeed * 2)) / 2 * T.PulseDepth + (1 - T.PulseDepth)
@@ -143,20 +168,55 @@ function CastBar.draw(m: BillboardGui, adornee: BasePart?, dt: number, chargeAt:
 		zone.BackgroundTransparency = faded(0, o)
 	end
 
+	-- the reel's words: what to do over the bar, the clicks to go under it
 	local say, count = child(m, "Hint"), child(m, "Count")
+	if reel then
+		words = true
+	elseif chargeAt or o < 0.01 then
+		words = false
+	end
+	local wt = if words then faded(0, o) else 1
 	if say then
-		inkWord(say, 1)
+		if reel and hint then
+			say.Text = hint
+		end
+		inkWord(say, wt)
 	end
 	if count then
-		inkWord(count, 1)
+		if reel and left then
+			if not reeled then
+				Motion.countOff(count) -- a new fish: its number is just there, it does not roll in from the last one
+				leftWas = nil
+			end
+			if left ~= leftWas then
+				leftWas = left
+				Motion.count(count, left, tostring, 0, true)
+			end
+		end
+		reeled = reel ~= nil
+		-- while its reels turn the number itself is hidden, and the reels fade with the bar
+		local turning = Motion.turn(count, dt)
+		inkWord(count, if turning then 1 else wt)
+		if turning then
+			for _, cell in count:GetChildren() do
+				if cell.Name == "ReelLive" then
+					for _, face in cell:GetChildren() do
+						if face:IsA("TextLabel") then
+							inkWord(face, wt)
+						end
+					end
+				end
+			end
+		end
 	end
 
+	-- the word: a live preview while you hold, the result after you let go, nothing while reeling
 	local label = child(m, "Grade")
 	if label then
 		local word, color = gradeOf(v)
 		label.Text = word
 		label.TextColor3 = color
-		inkWord(label, if chargeAt then faded(0, o) else labelT)
+		inkWord(label, if reel then 1 elseif chargeAt then faded(0, o) else labelT)
 	end
 end
 

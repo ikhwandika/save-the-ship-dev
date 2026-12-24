@@ -227,6 +227,19 @@ local function updateBlockadeVisual(blockadeId: string, hp: number, maxHp: numbe
 	if not model then
 		return
 	end
+	local beam = model:FindFirstChild("TimberBeam")
+	local emitter = if beam then beam:FindFirstChild("SplinterBurst") else nil
+	if not destroyed and hp < maxHp then
+		if beam and beam:IsA("BasePart") then
+			beam.CFrame = beam.CFrame * CFrame.Angles(0, 0, math.rad(6))
+			beam.Color = Color3.fromRGB(70, 44, 24)
+		end
+		if emitter and emitter:IsA("ParticleEmitter") then
+			emitter:Emit(18)
+		end
+	elseif destroyed and emitter and emitter:IsA("ParticleEmitter") then
+		emitter:Emit(28)
+	end
 	for _, desc in ipairs(model:GetDescendants()) do
 		if desc:IsA("BasePart") then
 			if destroyed then
@@ -278,6 +291,30 @@ function NavigationService.ResetBlockades(sectorNumber: number?)
 		base.CFrame = CFrame.new(def.X, ShipConfig.OceanY + 3.2, def.Z)
 		base:SetAttribute("VS08_BlockadeId", def.Id)
 		base.Parent = model
+
+		local splinters = Instance.new("ParticleEmitter")
+		splinters.Name = "SplinterBurst"
+		splinters.Rate = 0
+		splinters.Speed = NumberRange.new(10, 24)
+		splinters.Lifetime = NumberRange.new(0.5, 1.0)
+		splinters.SpreadAngle = Vector2.new(75, 75)
+		splinters.Color = ColorSequence.new(Color3.fromRGB(168, 122, 74), Color3.fromRGB(90, 82, 78))
+		splinters.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.0), NumberSequenceKeypoint.new(1, 0) })
+		splinters.Parent = base
+
+		for _, postSpec in ipairs({ { Name = "PostL", XOff = -def.Radius * 0.82 }, { Name = "PostR", XOff = def.Radius * 0.82 } }) do
+			local post = Instance.new("Part")
+			post.Name = postSpec.Name
+			post.Size = Vector3.new(2.4, 12.5, 2.4)
+			post.Color = Color3.fromRGB(68, 42, 22)
+			post.Material = Enum.Material.WoodPlanks
+			post.Anchored = true
+			post.CanCollide = false
+			post.CanQuery = true
+			post.CFrame = CFrame.new(def.X + postSpec.XOff, ShipConfig.OceanY + 4.5, def.Z)
+			post:SetAttribute("VS08_BlockadeId", def.Id)
+			post.Parent = model
+		end
 
 		local stripe = Instance.new("Part")
 		stripe.Name = "HazardStripe"

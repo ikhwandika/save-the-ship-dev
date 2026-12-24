@@ -980,10 +980,35 @@ function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
 				ring.CanQuery = false
 				ring.CanTouch = false
 				ring.Material = Enum.Material.Neon
-				ring.Color = if lane == "RISKY" then Color3.fromRGB(0, 240, 255) else Color3.fromRGB(110, 255, 175)
-				ring.Transparency = 0.55
+				local laneColor = if lane == "RISKY" then Color3.fromRGB(0, 240, 255) else Color3.fromRGB(110, 255, 175)
+				ring.Color = laneColor
+				ring.Transparency = 0.68
 				ring:SetAttribute("Radius", cfg.Radius)
 				ring:SetAttribute("Lane", lane)
+
+				local upAtt = Instance.new("Attachment")
+				upAtt.Name = "BubbleOrigin"
+				upAtt.CFrame = CFrame.Angles(0, 0, math.rad(-90))
+				upAtt.Parent = ring
+
+				local bubbles = Instance.new("ParticleEmitter")
+				bubbles.Name = "HotspotBubbles"
+				bubbles.Color = ColorSequence.new(laneColor)
+				bubbles.Rate = 14
+				bubbles.Speed = NumberRange.new(4, 9)
+				bubbles.Lifetime = NumberRange.new(1.0, 1.6)
+				bubbles.SpreadAngle = Vector2.new(35, 35)
+				bubbles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.1) })
+				bubbles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+				bubbles.Parent = upAtt
+
+				local ptLight = Instance.new("PointLight")
+				ptLight.Name = "HotspotGlow"
+				ptLight.Color = laneColor
+				ptLight.Range = 28
+				ptLight.Brightness = 1.6
+				ptLight.Parent = ring
+
 				ring.Parent = folder
 
 				table.insert(_hotspots, {

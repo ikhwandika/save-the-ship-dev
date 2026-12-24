@@ -829,6 +829,26 @@ local function spawnBowCannonVfx(origin: Vector3, targetPos: Vector3, hitKind: s
 		snd.Volume = 0.85
 	end
 
+	local muzzle = Instance.new("Part")
+	muzzle.Name = "VS08_BowMuzzle"
+	muzzle.Size = Vector3.one * 0.5
+	muzzle.Transparency = 1
+	muzzle.Anchored = true
+	muzzle.CanCollide = false
+	muzzle.CanQuery = false
+	muzzle.Position = origin
+	muzzle.Parent = Workspace
+	local muzzlePe = Instance.new("ParticleEmitter")
+	muzzlePe.Rate = 0
+	muzzlePe.Speed = NumberRange.new(14, 28)
+	muzzlePe.SpreadAngle = Vector2.new(45, 45)
+	muzzlePe.Lifetime = NumberRange.new(0.35, 0.7)
+	muzzlePe.Color = ColorSequence.new(Color3.fromRGB(255, 185, 72), Color3.fromRGB(175, 175, 175))
+	muzzlePe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(1, 0.2) })
+	muzzlePe.Parent = muzzle
+	muzzlePe:Emit(14)
+	task.delay(0.8, function() if muzzle.Parent then muzzle:Destroy() end end)
+
 	task.delay(travelTime, function()
 		if ball.Parent then ball:Destroy() end
 		if hitKind ~= "Miss" then
@@ -843,11 +863,42 @@ local function spawnBowCannonVfx(origin: Vector3, targetPos: Vector3, hitKind: s
 			burst.CanQuery = false
 			burst.Position = targetPos
 			burst.Parent = Workspace
+			local hitPe = Instance.new("ParticleEmitter")
+			hitPe.Rate = 0
+			hitPe.Speed = NumberRange.new(16, 34)
+			hitPe.SpreadAngle = Vector2.new(80, 80)
+			hitPe.Lifetime = NumberRange.new(0.45, 0.85)
+			hitPe.Color = ColorSequence.new(Color3.fromRGB(255, 170, 56), Color3.fromRGB(90, 80, 75))
+			hitPe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 0) })
+			hitPe.Parent = burst
+			hitPe:Emit(20)
 			TweenService:Create(burst, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 				Size = Vector3.new(18, 18, 18),
 				Transparency = 1,
 			}):Play()
-			task.delay(0.35, function() if burst.Parent then burst:Destroy() end end)
+			task.delay(0.95, function() if burst.Parent then burst:Destroy() end end)
+		else
+			local splash = Instance.new("Part")
+			splash.Name = "VS08_BowSplash"
+			splash.Size = Vector3.one
+			splash.Transparency = 1
+			splash.Anchored = true
+			splash.CanCollide = false
+			splash.CanQuery = false
+			splash.Position = targetPos
+			splash.Parent = Workspace
+			local splashPe = Instance.new("ParticleEmitter")
+			splashPe.Rate = 0
+			splashPe.EmissionDirection = Enum.NormalId.Top
+			splashPe.Speed = NumberRange.new(18, 30)
+			splashPe.Acceleration = Vector3.new(0, -35, 0)
+			splashPe.SpreadAngle = Vector2.new(30, 30)
+			splashPe.Lifetime = NumberRange.new(0.55, 1.0)
+			splashPe.Color = ColorSequence.new(Color3.fromRGB(235, 248, 255), Color3.fromRGB(110, 200, 248))
+			splashPe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0.3) })
+			splashPe.Parent = splash
+			splashPe:Emit(16)
+			task.delay(1.15, function() if splash.Parent then splash:Destroy() end end)
 		end
 	end)
 	task.delay(0.32, function() if tracer.Parent then tracer:Destroy() end end)
@@ -1212,9 +1263,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 				if inScope then
 					hIdx += 1
 					local dot = radarHazardDots[hIdx]
-					local px = math.clamp(math.floor(o.Radius * 0.35), 7, 16)
-					dot.Size = UDim2.fromOffset(px, px)
-					dot.BackgroundColor3 = Color3.fromRGB(168, 148, 122)
+					local isBlockade = (o :: any).Kind == "Blockade" or string.sub(tostring(o.Id or ""), 1, 8) == "Blockade"
+					if isBlockade then
+						dot.Size = UDim2.fromOffset(10, 10)
+						dot.BackgroundColor3 = Color3.fromRGB(255, 204, 48)
+					else
+						local px = math.clamp(math.floor(o.Radius * 0.35), 7, 16)
+						dot.Size = UDim2.fromOffset(px, px)
+						dot.BackgroundColor3 = Color3.fromRGB(168, 148, 122)
+					end
 					dot.Position = UDim2.fromScale(ux, uy)
 					dot.Visible = true
 				end

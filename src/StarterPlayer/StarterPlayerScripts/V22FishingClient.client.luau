@@ -698,14 +698,66 @@ local function buildOrBindHUD()
 	end
 	local activeBar = toolGui:FindFirstChild("ActiveToolBar")
 	local slot2Card = toolGui:FindFirstChild("WeaponSlotCard")
-	if activeBar and activeBar:IsA("GuiObject") then
-		activeBar.Size = UDim2.fromOffset(160, 54)
-		activeBar.Position = UDim2.new(0.5, -184, 1, -10)
+	local existingBag = toolGui:FindFirstChild("FishBagCard") :: TextButton?
+
+	local function applyHotbarLayout()
+		local cam = Workspace.CurrentCamera
+		local vpX = if cam then cam.ViewportSize.X else 1280
+		local isCompact = vpX <= 760
+		local rodCard = rodSlotBtn or toolGui:FindFirstChild("RodSlotCard")
+		local bagCard = existingBag or toolGui:FindFirstChild("FishBagCard")
+		if isCompact then
+			-- 667x375 safe compact strip (total width ~341px, right edge well clear of MobileCastButton at {1,-175})
+			if activeBar and activeBar:IsA("GuiObject") then
+				activeBar.Size = UDim2.fromOffset(102, 46)
+				activeBar.Position = UDim2.new(0.34, -120, 1, -10)
+			end
+			if slot2Card and slot2Card:IsA("GuiObject") then
+				slot2Card.Size = UDim2.fromOffset(80, 46)
+				slot2Card.Position = UDim2.new(0.34, -24, 1, -10)
+			end
+			if rodCard and rodCard:IsA("GuiObject") then
+				rodCard.Size = UDim2.fromOffset(74, 46)
+				rodCard.Position = UDim2.new(0.34, 59, 1, -10)
+			end
+			if bagCard and bagCard:IsA("GuiObject") then
+				bagCard.Size = UDim2.fromOffset(70, 46)
+				bagCard.Position = UDim2.new(0.34, 136, 1, -10)
+			end
+		else
+			if activeBar and activeBar:IsA("GuiObject") then
+				activeBar.Size = UDim2.fromOffset(160, 54)
+				activeBar.Position = UDim2.new(0.5, -184, 1, -10)
+			end
+			if slot2Card and slot2Card:IsA("GuiObject") then
+				slot2Card.Size = UDim2.fromOffset(130, 54)
+				slot2Card.Position = UDim2.new(0.5, -34, 1, -10)
+			end
+			if rodCard and rodCard:IsA("GuiObject") then
+				rodCard.Size = UDim2.fromOffset(122, 54)
+				rodCard.Position = UDim2.new(0.5, 98, 1, -10)
+			end
+			if bagCard and bagCard:IsA("GuiObject") then
+				bagCard.Size = UDim2.fromOffset(106, 54)
+				bagCard.Position = UDim2.new(0.5, 218, 1, -10)
+			end
+		end
 	end
-	if slot2Card and slot2Card:IsA("GuiObject") then
-		slot2Card.Size = UDim2.fromOffset(130, 54)
-		slot2Card.Position = UDim2.new(0.5, -34, 1, -10)
+
+	local vpConn: RBXScriptConnection? = nil
+	local function hookViewport()
+		if vpConn then
+			vpConn:Disconnect()
+			vpConn = nil
+		end
+		local cam = Workspace.CurrentCamera
+		if cam then
+			vpConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyHotbarLayout)
+		end
+		applyHotbarLayout()
 	end
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(hookViewport)
+	hookViewport()
 
 	local existingRod = toolGui:FindFirstChild("RodSlotCard")
 	if existingRod and existingRod:IsA("TextButton") then
@@ -851,7 +903,9 @@ local function buildOrBindHUD()
 			end
 		end)
 		bagBtn = btn
+		existingBag = btn
 	end
+	applyHotbarLayout()
 
 	local existingCast = toolGui:FindFirstChild("MobileCastButton")
 	if existingCast and existingCast:IsA("TextButton") then
@@ -888,14 +942,23 @@ local function buildOrBindHUD()
 	banner.Name = "SecretCatchBanner"
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Position = UDim2.new(0.5, 0, 0.12, 0)
-	banner.Size = UDim2.fromOffset(480, 44)
+	banner.Size = UDim2.new(0.76, 0, 0, 42)
 	banner.BackgroundColor3 = Color3.fromRGB(16, 12, 34)
 	banner.BackgroundTransparency = 0.15
 	banner.Font = UITheme.Fonts.Display
-	banner.TextSize = 18
+	banner.TextScaled = true
 	banner.TextColor3 = Color3.fromRGB(0, 245, 255)
 	banner.Visible = false
 	banner.Parent = toolGui
+	local bSizeCon = Instance.new("UISizeConstraint", banner)
+	bSizeCon.MinSize = Vector2.new(260, 34)
+	bSizeCon.MaxSize = Vector2.new(540, 48)
+	local bPad = Instance.new("UIPadding", banner)
+	bPad.PaddingLeft = UDim.new(0, 12)
+	bPad.PaddingRight = UDim.new(0, 12)
+	local bTextCon = Instance.new("UITextSizeConstraint", banner)
+	bTextCon.MinTextSize = 11
+	bTextCon.MaxTextSize = 18
 	Instance.new("UICorner", banner).CornerRadius = UDim.new(0, 12)
 	Instance.new("UIStroke", banner).Color = Color3.fromRGB(0, 245, 255)
 	secretBanner = banner
@@ -903,15 +966,23 @@ local function buildOrBindHUD()
 	local toast = Instance.new("TextLabel")
 	toast.Name = "TrawlToast"
 	toast.AnchorPoint = Vector2.new(0.5, 1)
-	toast.Position = UDim2.new(0.5, 0, 1, -76)
-	toast.Size = UDim2.fromOffset(390, 32)
+	toast.Position = UDim2.new(0.5, 0, 1, -118)
+	toast.Size = UDim2.new(0.72, 0, 0, 32)
 	toast.BackgroundColor3 = UITheme.Colors.PanelBody
 	toast.BackgroundTransparency = 0.12
 	toast.Font = UITheme.Fonts.Body
-	toast.TextSize = 14
+	toast.TextScaled = true
 	toast.TextColor3 = UITheme.Colors.GoldTrim
 	toast.Visible = false
 	toast.Parent = toolGui
+	local tSizeCon = Instance.new("UISizeConstraint", toast)
+	tSizeCon.MaxSize = Vector2.new(400, 34)
+	local tPad = Instance.new("UIPadding", toast)
+	tPad.PaddingLeft = UDim.new(0, 10)
+	tPad.PaddingRight = UDim.new(0, 10)
+	local tTextCon = Instance.new("UITextSizeConstraint", toast)
+	tTextCon.MinTextSize = 10
+	tTextCon.MaxTextSize = 14
 	Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 10)
 	local tStroke = Instance.new("UIStroke", toast)
 	tStroke.Color = UITheme.Colors.OutlineBlack

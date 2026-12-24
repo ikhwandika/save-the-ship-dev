@@ -131,8 +131,28 @@ local function spawnDiegeticMarker(cand: SpotCandidate, duration: number)
 	ring.CastShadow = false
 	ring.Material = Enum.Material.Neon
 	ring.Color = cand.Color
-	ring.Transparency = 0.35
+	ring.Transparency = 0.72
 	ring.Parent = Workspace
+
+	local sonarSpark = Instance.new("ParticleEmitter")
+	sonarSpark.Name = "SonarSparkle"
+	sonarSpark.Color = ColorSequence.new(cand.Color)
+	sonarSpark.Rate = 10
+	sonarSpark.Speed = NumberRange.new(6, 12)
+	sonarSpark.Lifetime = NumberRange.new(0.6, 1.0)
+	sonarSpark.SpreadAngle = Vector2.new(20, 20)
+	sonarSpark.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0) })
+	sonarSpark.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	sonarSpark.Parent = ring
+
+	task.delay(math.max(0.4, duration - 1.0), function()
+		if ring.Parent then
+			TweenService:Create(ring, TweenInfo.new(0.95, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Transparency = 1,
+				Size = ring.Size + Vector3.new(0, 4, 4),
+			}):Play()
+		end
+	end)
 
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "SonarDiamond"
@@ -183,6 +203,18 @@ local function spawnFlareSkyVisual(origin: Vector3, fwdX: number, fwdZ: number, 
 	pl.Range = 60
 	pl.Brightness = 4.5
 	pl.Parent = orb
+
+	local flareTrail = Instance.new("ParticleEmitter")
+	flareTrail.Name = "FlareEmbers"
+	flareTrail.Rate = 24
+	flareTrail.Speed = NumberRange.new(2, 6)
+	flareTrail.Acceleration = Vector3.new(0, -14, 0)
+	flareTrail.Lifetime = NumberRange.new(0.6, 1.1)
+	flareTrail.SpreadAngle = Vector2.new(45, 45)
+	flareTrail.Color = ColorSequence.new(Color3.fromRGB(255, 178, 66), Color3.fromRGB(165, 155, 150))
+	flareTrail.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0.1) })
+	flareTrail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	flareTrail.Parent = orb
 
 	local skyTarget = origin + Vector3.new(fwdX * 36, 48, fwdZ * 36)
 	TweenService:Create(orb, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {

@@ -295,6 +295,17 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 		end
 
 		if _fxRemote then
+			local spotterPayload: { [string]: any }? = nil
+			if st.WeaponId == "FlarePistol" then
+				spotterPayload = {
+					Origin = origin,
+					ConeDeg = 360,
+					Range = 220,
+					Duration = 12,
+					MaxHighlights = 6,
+					RevealHotspots = true,
+				}
+			end
 			_fxRemote:FireAllClients({
 				Action = "Shot",
 				Shooter = player,
@@ -305,6 +316,7 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 				Hit = hitMonster,
 				FireSfx = def.FireSfx,
 				HitSfx = def.HitSfx,
+				Spotter = spotterPayload,
 			})
 		end
 

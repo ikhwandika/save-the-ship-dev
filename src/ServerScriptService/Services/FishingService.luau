@@ -1076,6 +1076,18 @@ function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
 	for i = 1, riskyTarget do
 		trySpawn("RISKY", i)
 	end
+
+	local hsExport = {}
+	for _, hs in ipairs(_hotspots) do
+		table.insert(hsExport, {
+			Id = hs.Id,
+			X = math.floor(hs.WorldPos.X * 10 + 0.5) / 10,
+			Z = math.floor(hs.WorldPos.Z * 10 + 0.5) / 10,
+			Radius = hs.Radius,
+			Lane = hs.Lane,
+		})
+	end
+	ReplicatedStorage:SetAttribute("STS_ActiveHotspotsJson", HttpService:JSONEncode(hsExport))
 end
 
 function FishingService.ResetForVoyage(sectorNumber: number?)

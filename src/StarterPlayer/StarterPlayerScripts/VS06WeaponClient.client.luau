@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
+local FlareSpotter = require(Shared:WaitForChild("FlareSpotter"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
@@ -436,6 +437,9 @@ fxRemote.OnClientEvent:Connect(function(payload)
 		if typeof(payload.EndPos) == "Vector3" then
 			spawnShotBeam(origin, payload.EndPos, if typeof(payload.Color) == "Color3" then payload.Color else UITheme.Colors.GlossGold)
 			if payload.WeaponId == "FlarePistol" then
+				if type(payload.Spotter) == "table" then
+					FlareSpotter.Trigger(payload.Spotter)
+				end
 				local flarePt = Instance.new("Part")
 				flarePt.Name = "VS10_FlareLight"
 				flarePt.Size = Vector3.new(1, 1, 1)

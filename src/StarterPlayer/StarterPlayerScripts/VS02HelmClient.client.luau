@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FlareSpotter = require(Shared:WaitForChild("FlareSpotter"))
 local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
@@ -29,6 +30,8 @@ local helmInput = remotes:WaitForChild("VS02_HelmInput") :: RemoteEvent
 local leaveRemote = remotes:WaitForChild("VS08_LeaveHelm") :: RemoteEvent
 local hornRemote = remotes:WaitForChild("VS08_ShipHorn") :: RemoteEvent
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
+local bowCannonRemote = remotes:WaitForChild("VS08_FireBowCannon") :: RemoteEvent
+local bridgeFlareRemote = remotes:WaitForChild("VS08_FireBridgeFlare") :: RemoteEvent
 local fishingFxRemote = remotes:FindFirstChild("STS_FishingFX") :: RemoteEvent?
 
 -- Bind directly to rebuilt physical StarterGui.VS02_HelmHUD
@@ -55,10 +58,59 @@ local viewBtn = strip:WaitForChild("Btn_View") :: TextButton
 local hornBtn = strip:WaitForChild("Btn_Horn") :: TextButton
 local exitBtn = strip:WaitForChild("Btn_Close") :: TextButton
 
--- Clean non-overlapping center-bottom stack: CaptainStrip (-10), HeadingPill (-62), TrawlNetBar (-92), CaptainDiagBanner (-118)
+-- Clean non-overlapping center-bottom stack: CaptainStrip (-10), HeadingPill (-62), TrawlNetBar (-92), TacticalHelmBar (-116), CaptainDiagBanner (-154)
 strip.Position = UDim2.new(0.5, 0, 1, -10)
 headPill.Position = UDim2.new(0.5, 0, 1, -62)
-diagPill.Position = UDim2.new(0.5, 0, 1, -118)
+diagPill.Position = UDim2.new(0.5, 0, 1, -154)
+
+local tacticalBar = Instance.new("Frame")
+tacticalBar.Name = "TacticalHelmBar"
+tacticalBar.AnchorPoint = Vector2.new(0.5, 1)
+tacticalBar.Position = UDim2.new(0.5, 0, 1, -116)
+tacticalBar.Size = UDim2.fromOffset(224, 32)
+tacticalBar.BackgroundTransparency = 1
+tacticalBar.Parent = helmRoot
+
+local function makeTacticalBtn(name: string, xScale: number, xOff: number, text: string, bg: Color3): (TextButton, TextLabel)
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.AnchorPoint = Vector2.new(xScale, 0.5)
+	b.Position = UDim2.new(xScale, xOff, 0.5, 0)
+	b.Size = UDim2.fromOffset(108, 30)
+	b.BackgroundColor3 = bg
+	b.Text = ""
+	b.Parent = tacticalBar
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+	local st = Instance.new("UIStroke", b)
+	st.Color = UITheme.Colors.OutlineBlack
+	st.Thickness = 2
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = "Label"
+	lbl.BackgroundTransparency = 1
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.Font = UITheme.Fonts.Display
+	lbl.TextSize = 12
+	lbl.TextColor3 = UITheme.Colors.White
+	lbl.Text = text
+	lbl.Parent = b
+	return b, lbl
+end
+
+local bowCannonBtn, bowCannonLbl = makeTacticalBtn("Btn_BowCannon", 0, 0, "CANNON [SPC]", UITheme.Colors.GlossRedBot)
+local bridgeFlareBtn, bridgeFlareLbl = makeTacticalBtn("Btn_BridgeFlare", 1, 0, "FLARE [Q]", UITheme.Colors.GlossOrangeBot)
+
+local function fireBowCannon()
+	if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then return end
+	bowCannonRemote:FireServer()
+end
+
+local function fireBridgeFlare()
+	if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then return end
+	bridgeFlareRemote:FireServer()
+end
+
+bowCannonBtn.Activated:Connect(fireBowCannon)
+bridgeFlareBtn.Activated:Connect(fireBridgeFlare)
 
 -- Captain's Stern Trawl Net Progress Bar (224x20px cleanly above HeadingPill, 667x375 safe)
 local trawlBarFrame = Instance.new("Frame")
@@ -660,6 +712,12 @@ local function bindHelmActions(bind: boolean)
 					elseif input.KeyCode == Enum.KeyCode.H then
 						triggerHornKey()
 						return Enum.ContextActionResult.Sink
+					elseif input.KeyCode == Enum.KeyCode.Space then
+						fireBowCannon()
+						return Enum.ContextActionResult.Sink
+					elseif input.KeyCode == Enum.KeyCode.Q then
+						fireBridgeFlare()
+						return Enum.ContextActionResult.Sink
 					end
 				end
 				-- Sink WASD/Arrow keys so PlayerModule doesn't fight Helm polling
@@ -669,7 +727,7 @@ local function bindHelmActions(bind: boolean)
 			Enum.ContextActionPriority.High.Value + 500,
 			Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
 			Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right,
-			Enum.KeyCode.F, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.H
+			Enum.KeyCode.F, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.H, Enum.KeyCode.Space, Enum.KeyCode.Q
 		)
 	elseif not bind and helmKeysBound then
 		helmKeysBound = false
@@ -688,6 +746,12 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		return
 	elseif input.KeyCode == Enum.KeyCode.H then
 		triggerHornKey()
+		return
+	elseif input.KeyCode == Enum.KeyCode.Space then
+		fireBowCannon()
+		return
+	elseif input.KeyCode == Enum.KeyCode.Q then
+		fireBridgeFlare()
 		return
 	end
 	if processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
@@ -715,6 +779,96 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 		peeking = false
 		lastPeekPos = nil
 	end
+end)
+
+local function spawnBowCannonVfx(origin: Vector3, targetPos: Vector3, hitKind: string)
+	local dist = (targetPos - origin).Magnitude
+	if dist < 1 then return end
+	local travelTime = math.clamp(dist / 360, 0.12, 0.55)
+
+	local ball = Instance.new("Part")
+	ball.Name = "VS08_BowCannonball"
+	ball.Shape = Enum.PartType.Ball
+	ball.Size = Vector3.new(2.2, 2.2, 2.2)
+	ball.Color = Color3.fromRGB(255, 165, 58)
+	ball.Material = Enum.Material.Neon
+	ball.Anchored = true
+	ball.CanCollide = false
+	ball.CanQuery = false
+	ball.CastShadow = false
+	ball.Position = origin
+	ball.Parent = Workspace
+
+	local tracer = Instance.new("Part")
+	tracer.Name = "VS08_BowTracer"
+	tracer.Anchored = true
+	tracer.CanCollide = false
+	tracer.CanQuery = false
+	tracer.CastShadow = false
+	tracer.Material = Enum.Material.Neon
+	tracer.Color = Color3.fromRGB(255, 118, 38)
+	tracer.Size = Vector3.new(0.45, 0.45, dist)
+	tracer.CFrame = CFrame.lookAt(origin:Lerp(targetPos, 0.5), targetPos)
+	tracer.Parent = Workspace
+
+	TweenService:Create(tracer, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Transparency = 1,
+		Size = Vector3.new(0.08, 0.08, dist),
+	}):Play()
+	TweenService:Create(ball, TweenInfo.new(travelTime, Enum.EasingStyle.Linear), {
+		Position = targetPos,
+	}):Play()
+
+	local snd = Sfx.play("pistol_fire", nil, 0.04)
+	if snd then
+		snd.PlaybackSpeed = 0.55
+		snd.Volume = 0.85
+	end
+
+	task.delay(travelTime, function()
+		if ball.Parent then ball:Destroy() end
+		if hitKind ~= "Miss" then
+			local burst = Instance.new("Part")
+			burst.Name = "VS08_BowImpact"
+			burst.Shape = Enum.PartType.Ball
+			burst.Size = Vector3.new(6, 6, 6)
+			burst.Material = Enum.Material.Neon
+			burst.Color = Color3.fromRGB(255, 142, 42)
+			burst.Anchored = true
+			burst.CanCollide = false
+			burst.CanQuery = false
+			burst.Position = targetPos
+			burst.Parent = Workspace
+			TweenService:Create(burst, TweenInfo.new(0.32, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Size = Vector3.new(18, 18, 18),
+				Transparency = 1,
+			}):Play()
+			task.delay(0.35, function() if burst.Parent then burst:Destroy() end end)
+		end
+	end)
+	task.delay(0.32, function() if tracer.Parent then tracer:Destroy() end end)
+end
+
+bowCannonRemote.OnClientEvent:Connect(function(payload: any)
+	if type(payload) ~= "table" then return end
+	if typeof(payload.Origin) == "Vector3" and typeof(payload.TargetPos) == "Vector3" then
+		spawnBowCannonVfx(payload.Origin, payload.TargetPos, tostring(payload.HitKind or "Miss"))
+	end
+end)
+
+bridgeFlareRemote.OnClientEvent:Connect(function(payload: any)
+	if type(payload) ~= "table" or typeof(payload.Origin) ~= "Vector3" then return end
+	Sfx.play("pistol_fire", nil, 0.06)
+	FlareSpotter.Trigger({
+		Origin = payload.Origin,
+		FwdX = tonumber(payload.FwdX) or 0,
+		FwdZ = tonumber(payload.FwdZ) or -1,
+		ConeDeg = tonumber(payload.ConeDeg) or 20,
+		Range = tonumber(payload.Range) or 160,
+		Duration = tonumber(payload.Duration) or 6,
+		MaxHighlights = tonumber(payload.MaxHighlights) or 4,
+		RevealHotspots = payload.RevealHotspots == true,
+	})
 end)
 
 -- Ship Horn SFX + Billowing White Steam Puff from Smokestack!
@@ -1227,6 +1381,24 @@ RunService.RenderStepped:Connect(function(dt: number)
 		diagLbl.Text = Localization.T("DIAG_STOP")
 	else
 		diagPill.Visible = false
+	end
+
+	local nowSrv = Workspace:GetServerTimeNow()
+	local cannonRem = math.max(0, (tonumber(workspace:GetAttribute("VS08_BowCannonReadyAt")) or 0) - nowSrv)
+	if cannonRem > 0.05 then
+		bowCannonLbl.Text = string.format("CANNON %.1fs", cannonRem)
+		bowCannonBtn.BackgroundColor3 = UITheme.Colors.PanelBody
+	else
+		bowCannonLbl.Text = "CANNON [SPC]"
+		bowCannonBtn.BackgroundColor3 = UITheme.Colors.GlossRedBot
+	end
+	local flareRem = math.max(0, (tonumber(workspace:GetAttribute("VS08_BridgeFlareReadyAt")) or 0) - nowSrv)
+	if flareRem > 0.05 then
+		bridgeFlareLbl.Text = string.format("FLARE %ds", math.ceil(flareRem))
+		bridgeFlareBtn.BackgroundColor3 = UITheme.Colors.PanelBody
+	else
+		bridgeFlareLbl.Text = "FLARE [Q]"
+		bridgeFlareBtn.BackgroundColor3 = UITheme.Colors.GlossOrangeBot
 	end
 
 	local trawlPct = math.clamp(tonumber(workspace:GetAttribute("STS_TrawlProgressPct")) or 0, 0, 100)

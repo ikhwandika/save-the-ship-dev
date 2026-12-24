@@ -26,6 +26,16 @@ export type SeaMineDef = {
 	BonusPoints: number,
 }
 
+export type BlockadeDef = {
+	Id: string,
+	X: number,
+	Z: number,
+	Radius: number,
+	HP: number,
+	SectorMin: number,
+	BonusPoints: number,
+}
+
 local RouteCourse = {}
 
 RouteCourse.Presets = {
@@ -566,6 +576,49 @@ function RouteCourse.GetActiveSalvageCrates(): { SalvageDef }
 		end
 	end
 	return if #out > 0 then out else RouteCourse.SalvageCrates
+end
+
+RouteCourse.Blockades = {
+	-- Act 2 S-Curve (-800 .. -2000)
+	{ Id = "Blockade_SC1", X = -58, Z = -1260, Radius = 16, HP = 1, SectorMin = 1, BonusPoints = 80 },
+	{ Id = "Blockade_SC2", X = 42, Z = -1680, Radius = 16, HP = 2, SectorMin = 1, BonusPoints = 90 },
+	-- Act 3 RISKY Fork (-2000 .. -3800)
+	{ Id = "Blockade_Risky1", X = -105, Z = -2550, Radius = 17, HP = 1, SectorMin = 1, BonusPoints = 100 },
+	{ Id = "Blockade_Risky2", X = -112, Z = -3180, Radius = 18, HP = 2, SectorMin = 1, BonusPoints = 120 },
+	-- Act 4 Abyssal Reach (-3800 .. -5800)
+	{ Id = "Blockade_Abyss1", X = 64, Z = -4350, Radius = 17, HP = 2, SectorMin = 2, BonusPoints = 140 },
+} :: { BlockadeDef }
+
+function RouteCourse.GetActiveBlockades(sectorNumber: number?): { BlockadeDef }
+	local sec = sectorNumber or 1
+	local items = readMarkersFolder("BlockadeSpawns")
+	local source: { BlockadeDef } = {}
+	if items then
+		for i, inst in ipairs(items) do
+			local pos = getMarkerPosition(inst)
+			if pos then
+				table.insert(source, {
+					Id = if inst.Name ~= "" then inst.Name else ("MarkerBlockade_" .. tostring(i)),
+					X = pos.X,
+					Z = pos.Z,
+					Radius = tonumber(inst:GetAttribute("Radius")) or 16,
+					HP = math.max(1, math.floor(tonumber(inst:GetAttribute("HP")) or 1)),
+					SectorMin = math.max(1, math.floor(tonumber(inst:GetAttribute("SectorMin")) or 1)),
+					BonusPoints = tonumber(inst:GetAttribute("BonusPoints")) or 80,
+				})
+			end
+		end
+	end
+	if #source == 0 then
+		source = RouteCourse.Blockades
+	end
+	local out: { BlockadeDef } = {}
+	for _, b in ipairs(source) do
+		if b.SectorMin <= sec then
+			table.insert(out, b)
+		end
+	end
+	return out
 end
 
 return table.freeze(RouteCourse)

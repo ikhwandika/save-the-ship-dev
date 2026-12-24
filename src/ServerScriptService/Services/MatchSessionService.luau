@@ -77,17 +77,18 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 		end
 		return true
 	end
-	local sessionMap = getSessionMap()
-	if sessionMap then
-		pcall(function()
-			sessionMap:RemoveAsync(tostring(player.UserId))
-		end)
-	end
+	MatchSessionService.ClearPlayerSession(player)
 	if _returnRemote then
 		_returnRemote:FireClient(player, { Status = "Teleporting", Message = "Returning to Social Dock Lobby..." })
 	end
 	-- CRITICAL: Release DataStore session lock BEFORE TeleportAsync!
-	DataStoreProfileService.ReleaseSession(player)
+	if not DataStoreProfileService.ReleaseSession(player) then
+		warn("[VS-09] Aborting TeleportToLobby: ReleaseSession failed for " .. player.Name)
+		if _returnRemote then
+			_returnRemote:FireClient(player, { Status = "SaveFailed", Message = "Could not finalize save before returning. Please try again." })
+		end
+		return false
+	end
 	local okTp = teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
 	if not okTp and player.Parent then
 		DataStoreProfileService.ReacquireSession(player)
@@ -210,6 +211,19 @@ function MatchSessionService.WaitForExpectedCrew(timeoutSec: number)
 		end
 		task.wait(0.25)
 	end
+end
+
+function MatchSessionService.ClearPlayerSession(playerOrUserId: Player | number)
+	local uid = if typeof(playerOrUserId) == "Instance" then playerOrUserId.UserId else playerOrUserId
+	_registeredSessionIds[uid] = nil
+	if RunService:IsStudio() then
+		return
+	end
+	local sessionMap = getSessionMap()
+	if not sessionMap then return end
+	pcall(function()
+		sessionMap:RemoveAsync(tostring(uid))
+	end)
 end
 
 function MatchSessionService.ClearAllSessions()

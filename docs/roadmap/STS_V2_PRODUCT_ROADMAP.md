@@ -1,0 +1,71 @@
+# Save The Ship! — Master Product & LiveOps Roadmap (v2.0 → Post-Launch)
+**Produk:** `Save The Ship! 🎣 [Fishing & Survival]`  
+**Baseline Codebase:** `main @ 55ec0fc` (`0 P0 / 0 P1`, `58/58` Luau audited, Experience Inspector `93/100`)  
+**Blueprint Referensi:** `STS_V2_EXTRACTION_FISHING_BLUEPRINT.md` (**v2.2 FINAL LOCKED**)  
+**Strategi Rilis:** Soft Launch v1.0 ditahan; rilis publik langsung di **v2.0 (Extraction Fishing × Maritime Survival)** agar *core loop* kru langsung seru sejak hari pertama.
+
+---
+
+## 1. Fase Produksi v2.0 (`V2.1 → V2.6`)
+
+Urutan produksi dikunci **Engine & Vertical Slice dulu (`V2.1–V2.4`)**, baru produksi aset masif Blender (`V2.5`) dan Visual Map Rebuild (`V2.6`), sehingga *feel* gameplay terbukti solid sebelum masuk tahap seni massal.
+
+| Fase | Target Utama | Deliverables Kunci | Gate / Syarat Lanjut |
+| :--- | :--- | :--- | :--- |
+| **V2.1 (DONE)** | **Fondasi Data, Ekonomi & LiveOps** | `DataStoreProfileService` v2 (`SchemaVersion = 2`, atomic `BankSectorAndAward`, `ReleaseSession(): boolean`, private sync, LiveOps fields), `FishCatalog` (25 Vanta normalized `0.2–1,950 kg`, harga jual, & tier `Secret` Order `7` pada `Leviathan`), `RodCatalog` (10 tier), `SectorConfig`, `LiveOpsConfig`, `RoundAwardTracker` (hapus cap `450` + 3 award `VS07`), `PacingDirectorService` (`_act2ChaosDone` → `19%`, Solo Anchor `stormRate = 0.35`), `VoyageSessionService` (`GetActiveCrewCount`, pisah `AdvanceSector`). | `0` error/warning console Studio; smoke test DataStore & Catalog lolos; **belum** unpack `VantaFishing.rbxm`. |
+| **V2.2** | **Mesin Mancing di Kapal Bergerak** | Unpack & strip bersih `VantaFishing.rbxm`, `Water.seaLevel()` analitik `Y = 0`, Hybrid `ShipHorizCF` + advect `Line`/`RodFlex`/`CatchShow`/`Monster`, Slot `[3]` (`VS06_ActiveSlot = "Rod"`, matikan CoreGui Backpack, stop `toolnone`, padatkan `VS05_ToolHUD`), single `CameraFOVController`, patch Mode `"Bar"` (`Fight`/`Hooked` aktif), dynamic `ReelDone` + telemetry, Mobile `CAST/REEL`, `ForceCancel`, `VoyageCatchBag` (`15`/`25` VIP) + 1-Fish Lifeboat Rescue, Stern Trawl `-Z`, Glowing Hotspots, badge `FISH BAG (UNSECURED)`. | Tes mancing mulus saat kapal `Cruise`/`Overdrive`/belok tajam/ombak 25°; auto-cancel bekerja di semua krisis; `0` exploit `ReelDone`. |
+| **V2.3** | **Aksi Nahkoda & Visibilitas Act 4** | `VS08_FireBowCannon` (2D `shipYaw` `±15°`, `200` stud, `[Space]` + HUD, prioritas `Blockade > SeaMine > SupplyBarrel`), Destructible Blockades, Free Bridge Flare (`VS08_FireBridgeFlare`, `45s` CD, `±20°`, `160` stud, `6s`, `<= 4` Highlight + sonar), `FlarePistol` Tier 2 spotter (`<= 6` Highlight + sonar/cincin diegetic + reveal Hotspot). | Total `Highlight` aktif di badai + Kraken + Flare tidak pernah melebihi limit `31` engine Roblox; Solo & Co-op lancar tembus Act 4. |
+| **V2.4** | **Vertical Slice Playable End-to-End** | `PORT_PITSTOP` greybox walkable (`Z = -6800`, `Y ≈ 20.5`), `Individual Cash-Out` (AFK default `CASH OUT`, soft-overflow, targeted cleanup), `AdvanceSector` 3-Layer Biome Swap, `RunUpgrades`, `LobbyFishingClient` (No-Cast), minimal `BagUI`/`FishMerchant`/`RodShop`, & 5 titik UX 30-detik pertama. | **Playtest Penuh Lolos:** Pemain bisa berlayar → mancing → sandar → jual → beli Rod → lanjut Sektor 2–3 → Cash Out ke Lobby tanpa bug/dupe. |
+| **V2.5** | **Pilot & Batch 33 Aset Blender** | Pilot **1 Ikan + 1 Rod** ke Studio dulu (verifikasi 0 *axis flip*, rest bone Identity, `Swim` & `RodFlex` OK) → produksi batch sisa **7 Rod + 24 Ikan** (total **10 Rod Unik + 50 Ikan Unik**). | Seluruh 50 ikan & 10 rod terpasang di `FishCatalog`/`RodCatalog`, lolos cek berat/skala `MODEL_LENGTH = 2.0`, FPS HP stabil. |
+| **V2.6** | **Visual Map Rebuild, Monetisasi & Polish** | **Rebuild Map Visual Sektor 1–3** sesuai Map Contract v2 (koridor `>= 180`/`150` stud, dermaga interaktif, `Markers` standar, 3-Layer Biome), Lobby `HeldTag` Showcase, Monetisasi v2 (`TwoXLuck` `199 R$`, `VIPCaptain` `110` slot, `ShipLuckStorm` `49 R$`, `ShipWide2xBoost` `29 R$` lintas Sektor `1→3`), QA Mobile `667×375`, & **Final Parallel Code Audit**. | **`0 P0 / 0 P1`** di seluruh codebase; Experience Inspector `>= 93/100`; siap migrasi ke Production. |
+
+---
+
+## 2. Tahap Pra-Rilis & Soft Launch v2.0
+
+Setelah `V2.6` lulus audit, eksekusi checklist rilis ini sebelum membuka trafik iklan/organik:
+
+1. **Group Transfer & Kepemilikan Aset:**
+   - Publikasikan kedua place (`Selamatkan Kapal` Lobby & `SaveTheShip_Permainan` Gameplay) di bawah **Roblox Group** resmi.
+   - Re-upload / verifikasi kepemilikan **6 animasi Kraken & Helm** (`Kraken_Coil_Idle`, `Slam_Telegraph`, `Slam_Impact`, `Hit_Flinch`, `Death_Sink`, `Anim_Helm_Steer`) di bawah Group agar tidak gagal muat di server publik.
+2. **Storefront & Discovery Packaging:**
+   - **Judul:** `Save The Ship! 🎣 [Fishing & Survival]`
+   - **Thumbnail & Icon:** 1 *key art* dual-hook (kapal miring diterjang badai + Kraken di belakang, kru di haluan menarik ikan raksasa menyala) — siapkan 2–3 varian untuk A/B test CTR di Roblox Ads.
+   - **Compliance Check:** Verifikasi `PolicyService` & `MonetizationService` (`0` *paid random items*, seluruh GamePass/DevProduct transparan).
+3. **KPI Gate Soft Launch (Minggu 1–2):**
+   - **Stabilitas:** Error rate `< 1%`, `0` laporan data loss/dupe ikan, FPS mobile `667×375` stabil `45–60 FPS`.
+   - **Retensi & Sesi:** Target **D1 Retention `>= 15–20%`**, **Average Session Length `>= 12–15 menit`** (minimal 1–2 voyage lengkap).
+   - **Keseimbangan Ekonomi:** Pemain baru bisa membeli **Rod Tier 2 (`350` Coins)** setelah run ke-1 dan **FlarePistol (`550`) / Rod Tier 3 (`850`)** di run ke-2–3. Jika terlalu cepat/lambat, tuning cukup lewat `FishCatalog` & `RodCatalog` tanpa ubah engine.
+
+---
+
+## 3. LiveOps Roadmap Pasca-Launch (Mingguan, Bulanan & Kuartalan)
+
+Karena arsitektur `V2.1` sudah dirancang *data-driven* (`SectorConfig`, `LiveOpsConfig`, `FishCatalog`, `RodCatalog`, `OwnedShips`), tim bisa menjalankan ritme update yang cepat dan konsisten:
+
+### A. Ritme Mingguan — *Content Drop & Weekend CCU Spike*
+- **Weekly Fish & Rod Drop:** Tambah **5–8 spesies ikan baru** + **1 Rod baru** atau **1 Mutasi Musiman** (`CaughtFishRecord.EventTag`: mis. *Bioluminescent*, *Ghostly*, *Stormforged*) lewat pipeline Blender standar.
+- **Weekend Surge Event (Terjadwal via `LiveOpsConfig`):** Event otomatis 1–2 jam tiap akhir pekan (mis. *"Leviathan Tide"* atau *"Blood Moon Surge"* — `2×` peluang Rare/Mythic/Secret, zero paid RNG) untuk mendongkrak *concurrent players* dan *return rate*.
+
+### B. Ritme Bulanan — *Bioma Baru & Progresi Jangka Panjang*
+- **Bulan 1 (v2.1 — *Frozen Sea Update*):**
+  - Tambah **Sektor 4: *Frozen Sea*** lewat entri baru di `SectorConfig` + `LightingPresets/S4_Act1..5` (bongkahan es hanyut + 10 ikan Arktik + 2 Rod baru).
+  - Aktifkan **Bestiary Milestones** (`ClaimedBestiaryMilestones`): hadiah Coins, Gelar (*Title*), dan aura Rod saat melengkapi 25% / 50% / 100% Bestiary per Sektor.
+- **Bulan 2 (v2.2 — *Captain's Pride Update*):**
+  - Tambah **Sektor 5: *Volcanic Caldera*** (hujan abu, rintangan lava rock, 10 ikan Magma).
+  - Rilis **Ship Cosmetics (`OwnedShipCosmetics`)**: *Hull Skins*, bendera kru, dan **Rak Piala Ikan Raksasa** di dek kapal & dermaga Lobby untuk pamer *trophy* Mythic/Secret.
+
+### C. Ritme Kuartalan — *Ekspansi Meta & Sosial*
+- **Kuartal 2 (v2.3 — *New Apex Bosses*):** Tambah bos laut baru selain Kraken lewat `SectorConfig.BossId` — mis. ***Megalodon*** (kombinasi pancingan raksasa + Bow Cannon) dan ***Ghost Galleon*** (perang meriam & boarding).
+- **Kuartal 3 (v2.4 — *Ship Classes*):** Aktifkan `OwnedShips` & `EquippedShip` dengan *trade-off* taktis nyata:
+  - *S.S. Mayday* (Balanced — default),
+  - *Swift Schooner* (lebih cepat & lincah belok, tapi `VoyageCatchBag` lebih kecil),
+  - *Deep Trawler* (lebih lambat, tapi kapasitas `VoyageCatchBag` lebih besar & *Stern Trawl* lebih cepat).
+- **Kuartal 4 (v2.5 — *Harbor Social & Trading*):** Sistem **Trading / Gifting Ikan** di Lobby (dengan gerbang `PolicyService` ketat) + **Crew Weekly Leaderboards** (ikan terberat, sektor terdalam, kru tersukses).
+
+---
+
+## 4. Disiplin Eksekusi (Non-Negotiables)
+1. **Satu Fase = Satu Gate:** Jangan pernah masuk fase berikutnya sebelum console bersih dan smoke test Studio lolos.
+2. **Data-Driven First:** Setiap konten baru (ikan, rod, sektor, event) wajib masuk ke modul *Catalog/Config*, bukan *hardcode* di service inti.
+3. **Sync Dokumentasi Wajib:** Setiap milestone selesai, update status di repo & blueprint agar konteks antara Game Director dan Antigravity selalu 100% sinkron.

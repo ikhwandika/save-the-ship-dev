@@ -7,9 +7,11 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
+local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local Trove = require(Shared:WaitForChild("Trove"))
 
@@ -33,9 +35,11 @@ local VoyageSessionService = {}
 
 local _roundTrove: any = nil
 local _roundId = 0
+local _currentSector = 1
 local _phase = "WAITING"
 local _lastRemoteAt: { [Player]: number } = {}
 local _playerSlots: { [Player]: number } = {}
+local _cashOutPending: { [Player]: boolean } = {}
 local _nextSlot = 1
 
 local _remotesFolder: Folder
@@ -71,6 +75,9 @@ local function ensureRemotes()
 	_stateRemote = getOrCreateRemote("VS01_ShipStateChanged")
 
 	ShipPhysicsRagdollService.SetRagdollRemote(_ragdollStateRemote)
+	HullFloodingService.SetActiveCrewCountProvider(VoyageSessionService.GetActiveCrewCount)
+	MonsterEventService.SetActiveCrewCountProvider(VoyageSessionService.GetActiveCrewCount)
+	PacingDirectorService.SetActiveCrewCountProvider(VoyageSessionService.GetActiveCrewCount)
 	NavigationService.Init(_remotesFolder)
 	HullFloodingService.Init(_remotesFolder)
 	CrisisSystemsService.Init(_remotesFolder)
@@ -201,16 +208,22 @@ local function bindPlayer(player: Player)
 	end
 end
 
-function VoyageSessionService.StartRound()
+local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	if _roundTrove then
 		_roundTrove:Clean()
 		_roundTrove = nil
 	end
 
 	_roundId += 1
+	local sectorInfo = SectorConfig.Get(sectorNumber)
+	_currentSector = sectorInfo.Id
 	_phase = "DOCKED"
 	workspace:SetAttribute("VS01_Phase", _phase)
-	MonetizationService.ResetRoundBoost()
+	workspace:SetAttribute("STS_CurrentSector", _currentSector)
+	workspace:SetAttribute("STS_SectorThemeKey", sectorInfo.ThemeKey)
+	if not preserveBoosts then
+		MonetizationService.ResetRoundBoost()
+	end
 	local trove = Trove.new()
 	_roundTrove = trove
 
@@ -330,6 +343,7 @@ function VoyageSessionService.StartRound()
 		end
 		local payload = {
 			RoundId = _roundId,
+			Sector = _currentSector,
 			Phase = _phase,
 			DistanceZ = snap.DistanceZ,
 			Speed = snap.Speed,
@@ -376,6 +390,15 @@ function VoyageSessionService.StartRound()
 	end)
 end
 
+function VoyageSessionService.StartRound()
+	table.clear(_cashOutPending)
+	startVoyageLoop(1, false)
+end
+
+function VoyageSessionService.AdvanceSector(nextSector: number)
+	startVoyageLoop(nextSector, true)
+end
+
 function VoyageSessionService.ResetRound()
 	_phase = "RESETTING"
 	VoyageSessionService.StartRound()
@@ -383,6 +406,28 @@ end
 
 function VoyageSessionService.GetRoundId(): number
 	return _roundId
+end
+
+function VoyageSessionService.GetCurrentSector(): number
+	return _currentSector
+end
+
+function VoyageSessionService.MarkCashOutPending(player: Player, pending: boolean)
+	if pending then
+		_cashOutPending[player] = true
+	else
+		_cashOutPending[player] = nil
+	end
+end
+
+function VoyageSessionService.GetActiveCrewCount(): number
+	local count = 0
+	for _, p in ipairs(Players:GetPlayers()) do
+		if not _cashOutPending[p] and not DataStoreProfileService.IsSessionReleased(p) then
+			count += 1
+		end
+	end
+	return count
 end
 
 function VoyageSessionService.GetPhase(): string
@@ -403,6 +448,7 @@ function VoyageSessionService.Init()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_lastRemoteAt[player] = nil
 		_playerSlots[player] = nil
+		_cashOutPending[player] = nil
 		ShipPhysicsRagdollService.ClearPlayerState(player)
 	end)
 

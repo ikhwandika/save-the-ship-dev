@@ -15,7 +15,36 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 
+local FISHING_SYNC_REMOTE_NAME = "STS_ProfileFishingSync"
+local MAX_FISH_INVENTORY = 110
+
+export type CaughtFishRecord = {
+	Uid: string,
+	SpeciesId: string,
+	WeightKg: number,
+	IsGiant: boolean,
+	Mutation: string?,
+	ValueCoins: number,
+	EventTag: string?,
+}
+
+export type BestiaryEntry = {
+	CaughtCount: number,
+	BestWeightKg: number,
+	FirstCaughtAt: number,
+}
+
+export type BankSectorPayload = {
+	Coins: number?,
+	XP: number?,
+	IsWin: boolean?,
+	ModeName: string?,
+	SectorReached: number?,
+	VoyageFish: { CaughtFishRecord }?,
+}
+
 export type PlayerProfile = {
+	SchemaVersion: number,
 	Coins: number,
 	XP: number,
 	Level: number,
@@ -23,10 +52,23 @@ export type PlayerProfile = {
 	EquippedHat: string?,
 	EquippedWeapon: string,
 	EquippedHorn: string?,
+	OwnedRods: { [string]: boolean },
+	EquippedRod: string,
+	FishInventory: { CaughtFishRecord },
+	FishBestiary: { [string]: BestiaryEntry },
+	OwnedShips: { [string]: boolean },
+	EquippedShip: string,
+	OwnedShipCosmetics: { [string]: boolean },
+	ClaimedBestiaryMilestones: { [string]: boolean },
 	RedeemedCodes: { [string]: boolean },
 	UnlockedModes: { [string]: boolean },
 	FirstClearModes: { [string]: boolean },
-	Stats: { Wins: number, Sinks: number },
+	Stats: {
+		Wins: number,
+		Sinks: number,
+		HighestSector: number,
+		TotalFishCaught: number,
+	},
 	ProcessedReceipts: { string },
 	ProcessedRoundTxIds: { string },
 	SessionLock: { JobId: string, LockedAt: number }?,
@@ -50,6 +92,7 @@ local _loadSucceeded: { [number]: boolean } = {}
 
 local function defaultProfile(): PlayerProfile
 	return {
+		SchemaVersion = 2,
 		Coins = 0,
 		XP = 0,
 		Level = 1,
@@ -57,14 +100,73 @@ local function defaultProfile(): PlayerProfile
 		EquippedHat = nil,
 		EquippedWeapon = "FlintlockPistol",
 		EquippedHorn = nil,
+		OwnedRods = { WoodRod = true },
+		EquippedRod = "WoodRod",
+		FishInventory = {},
+		FishBestiary = {},
+		OwnedShips = { SS_Mayday = true },
+		EquippedShip = "SS_Mayday",
+		OwnedShipCosmetics = {},
+		ClaimedBestiaryMilestones = {},
 		RedeemedCodes = {},
 		UnlockedModes = { Normal = true },
 		FirstClearModes = {},
-		Stats = { Wins = 0, Sinks = 0 },
+		Stats = {
+			Wins = 0,
+			Sinks = 0,
+			HighestSector = 1,
+			TotalFishCaught = 0,
+		},
 		ProcessedReceipts = {},
 		ProcessedRoundTxIds = {},
 		SessionLock = nil,
 	}
+end
+
+local function cloneFishRecord(raw: any): CaughtFishRecord?
+	if type(raw) ~= "table" then
+		return nil
+	end
+	if type(raw.Uid) ~= "string" or raw.Uid == "" then
+		return nil
+	end
+	if type(raw.SpeciesId) ~= "string" or raw.SpeciesId == "" then
+		return nil
+	end
+	local weight = if typeof(raw.WeightKg) == "number" then math.max(0.01, math.floor(raw.WeightKg * 100 + 0.5) / 100) else 0.2
+	local value = if typeof(raw.ValueCoins) == "number" then math.max(0, math.floor(raw.ValueCoins)) else 0
+	return {
+		Uid = raw.Uid,
+		SpeciesId = raw.SpeciesId,
+		WeightKg = weight,
+		IsGiant = raw.IsGiant == true,
+		Mutation = if type(raw.Mutation) == "string" and raw.Mutation ~= "" then raw.Mutation else nil,
+		ValueCoins = value,
+		EventTag = if type(raw.EventTag) == "string" and raw.EventTag ~= "" then raw.EventTag else nil,
+	}
+end
+
+local function cloneFishInventory(inv: { CaughtFishRecord }): { CaughtFishRecord }
+	local out: { CaughtFishRecord } = {}
+	for _, rec in ipairs(inv) do
+		local cloned = cloneFishRecord(rec)
+		if cloned then
+			table.insert(out, cloned)
+		end
+	end
+	return out
+end
+
+local function cloneBestiary(bestiary: { [string]: BestiaryEntry }): { [string]: BestiaryEntry }
+	local out: { [string]: BestiaryEntry } = {}
+	for speciesId, entry in pairs(bestiary) do
+		out[speciesId] = {
+			CaughtCount = entry.CaughtCount,
+			BestWeightKg = entry.BestWeightKg,
+			FirstCaughtAt = entry.FirstCaughtAt,
+		}
+	end
+	return out
 end
 
 local function sanitizeProfile(raw: any): PlayerProfile
@@ -72,6 +174,7 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	if type(raw) ~= "table" then
 		return d
 	end
+	d.SchemaVersion = 2
 	d.Coins = if typeof(raw.Coins) == "number" then math.max(0, math.floor(raw.Coins)) else 0
 	d.XP = if typeof(raw.XP) == "number" then math.max(0, math.floor(raw.XP)) else 0
 	d.Level = if typeof(raw.Level) == "number" then math.max(1, math.floor(raw.Level)) else 1
@@ -85,6 +188,75 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	d.EquippedHat = if type(raw.EquippedHat) == "string" then raw.EquippedHat else nil
 	d.EquippedWeapon = if type(raw.EquippedWeapon) == "string" then raw.EquippedWeapon else "FlintlockPistol"
 	d.EquippedHorn = if type(raw.EquippedHorn) == "string" then raw.EquippedHorn else nil
+	if type(raw.OwnedRods) == "table" then
+		for k, v in pairs(raw.OwnedRods) do
+			if type(k) == "string" and v == true then
+				d.OwnedRods[k] = true
+			end
+		end
+	end
+	d.OwnedRods.WoodRod = true
+	if type(raw.EquippedRod) == "string" and d.OwnedRods[raw.EquippedRod] then
+		d.EquippedRod = raw.EquippedRod
+	else
+		d.EquippedRod = "WoodRod"
+	end
+	if type(raw.FishInventory) == "table" then
+		local seenUid: { [string]: boolean } = {}
+		for _, item in ipairs(raw.FishInventory) do
+			if #d.FishInventory >= MAX_FISH_INVENTORY then
+				break
+			end
+			local rec = cloneFishRecord(item)
+			if rec and not seenUid[rec.Uid] then
+				seenUid[rec.Uid] = true
+				table.insert(d.FishInventory, rec)
+			end
+		end
+	end
+	if type(raw.FishBestiary) == "table" then
+		for speciesId, entry in pairs(raw.FishBestiary) do
+			if type(speciesId) == "string" and speciesId ~= "" and type(entry) == "table" then
+				local caughtCount = if typeof(entry.CaughtCount) == "number" then math.max(0, math.floor(entry.CaughtCount)) else 0
+				local bestWeight = if typeof(entry.BestWeightKg) == "number" then math.max(0, math.floor(entry.BestWeightKg * 100 + 0.5) / 100) else 0
+				local firstCaught = if typeof(entry.FirstCaughtAt) == "number" then math.max(0, math.floor(entry.FirstCaughtAt)) else 0
+				if caughtCount > 0 then
+					d.FishBestiary[speciesId] = {
+						CaughtCount = caughtCount,
+						BestWeightKg = bestWeight,
+						FirstCaughtAt = firstCaught,
+					}
+				end
+			end
+		end
+	end
+	if type(raw.OwnedShips) == "table" then
+		for k, v in pairs(raw.OwnedShips) do
+			if type(k) == "string" and v == true then
+				d.OwnedShips[k] = true
+			end
+		end
+	end
+	d.OwnedShips.SS_Mayday = true
+	if type(raw.EquippedShip) == "string" and d.OwnedShips[raw.EquippedShip] then
+		d.EquippedShip = raw.EquippedShip
+	else
+		d.EquippedShip = "SS_Mayday"
+	end
+	if type(raw.OwnedShipCosmetics) == "table" then
+		for k, v in pairs(raw.OwnedShipCosmetics) do
+			if type(k) == "string" and v == true then
+				d.OwnedShipCosmetics[k] = true
+			end
+		end
+	end
+	if type(raw.ClaimedBestiaryMilestones) == "table" then
+		for k, v in pairs(raw.ClaimedBestiaryMilestones) do
+			if type(k) == "string" and v == true then
+				d.ClaimedBestiaryMilestones[k] = true
+			end
+		end
+	end
 	if type(raw.RedeemedCodes) == "table" then
 		for k, v in pairs(raw.RedeemedCodes) do
 			if type(k) == "string" and v == true then
@@ -109,6 +281,8 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	if type(raw.Stats) == "table" then
 		d.Stats.Wins = if typeof(raw.Stats.Wins) == "number" then math.max(0, math.floor(raw.Stats.Wins)) else 0
 		d.Stats.Sinks = if typeof(raw.Stats.Sinks) == "number" then math.max(0, math.floor(raw.Stats.Sinks)) else 0
+		d.Stats.HighestSector = if typeof(raw.Stats.HighestSector) == "number" then math.max(1, math.floor(raw.Stats.HighestSector)) else 1
+		d.Stats.TotalFishCaught = if typeof(raw.Stats.TotalFishCaught) == "number" then math.max(0, math.floor(raw.Stats.TotalFishCaught)) else 0
 	end
 	if type(raw.ProcessedReceipts) == "table" then
 		for _, id in ipairs(raw.ProcessedReceipts) do
@@ -140,6 +314,43 @@ local function pushRing(list: { string }, value: string, maxLen: number): boolea
 	return true
 end
 
+local function ensureFishingSyncRemote(): RemoteEvent
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	if not remotes then
+		remotes = Instance.new("Folder")
+		remotes.Name = "Remotes"
+		remotes.Parent = ReplicatedStorage
+	end
+	local existing = remotes:FindFirstChild(FISHING_SYNC_REMOTE_NAME)
+	if existing and existing:IsA("RemoteEvent") then
+		return existing
+	end
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = FISHING_SYNC_REMOTE_NAME
+	remote.Parent = remotes
+	return remote
+end
+
+local function sendPrivateFishingSync(player: Player, prof: PlayerProfile)
+	if not player.Parent then
+		return
+	end
+	local remote = ensureFishingSyncRemote()
+	remote:FireClient(player, {
+		SchemaVersion = prof.SchemaVersion,
+		OwnedRods = table.clone(prof.OwnedRods),
+		EquippedRod = prof.EquippedRod,
+		FishInventory = cloneFishInventory(prof.FishInventory),
+		FishBestiary = cloneBestiary(prof.FishBestiary),
+		OwnedShips = table.clone(prof.OwnedShips),
+		EquippedShip = prof.EquippedShip,
+		OwnedShipCosmetics = table.clone(prof.OwnedShipCosmetics),
+		ClaimedBestiaryMilestones = table.clone(prof.ClaimedBestiaryMilestones),
+		HighestSector = prof.Stats.HighestSector,
+		TotalFishCaught = prof.Stats.TotalFishCaught,
+	})
+end
+
 local function syncAttributes(player: Player, prof: PlayerProfile)
 	if not player.Parent then return end
 	player:SetAttribute("STS_Coins", prof.Coins)
@@ -148,12 +359,18 @@ local function syncAttributes(player: Player, prof: PlayerProfile)
 	player:SetAttribute("STS_EquippedWeapon", prof.EquippedWeapon)
 	player:SetAttribute("STS_EquippedHat", prof.EquippedHat or "")
 	player:SetAttribute("STS_EquippedHorn", prof.EquippedHorn or "")
+	player:SetAttribute("STS_EquippedRod", prof.EquippedRod)
+	player:SetAttribute("STS_EquippedShip", prof.EquippedShip)
+	player:SetAttribute("STS_HighestSector", prof.Stats.HighestSector)
+	player:SetAttribute("STS_TotalFishCaught", prof.Stats.TotalFishCaught)
+	player:SetAttribute("STS_FishCount", #prof.FishInventory)
 	local okJson, json = pcall(function()
 		return HttpService:JSONEncode(prof.OwnedItems)
 	end)
 	if okJson and type(json) == "string" then
 		player:SetAttribute("STS_OwnedItems", json)
 	end
+	sendPrivateFishingSync(player, prof)
 end
 
 local function canUseDataStore(): boolean
@@ -188,6 +405,7 @@ local function saveProfile(userId: number, releaseLock: boolean): boolean
 				end
 			end
 			local merged = sanitizeProfile(old)
+			merged.SchemaVersion = 2
 			merged.Coins = prof.Coins
 			merged.XP = prof.XP
 			merged.Level = prof.Level
@@ -195,10 +413,23 @@ local function saveProfile(userId: number, releaseLock: boolean): boolean
 			merged.EquippedHat = prof.EquippedHat
 			merged.EquippedWeapon = prof.EquippedWeapon
 			merged.EquippedHorn = prof.EquippedHorn
+			merged.OwnedRods = table.clone(prof.OwnedRods)
+			merged.EquippedRod = prof.EquippedRod
+			merged.FishInventory = cloneFishInventory(prof.FishInventory)
+			merged.FishBestiary = cloneBestiary(prof.FishBestiary)
+			merged.OwnedShips = table.clone(prof.OwnedShips)
+			merged.EquippedShip = prof.EquippedShip
+			merged.OwnedShipCosmetics = table.clone(prof.OwnedShipCosmetics)
+			merged.ClaimedBestiaryMilestones = table.clone(prof.ClaimedBestiaryMilestones)
 			merged.RedeemedCodes = table.clone(prof.RedeemedCodes)
 			merged.UnlockedModes = table.clone(prof.UnlockedModes)
 			merged.FirstClearModes = table.clone(prof.FirstClearModes)
-			merged.Stats = { Wins = prof.Stats.Wins, Sinks = prof.Stats.Sinks }
+			merged.Stats = {
+				Wins = prof.Stats.Wins,
+				Sinks = prof.Stats.Sinks,
+				HighestSector = prof.Stats.HighestSector,
+				TotalFishCaught = prof.Stats.TotalFishCaught,
+			}
 			merged.ProcessedReceipts = table.clone(prof.ProcessedReceipts)
 			merged.ProcessedRoundTxIds = table.clone(prof.ProcessedRoundTxIds)
 			if releaseLock then
@@ -306,11 +537,23 @@ function DataStoreProfileService.GetProfile(player: Player): PlayerProfile
 end
 
 -- CRITICAL: Call BEFORE TeleportAsync so destination server acquires lock cleanly.
-function DataStoreProfileService.ReleaseSession(player: Player)
+function DataStoreProfileService.ReleaseSession(player: Player): boolean
 	local uid = player.UserId
-	if _released[uid] then return end
+	if _released[uid] then
+		return true
+	end
 	_released[uid] = true
-	saveProfile(uid, true)
+	local ok = saveProfile(uid, true)
+	if not ok then
+		_released[uid] = nil
+		return false
+	end
+	return true
+end
+
+function DataStoreProfileService.SyncFishingProfile(player: Player)
+	local prof = DataStoreProfileService.GetProfile(player)
+	sendPrivateFishingSync(player, prof)
 end
 
 -- Call when TeleportAsync FAILS so the player keeps an active session lock on this server.
@@ -321,31 +564,122 @@ function DataStoreProfileService.ReacquireSession(player: Player)
 end
 
 function DataStoreProfileService.AwardRound(player: Player, roundTxId: string, coins: number, xp: number, isWin: boolean, modeName: string?): boolean
+	local ok = DataStoreProfileService.BankSectorAndAward(player, roundTxId, {
+		Coins = coins,
+		XP = xp,
+		IsWin = isWin,
+		ModeName = modeName,
+	})
+	return ok
+end
+
+function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: string, payload: BankSectorPayload): (boolean, { BankedCount: number, SkippedDupeCount: number })
+	local uid = player.UserId
 	local prof = DataStoreProfileService.GetProfile(player)
+	if not _loadSucceeded[uid] then
+		return false, { BankedCount = 0, SkippedDupeCount = 0 }
+	end
+
+	local prevRoundTx = table.clone(prof.ProcessedRoundTxIds)
 	if not pushRing(prof.ProcessedRoundTxIds, roundTxId, MAX_ROUND_TX) then
-		return false
+		return false, { BankedCount = 0, SkippedDupeCount = 0 }
 	end
-	prof.Coins += math.max(0, math.floor(coins))
-	prof.XP += math.max(0, math.floor(xp))
+
+	local prevCoins = prof.Coins
+	local prevXP = prof.XP
+	local prevLevel = prof.Level
+	local prevStats = {
+		Wins = prof.Stats.Wins,
+		Sinks = prof.Stats.Sinks,
+		HighestSector = prof.Stats.HighestSector,
+		TotalFishCaught = prof.Stats.TotalFishCaught,
+	}
+	local prevFirstClear = table.clone(prof.FirstClearModes)
+	local prevUnlocked = table.clone(prof.UnlockedModes)
+	local prevInv = cloneFishInventory(prof.FishInventory)
+	local prevBestiary = cloneBestiary(prof.FishBestiary)
+
+	local addCoins = math.max(0, math.floor(tonumber(payload.Coins) or 0))
+	local addXP = math.max(0, math.floor(tonumber(payload.XP) or 0))
+	prof.Coins += addCoins
+	prof.XP += addXP
 	prof.Level = math.max(1, 1 + math.floor(prof.XP / 250))
-	if isWin then
-		prof.Stats.Wins += 1
-		local m = modeName or "Normal"
-		if not prof.FirstClearModes[m] then
-			prof.FirstClearModes[m] = true
+
+	if payload.IsWin ~= nil then
+		if payload.IsWin then
+			prof.Stats.Wins += 1
+			local m = payload.ModeName or "Normal"
+			if not prof.FirstClearModes[m] then
+				prof.FirstClearModes[m] = true
+			end
+			if m == "Normal" then
+				prof.UnlockedModes.Hard = true
+			elseif m == "Hard" then
+				prof.UnlockedModes["Sailor's Nightmare"] = true
+			end
+		else
+			prof.Stats.Sinks += 1
 		end
-		if m == "Normal" then
-			prof.UnlockedModes.Hard = true
-		elseif m == "Hard" then
-			prof.UnlockedModes["Sailor's Nightmare"] = true
-		end
-	else
-		prof.Stats.Sinks += 1
 	end
-	_dirty[player.UserId] = true
+
+	if typeof(payload.SectorReached) == "number" then
+		prof.Stats.HighestSector = math.max(prof.Stats.HighestSector, math.max(1, math.floor(payload.SectorReached)))
+	end
+
+	local bankedCount = 0
+	local skippedDupeCount = 0
+	if type(payload.VoyageFish) == "table" then
+		local existingUids: { [string]: boolean } = {}
+		for _, rec in ipairs(prof.FishInventory) do
+			existingUids[rec.Uid] = true
+		end
+		local nowUnix = os.time()
+		for _, rawFish in ipairs(payload.VoyageFish) do
+			local rec = cloneFishRecord(rawFish)
+			if rec then
+				if existingUids[rec.Uid] then
+					skippedDupeCount += 1
+				elseif #prof.FishInventory < MAX_FISH_INVENTORY then
+					existingUids[rec.Uid] = true
+					table.insert(prof.FishInventory, rec)
+					bankedCount += 1
+					prof.Stats.TotalFishCaught += 1
+					local entry = prof.FishBestiary[rec.SpeciesId]
+					if not entry then
+						prof.FishBestiary[rec.SpeciesId] = {
+							CaughtCount = 1,
+							BestWeightKg = rec.WeightKg,
+							FirstCaughtAt = nowUnix,
+						}
+					else
+						entry.CaughtCount += 1
+						if rec.WeightKg > entry.BestWeightKg then
+							entry.BestWeightKg = rec.WeightKg
+						end
+					end
+				end
+			end
+		end
+	end
+
+	_dirty[uid] = true
+	local ok = saveProfile(uid, false)
+	if not ok then
+		prof.ProcessedRoundTxIds = prevRoundTx
+		prof.Coins = prevCoins
+		prof.XP = prevXP
+		prof.Level = prevLevel
+		prof.Stats = prevStats
+		prof.FirstClearModes = prevFirstClear
+		prof.UnlockedModes = prevUnlocked
+		prof.FishInventory = prevInv
+		prof.FishBestiary = prevBestiary
+		_dirty[uid] = nil
+		return false, { BankedCount = 0, SkippedDupeCount = 0 }
+	end
+
 	syncAttributes(player, prof)
-	saveProfile(player.UserId, false)
-	return true
+	return true, { BankedCount = bankedCount, SkippedDupeCount = skippedDupeCount }
 end
 
 function DataStoreProfileService.HasProcessedReceipt(player: Player, receiptId: string): boolean
@@ -461,6 +795,7 @@ function DataStoreProfileService.Init()
 		return
 	end
 	_initialized = true
+	ensureFishingSyncRemote()
 
 	if FeatureFlags.DataStoreEnabled then
 		local ok, ds = pcall(function()

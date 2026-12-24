@@ -54,6 +54,18 @@ local _warn1mDone = false
 local _warn30sDone = false
 local _superstormTriggered = false
 local _onSuperstormExpired: (() -> ())? = nil
+local _activeCrewCountProvider: (() -> number)? = nil
+
+local function getActiveCrewCount(): number
+	if _activeCrewCountProvider then
+		return math.max(1, _activeCrewCountProvider())
+	end
+	return math.max(1, #Players:GetPlayers())
+end
+
+function PacingDirectorService.SetActiveCrewCountProvider(provider: (() -> number)?)
+	_activeCrewCountProvider = provider
+end
 
 local _lastTestAt: { [Player]: number } = {}
 
@@ -212,7 +224,9 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	-- Superstorm Voyage Timer: slows to 0.15x during Kraken Boss fights so Abyssal Hunt never causes unfair sudden PONR!
 	-- When it hits 0:00, triggers an escalating Superstorm Assault (Waves + Lightning + Breaches) instead of instant PONR at 0% water.
 	if not _superstormTriggered then
-		local stormRate = if krakenActive then 0.15 else 1.0
+		local anchorDropped = Workspace:GetAttribute("VS08_AnchorDropped") == true
+		local activeCrew = getActiveCrewCount()
+		local stormRate = if krakenActive then 0.15 elseif (activeCrew <= 1 and anchorDropped) then 0.35 else 1.0
 		_stormTimeLeft = math.max(0, _stormTimeLeft - dt * stormRate)
 		local ceilSec = math.ceil(_stormTimeLeft)
 		if Workspace:GetAttribute("VS08_StormTimeLeft") ~= ceilSec then
@@ -251,7 +265,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	end
 
 	if _wasMajorActive and not majorActive then
-		local pCountNow = math.max(1, #Players:GetPlayers())
+		local pCountNow = getActiveCrewCount()
 		_breathingLeft = _preset.BreathingCooldownSec * DifficultyConfig.GetCrisisIntervalMult(_preset, pCountNow)
 		_bossOverlapLightningUsed = false
 	end
@@ -270,7 +284,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	end
 	_prevTechCount = techNow
 
-	local pCount = math.max(1, #Players:GetPlayers())
+	local pCount = getActiveCrewCount()
 	local maxThreats = DifficultyConfig.GetMaxConcurrent(_preset, pCount)
 	local activeThreats = countActiveThreats(floodState, crisisState)
 	local mercyPaused = floodState.WaterLevel >= _preset.MercyWaterThreshold
@@ -290,8 +304,8 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	-- ACT 2 (SHIPWRECK STRAIT: 17-42%) — 1st Major Chaos Beat (biased by Voyage Forecast)
-	if progressPct >= 24 and not _act2ChaosDone and activeThreats < maxThreats and not krakenActive then
+	-- ACT 2 (SHIPWRECK STRAIT: 17-42%) — 1st Major Chaos Beat (shifted 24% -> 19% for 15s Pre-Fork breather)
+	if progressPct >= 19 and not _act2ChaosDone and activeThreats < maxThreats and not krakenActive then
 		_act2ChaosDone = true
 		local crabChance = if _forecast == "CRAB MIGRATION" then 0.85 elseif _forecast == "SQUALL WATCH" then 0.25 else 0.55
 		if math.random() < crabChance then

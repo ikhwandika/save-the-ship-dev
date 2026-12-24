@@ -346,9 +346,34 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	tpOptions:SetTeleportData({ MatchId = matchId })
 
 	-- CRITICAL: Release DataStore session locks BEFORE TeleportAsync to avoid contention!
+	local releasedPlayers: { Player } = {}
+	local releaseFailed = false
 	for _, p in ipairs(activePlayers) do
 		_leaveGraceUntil[p] = os.clock() + 8.0
-		DataStoreProfileService.ReleaseSession(p)
+		if DataStoreProfileService.ReleaseSession(p) then
+			table.insert(releasedPlayers, p)
+		else
+			releaseFailed = true
+			warn("[VS-10B] Aborting launchCrew: ReleaseSession failed for " .. p.Name)
+			break
+		end
+	end
+
+	if releaseFailed then
+		for _, p in ipairs(releasedPlayers) do
+			if p.Parent then
+				_leaveGraceUntil[p] = 0
+				DataStoreProfileService.ReacquireSession(p)
+			end
+		end
+		for _, p in ipairs(activePlayers) do
+			_leaveGraceUntil[p] = 0
+			if _queueRemote then
+				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "SAVE LOCK BUSY — PLEASE RETRY!", Done = true })
+			end
+			removePlayerFromBerth(p, false)
+		end
+		return
 	end
 
 	local success = false
@@ -667,7 +692,10 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		local tpOptions = Instance.new("TeleportOptions")
 		tpOptions.ReservedServerAccessCode = sess.AccessCode
 		tpOptions:SetTeleportData({ MatchId = sess.MatchId })
-		DataStoreProfileService.ReleaseSession(player)
+		if not DataStoreProfileService.ReleaseSession(player) then
+			warn("[VS-10B] Aborting Rejoin: ReleaseSession failed for " .. player.Name)
+			return
+		end
 		local okTp = pcall(function()
 			TeleportService:TeleportAsync(PlaceConfig.GameplayPlaceId, { player }, tpOptions)
 		end)

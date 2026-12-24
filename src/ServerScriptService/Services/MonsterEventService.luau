@@ -17,6 +17,18 @@ local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"
 local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
 
 local MonsterEventService = {}
+local _activeCrewCountProvider: (() -> number)? = nil
+
+local function getActiveCrewCount(): number
+	if _activeCrewCountProvider then
+		return math.max(1, _activeCrewCountProvider())
+	end
+	return math.max(1, #Players:GetPlayers())
+end
+
+function MonsterEventService.SetActiveCrewCountProvider(provider: (() -> number)?)
+	_activeCrewCountProvider = provider
+end
 
 -- Exact ship-local Y for the upper wooden deck surface (ShipBuilderService Tier 1 Main Deck top = +13.5 local)
 local UPPER_DECK_LOCAL_Y = ShipConfig.DeckUpperY -- +13.5 studs above hullRoot
@@ -459,7 +471,7 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 			})
 		end
 
-		local pCount = math.max(1, #Players:GetPlayers())
+		local pCount = getActiveCrewCount()
 		local totalHP = DifficultyConfig.GetKrakenTotalHP(preset, pCount)
 
 		_boss = {
@@ -552,7 +564,7 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 		})
 	end
 
-	local pCount = math.max(1, #Players:GetPlayers())
+	local pCount = getActiveCrewCount()
 	local totalHP = DifficultyConfig.GetKrakenTotalHP(preset, pCount)
 
 	_boss = {
@@ -592,7 +604,7 @@ function MonsterEventService.SpawnCrabs(preset: DifficultyConfig.DifficultyPrese
 	if not root then
 		return false
 	end
-	local pCount = math.max(1, #Players:GetPlayers())
+	local pCount = getActiveCrewCount()
 	local count = overrideCount or DifficultyConfig.GetCrabWaveSize(preset, pCount)
 	if #_crabs >= count + 3 then
 		return false
@@ -677,7 +689,7 @@ local function triggerBossPhase2(b: KrakenBossState, preset: DifficultyConfig.Di
 		_alertRemote:FireAllClients({ Action = "InkCloud", Duration = 5.5 })
 	end
 	-- Fling Barnacle Crab Raiders onto the open deck (1 Solo Normal / 2 Co-op from DifficultyConfig)
-	local pCount = math.max(1, #Players:GetPlayers())
+	local pCount = getActiveCrewCount()
 	MonsterEventService.SpawnCrabs(preset, DifficultyConfig.GetPhase2CrabCount(preset, pCount))
 end
 

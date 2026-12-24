@@ -16,6 +16,18 @@ local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 
 local HullFloodingService = {}
+local _activeCrewCountProvider: (() -> number)? = nil
+
+local function getActiveCrewCount(): number
+	if _activeCrewCountProvider then
+		return math.max(1, _activeCrewCountProvider())
+	end
+	return math.max(1, #Players:GetPlayers())
+end
+
+function HullFloodingService.SetActiveCrewCountProvider(provider: (() -> number)?)
+	_activeCrewCountProvider = provider
+end
 
 export type FloodState = {
 	WaterLevel: number,
@@ -439,7 +451,7 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 
 	if activeBreaches > 0 then
 		local preset = DifficultyConfig.GetActivePreset()
-		local inflowMult = DifficultyConfig.GetFloodInflowMult(preset, #Players:GetPlayers())
+		local inflowMult = DifficultyConfig.GetFloodInflowMult(preset, getActiveCrewCount())
 		_waterLevel += activeBreaches * ShipConfig.BreachInflowPerSec * inflowMult * dt
 	end
 

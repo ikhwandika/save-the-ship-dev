@@ -16,6 +16,10 @@ type PlayerStats = {
 	MonsterHits: number,
 	Repairs: number,
 	Ragdolls: number,
+	HelmSeconds: number,
+	SalvageCollected: number,
+	FishValueTotal: number,
+	FishCaughtCount: number,
 	ChestSaved: boolean,
 	ChestDrops: number,
 }
@@ -34,6 +38,10 @@ local function ensure(player: Player): PlayerStats
 			MonsterHits = 0,
 			Repairs = 0,
 			Ragdolls = 0,
+			HelmSeconds = 0,
+			SalvageCollected = 0,
+			FishValueTotal = 0,
+			FishCaughtCount = 0,
 			ChestSaved = false,
 			ChestDrops = 0,
 		}
@@ -69,6 +77,22 @@ function RoundAwardTracker.RecordRagdoll(player: Player)
 	ensure(player).Ragdolls += 1
 end
 
+function RoundAwardTracker.RecordHelmTime(player: Player, dt: number)
+	if dt > 0 then
+		ensure(player).HelmSeconds += dt
+	end
+end
+
+function RoundAwardTracker.RecordSalvage(player: Player, count: number?)
+	ensure(player).SalvageCollected += math.max(1, math.floor(count or 1))
+end
+
+function RoundAwardTracker.RecordFishCatch(player: Player, valueCoins: number)
+	local st = ensure(player)
+	st.FishCaughtCount += 1
+	st.FishValueTotal += math.max(0, math.floor(valueCoins))
+end
+
 function RoundAwardTracker.RecordChestDropped(player: Player)
 	ensure(player).ChestDrops += 1
 	_totalChestDrops += 1
@@ -79,17 +103,19 @@ function RoundAwardTracker.RecordChestSaved(player: Player)
 	_chestSaverName = player.DisplayName
 end
 
-local function pickTop(field: "MonsterHits" | "Repairs" | "Ragdolls"): (string, number)
+local function pickTop(field: "MonsterHits" | "Repairs" | "Ragdolls" | "HelmSeconds" | "SalvageCollected" | "FishValueTotal"): (string, number, PlayerStats?)
 	local bestName = "—"
 	local bestVal = 0
+	local bestStats: PlayerStats? = nil
 	for _, st in pairs(_stats) do
 		local v = (st :: any)[field] :: number
 		if v > bestVal then
 			bestVal = v
 			bestName = st.DisplayName
+			bestStats = st
 		end
 	end
-	return bestName, bestVal
+	return bestName, bestVal, bestStats
 end
 
 export type NewspaperSummary = {
@@ -115,6 +141,9 @@ export type NewspaperSummary = {
 		MasterPlumber: { Winner: string, Detail: string },
 		HumanRagdoll: { Winner: string, Detail: string },
 		GreedyPirate: { Winner: string, Detail: string },
+		IronHelmsman: { Winner: string, Detail: string },
+		ReefMagnet: { Winner: string, Detail: string },
+		MasterAngler: { Winner: string, Detail: string },
 	},
 }
 
@@ -160,10 +189,10 @@ function RoundAwardTracker.BuildSummary(
 		starLabel = "LOST CONTACT"
 	end
 
-	-- Explicit Soft Launch Payouts: 300-450 Coins per Normal Win, 100-150 Coins per Sink
+	-- V2.1: Uncapped voyage coin payout (no 450 cap; Salvage + Bounty + Stars scale cleanly)
 	local coinsEarned = if outcome == "HARBOR_ARRIVAL"
-		then math.clamp(300 + stars * 40 + math.floor(totalScore * 0.08), 300, 450)
-		else math.clamp(100 + (if outcome == "PARTIAL_SAVE" then 25 else 0) + math.floor(totalScore * 0.05), 100, 150)
+		then math.max(300, 300 + stars * 40 + math.floor(totalScore * 0.08))
+		else math.max(100, 100 + (if outcome == "PARTIAL_SAVE" then 25 else 0) + math.floor(totalScore * 0.05))
 	local xpEarned = if outcome == "HARBOR_ARRIVAL" then (120 + stars * 30) else 45
 
 	-- Dynamic Headline & Contextual Sub-Headline reading real round events!
@@ -201,6 +230,9 @@ function RoundAwardTracker.BuildSummary(
 	local ksName, ksVal = pickTop("MonsterHits")
 	local mpName, mpVal = pickTop("Repairs")
 	local hrName, hrVal = pickTop("Ragdolls")
+	local ihName, ihVal = pickTop("HelmSeconds")
+	local rmName, rmVal = pickTop("SalvageCollected")
+	local maName, maVal, maStats = pickTop("FishValueTotal")
 
 	local photoPlayer = survivedPlayers[1] or allPlayers[1]
 	local photoUserId = if photoPlayer then photoPlayer.UserId else 1
@@ -239,6 +271,20 @@ function RoundAwardTracker.BuildSummary(
 			GreedyPirate = {
 				Winner = _chestSaverName or "—",
 				Detail = if _chestSaverName then "Escaped with Captain's Chest (+150)!" else "Left the gold behind",
+			},
+			IronHelmsman = {
+				Winner = ihName,
+				Detail = if ihVal >= 1 then string.format("%.0fs at the wheel", ihVal) else "Untouched helm",
+			},
+			ReefMagnet = {
+				Winner = rmName,
+				Detail = if rmVal > 0 then string.format("%d salvage crates hauled", rmVal) else "No salvage hauled",
+			},
+			MasterAngler = {
+				Winner = maName,
+				Detail = if maVal > 0 and maStats
+					then string.format("%d fish (%d C haul)", maStats.FishCaughtCount, maVal)
+					else "Dry fishing line",
 			},
 		},
 	}

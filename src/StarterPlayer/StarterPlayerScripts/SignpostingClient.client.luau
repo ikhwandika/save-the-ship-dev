@@ -253,33 +253,21 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	b.Parent = bp
 	beamObj = b
 
-	-- Sleek Frameless World Waypoint Label (roblox-ui-genre-studs §6: NO bulky black box!)
-	local wpGui = Instance.new("BillboardGui")
-	wpGui.Name = "VS08_WaypointPin"
-	wpGui.Adornee = a1
-	wpGui.Size = UDim2.fromOffset(96, 22)
-	wpGui.StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0)
-	wpGui.AlwaysOnTop = true
-	wpGui.MaxDistance = 220
-	wpGui.Enabled = false
-	wpGui.Parent = bp
-
-	local wpPill = Instance.new("Frame")
-	wpPill.Name = "Pill"
-	wpPill.Size = UDim2.fromScale(1, 1)
-	wpPill.BackgroundTransparency = 1
-	wpPill.BorderSizePixel = 0
-	wpPill.Parent = wpGui
-	local wDot = Instance.new("Frame")
-	wDot.Name = "Dot"; wDot.Size = UDim2.fromOffset(10, 10); wDot.Position = UDim2.new(0, 4, 0.5, 0); wDot.AnchorPoint = Vector2.new(0, 0.5)
-	wDot.Rotation = 45; wDot.BackgroundColor3 = Color3.fromRGB(255, 214, 72); wDot.BorderSizePixel = 0; wDot.Parent = wpPill
-	local wds = Instance.new("UIStroke"); wds.Thickness = 2; wds.Color = Color3.fromRGB(14, 18, 28); wds.Parent = wDot
-	local wLbl = Instance.new("TextLabel")
-	wLbl.Name = "Label"; wLbl.Size = UDim2.new(1, -20, 1, 0); wLbl.Position = UDim2.fromOffset(18, 0)
-	wLbl.BackgroundTransparency = 1; wLbl.Font = Enum.Font.FredokaOne; wLbl.TextScaled = true
-	wLbl.TextColor3 = Color3.fromRGB(255, 255, 255); wLbl.TextXAlignment = Enum.TextXAlignment.Left; wLbl.Text = Localization.T("BB_HELM")
-	wLbl.Parent = wpPill
-	local wts = Instance.new("UIStroke"); wts.Thickness = 2.5; wts.Color = Color3.fromRGB(12, 16, 26); wts.Parent = wLbl
+	-- Sleek Frameless World Waypoint Label (cloned from StarterGui.STS_WorldTemplates)
+	local worldTpl = playerGui:WaitForChild("STS_WorldTemplates", 15)
+	local wpTpl = if worldTpl then worldTpl:FindFirstChild("WaypointBillboard") else nil
+	if wpTpl and wpTpl:IsA("BillboardGui") then
+		local wpGui = wpTpl:Clone()
+		wpGui.Name = "VS08_WaypointPin"
+		wpGui.Adornee = a1
+		wpGui.Enabled = false
+		local wpPill = wpGui:FindFirstChild("Pill")
+		local wLbl = if wpPill then wpPill:FindFirstChild("Label") :: TextLabel? else nil
+		if wLbl then
+			wLbl.Text = Localization.T("BB_HELM")
+		end
+		wpGui.Parent = bp
+	end
 
 	return b, a0, a1
 end
@@ -403,24 +391,19 @@ local function ensureTagBillboard(part: BasePart, name: string, color: Color3, y
 	if existing and existing:IsA("BillboardGui") then
 		return existing
 	end
-	local bb = Instance.new("BillboardGui")
+	local worldTpl = playerGui:WaitForChild("STS_WorldTemplates", 15)
+	local tpl = if worldTpl then worldTpl:FindFirstChild("TagBillboard") else nil
+	assert(tpl and tpl:IsA("BillboardGui"), "[SignpostingClient] Missing STS_WorldTemplates.TagBillboard")
+	local bb = tpl:Clone()
 	bb.Name = name
-	bb.Size = UDim2.fromOffset(175, 34)
 	bb.StudsOffset = Vector3.new(0, yOffset or 6.2, 0)
-	bb.AlwaysOnTop = true
-	bb.MaxDistance = 240
 	bb.Enabled = false
+	local lbl = bb:FindFirstChild("Label") :: TextLabel?
+	if lbl then
+		lbl.TextColor3 = color
+		lbl.Text = ""
+	end
 	bb.Parent = part
-	local lbl = Instance.new("TextLabel")
-	lbl.Name = "Label"
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextScaled = true
-	lbl.TextColor3 = color
-	lbl.TextStrokeTransparency = 0.12
-	lbl.Text = ""
-	lbl.Parent = bb
 	return bb
 end
 
@@ -432,26 +415,18 @@ local function ensureCockpitPanel(helmPart: BasePart)
 	if old then
 		old:Destroy()
 	end
-	local sg = Instance.new("SurfaceGui")
+	local worldTpl = playerGui:WaitForChild("STS_WorldTemplates", 15)
+	local tpl = if worldTpl then worldTpl:FindFirstChild("CockpitStatusPanel") else nil
+	if not (tpl and tpl:IsA("SurfaceGui")) then
+		return
+	end
+	local sg = tpl:Clone()
 	sg.Name = "VS08_CockpitStatusPanel"
-	sg.Face = Enum.NormalId.Back
-	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	sg.PixelsPerStud = 36
-	sg.LightInfluence = 0.2
 	sg.Parent = helmPart
 
-	local bg = Instance.new("Frame")
-	bg.Size = UDim2.fromScale(1, 1)
-	bg.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
-	bg.BorderSizePixel = 0
-	bg.Parent = sg
-
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Padding = UDim.new(0.02, 0)
-	layout.Parent = bg
+	local bg = sg:WaitForChild("Bg") :: Frame
+	local cellTpl = bg:WaitForChild("CellTemplate") :: Frame
+	cellTpl.Visible = false
 
 	table.clear(cockpitLamps)
 	table.clear(prevLampColors)
@@ -459,23 +434,14 @@ local function ensureCockpitPanel(helmPart: BasePart)
 	local keys = SignpostingConfig.CockpitKeys
 	local cellWidth = math.clamp((1 - 0.02 * (#keys + 1)) / #keys, 0.12, 0.22)
 	for _, key in ipairs(keys) do
-		local cell = Instance.new("Frame")
+		local cell = cellTpl:Clone()
 		cell.Name = key
 		cell.Size = UDim2.fromScale(cellWidth, 0.72)
 		cell.BackgroundColor3 = Colors.StatusOk
-		cell.BorderSizePixel = 0
+		cell.Visible = true
 		cell.Parent = bg
-		local c = Instance.new("UICorner")
-		c.CornerRadius = UDim.new(0.22, 0)
-		c.Parent = cell
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.FredokaOne
-		lbl.TextScaled = true
-		lbl.TextColor3 = Color3.fromRGB(12, 16, 24)
+		local lbl = cell:WaitForChild("Label") :: TextLabel
 		lbl.Text = key
-		lbl.Parent = cell
 		cockpitLamps[key] = cell
 	end
 	cockpitPanel = sg

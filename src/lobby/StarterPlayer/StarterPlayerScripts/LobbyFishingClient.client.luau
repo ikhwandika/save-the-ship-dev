@@ -47,68 +47,30 @@ Merchant.start()
 SellToss.start(fxFolder :: Instance)
 BagUI.start({ IsLobby = true })
 
--- Dedicated lightweight ScreenGui for Lobby Fishing HUD buttons (667x375 safe)
-local lobbyHud = Instance.new("ScreenGui")
-lobbyHud.Name = "STS_LobbyFishingHUD"
-lobbyHud.ResetOnSpawn = false
-lobbyHud.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
-lobbyHud.Parent = playerGui
+-- Bind Studio-authored STS_LobbyFishingHUD (zero procedural UI)
+local lobbyHudInst = playerGui:WaitForChild("STS_LobbyFishingHUD", 15)
+if not (lobbyHudInst and lobbyHudInst:IsA("ScreenGui")) then
+	warn("[LobbyFishingClient] Missing STS_LobbyFishingHUD in StarterGui; aborting.")
+	return
+end
+local lobbyHud = lobbyHudInst
 UIManager.RegisterScreenGui(lobbyHud)
 UIManager.OnModalStateChanged(function(isOpen: boolean)
 	lobbyHud.Enabled = not isOpen
 end)
 
-local bagBtn = Instance.new("TextButton")
-bagBtn.Name = "Btn_LobbyFishBag"
-bagBtn.AnchorPoint = Vector2.new(0.5, 1)
-bagBtn.Position = UDim2.new(0.5, -52, 1, -12)
-bagBtn.Size = UDim2.fromOffset(118, 40)
-bagBtn.BackgroundColor3 = UITheme.Colors.PanelBody
-bagBtn.Font = UITheme.Fonts.Display
-bagBtn.TextSize = 13
-bagBtn.TextColor3 = UITheme.Colors.GoldTrim
-bagBtn.Text = "FISH BAG (0)"
-bagBtn.Parent = lobbyHud
-Instance.new("UICorner", bagBtn).CornerRadius = UDim.new(0, 10)
-local bStroke = Instance.new("UIStroke", bagBtn)
-bStroke.Color = UITheme.Colors.GoldTrim
-bStroke.Thickness = 2.5
+local bagBtn = lobbyHud:WaitForChild("Btn_LobbyFishBag") :: TextButton
 bagBtn.MouseButton1Click:Connect(function()
 	BagUI.openBag()
 end)
 
-local rodsBtn = Instance.new("TextButton")
-rodsBtn.Name = "Btn_LobbyRods"
-rodsBtn.AnchorPoint = Vector2.new(0.5, 1)
-rodsBtn.Position = UDim2.new(0.5, 58, 1, -12)
-rodsBtn.Size = UDim2.fromOffset(88, 40)
-rodsBtn.BackgroundColor3 = UITheme.Colors.PanelBody
-rodsBtn.Font = UITheme.Fonts.Display
-rodsBtn.TextSize = 13
-rodsBtn.TextColor3 = Color3.fromRGB(162, 224, 255)
-rodsBtn.Text = "RODS"
-rodsBtn.Parent = lobbyHud
-Instance.new("UICorner", rodsBtn).CornerRadius = UDim.new(0, 10)
-local rStroke = Instance.new("UIStroke", rodsBtn)
-rStroke.Color = Color3.fromRGB(120, 198, 255)
-rStroke.Thickness = 2.5
+local rodsBtn = lobbyHud:WaitForChild("Btn_LobbyRods") :: TextButton
 rodsBtn.MouseButton1Click:Connect(function()
 	BagUI.openRods()
 end)
 
-local simpanBtn = Instance.new("TextButton")
-simpanBtn.Name = "Btn_LobbySimpan"
-simpanBtn.AnchorPoint = Vector2.new(0.5, 1)
-simpanBtn.Position = UDim2.new(0.5, 0, 1, -58)
-simpanBtn.Size = UDim2.fromOffset(110, 32)
-simpanBtn.BackgroundColor3 = UITheme.Colors.GlossOrangeBot
-simpanBtn.Font = UITheme.Fonts.Display
-simpanBtn.TextSize = 13
-simpanBtn.TextColor3 = Color3.new(1, 1, 1)
-simpanBtn.Text = "SIMPAN"
+local simpanBtn = lobbyHud:WaitForChild("Btn_LobbySimpan") :: TextButton
 simpanBtn.Visible = false
-simpanBtn.Parent = lobbyHud
-Instance.new("UICorner", simpanBtn).CornerRadius = UDim.new(0, 8)
 simpanBtn.MouseButton1Click:Connect(function()
 	if fishActRemote then
 		fishActRemote:FireServer("StoreFish")

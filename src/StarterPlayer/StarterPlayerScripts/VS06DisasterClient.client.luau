@@ -969,26 +969,13 @@ alertRemote.OnClientEvent:Connect(function(payload)
 				return true
 			end
 			if not bb then
-				bb = Instance.new("BillboardGui")
-				bb.Name = "VS06_KrakenHeadHP"
-				bb.Size = UDim2.fromOffset(210, 36)
-				bb.StudsOffsetWorldSpace = Vector3.new(0, 11, 0)
-				bb.AlwaysOnTop = true
-				bb.MaxDistance = 340
-				bb.Parent = krakenAdornee
-				local lbl = Instance.new("TextLabel")
-				lbl.Name = "Title"; lbl.Size = UDim2.new(1, 0, 0, 18); lbl.BackgroundTransparency = 1
-				lbl.Font = Enum.Font.FredokaOne; lbl.TextScaled = true; lbl.TextColor3 = Color3.fromRGB(255, 136, 86); lbl.Parent = bb
-				local st = Instance.new("UIStroke"); st.Thickness = 2.5; st.Color = Color3.fromRGB(14, 16, 26); st.Parent = lbl
-				local track = Instance.new("Frame")
-				track.Name = "Track"; track.Position = UDim2.fromOffset(0, 21); track.Size = UDim2.new(1, 0, 0, 12)
-				track.BackgroundColor3 = Color3.fromRGB(24, 28, 42); track.BorderSizePixel = 0; track.Parent = bb
-				local tc = Instance.new("UICorner"); tc.CornerRadius = UDim.new(1, 0); tc.Parent = track
-				local ts = Instance.new("UIStroke"); ts.Thickness = 2.5; ts.Color = Color3.fromRGB(12, 14, 22); ts.Parent = track
-				local fill = Instance.new("Frame")
-				fill.Name = "Fill"; fill.Size = UDim2.fromScale(1, 1); fill.BackgroundColor3 = Color3.fromRGB(236, 46, 52)
-				fill.BorderSizePixel = 0; fill.Parent = track
-				local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = fill
+				local worldTpl = playerGui:FindFirstChild("STS_WorldTemplates")
+				local tpl = if worldTpl then worldTpl:FindFirstChild("KrakenHeadHP") else nil
+				if not (tpl and tpl:IsA("BillboardGui")) then return false end
+				local cloned = tpl:Clone()
+				cloned.Name = "VS06_KrakenHeadHP"
+				cloned.Parent = krakenAdornee
+				bb = cloned
 			end
 			local hp = tonumber(payload.HP) or 1
 			local maxHp = math.max(1, tonumber(payload.MaxHP) or 1)

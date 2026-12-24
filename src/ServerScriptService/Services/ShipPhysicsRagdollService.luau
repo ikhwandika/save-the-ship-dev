@@ -187,11 +187,7 @@ function ShipPhysicsRagdollService.GetDeckSpawnCFrame(slotIndex: number): CFrame
 			end
 		end
 	end
-	Players.PlayerRemoving:Connect(function(player: Player)
-	ShipPhysicsRagdollService.ClearPlayerState(player)
-end)
-
-return ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+	return ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
 end
 
 function ShipPhysicsRagdollService.GetShipLinearVelocity(): Vector3

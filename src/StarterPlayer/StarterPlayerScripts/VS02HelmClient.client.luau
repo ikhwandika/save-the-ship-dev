@@ -64,41 +64,11 @@ strip.Position = UDim2.new(0.5, 0, 1, -10)
 headPill.Position = UDim2.new(0.5, 0, 1, -62)
 diagPill.Position = UDim2.new(0.5, 0, 1, -154)
 
-local tacticalBar = Instance.new("Frame")
-tacticalBar.Name = "TacticalHelmBar"
-tacticalBar.AnchorPoint = Vector2.new(0.5, 1)
-tacticalBar.Position = UDim2.new(0.5, 0, 1, -116)
-tacticalBar.Size = UDim2.fromOffset(224, 32)
-tacticalBar.BackgroundTransparency = 1
-tacticalBar.Parent = helmRoot
-
-local function makeTacticalBtn(name: string, xScale: number, xOff: number, text: string, bg: Color3): (TextButton, TextLabel)
-	local b = Instance.new("TextButton")
-	b.Name = name
-	b.AnchorPoint = Vector2.new(xScale, 0.5)
-	b.Position = UDim2.new(xScale, xOff, 0.5, 0)
-	b.Size = UDim2.fromOffset(108, 30)
-	b.BackgroundColor3 = bg
-	b.Text = ""
-	b.Parent = tacticalBar
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-	local st = Instance.new("UIStroke", b)
-	st.Color = UITheme.Colors.OutlineBlack
-	st.Thickness = 2
-	local lbl = Instance.new("TextLabel")
-	lbl.Name = "Label"
-	lbl.BackgroundTransparency = 1
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.Font = UITheme.Fonts.Display
-	lbl.TextSize = 12
-	lbl.TextColor3 = UITheme.Colors.White
-	lbl.Text = text
-	lbl.Parent = b
-	return b, lbl
-end
-
-local bowCannonBtn, bowCannonLbl = makeTacticalBtn("Btn_BowCannon", 0, 0, "CANNON [SPC]", UITheme.Colors.GlossRedBot)
-local bridgeFlareBtn, bridgeFlareLbl = makeTacticalBtn("Btn_BridgeFlare", 1, 0, "FLARE [Q]", UITheme.Colors.GlossOrangeBot)
+local tacticalBar = helmRoot:WaitForChild("TacticalHelmBar") :: Frame
+local bowCannonBtn = tacticalBar:WaitForChild("Btn_BowCannon") :: TextButton
+local bowCannonLbl = bowCannonBtn:WaitForChild("Label") :: TextLabel
+local bridgeFlareBtn = tacticalBar:WaitForChild("Btn_BridgeFlare") :: TextButton
+local bridgeFlareLbl = bridgeFlareBtn:WaitForChild("Label") :: TextLabel
 
 local function fireBowCannon()
 	if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then return end
@@ -113,38 +83,11 @@ end
 bowCannonBtn.Activated:Connect(fireBowCannon)
 bridgeFlareBtn.Activated:Connect(fireBridgeFlare)
 
--- Captain's Stern Trawl Net Progress Bar (224x20px cleanly above HeadingPill, 667x375 safe)
-local trawlBarFrame = Instance.new("Frame")
-trawlBarFrame.Name = "TrawlNetBar"
-trawlBarFrame.AnchorPoint = Vector2.new(0.5, 1)
-trawlBarFrame.Position = UDim2.new(0.5, 0, 1, -92)
-trawlBarFrame.Size = UDim2.fromOffset(224, 20)
-trawlBarFrame.BackgroundColor3 = UITheme.Colors.PanelBody
-trawlBarFrame.BackgroundTransparency = 0.1
-trawlBarFrame.Parent = helmRoot
-Instance.new("UICorner", trawlBarFrame).CornerRadius = UDim.new(0, 8)
-local trawlStroke = Instance.new("UIStroke", trawlBarFrame)
-trawlStroke.Color = UITheme.Colors.OutlineBlack
-trawlStroke.Thickness = 2
-
-local trawlFill = Instance.new("Frame")
-trawlFill.Name = "Fill"
-trawlFill.Size = UDim2.fromScale(0, 1)
-trawlFill.BackgroundColor3 = UITheme.Colors.GlossGreenBot
-trawlFill.BorderSizePixel = 0
-trawlFill.Parent = trawlBarFrame
-Instance.new("UICorner", trawlFill).CornerRadius = UDim.new(0, 8)
-
-local trawlLbl = Instance.new("TextLabel")
-trawlLbl.Name = "Label"
-trawlLbl.BackgroundTransparency = 1
-trawlLbl.Size = UDim2.fromScale(1, 1)
-trawlLbl.Font = UITheme.Fonts.Body
-trawlLbl.TextSize = 11
-trawlLbl.TextColor3 = UITheme.Colors.White
-trawlLbl.Text = "TRAWL NET 0%"
-trawlLbl.ZIndex = 2
-trawlLbl.Parent = trawlBarFrame
+-- Captain's Stern Trawl Net Progress Bar (bound from StarterGui.VS02_HelmHUD)
+local trawlBarFrame = helmRoot:WaitForChild("TrawlNetBar") :: Frame
+local trawlStroke = trawlBarFrame:WaitForChild("Stroke") :: UIStroke
+local trawlFill = trawlBarFrame:WaitForChild("Fill") :: Frame
+local trawlLbl = trawlBarFrame:WaitForChild("Label") :: TextLabel
 
 local function isHelmsman(): boolean
 	return localPlayer:GetAttribute("VS02_IsHelmsman") == true
@@ -195,77 +138,34 @@ local radarLootDots: { Frame } = {}
 local radarNorthLbl: TextLabel? = nil
 local radarHarborLbl: TextLabel? = nil
 if radarScope then
-	local function makeDot(name: string, sizePx: number, col: Color3, zIdx: number, corner: UDim?): Frame
-		local d = Instance.new("Frame")
+	local dotTemplate = radarScope:WaitForChild("RadarDotTemplate") :: Frame
+	dotTemplate.Visible = false
+	local function makeDot(name: string, sizePx: number, col: Color3, zIdx: number, corner: UDim?, useStroke: boolean?): Frame
+		local d = dotTemplate:Clone()
 		d.Name = name
 		d.Size = UDim2.fromOffset(sizePx, sizePx)
-		d.AnchorPoint = Vector2.new(0.5, 0.5)
 		d.BackgroundColor3 = col
-		d.BorderSizePixel = 0
 		d.ZIndex = zIdx
 		d.Visible = false
-		Instance.new("UICorner", d).CornerRadius = corner or UDim.new(1, 0)
+		local c = d:FindFirstChildOfClass("UICorner")
+		if c and corner then
+			c.CornerRadius = corner
+		end
+		local st = d:FindFirstChild("Stroke") :: UIStroke?
+		if st then
+			st.Enabled = (useStroke == true)
+		end
 		d.Parent = radarScope
 		return d
 	end
-	-- Clear upward Bow Arrow chevron on ShipDot so ship heading is unmistakable!
-	if radarShipDot then
-		local arrow = radarShipDot:FindFirstChild("BowArrow") :: TextLabel?
-		if not arrow then
-			local a = Instance.new("TextLabel")
-			a.Name = "BowArrow"
-			a.Size = UDim2.fromOffset(18, 18)
-			a.AnchorPoint = Vector2.new(0.5, 0.5)
-			a.Position = UDim2.fromScale(0.5, 0.45)
-			a.BackgroundTransparency = 1
-			a.Font = UITheme.Fonts.Display
-			a.Text = "▲"
-			a.TextSize = 15
-			a.TextColor3 = Color3.fromRGB(255, 250, 210)
-			a.TextStrokeTransparency = 0.1
-			a.ZIndex = 7
-			a.Parent = radarShipDot
-		end
-	end
-	-- Rotating North ("N") and Harbor ("⚓") compass rim markers
-	local nLbl = Instance.new("TextLabel")
-	nLbl.Name = "NorthMarker"
-	nLbl.Size = UDim2.fromOffset(16, 16)
-	nLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-	nLbl.BackgroundTransparency = 1
-	nLbl.Font = UITheme.Fonts.Display
-	nLbl.Text = "N"
-	nLbl.TextSize = 11
-	nLbl.TextColor3 = Color3.fromRGB(255, 110, 110)
-	nLbl.TextStrokeTransparency = 0.2
-	nLbl.ZIndex = 6
-	nLbl.Parent = radarScope
-	radarNorthLbl = nLbl
-
-	local hLbl = Instance.new("TextLabel")
-	hLbl.Name = "HarborMarker"
-	hLbl.Size = UDim2.fromOffset(18, 18)
-	hLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-	hLbl.BackgroundTransparency = 1
-	hLbl.Font = UITheme.Fonts.Display
-	hLbl.Text = "⚓"
-	hLbl.TextSize = 13
-	hLbl.TextColor3 = Color3.fromRGB(92, 248, 162)
-	hLbl.TextStrokeTransparency = 0.1
-	hLbl.ZIndex = 6
-	hLbl.Parent = radarScope
-	radarHarborLbl = hLbl
+	radarNorthLbl = radarScope:WaitForChild("NorthMarker") :: TextLabel
+	radarHarborLbl = radarScope:WaitForChild("HarborMarker") :: TextLabel
 
 	for i = 1, 16 do
 		radarRouteDots[i] = makeDot("RouteDot_" .. i, 5, Color3.fromRGB(92, 242, 178), 3)
 	end
 	for i = 1, 24 do
-		local d = makeDot("HazardDot_" .. i, 8, Color3.fromRGB(255, 52, 68), 4)
-		local st = Instance.new("UIStroke")
-		st.Color = Color3.fromRGB(18, 18, 18)
-		st.Thickness = 1.5
-		st.Parent = d
-		radarHazardDots[i] = d
+		radarHazardDots[i] = makeDot("HazardDot_" .. i, 8, Color3.fromRGB(255, 52, 68), 4, nil, true)
 	end
 	for i = 1, 10 do
 		local d = makeDot("LootDot_" .. i, 7, Color3.fromRGB(255, 224, 72), 4, UDim.new(0, 2))

@@ -540,38 +540,15 @@ local function updateFire3DRing(active: boolean, char: Model?)
 		return
 	end
 	if not fireRingGui or not fireRingGui.Parent then
-		local bb = Instance.new("BillboardGui")
+		local worldTpl = playerGui:FindFirstChild("STS_WorldTemplates")
+		local tpl = if worldTpl then worldTpl:FindFirstChild("FireProgressBillboard") else nil
+		if not (tpl and tpl:IsA("BillboardGui")) then return end
+		local bb = tpl:Clone()
 		bb.Name = "VS05_FireProgress3DRing"
-		bb.Size = UDim2.fromOffset(118, 36)
-		bb.StudsOffset = Vector3.new(0, 5.2, 0)
-		bb.AlwaysOnTop = true
-		bb.MaxDistance = 40
-		local bg = Instance.new("Frame")
-		bg.Size = UDim2.fromScale(1, 1)
-		bg.BackgroundColor3 = Color3.fromRGB(16, 26, 42)
-		bg.BackgroundTransparency = 0.15
-		bg.BorderSizePixel = 0
-		bg.Parent = bb
-		Instance.new("UICorner", bg).CornerRadius = UDim.new(0, 10)
-		local st = Instance.new("UIStroke")
-		st.Color = Color3.fromRGB(255, 168, 52)
-		st.Thickness = 2
-		st.Parent = bg
-		local fill = Instance.new("Frame")
-		fill.Size = UDim2.fromScale(0, 1)
-		fill.BackgroundColor3 = Color3.fromRGB(56, 214, 142)
-		fill.BorderSizePixel = 0
-		fill.Parent = bg
-		Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 10)
-		local lbl = Instance.new("TextLabel")
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.BackgroundTransparency = 1
-		lbl.Font = Enum.Font.GothamBlack
-		lbl.TextSize = 13
-		lbl.TextColor3 = Color3.new(1, 1, 1)
+		local bg = bb:WaitForChild("Bg") :: Frame
+		local fill = bg:WaitForChild("Fill") :: Frame
+		local lbl = bg:WaitForChild("Label") :: TextLabel
 		lbl.Text = Localization.T("FOAM_PCT", 0)
-		lbl.ZIndex = 2
-		lbl.Parent = bg
 		fireRingGui = bb
 		fireRingFill = fill
 		fireRingLbl = lbl

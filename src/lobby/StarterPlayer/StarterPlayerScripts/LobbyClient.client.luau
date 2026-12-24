@@ -191,7 +191,7 @@ end
 
 local function rebuildShopList()
 	for _, c in ipairs(shopItemList:GetChildren()) do
-		if c:IsA("Frame") then c:Destroy() end
+		if c:IsA("Frame") and not string.find(c.Name, "^RowTemplate_") then c:Destroy() end
 	end
 	if tabItemsBtn and tabPassesBtn then
 		tabItemsBtn.BackgroundColor3 = if shopTab == "Items" then BLUE_COLOR else Color3.fromRGB(48, 56, 78)
@@ -199,41 +199,29 @@ local function rebuildShopList()
 		tabPassesBtn.TextColor3 = Color3.new(1, 1, 1)
 	end
 
+	local rowPassTpl = shopItemList:WaitForChild("RowTemplate_Pass") :: Frame
+	local rowGearTpl = shopItemList:WaitForChild("RowTemplate_Gear") :: Frame
+	local rowCosmTpl = shopItemList:WaitForChild("RowTemplate_Cosmetic") :: Frame
+
 	if shopTab == "Passes" then
 		local passOrder = { "TwoXCoinsXP", "MasterToolbelt", "VIPCaptain" }
 		for idx, key in ipairs(passOrder) do
 			local gp = MonetizationConfig.Gamepasses[key]
 			local owned = localPlayer:GetAttribute(gp.AttributeName) == true
-			local row = Instance.new("Frame")
+			local row = rowPassTpl:Clone()
 			row.Name = "Pass_" .. key
 			row.LayoutOrder = idx
-			row.Size = UDim2.new(1, -6, 0, 68)
-			row.BackgroundColor3 = Color3.fromRGB(28, 34, 54)
-			row.BorderSizePixel = 0
-			local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+			row.Visible = true
 			row.Parent = shopItemList
 
-			local tLbl = Instance.new("TextLabel")
-			tLbl.Position = UDim2.fromOffset(10, 4); tLbl.Size = UDim2.new(1, -138, 0, 24)
-			tLbl.BackgroundTransparency = 1; tLbl.Font = Enum.Font.FredokaOne; tLbl.TextSize = 19
-			tLbl.TextXAlignment = Enum.TextXAlignment.Left; tLbl.TextColor3 = GOLD_COLOR
-			tLbl.Text = gp.DisplayName; tLbl.Parent = row
+			local tLbl = row:WaitForChild("TitleLabel") :: TextLabel
+			tLbl.TextColor3 = GOLD_COLOR
+			tLbl.Text = gp.DisplayName
 
-			local dLbl = Instance.new("TextLabel")
-			dLbl.Position = UDim2.fromOffset(10, 28); dLbl.Size = UDim2.new(1, -138, 0, 34)
-			dLbl.BackgroundTransparency = 1; dLbl.Font = Enum.Font.GothamMedium; dLbl.TextSize = 16
-			dLbl.TextWrapped = true
-			dLbl.TextXAlignment = Enum.TextXAlignment.Left; dLbl.TextColor3 = Color3.fromRGB(178, 198, 224)
-			dLbl.Text = gp.Description; dLbl.Parent = row
+			local dLbl = row:WaitForChild("DescLabel") :: TextLabel
+			dLbl.Text = gp.Description
 
-			local actBtn = Instance.new("TextButton")
-			actBtn.Position = UDim2.new(1, -128, 0, 8); actBtn.Size = UDim2.fromOffset(122, 52)
-			actBtn.BorderSizePixel = 0; actBtn.Font = Enum.Font.FredokaOne; actBtn.TextSize = 18
-			actBtn.TextStrokeColor3 = OUTLINE_COLOR; actBtn.TextStrokeTransparency = 0
-			local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
-			local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2.5; bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; bs.Parent = actBtn
-			actBtn.Parent = row
-
+			local actBtn = row:WaitForChild("ActionBtn") :: TextButton
 			if owned then
 				actBtn.Text = "OWNED"
 				actBtn.BackgroundColor3 = GREEN_COLOR
@@ -250,27 +238,23 @@ local function rebuildShopList()
 		end
 
 		local pack = MonetizationConfig.DevProducts.StarterCoinPack
-		local row = Instance.new("Frame")
-		row.Name = "Pack_StarterCoinPack"; row.LayoutOrder = 10
-		row.Size = UDim2.new(1, -6, 0, 68); row.BackgroundColor3 = Color3.fromRGB(28, 34, 54); row.BorderSizePixel = 0
-		local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+		local row = rowPassTpl:Clone()
+		row.Name = "Pack_StarterCoinPack"
+		row.LayoutOrder = 10
+		row.Visible = true
 		row.Parent = shopItemList
-		local tLbl = Instance.new("TextLabel")
-		tLbl.Position = UDim2.fromOffset(10, 4); tLbl.Size = UDim2.new(1, -138, 0, 24); tLbl.BackgroundTransparency = 1
-		tLbl.Font = Enum.Font.FredokaOne; tLbl.TextSize = 19; tLbl.TextXAlignment = Enum.TextXAlignment.Left
-		tLbl.TextColor3 = Color3.new(1, 1, 1); tLbl.Text = pack.DisplayName; tLbl.Parent = row
-		local dLbl = Instance.new("TextLabel")
-		dLbl.Position = UDim2.fromOffset(10, 28); dLbl.Size = UDim2.new(1, -138, 0, 34); dLbl.BackgroundTransparency = 1
-		dLbl.Font = Enum.Font.GothamMedium; dLbl.TextSize = 16; dLbl.TextWrapped = true; dLbl.TextXAlignment = Enum.TextXAlignment.Left
-		dLbl.TextColor3 = Color3.fromRGB(178, 198, 224); dLbl.Text = pack.Description; dLbl.Parent = row
-		local actBtn = Instance.new("TextButton")
-		actBtn.Position = UDim2.new(1, -128, 0, 8); actBtn.Size = UDim2.fromOffset(122, 52); actBtn.BorderSizePixel = 0
-		actBtn.Font = Enum.Font.FredokaOne; actBtn.TextSize = 18; actBtn.Text = string.format("%d R$", pack.PriceRobux)
-		actBtn.BackgroundColor3 = BLUE_COLOR; actBtn.TextColor3 = Color3.new(1, 1, 1)
-		actBtn.TextStrokeColor3 = OUTLINE_COLOR; actBtn.TextStrokeTransparency = 0
-		local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
-		local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2.5; bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; bs.Parent = actBtn
-		actBtn.Parent = row
+
+		local tLbl = row:WaitForChild("TitleLabel") :: TextLabel
+		tLbl.TextColor3 = Color3.new(1, 1, 1)
+		tLbl.Text = pack.DisplayName
+
+		local dLbl = row:WaitForChild("DescLabel") :: TextLabel
+		dLbl.Text = pack.Description
+
+		local actBtn = row:WaitForChild("ActionBtn") :: TextButton
+		actBtn.Text = string.format("%d R$", pack.PriceRobux)
+		actBtn.BackgroundColor3 = BLUE_COLOR
+		actBtn.TextColor3 = Color3.new(1, 1, 1)
 		actBtn.Activated:Connect(function()
 			monetRemote:FireServer({ Action = "PromptProduct", ProductKey = "StarterCoinPack" })
 		end)
@@ -288,50 +272,21 @@ local function rebuildShopList()
 			or (item.Category == "Weapon" and eqWep == item.Id)
 			or (item.Category == "Horn" and eqHorn == item.Id)
 
-		local row = Instance.new("Frame")
+		local tpl = if item.Category == "Weapon" then rowGearTpl else rowCosmTpl
+		local row = tpl:Clone()
 		row.Name = "Item_" .. item.Id
 		row.LayoutOrder = idx
-		row.Size = UDim2.new(1, -6, 0, 68)
-		row.BackgroundColor3 = Color3.fromRGB(28, 34, 54)
-		row.BorderSizePixel = 0
-		local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+		row.Visible = true
 		row.Parent = shopItemList
 
-		local titleLbl = Instance.new("TextLabel")
-		titleLbl.Position = UDim2.fromOffset(10, 4)
-		titleLbl.Size = UDim2.new(1, -138, 0, 24)
-		titleLbl.BackgroundTransparency = 1
-		titleLbl.Font = Enum.Font.FredokaOne
-		titleLbl.TextSize = 19
-		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+		local titleLbl = row:WaitForChild("TitleLabel") :: TextLabel
 		titleLbl.TextColor3 = Color3.new(1, 1, 1)
 		titleLbl.Text = string.format("%s [%s]", item.DisplayName, string.upper(item.Category))
-		titleLbl.Parent = row
 
-		local descLbl = Instance.new("TextLabel")
-		descLbl.Position = UDim2.fromOffset(10, 28)
-		descLbl.Size = UDim2.new(1, -138, 0, 34)
-		descLbl.BackgroundTransparency = 1
-		descLbl.Font = Enum.Font.GothamMedium
-		descLbl.TextSize = 16
-		descLbl.TextWrapped = true
-		descLbl.TextXAlignment = Enum.TextXAlignment.Left
-		descLbl.TextColor3 = Color3.fromRGB(178, 198, 224)
+		local descLbl = row:WaitForChild("DescLabel") :: TextLabel
 		descLbl.Text = item.Description
-		descLbl.Parent = row
 
-		local actBtn = Instance.new("TextButton")
-		actBtn.Position = UDim2.new(1, -128, 0, 8)
-		actBtn.Size = UDim2.fromOffset(122, 52)
-		actBtn.BorderSizePixel = 0
-		actBtn.Font = Enum.Font.FredokaOne
-		actBtn.TextSize = 18
-		actBtn.TextStrokeColor3 = OUTLINE_COLOR
-		actBtn.TextStrokeTransparency = 0
-		local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = actBtn
-		local bs = Instance.new("UIStroke"); bs.Color = OUTLINE_COLOR; bs.Thickness = 2.5; bs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; bs.Parent = actBtn
-		actBtn.Parent = row
-
+		local actBtn = row:WaitForChild("ActionBtn") :: TextButton
 		if isEquipped then
 			actBtn.Text = Localization.T("LOBBY_EQUIPPED")
 			actBtn.BackgroundColor3 = GREEN_COLOR
@@ -396,33 +351,25 @@ end
 
 local function rebuildInviteList()
 	for _, c in ipairs(invScroll:GetChildren()) do
-		if c:IsA("Frame") then c:Destroy() end
+		if c:IsA("Frame") and not string.find(c.Name, "^RowTemplate_") then c:Destroy() end
 	end
+	local rowInviteTpl = invScroll:WaitForChild("RowTemplate_Invite") :: Frame
+	local rowEmptyTpl = invScroll:WaitForChild("RowTemplate_Empty") :: Frame
 	local others = 0
 	for _, p in ipairs(Players:GetPlayers()) do
 		if p ~= localPlayer then
 			others += 1
-			local row = Instance.new("Frame")
-			row.Size = UDim2.new(1, 0, 0, 34)
-			row.BackgroundColor3 = Color3.fromRGB(28, 40, 58)
-			row.BorderSizePixel = 0
-			local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 7); rc.Parent = row
+			local row = rowInviteTpl:Clone()
+			row.Name = "Invite_" .. tostring(p.UserId)
+			row.Visible = true
 			row.Parent = invScroll
 
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.new(1, -86, 1, 0); lbl.Position = UDim2.fromOffset(8, 0)
-			lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 13
-			lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.TextColor3 = Color3.new(1, 1, 1)
-			lbl.Text = p.DisplayName; lbl.Parent = row
+			local lbl = row:WaitForChild("NameLabel") :: TextLabel
+			lbl.Text = p.DisplayName
 
-			local btn = Instance.new("TextButton")
-			btn.Size = UDim2.fromOffset(72, 26); btn.Position = UDim2.new(1, -78, 0, 4)
-			btn.BackgroundColor3 = GREEN_COLOR; btn.BorderSizePixel = 0
-			btn.Font = Enum.Font.FredokaOne; btn.TextSize = 12; btn.TextColor3 = Color3.new(1, 1, 1)
+			local btn = row:WaitForChild("InviteBtn") :: TextButton
 			btn.Text = "INVITE"
-			local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 6); bc.Parent = btn
-			btn.Parent = row
-
+			btn.BackgroundColor3 = GREEN_COLOR
 			btn.Activated:Connect(function()
 				btn.Text = "SENT!"
 				btn.BackgroundColor3 = Color3.fromRGB(80, 102, 132)
@@ -431,14 +378,10 @@ local function rebuildInviteList()
 		end
 	end
 	if others == 0 then
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, 0, 0, 42); row.BackgroundTransparency = 1; row.Parent = invScroll
-		local empty = Instance.new("TextLabel")
-		empty.Size = UDim2.fromScale(1, 1); empty.BackgroundTransparency = 1
-		empty.Font = Enum.Font.GothamBold; empty.TextSize = 12; empty.TextWrapped = true
-		empty.TextColor3 = Color3.fromRGB(168, 190, 218)
-		empty.Text = "No other players in this Lobby server yet.\nUse Invite Roblox Friends below!"
-		empty.Parent = row
+		local row = rowEmptyTpl:Clone()
+		row.Name = "InviteEmpty"
+		row.Visible = true
+		row.Parent = invScroll
 	end
 end
 

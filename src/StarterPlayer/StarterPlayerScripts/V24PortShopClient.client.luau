@@ -19,103 +19,15 @@ local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local econFunc = remotes:WaitForChild("STS_PortEconomyAction", 15) :: RemoteFunction?
 local profSyncRemote = remotes:WaitForChild("STS_ProfileFishingSync", 15) :: RemoteEvent?
 
-local toolGui = playerGui:WaitForChild("VS05_ToolHUD", 15) :: ScreenGui?
-if not toolGui then
+local portHudInst = playerGui:WaitForChild("STS_PortHUD", 15)
+if not (portHudInst and portHudInst:IsA("ScreenGui")) then
+	warn("[V24PortShopClient] Missing STS_PortHUD in StarterGui; aborting.")
 	return
 end
+local portHud = portHudInst
+UIManager.RegisterScreenGui(portHud)
 
 local _coins = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
-
-local function makeModal(name: string, titleText: string): (Frame, TextLabel, TextLabel, ScrollingFrame, TextLabel)
-	local modal = Instance.new("Frame")
-	modal.Name = name
-	modal.AnchorPoint = Vector2.new(0.5, 0.5)
-	modal.Position = UDim2.fromScale(0.5, 0.5)
-	modal.Size = UDim2.new(0.88, 0, 0.80, 0)
-	modal.BackgroundColor3 = UITheme.Colors.PanelBody
-	modal.Visible = false
-	modal.ZIndex = 20
-	modal.Parent = toolGui
-	local sc = Instance.new("UISizeConstraint", modal)
-	sc.MinSize = Vector2.new(300, 220)
-	sc.MaxSize = Vector2.new(440, 320)
-	Instance.new("UICorner", modal).CornerRadius = UDim.new(0, 14)
-	local st = Instance.new("UIStroke", modal)
-	st.Color = UITheme.Colors.OutlineBlack
-	st.Thickness = 3
-
-	local title = Instance.new("TextLabel")
-	title.Name = "Title"
-	title.BackgroundTransparency = 1
-	title.Position = UDim2.fromOffset(14, 8)
-	title.Size = UDim2.new(1, -60, 0, 22)
-	title.Font = UITheme.Fonts.Display
-	title.TextSize = 16
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextColor3 = UITheme.Colors.GoldTrim
-	title.Text = titleText
-	title.ZIndex = 21
-	title.Parent = modal
-
-	local sub = Instance.new("TextLabel")
-	sub.Name = "SubHeader"
-	sub.BackgroundTransparency = 1
-	sub.Position = UDim2.fromOffset(14, 32)
-	sub.Size = UDim2.new(1, -28, 0, 18)
-	sub.Font = UITheme.Fonts.Body
-	sub.TextSize = 12
-	sub.TextXAlignment = Enum.TextXAlignment.Left
-	sub.TextColor3 = Color3.fromRGB(205, 228, 255)
-	sub.Text = ""
-	sub.ZIndex = 21
-	sub.Parent = modal
-
-	local closeBtn = Instance.new("TextButton")
-	closeBtn.Name = "Btn_Close"
-	closeBtn.AnchorPoint = Vector2.new(1, 0)
-	closeBtn.Position = UDim2.new(1, -10, 0, 8)
-	closeBtn.Size = UDim2.fromOffset(30, 26)
-	closeBtn.BackgroundColor3 = UITheme.Colors.GlossRedBot
-	closeBtn.Font = UITheme.Fonts.Display
-	closeBtn.TextSize = 14
-	closeBtn.TextColor3 = Color3.new(1, 1, 1)
-	closeBtn.Text = "X"
-	closeBtn.ZIndex = 22
-	closeBtn.Parent = modal
-	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 8)
-	closeBtn.MouseButton1Click:Connect(function()
-		Sfx.play("ui_click", nil, 0.06)
-		modal.Visible = false
-		UIManager.NotifyModalClosed(name)
-	end)
-
-	local toast = Instance.new("TextLabel")
-	toast.Name = "Feedback"
-	toast.BackgroundTransparency = 1
-	toast.AnchorPoint = Vector2.new(0.5, 1)
-	toast.Position = UDim2.new(0.5, 0, 1, -6)
-	toast.Size = UDim2.new(1, -24, 0, 16)
-	toast.Font = UITheme.Fonts.Body
-	toast.TextSize = 11
-	toast.TextColor3 = UITheme.Colors.GlossGreen
-	toast.Text = ""
-	toast.ZIndex = 21
-	toast.Parent = modal
-
-	local list = Instance.new("ScrollingFrame")
-	list.Name = "List"
-	list.BackgroundTransparency = 1
-	list.Position = UDim2.fromOffset(10, 56)
-	list.Size = UDim2.new(1, -20, 1, -80)
-	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	list.ScrollBarThickness = 6
-	list.ZIndex = 21
-	list.Parent = modal
-	local ll = Instance.new("UIListLayout", list)
-	ll.Padding = UDim.new(0, 6)
-
-	return modal, title, sub, list, toast
-end
 
 local function showFeedback(lbl: TextLabel, msg: string, ok: boolean)
 	lbl.TextColor3 = if ok then UITheme.Colors.GlossGreen else UITheme.Colors.GlossRed
@@ -125,7 +37,19 @@ end
 local pitstopEvent = remotes:WaitForChild("STS_PortPitstopEvent", 15) :: RemoteEvent?
 local pitstopFunc = remotes:WaitForChild("STS_PortPitstopAction", 15) :: RemoteFunction?
 
-local upgradesModal, _, upgSub, upgList, upgFeedback = makeModal("RunUpgradesModal", "SHIP RUN UPGRADES")
+local upgradesModal = portHud:WaitForChild("RunUpgradesModal") :: Frame
+local upgSub = upgradesModal:WaitForChild("SubHeader") :: TextLabel
+local upgCloseBtn = upgradesModal:WaitForChild("Btn_Close") :: TextButton
+local upgFeedback = upgradesModal:WaitForChild("Feedback") :: TextLabel
+local upgList = upgradesModal:WaitForChild("List") :: ScrollingFrame
+local upgRowTemplate = upgList:WaitForChild("RowTemplate") :: Frame
+upgRowTemplate.Visible = false
+
+upgCloseBtn.MouseButton1Click:Connect(function()
+	Sfx.play("ui_click", nil, 0.06)
+	upgradesModal.Visible = false
+	UIManager.NotifyModalClosed("RunUpgradesModal")
+end)
 
 local UPGRADE_DEFS = {
 	{ Id = "HullRepair", Name = "Hull Repair (+40% HP)", Desc = "Drains 40% floodwater immediately", Cost = 120, Attr = "" },
@@ -135,50 +59,27 @@ local UPGRADE_DEFS = {
 
 local function refreshUpgrades()
 	for _, ch in ipairs(upgList:GetChildren()) do
-		if ch:IsA("Frame") or ch:IsA("TextButton") then ch:Destroy() end
+		if (ch:IsA("Frame") or ch:IsA("TextButton")) and ch ~= upgRowTemplate then
+			ch:Destroy()
+		end
 	end
 	upgSub.Text = string.format("Your Coins: %d • Active until Cash Out / Sink", _coins)
 	for idx, u in ipairs(UPGRADE_DEFS) do
 		local active = u.Attr ~= "" and Workspace:GetAttribute(u.Attr) == true
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, -8, 0, 48)
-		row.BackgroundColor3 = UITheme.Colors.TrackNavy
+		local row = upgRowTemplate:Clone()
+		row.Name = "UpgradeRow_" .. u.Id
 		row.LayoutOrder = idx
-		row.ZIndex = 21
+		row.Visible = true
 		row.Parent = upgList
-		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
-		local lbl = Instance.new("TextLabel")
-		lbl.BackgroundTransparency = 1
-		lbl.Position = UDim2.fromOffset(10, 4)
-		lbl.Size = UDim2.new(1, -104, 0, 18)
-		lbl.Font = UITheme.Fonts.Display
-		lbl.TextSize = 13
-		lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+		local lbl = row:WaitForChild("NameLabel") :: TextLabel
 		lbl.TextColor3 = if active then UITheme.Colors.GlossGreen else UITheme.Colors.White
 		lbl.Text = u.Name
-		lbl.ZIndex = 22
-		lbl.Parent = row
-		local desc = Instance.new("TextLabel")
-		desc.BackgroundTransparency = 1
-		desc.Position = UDim2.fromOffset(10, 24)
-		desc.Size = UDim2.new(1, -104, 0, 16)
-		desc.Font = UITheme.Fonts.Body
-		desc.TextSize = 11
-		desc.TextXAlignment = Enum.TextXAlignment.Left
-		desc.TextColor3 = Color3.fromRGB(186, 212, 240)
+
+		local desc = row:WaitForChild("DescLabel") :: TextLabel
 		desc.Text = u.Desc
-		desc.ZIndex = 22
-		desc.Parent = row
-		local btn = Instance.new("TextButton")
-		btn.AnchorPoint = Vector2.new(1, 0.5)
-		btn.Position = UDim2.new(1, -8, 0.5, 0)
-		btn.Size = UDim2.fromOffset(82, 28)
-		btn.Font = UITheme.Fonts.Display
-		btn.TextSize = 11
-		btn.TextColor3 = Color3.new(1, 1, 1)
-		btn.ZIndex = 22
-		btn.Parent = row
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+		local btn = row:WaitForChild("BuyBtn") :: TextButton
 		if active then
 			btn.Text = "ACTIVE"
 			btn.BackgroundColor3 = UITheme.Colors.GlossGreenBot
@@ -208,61 +109,12 @@ local function refreshUpgrades()
 	end
 end
 
--- Compact Port Decision Bar (667x375 safe)
-local portBar = Instance.new("Frame")
-portBar.Name = "PortDecisionBar"
-portBar.AnchorPoint = Vector2.new(0.5, 0)
-portBar.Position = UDim2.new(0.5, 0, 0, 82)
-portBar.Size = UDim2.new(0.86, 0, 0, 74)
-portBar.BackgroundColor3 = UITheme.Colors.PanelBody
+-- Compact Port Decision Bar (bound from StarterGui.STS_PortHUD)
+local portBar = portHud:WaitForChild("PortDecisionBar") :: Frame
 portBar.Visible = false
-portBar.ZIndex = 18
-portBar.Parent = toolGui
-local pbSize = Instance.new("UISizeConstraint", portBar)
-pbSize.MinSize = Vector2.new(300, 66)
-pbSize.MaxSize = Vector2.new(430, 82)
-Instance.new("UICorner", portBar).CornerRadius = UDim.new(0, 12)
-local pbStroke = Instance.new("UIStroke", portBar)
-pbStroke.Color = UITheme.Colors.GoldTrim
-pbStroke.Thickness = 2.5
-
-local pbStatus = Instance.new("TextLabel")
-pbStatus.Name = "Status"
-pbStatus.BackgroundTransparency = 1
-pbStatus.Position = UDim2.fromOffset(10, 4)
-pbStatus.Size = UDim2.new(1, -20, 0, 20)
-pbStatus.Font = UITheme.Fonts.Display
-pbStatus.TextSize = 13
-pbStatus.TextColor3 = UITheme.Colors.GoldTrim
-pbStatus.Text = "PORT PITSTOP — 45s (AFK = CASH OUT)"
-pbStatus.ZIndex = 19
-pbStatus.Parent = portBar
-
-local sailBtn = Instance.new("TextButton")
-sailBtn.Name = "Btn_SailDeeper"
-sailBtn.Position = UDim2.fromOffset(10, 30)
-sailBtn.Size = UDim2.new(0.5, -14, 0, 34)
-sailBtn.BackgroundColor3 = UITheme.Colors.GlossGreenBot
-sailBtn.Font = UITheme.Fonts.Display
-sailBtn.TextSize = 12
-sailBtn.TextColor3 = Color3.new(1, 1, 1)
-sailBtn.Text = "SAIL DEEPER"
-sailBtn.ZIndex = 19
-sailBtn.Parent = portBar
-Instance.new("UICorner", sailBtn).CornerRadius = UDim.new(0, 8)
-
-local cashBtn = Instance.new("TextButton")
-cashBtn.Name = "Btn_CashOut"
-cashBtn.Position = UDim2.new(0.5, 4, 0, 30)
-cashBtn.Size = UDim2.new(0.5, -14, 0, 34)
-cashBtn.BackgroundColor3 = UITheme.Colors.GlossOrangeBot
-cashBtn.Font = UITheme.Fonts.Display
-cashBtn.TextSize = 12
-cashBtn.TextColor3 = Color3.new(1, 1, 1)
-cashBtn.Text = "CASH OUT TO LOBBY"
-cashBtn.ZIndex = 19
-cashBtn.Parent = portBar
-Instance.new("UICorner", cashBtn).CornerRadius = UDim.new(0, 8)
+local pbStatus = portBar:WaitForChild("Status") :: TextLabel
+local sailBtn = portBar:WaitForChild("Btn_SailDeeper") :: TextButton
+local cashBtn = portBar:WaitForChild("Btn_CashOut") :: TextButton
 
 sailBtn.MouseButton1Click:Connect(function()
 	if not pitstopFunc then return end

@@ -250,15 +250,20 @@ local function popStageScale(peak: number)
 	TweenService:Create(stageScale, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 end
 
+local popTemplate = screenGui:WaitForChild("PopTextTemplate") :: TextLabel
+popTemplate.Visible = false
+
 local function spawnPopText(text: string, color: Color3, textSize: number?)
-	local pop = UITheme.MakeOutlinedText(screenGui, Localization.TranslateText(text), textSize or 24, color, 3.2)
-	pop.Size = UDim2.fromOffset(320, 42)
-	pop.AnchorPoint = Vector2.new(0.5, 0.5)
+	local pop = popTemplate:Clone()
+	pop.Name = "PopText"
+	pop.Text = Localization.TranslateText(text)
+	pop.TextSize = textSize or 24
+	pop.TextColor3 = color
 	pop.Position = UDim2.new(0.5, math.random(-22, 22), mgLayout.PopTextYScale, 0)
-	pop.ZIndex = 18
-	local sc = Instance.new("UIScale")
+	pop.Visible = true
+	pop.Parent = screenGui
+	local sc = pop:WaitForChild("PopScale") :: UIScale
 	sc.Scale = 0.45
-	sc.Parent = pop
 	TweenService:Create(sc, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.15 }):Play()
 	TweenService:Create(pop, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Position = pop.Position + UDim2.fromOffset(0, -48),

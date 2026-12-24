@@ -662,206 +662,55 @@ local function buildOrBindHUD()
 	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(hookViewport)
 	hookViewport()
 
-	local existingRod = toolGui:FindFirstChild("RodSlotCard")
-	if existingRod and existingRod:IsA("TextButton") then
-		rodSlotBtn = existingRod
-	else
-		local btn = Instance.new("TextButton")
-		btn.Name = "RodSlotCard"
-		btn.AnchorPoint = Vector2.new(0.5, 1)
-		btn.Position = UDim2.new(0.5, 98, 1, -10)
-		btn.Size = UDim2.fromOffset(122, 54)
-		btn.BackgroundColor3 = UITheme.Colors.PanelBody
-		btn.Text = ""
-		btn.AutoButtonColor = false
-		btn.Parent = toolGui
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 12)
-		local st = Instance.new("UIStroke", btn)
-		st.Color = UITheme.Colors.OutlineBlack
-		st.Thickness = 3
-		rodSlotStroke = st
-
-		local face = Instance.new("Frame")
-		face.Name = "Face"
-		face.Size = UDim2.new(1, -6, 1, -6)
-		face.Position = UDim2.fromOffset(3, 3)
-		face.BackgroundColor3 = UITheme.Colors.TrackNavy
-		face.BorderSizePixel = 0
-		face.Parent = btn
-		Instance.new("UICorner", face).CornerRadius = UDim.new(0, 9)
-
-		local keyPill = Instance.new("Frame")
-		keyPill.Name = "KeyPill"
-		keyPill.Position = UDim2.fromOffset(6, 5)
-		keyPill.Size = UDim2.fromOffset(22, 16)
-		keyPill.BackgroundColor3 = UITheme.Colors.GoldTrim
-		keyPill.BorderSizePixel = 0
-		keyPill.Parent = face
-		Instance.new("UICorner", keyPill).CornerRadius = UDim.new(0, 4)
-
-		local keyLbl = Instance.new("TextLabel")
-		keyLbl.Name = "KeyBadge"
-		keyLbl.BackgroundTransparency = 1
-		keyLbl.Size = UDim2.fromScale(1, 1)
-		keyLbl.Font = UITheme.Fonts.Display
-		keyLbl.TextSize = 11
-		keyLbl.TextColor3 = UITheme.Colors.OutlineBlack
-		keyLbl.Text = "3"
-		keyLbl.Parent = keyPill
-
-		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Name = "SlotName"
-		nameLbl.BackgroundTransparency = 1
-		nameLbl.Position = UDim2.fromOffset(6, 22)
-		nameLbl.Size = UDim2.new(1, -12, 0, 24)
-		nameLbl.Font = UITheme.Fonts.Display
-		nameLbl.TextSize = 14
-		nameLbl.TextColor3 = UITheme.Colors.White
-		nameLbl.Text = "ROD"
-		nameLbl.Parent = face
-		rodSlotBtn = btn
-	end
-	if rodSlotBtn then
-		rodSlotBtn.MouseButton1Click:Connect(function()
-			local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
-			slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
-		end)
-	end
+	local existingRod = toolGui:WaitForChild("RodSlotCard") :: TextButton
+	rodSlotBtn = existingRod
+	rodSlotStroke = existingRod:WaitForChild("Stroke") :: UIStroke
+	rodSlotBtn.MouseButton1Click:Connect(function()
+		local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
+		slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
+	end)
 
 	-- Unified Fish Bag Slot inside VS05_ToolHUD right beside Slot [3] Rod
-	local bagBtn = toolGui:FindFirstChild("FishBagCard") :: TextButton?
-	if not bagBtn then
-		local btn = Instance.new("TextButton")
-		btn.Name = "FishBagCard"
-		btn.AnchorPoint = Vector2.new(0.5, 1)
-		btn.Position = UDim2.new(0.5, 218, 1, -10)
-		btn.Size = UDim2.fromOffset(106, 54)
-		btn.BackgroundColor3 = UITheme.Colors.PanelBody
-		btn.Text = ""
-		btn.AutoButtonColor = true
-		btn.Parent = toolGui
-		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 12)
-		local st = Instance.new("UIStroke", btn)
-		st.Name = "Stroke"
-		st.Color = Color3.fromRGB(255, 190, 48)
-		st.Thickness = 3
+	local bagBtn = toolGui:WaitForChild("FishBagCard") :: TextButton
+	existingBag = bagBtn
+	local st = bagBtn:WaitForChild("Stroke") :: UIStroke
+	local face = bagBtn:WaitForChild("Face") :: Frame
+	local countLbl = face:WaitForChild("CountLabel") :: TextLabel
+	local statusLbl = face:WaitForChild("StatusLabel") :: TextLabel
 
-		local face = Instance.new("Frame")
-		face.Name = "Face"
-		face.Size = UDim2.new(1, -6, 1, -6)
-		face.Position = UDim2.fromOffset(3, 3)
-		face.BackgroundColor3 = Color3.fromRGB(42, 30, 14)
-		face.BorderSizePixel = 0
-		face.Parent = btn
-		Instance.new("UICorner", face).CornerRadius = UDim.new(0, 9)
-
-		local countLbl = Instance.new("TextLabel")
-		countLbl.Name = "CountLabel"
-		countLbl.BackgroundTransparency = 1
-		countLbl.Position = UDim2.fromOffset(4, 5)
-		countLbl.Size = UDim2.new(1, -8, 0, 22)
-		countLbl.Font = UITheme.Fonts.Display
-		countLbl.TextSize = 14
-		countLbl.TextColor3 = Color3.fromRGB(255, 214, 86)
-		countLbl.Text = "BAG: 0"
-		countLbl.Parent = face
-
-		local statusLbl = Instance.new("TextLabel")
-		statusLbl.Name = "StatusLabel"
-		statusLbl.BackgroundTransparency = 1
-		statusLbl.Position = UDim2.fromOffset(4, 27)
-		statusLbl.Size = UDim2.new(1, -8, 0, 16)
-		statusLbl.Font = UITheme.Fonts.Body
-		statusLbl.TextSize = 10
-		statusLbl.TextColor3 = Color3.fromRGB(255, 190, 48)
-		statusLbl.Text = "UNSECURED"
-		statusLbl.Parent = face
-
-		local function refreshFishBagCard()
-			local cnt = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or #_voyageBag
-			local banked = isDockedPhase()
-			countLbl.Text = string.format("BAG: %d", cnt)
-			if banked then
-				st.Color = UITheme.Colors.GlossGreen
-				face.BackgroundColor3 = Color3.fromRGB(16, 48, 30)
-				countLbl.TextColor3 = Color3.fromRGB(142, 250, 178)
-				statusLbl.TextColor3 = Color3.fromRGB(110, 238, 150)
-				statusLbl.Text = "BANKED"
-			else
-				st.Color = Color3.fromRGB(255, 190, 48)
-				face.BackgroundColor3 = Color3.fromRGB(42, 30, 14)
-				countLbl.TextColor3 = Color3.fromRGB(255, 214, 86)
-				statusLbl.TextColor3 = Color3.fromRGB(255, 190, 48)
-				statusLbl.Text = "UNSECURED"
-			end
+	local function refreshFishBagCard()
+		local cnt = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or #_voyageBag
+		local banked = isDockedPhase()
+		countLbl.Text = string.format("BAG: %d", cnt)
+		if banked then
+			st.Color = UITheme.Colors.GlossGreen
+			face.BackgroundColor3 = Color3.fromRGB(16, 48, 30)
+			countLbl.TextColor3 = Color3.fromRGB(142, 250, 178)
+			statusLbl.TextColor3 = Color3.fromRGB(110, 238, 150)
+			statusLbl.Text = "BANKED"
+		else
+			st.Color = Color3.fromRGB(255, 190, 48)
+			face.BackgroundColor3 = Color3.fromRGB(42, 30, 14)
+			countLbl.TextColor3 = Color3.fromRGB(255, 214, 86)
+			statusLbl.TextColor3 = Color3.fromRGB(255, 190, 48)
+			statusLbl.Text = "UNSECURED"
 		end
-		localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(refreshFishBagCard)
-		Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshFishBagCard)
-		refreshFishBagCard()
-
-		btn.MouseButton1Click:Connect(function()
-			BagUI.openBag()
-		end)
-		bagBtn = btn
-		existingBag = btn
 	end
+	localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(refreshFishBagCard)
+	Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshFishBagCard)
+	refreshFishBagCard()
+
+	bagBtn.MouseButton1Click:Connect(function()
+		BagUI.openBag()
+	end)
 	applyHotbarLayout()
 
-	local existingCast = toolGui:FindFirstChild("MobileCastButton")
-	if existingCast and existingCast:IsA("TextButton") then
-		mobileCastBtn = existingCast
-		mobileCastLbl = existingCast:FindFirstChild("Label") :: TextLabel?
-	else
-		local mBtn = Instance.new("TextButton")
-		mBtn.Name = "MobileCastButton"
-		mBtn.AnchorPoint = Vector2.new(1, 1)
-		mBtn.Position = UITheme.Layout.MobileAction.ToolBtnPos
-		mBtn.Size = UDim2.fromOffset(84, 84)
-		mBtn.BackgroundColor3 = UITheme.Colors.GlossGreen
-		mBtn.Text = ""
-		mBtn.Visible = false
-		mBtn.Parent = toolGui
-		Instance.new("UICorner", mBtn).CornerRadius = UDim.new(1, 0)
-		local mStroke = Instance.new("UIStroke", mBtn)
-		mStroke.Color = UITheme.Colors.OutlineBlack
-		mStroke.Thickness = 3
-		local mLbl = Instance.new("TextLabel")
-		mLbl.Name = "Label"
-		mLbl.BackgroundTransparency = 1
-		mLbl.Size = UDim2.fromScale(1, 1)
-		mLbl.Font = UITheme.Fonts.Display
-		mLbl.TextSize = 15
-		mLbl.TextColor3 = Color3.new(1, 1, 1)
-		mLbl.Text = "CAST"
-		mLbl.Parent = mBtn
-		mobileCastBtn = mBtn
-		mobileCastLbl = mLbl
-	end
+	local existingCast = toolGui:WaitForChild("MobileCastButton") :: TextButton
+	mobileCastBtn = existingCast
+	mobileCastLbl = existingCast:WaitForChild("Label") :: TextLabel
 
-	local toast = Instance.new("TextLabel")
-	toast.Name = "TrawlToast"
-	toast.AnchorPoint = Vector2.new(0.5, 0)
-	toast.Position = UDim2.new(0.5, 0, 0, 82)
-	toast.Size = UDim2.new(0.72, 0, 0, 32)
-	toast.BackgroundColor3 = UITheme.Colors.PanelBody
-	toast.BackgroundTransparency = 0.12
-	toast.Font = UITheme.Fonts.Body
-	toast.TextScaled = true
-	toast.TextColor3 = UITheme.Colors.GoldTrim
+	local toast = toolGui:WaitForChild("TrawlToast") :: TextLabel
 	toast.Visible = false
-	toast.Parent = toolGui
-	local tSizeCon = Instance.new("UISizeConstraint", toast)
-	tSizeCon.MaxSize = Vector2.new(400, 34)
-	local tPad = Instance.new("UIPadding", toast)
-	tPad.PaddingLeft = UDim.new(0, 10)
-	tPad.PaddingRight = UDim.new(0, 10)
-	local tTextCon = Instance.new("UITextSizeConstraint", toast)
-	tTextCon.MinTextSize = 10
-	tTextCon.MaxTextSize = 14
-	Instance.new("UICorner", toast).CornerRadius = UDim.new(0, 10)
-	local tStroke = Instance.new("UIStroke", toast)
-	tStroke.Color = UITheme.Colors.OutlineBlack
-	tStroke.Thickness = 2
 	trawlToast = toast
 	UIManager.OnModalStateChanged(function(isOpen: boolean)
 		if isOpen and trawlToast then
@@ -869,22 +718,8 @@ local function buildOrBindHUD()
 		end
 	end)
 
-	local sBtn = Instance.new("TextButton")
-	sBtn.Name = "StoreHeldFishButton"
-	sBtn.AnchorPoint = Vector2.new(0.5, 1)
-	sBtn.Position = UDim2.new(0.5, 0, 1, -72)
-	sBtn.Size = UDim2.fromOffset(110, 34)
-	sBtn.BackgroundColor3 = UITheme.Colors.GlossOrangeBot
-	sBtn.Font = UITheme.Fonts.Display
-	sBtn.TextSize = 14
-	sBtn.TextColor3 = Color3.new(1, 1, 1)
-	sBtn.Text = "SIMPAN"
+	local sBtn = toolGui:WaitForChild("StoreHeldFishButton") :: TextButton
 	sBtn.Visible = localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish"
-	sBtn.Parent = toolGui
-	Instance.new("UICorner", sBtn).CornerRadius = UDim.new(0, 10)
-	local sStroke = Instance.new("UIStroke", sBtn)
-	sStroke.Color = UITheme.Colors.OutlineBlack
-	sStroke.Thickness = 2.5
 	sBtn.MouseButton1Click:Connect(function()
 		actionRemote:FireServer("StoreFish")
 	end)

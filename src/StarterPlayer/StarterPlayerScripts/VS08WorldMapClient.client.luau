@@ -95,50 +95,62 @@ for _, item in ipairs(legendItems) do
 end
 
 -- 3. Overlay Pools (Route, Fork, Hazards, Loot, Zones, Ship, Harbor)
+local dotTpl = overlay:WaitForChild("MapDotTemplate") :: Frame
+dotTpl.Visible = false
+
 local routeDots: { Frame } = {}
 for i = 1, 60 do
-	local d = Instance.new("Frame")
+	local d = dotTpl:Clone()
+	d.Name = "RouteDot_" .. i
 	d.Size = UDim2.fromOffset(6, 6)
-	d.AnchorPoint = Vector2.new(0.5, 0.5)
 	d.BackgroundColor3 = UITheme.Layout.Minimap.RouteDotColor
-	d.BorderSizePixel = 0
 	d.Visible = false
 	d.ZIndex = 6
-	Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
 	d.Parent = overlay
 	routeDots[i] = d
 end
 
 local hazardDots: { Frame } = {}
 for i = 1, 24 do
-	local d = Instance.new("Frame")
+	local d = dotTpl:Clone()
+	d.Name = "HazardDot_" .. i
 	d.Size = UDim2.fromOffset(10, 10)
-	d.AnchorPoint = Vector2.new(0.5, 0.5)
 	d.BackgroundColor3 = UITheme.Layout.Minimap.HazardDotColor
-	d.BorderSizePixel = 0
 	d.Visible = false
 	d.ZIndex = 7
-	Instance.new("UICorner", d).CornerRadius = UDim.new(1, 0)
-	UITheme.AddStroke(d, UITheme.Colors.OutlineBlack, 1.8)
+	local st = d:FindFirstChild("Stroke") :: UIStroke?
+	if st then
+		st.Thickness = 1.8
+		st.Enabled = true
+	end
 	d.Parent = overlay
 	hazardDots[i] = d
 end
 
 local lootDots: { Frame } = {}
 for i = 1, 28 do
-	local d = Instance.new("Frame")
+	local d = dotTpl:Clone()
+	d.Name = "LootDot_" .. i
 	d.Size = UDim2.fromOffset(9, 9)
-	d.AnchorPoint = Vector2.new(0.5, 0.5)
 	d.Rotation = 45
 	d.BackgroundColor3 = UITheme.Layout.Minimap.LootDotColor
-	d.BorderSizePixel = 0
 	d.Visible = false
 	d.ZIndex = 7
-	Instance.new("UICorner", d).CornerRadius = UDim.new(0, 2)
-	UITheme.AddStroke(d, UITheme.Colors.OutlineBlack, 1.5)
+	local c = d:FindFirstChild("Corner") :: UICorner?
+	if c then
+		c.CornerRadius = UDim.new(0, 2)
+	end
+	local st = d:FindFirstChild("Stroke") :: UIStroke?
+	if st then
+		st.Thickness = 1.5
+		st.Enabled = true
+	end
 	d.Parent = overlay
 	lootDots[i] = d
 end
+
+local zoneLblTpl = overlay:WaitForChild("ZoneLabelTemplate") :: TextLabel
+zoneLblTpl.Visible = false
 
 local zoneLabels: { { Key: string, Z: number, Label: TextLabel } } = {}
 local zoneDefs = {
@@ -149,34 +161,16 @@ local zoneDefs = {
 	{ Key = "ZONE_HARBOR", Z = -RouteCourse.RouteLength },
 }
 for _, zd in ipairs(zoneDefs) do
-	local l = UITheme.MakeOutlinedText(overlay, Localization.T(zd.Key), 12, Color3.fromRGB(220, 236, 255), 2.2)
-	l.Size = UDim2.fromOffset(110, 18)
-	l.AnchorPoint = Vector2.new(0, 0.5)
-	l.TextXAlignment = Enum.TextXAlignment.Left
-	l.TextTransparency = 0.12
-	l.ZIndex = 8
+	local l = zoneLblTpl:Clone()
+	l.Name = "Zone_" .. zd.Key
+	l.Text = Localization.T(zd.Key)
+	l.Visible = true
+	l.Parent = overlay
 	table.insert(zoneLabels, { Key = zd.Key, Z = zd.Z, Label = l })
 end
 
-local harborPin = UITheme.MakeOutlinedText(overlay, "⚓", 20, Color3.fromRGB(92, 248, 162), 2.5)
-harborPin.Size = UDim2.fromOffset(26, 26)
-harborPin.AnchorPoint = Vector2.new(0.5, 0.5)
-harborPin.ZIndex = 8
-
-local shipPin = Instance.new("Frame")
-shipPin.Name = "ShipPin"
-shipPin.Size = UDim2.fromOffset(24, 24)
-shipPin.AnchorPoint = Vector2.new(0.5, 0.5)
-shipPin.BackgroundColor3 = UITheme.Colors.GlossGold
-shipPin.BorderSizePixel = 0
-shipPin.ZIndex = 9
-shipPin.Parent = overlay
-Instance.new("UICorner", shipPin).CornerRadius = UDim.new(1, 0)
-UITheme.AddStroke(shipPin, UITheme.Colors.OutlineBlack, 2.5)
-
-local shipArrow = UITheme.MakeOutlinedText(shipPin, "▲", 14, UITheme.Colors.White, 2)
-shipArrow.Size = UDim2.fromScale(1, 1)
-shipArrow.ZIndex = 10
+local harborPin = overlay:WaitForChild("HarborPin") :: TextLabel
+local shipPin = overlay:WaitForChild("ShipPin") :: Frame
 
 -- 4. Build 3D WorldModel once from Server-replicated MaritimeWorld obstacles
 local worldBuilt = false
@@ -309,45 +303,11 @@ UIManager.RegisterModal("WorldMap", function()
 	modalRoot.Visible = false
 end)
 
--- Attach click button over Studio's NauticalRadar
+-- Bind click button over Studio's NauticalRadar
 if radarFrame then
-	local trigger = Instance.new("TextButton")
-	trigger.Name = "WorldMapOpenBtn"
-	trigger.Size = UDim2.fromScale(1, 1)
-	trigger.BackgroundTransparency = 1
-	trigger.Text = ""
-	trigger.ZIndex = 15
-	trigger.Parent = radarFrame
-
-	local badge = Instance.new("Frame")
-	badge.Name = "MapHintBadge"
-	badge.AnchorPoint = Vector2.new(0.5, 1)
-	badge.Position = UDim2.new(0.5, 0, 1, -6)
-	badge.Size = UDim2.fromOffset(82, 22)
-	badge.BackgroundColor3 = Color3.fromRGB(16, 22, 36)
-	badge.BackgroundTransparency = 0.12
-	badge.BorderSizePixel = 0
-	badge.ZIndex = 16
-	badge.Parent = trigger
-
-	local bc = Instance.new("UICorner")
-	bc.CornerRadius = UDim.new(0, 8)
-	bc.Parent = badge
-
-	local bs = Instance.new("UIStroke")
-	bs.Color = Color3.fromRGB(240, 186, 62)
-	bs.Thickness = 2
-	bs.Parent = badge
-
-	local badgeLbl = Instance.new("TextLabel")
-	badgeLbl.Name = "Label"
-	badgeLbl.Size = UDim2.fromScale(1, 1)
-	badgeLbl.BackgroundTransparency = 1
-	badgeLbl.Font = Enum.Font.FredokaOne
-	badgeLbl.TextColor3 = Color3.new(1, 1, 1)
-	badgeLbl.TextSize = 12
-	badgeLbl.ZIndex = 17
-	badgeLbl.Parent = badge
+	local trigger = radarFrame:WaitForChild("WorldMapOpenBtn") :: TextButton
+	local badge = trigger:WaitForChild("MapHintBadge") :: Frame
+	local badgeLbl = badge:WaitForChild("Label") :: TextLabel
 
 	local function refreshMapBadgeText()
 		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch

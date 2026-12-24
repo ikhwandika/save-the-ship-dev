@@ -194,30 +194,31 @@ if pubgTape then
 		[0] = "N", [45] = "NE", [90] = "E", [135] = "SE",
 		[180] = "S", [225] = "SW", [270] = "W", [315] = "NW",
 	}
+	local tickTpl = pubgTape:WaitForChild("CompassTickTemplate") :: Frame
+	local lblTpl = pubgTape:WaitForChild("CompassLabelTemplate") :: TextLabel
+	tickTpl.Visible = false
+	lblTpl.Visible = false
+
 	for deg = 0, 345, 15 do
 		local isCard = cardinals[deg] ~= nil
-		local tFrame = Instance.new("Frame")
-		tFrame.AnchorPoint = Vector2.new(0.5, 0)
+		local tFrame = tickTpl:Clone()
+		tFrame.Name = "Tick_" .. deg
 		tFrame.Size = UDim2.fromOffset(if isCard then 2 else 1, if isCard then 8 else 4)
 		tFrame.BackgroundColor3 = if isCard then cmpCfg.CardColor else cmpCfg.TickColor
-		tFrame.BorderSizePixel = 0
-		tFrame.ZIndex = 5
+		tFrame.Visible = true
 		tFrame.Parent = pubgTape
 
-		local lbl = UITheme.MakeOutlinedText(pubgTape, cardinals[deg] or tostring(deg), if isCard then 12 else 9,
-			if isCard then cmpCfg.CardColor else cmpCfg.TickLabelColor, 2)
-		lbl.AnchorPoint = Vector2.new(0.5, 0)
-		lbl.Size = UDim2.fromOffset(30, 14)
-		lbl.ZIndex = 5
+		local lbl = lblTpl:Clone()
+		lbl.Name = "Label_" .. deg
+		lbl.Text = cardinals[deg] or tostring(deg)
+		lbl.TextSize = if isCard then 12 else 9
+		lbl.TextColor3 = if isCard then cmpCfg.CardColor else cmpCfg.TickLabelColor
+		lbl.Visible = true
+		lbl.Parent = pubgTape
 		table.insert(compassTicks, { Deg = deg, Label = lbl, Tick = tFrame })
 	end
 
-	harborPin = UITheme.MakeOutlinedText(pubgTape, "⚓", 13, cmpCfg.HarborPinColor, 2.2)
-	if harborPin then
-		harborPin.AnchorPoint = Vector2.new(0.5, 0)
-		harborPin.Size = UDim2.fromOffset(20, 16)
-		harborPin.ZIndex = 6
-	end
+	harborPin = pubgTape:WaitForChild("HarborPin") :: TextLabel
 
 	local cachedShipRoot: BasePart? = nil
 	local lastCompassHeading = -999

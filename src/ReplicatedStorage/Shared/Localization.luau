@@ -117,7 +117,7 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 
 	-- Cutscenes & Newspaper
 	CUT_PONR_T = { en = "ABANDON SHIP!", id = "TINGGALKAN KAPAL!" },
-	CUT_PONR_S = { en = "HULL FLOODED 100% • REACH THE STERN LIFEBOAT!", id = "KAPAL PENUH AIR • LARI KE SEKOCI BELAKANG!" },
+	CUT_PONR_S = { en = "Board Lifeboat — Saves your #1 most valuable fish!", id = "Naik Sekoci — Selamatkan 1 ikan termahalmu!" },
 	CUT_LIFEBOAT_T = { en = "ESCAPE FROM S.S. MAYDAY", id = "LOLOS DARI S.S. MAYDAY" },
 	CUT_LIFEBOAT_S = { en = "LIFEBOAT LAUNCHED • CREW ROWING TO SAFETY", id = "SEKOCI MELUNCUR • KRU SELAMAT MENJAUH" },
 	CUT_WIN_T = { en = "SAFE HARBOR REACHED!", id = "SAMPAI PELABUHAN!" },

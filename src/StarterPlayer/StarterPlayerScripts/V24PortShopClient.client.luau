@@ -563,7 +563,7 @@ if pitstopEvent then
 			portBar.Visible = true
 		elseif payload.Action == "PortTimer" then
 			local secLeft = tonumber(payload.SecondsLeft) or 0
-			if not string.find(pbStatus.Text, "READY", 1, true) and not string.find(pbStatus.Text, "OVERFLOW", 1, true) and not string.find(pbStatus.Text, "CASHING", 1, true) then
+			if not string.find(pbStatus.Text, "READY", 1, true) and not string.find(pbStatus.Text, "STORAGE FULL", 1, true) and not string.find(pbStatus.Text, "CASHING", 1, true) then
 				pbStatus.TextColor3 = UITheme.Colors.GoldTrim
 				pbStatus.Text = string.format("PORT PITSTOP — %ds (AFK = CASH OUT)", secLeft)
 			end
@@ -594,6 +594,7 @@ localPlayer:GetAttributeChangedSignal("STS_Coins"):Connect(function()
 	_coins = tonumber(localPlayer:GetAttribute("STS_Coins")) or _coins
 	if merchantModal.Visible then refreshMerchant() end
 	if rodShopModal.Visible then refreshRodShop() end
+	if upgradesModal.Visible then refreshUpgrades() end
 end)
 
 if profSyncRemote then
@@ -606,6 +607,7 @@ if profSyncRemote then
 		if type(payload.Coins) == "number" then _coins = payload.Coins end
 		if merchantModal.Visible then refreshMerchant() end
 		if rodShopModal.Visible then refreshRodShop() end
+		if upgradesModal.Visible then refreshUpgrades() end
 	end)
 end
 
@@ -618,6 +620,10 @@ UserInputService.InputBegan:Connect(function(input: InputObject)
 		if rodShopModal.Visible then
 			rodShopModal.Visible = false
 			UIManager.NotifyModalClosed("RodShopModal")
+		end
+		if upgradesModal.Visible then
+			upgradesModal.Visible = false
+			UIManager.NotifyModalClosed("RunUpgradesModal")
 		end
 	end
 end)

@@ -315,6 +315,8 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 		if snap.Arrived and _phase ~= "PORT_PITSTOP" and not PortPitstopService.IsPitstopActive() then
 			_phase = "PORT_PITSTOP"
 			workspace:SetAttribute("VS01_Phase", _phase)
+			MonsterEventService.Reset()
+			DisasterEventService.Reset()
 			PortPitstopService.EnterPortPitstop(
 				_currentSector,
 				snap.SalvageScore or 0,
@@ -330,7 +332,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "RoundOutcome", { Outcome = "PONR", WaterLevel = snap.WaterLevel or 0 })
 		end
 		LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, false)
-		if not LifeboatPONRService.IsActive() then
+		if not LifeboatPONRService.IsActive() and _phase ~= "PORT_PITSTOP" then
 			-- Always step Monsters & Disasters even while Docked so [DEV] / early spawns never freeze!
 			MonsterEventService.Step(dt, PacingDirectorService.GetPreset())
 			DisasterEventService.Step(dt)

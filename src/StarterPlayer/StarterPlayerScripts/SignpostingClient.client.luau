@@ -1121,8 +1121,10 @@ local function updateSignposting(now: number)
 			objText = Localization.T("OBJ_BAIL_ONLY")
 		elseif pct >= Thresholds.HarborApproachPct and phase == "VOYAGE" then
 			objText = Localization.T("OBJ_HARBOR_AHEAD")
-		elseif pct > 0 and pct < 12 and phase == "VOYAGE" and not onboardingDone then
-			objText = Localization.T("OBJ_STEER_BAY")
+		elseif phase == "VOYAGE" then
+			objText = if isHelmsman
+				then "Steer ship • [SPC] Cannon • [Q] Flare • Stern Trawl active"
+				else "Press [3] to Fish • Repair leaks • Defend deck"
 		end
 	end
 

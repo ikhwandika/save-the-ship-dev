@@ -449,6 +449,17 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 		Workspace:SetAttribute("VS03_ActiveBreachCount", activeBreaches)
 	end
 
+	if Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+		return {
+			WaterLevel = math.floor(_waterLevel + 0.5),
+			ActiveBreaches = activeBreaches,
+			PumpActive = _pumpTimeLeft > 0,
+			PumpTimeLeft = _pumpTimeLeft,
+			FloodCritical = _waterLevel >= 75,
+			ListBias = 0,
+		}
+	end
+
 	if activeBreaches > 0 then
 		local preset = DifficultyConfig.GetActivePreset()
 		local inflowMult = DifficultyConfig.GetFloodInflowMult(preset, getActiveCrewCount())

@@ -134,6 +134,7 @@ export type NewspaperSummary = {
 	BossBounty: number,
 	ChestBonus: number,
 	TotalScore: number,
+	TotalFishCaught: number,
 	CoinsEarned: number,
 	XPEarned: number,
 	Awards: {
@@ -159,6 +160,10 @@ function RoundAwardTracker.BuildSummary(
 ): NewspaperSummary
 	local allPlayers = Players:GetPlayers()
 	local totalCrew = math.max(1, #allPlayers)
+	local totalFishCaught = 0
+	for _, st in pairs(_stats) do
+		totalFishCaught += st.FishCaughtCount
+	end
 	local survivedCount = #survivedPlayers
 
 	-- Outcome salvage multiplier
@@ -253,6 +258,7 @@ function RoundAwardTracker.BuildSummary(
 		BossBounty = finalBounty,
 		ChestBonus = chestBonus,
 		TotalScore = totalScore,
+		TotalFishCaught = totalFishCaught,
 		CoinsEarned = coinsEarned,
 		XPEarned = xpEarned,
 		Awards = {

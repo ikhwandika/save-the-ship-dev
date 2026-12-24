@@ -356,7 +356,7 @@ local function spawnLifeboatAndChest()
 			local pr = Instance.new("ProximityPrompt")
 			pr.Name = "BoardLifeboatPrompt"
 			pr.ActionText = "BOARD LIFEBOAT"
-			pr.ObjectText = "Shared Rescue Boat"
+			pr.ObjectText = "Board Lifeboat — Saves your #1 most valuable fish!"
 			pr.KeyboardKeyCode = Enum.KeyCode.E
 			pr.HoldDuration = 0
 			pr.MaxActivationDistance = 16

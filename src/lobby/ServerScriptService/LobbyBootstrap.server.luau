@@ -16,6 +16,7 @@ local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local Services = ServerScriptService:WaitForChild("Services")
 local DockMatchmakingService = require(Services:WaitForChild("DockMatchmakingService"))
 local GroupAndCodeService = require(Services:WaitForChild("GroupAndCodeService"))
+local LobbyFishingService = require(Services:WaitForChild("LobbyFishingService"))
 
 local remotes = ReplicatedStorage:FindFirstChild("Remotes")
 if not remotes then
@@ -86,3 +87,4 @@ end)
 
 DockMatchmakingService.Init(remotes :: Folder, nil)
 GroupAndCodeService.Init(remotes :: Folder)
+LobbyFishingService.Init(remotes :: Folder)

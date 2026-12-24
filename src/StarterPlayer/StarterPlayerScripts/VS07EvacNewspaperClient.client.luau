@@ -317,7 +317,21 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 		tonumber(summary.SurvivedCount) or 0, tonumber(summary.TotalCrew) or 1,
 		tonumber(summary.SalvageScore) or 0, tonumber(summary.BossBounty) or 0,
 		tonumber(summary.ChestBonus) or 0, tonumber(summary.TotalScore) or 0
-	)
+	) .. string.format("\nFISH CAUGHT: %d", tonumber(summary.TotalFishCaught) or 0)
+	local aw = summary.Awards or {}
+	local extraAwards = {}
+	if aw.MasterAngler and aw.MasterAngler.Winner ~= "—" then
+		table.insert(extraAwards, string.format("ANGLER: %s (%s)", aw.MasterAngler.Winner, aw.MasterAngler.Detail))
+	end
+	if aw.IronHelmsman and aw.IronHelmsman.Winner ~= "—" then
+		table.insert(extraAwards, string.format("HELMSMAN: %s", aw.IronHelmsman.Winner))
+	end
+	if aw.ReefMagnet and aw.ReefMagnet.Winner ~= "—" then
+		table.insert(extraAwards, string.format("SALVAGER: %s", aw.ReefMagnet.Winner))
+	end
+	if #extraAwards > 0 then
+		statsText.Text = statsText.Text .. "\n" .. table.concat(extraAwards, " • ")
+	end
 	local awTitle = paper:FindFirstChild("TextLabel")
 	if awTitle and awTitle:IsA("TextLabel") then awTitle.Text = Localization.T("NEWS_AWARDS_HDR") end
 	local awMap = {

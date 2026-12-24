@@ -820,8 +820,11 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 	tool.Name = "HeldFish_" .. fishDef.Id
 	tool.RequiresHandle = true
 	tool.CanBeDropped = false
+	tool.ToolTip = string.format("%.2f kg", targetRec.WeightKg)
 	tool:SetAttribute("FishUid", targetRec.Uid)
 	tool:SetAttribute("SpeciesId", fishDef.Id)
+	tool:SetAttribute("Rarity", fishDef.Rarity)
+	tool:AddTag("VantaFishHeld")
 
 	local handle = FishLook.make(fishDef.Id, fishDef.Color, targetRec.WeightKg, FishLook.getAssetsFolder())
 	handle.Name = "Handle"
@@ -840,7 +843,7 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 		end
 	end
 	handle.Parent = tool
-	tool.Grip = CFrame.new(0, 0, -math.max(0.4, handle.Size.Z * 0.25))
+	tool.Grip = CFrame.Angles(0, math.rad(90), 0)
 
 	local tag = Instance.new("BillboardGui")
 	tag.Name = "HeldTag"

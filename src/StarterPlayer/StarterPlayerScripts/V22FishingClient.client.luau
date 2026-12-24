@@ -3,6 +3,7 @@
 -- Uses real Vanta modules (CastBar, CatchShow, CatchTag, FishPuff, PlainIdle, RodPose, RodFlex, Line, Bobber, Fight, Hooked, Monster)
 -- with ShipHorizCF + deltaShipHorizCF advection, Slot [3] ("Rod"), CoreGui Backpack disable, and VoyageCatchBag UI.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -29,6 +30,7 @@ local CastCamera = require(FishingShared:WaitForChild("CastCamera"))
 local CatchShow = require(FishingShared:WaitForChild("CatchShow"))
 local Device = require(FishingShared:WaitForChild("Device"))
 local Fight = require(FishingShared:WaitForChild("Fight"))
+local FishBody = require(FishingShared:WaitForChild("FishBody"))
 local FishLook = require(FishingShared:WaitForChild("FishLook"))
 local FishingConfig = require(FishingShared:WaitForChild("FishingConfig"))
 local FishPuff = require(FishingShared:WaitForChild("FishPuff"))
@@ -633,35 +635,56 @@ local function refreshBagModal()
 	end)
 	for idx, rec in ipairs(sorted) do
 		local def = FishCatalog.Get(rec.SpeciesId)
+		local rarityColor = if def then (FishCatalog.RarityMeta[def.Rarity] :: any).Color else Color3.new(1, 1, 1)
 		local row = Instance.new("TextButton")
-		row.Size = UDim2.new(1, -8, 0, 38)
+		row.Size = UDim2.new(1, -8, 0, 40)
 		row.BackgroundColor3 = UITheme.Colors.TrackNavy
 		row.Text = ""
 		row.AutoButtonColor = true
 		row.LayoutOrder = idx
 		row.Parent = list
 		Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+		local rStroke = Instance.new("UIStroke", row)
+		rStroke.Color = UITheme.Colors.OutlineBlack
+		rStroke.Thickness = 1.5
+		local accent = Instance.new("Frame")
+		accent.Name = "RarityAccent"
+		accent.Size = UDim2.new(0, 5, 1, -8)
+		accent.Position = UDim2.fromOffset(4, 4)
+		accent.BackgroundColor3 = rarityColor
+		accent.BorderSizePixel = 0
+		accent.Parent = row
+		Instance.new("UICorner", accent).CornerRadius = UDim.new(0, 3)
 		local lbl = Instance.new("TextLabel")
 		lbl.BackgroundTransparency = 1
-		lbl.Position = UDim2.fromOffset(10, 0)
-		lbl.Size = UDim2.new(1, -76, 1, 0)
+		lbl.Position = UDim2.fromOffset(15, 0)
+		lbl.Size = UDim2.new(1, -86, 1, 0)
 		lbl.Font = UITheme.Fonts.Body
 		lbl.TextSize = 13
+		lbl.TextTruncate = Enum.TextTruncate.AtEnd
 		lbl.TextXAlignment = Enum.TextXAlignment.Left
-		lbl.TextColor3 = if def then (FishCatalog.RarityMeta[def.Rarity] :: any).Color else Color3.new(1, 1, 1)
+		lbl.TextColor3 = rarityColor
 		local giantTag = if rec.IsGiant then "GIANT " else ""
 		lbl.Text = string.format("%s%s (%.1f kg) — %d c", giantTag, if def then def.DisplayName else rec.SpeciesId, rec.WeightKg, rec.ValueCoins)
 		lbl.Parent = row
+		local holdPill = Instance.new("Frame")
+		holdPill.AnchorPoint = Vector2.new(1, 0.5)
+		holdPill.Position = UDim2.new(1, -8, 0.5, 0)
+		holdPill.Size = UDim2.fromOffset(56, 24)
+		holdPill.BackgroundColor3 = UITheme.Colors.PanelBody
+		holdPill.Parent = row
+		Instance.new("UICorner", holdPill).CornerRadius = UDim.new(0, 6)
+		local hpStroke = Instance.new("UIStroke", holdPill)
+		hpStroke.Color = UITheme.Colors.GoldTrim
+		hpStroke.Thickness = 1.5
 		local holdHint = Instance.new("TextLabel")
 		holdHint.BackgroundTransparency = 1
-		holdHint.AnchorPoint = Vector2.new(1, 0.5)
-		holdHint.Position = UDim2.new(1, -10, 0.5, 0)
-		holdHint.Size = UDim2.fromOffset(56, 22)
+		holdHint.Size = UDim2.fromScale(1, 1)
 		holdHint.Font = UITheme.Fonts.Display
 		holdHint.TextSize = 11
 		holdHint.TextColor3 = UITheme.Colors.GoldTrim
 		holdHint.Text = "HOLD"
-		holdHint.Parent = row
+		holdHint.Parent = holdPill
 		row.MouseButton1Click:Connect(function()
 			bagModal.Visible = false
 			actionRemote:FireServer("HoldFish", rec.Uid)
@@ -676,12 +699,12 @@ local function buildOrBindHUD()
 	local activeBar = toolGui:FindFirstChild("ActiveToolBar")
 	local slot2Card = toolGui:FindFirstChild("WeaponSlotCard")
 	if activeBar and activeBar:IsA("GuiObject") then
-		activeBar.Size = UDim2.fromOffset(170, 54)
-		activeBar.Position = UDim2.new(0.5, -136, 1, -10)
+		activeBar.Size = UDim2.fromOffset(160, 54)
+		activeBar.Position = UDim2.new(0.5, -184, 1, -10)
 	end
 	if slot2Card and slot2Card:IsA("GuiObject") then
-		slot2Card.Size = UDim2.fromOffset(136, 54)
-		slot2Card.Position = UDim2.new(0.5, 25, 1, -10)
+		slot2Card.Size = UDim2.fromOffset(130, 54)
+		slot2Card.Position = UDim2.new(0.5, -34, 1, -10)
 	end
 
 	local existingRod = toolGui:FindFirstChild("RodSlotCard")
@@ -691,8 +714,8 @@ local function buildOrBindHUD()
 		local btn = Instance.new("TextButton")
 		btn.Name = "RodSlotCard"
 		btn.AnchorPoint = Vector2.new(0.5, 1)
-		btn.Position = UDim2.new(0.5, 170, 1, -10)
-		btn.Size = UDim2.fromOffset(136, 54)
+		btn.Position = UDim2.new(0.5, 98, 1, -10)
+		btn.Size = UDim2.fromOffset(122, 54)
 		btn.BackgroundColor3 = UITheme.Colors.PanelBody
 		btn.Text = ""
 		btn.AutoButtonColor = false
@@ -702,27 +725,45 @@ local function buildOrBindHUD()
 		st.Color = UITheme.Colors.OutlineBlack
 		st.Thickness = 3
 		rodSlotStroke = st
+
+		local face = Instance.new("Frame")
+		face.Name = "Face"
+		face.Size = UDim2.new(1, -6, 1, -6)
+		face.Position = UDim2.fromOffset(3, 3)
+		face.BackgroundColor3 = UITheme.Colors.TrackNavy
+		face.BorderSizePixel = 0
+		face.Parent = btn
+		Instance.new("UICorner", face).CornerRadius = UDim.new(0, 9)
+
+		local keyPill = Instance.new("Frame")
+		keyPill.Name = "KeyPill"
+		keyPill.Position = UDim2.fromOffset(6, 5)
+		keyPill.Size = UDim2.fromOffset(22, 16)
+		keyPill.BackgroundColor3 = UITheme.Colors.GoldTrim
+		keyPill.BorderSizePixel = 0
+		keyPill.Parent = face
+		Instance.new("UICorner", keyPill).CornerRadius = UDim.new(0, 4)
+
 		local keyLbl = Instance.new("TextLabel")
 		keyLbl.Name = "KeyBadge"
 		keyLbl.BackgroundTransparency = 1
-		keyLbl.Position = UDim2.fromOffset(8, 4)
-		keyLbl.Size = UDim2.fromOffset(24, 16)
-		keyLbl.Font = UITheme.Fonts.Body
+		keyLbl.Size = UDim2.fromScale(1, 1)
+		keyLbl.Font = UITheme.Fonts.Display
 		keyLbl.TextSize = 11
-		keyLbl.TextColor3 = UITheme.Colors.GoldTrim
-		keyLbl.Text = "[3]"
-		keyLbl.TextXAlignment = Enum.TextXAlignment.Left
-		keyLbl.Parent = btn
+		keyLbl.TextColor3 = UITheme.Colors.OutlineBlack
+		keyLbl.Text = "3"
+		keyLbl.Parent = keyPill
+
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.Name = "SlotName"
 		nameLbl.BackgroundTransparency = 1
-		nameLbl.Position = UDim2.fromOffset(8, 18)
-		nameLbl.Size = UDim2.new(1, -16, 0, 28)
+		nameLbl.Position = UDim2.fromOffset(6, 22)
+		nameLbl.Size = UDim2.new(1, -12, 0, 24)
 		nameLbl.Font = UITheme.Fonts.Display
 		nameLbl.TextSize = 14
 		nameLbl.TextColor3 = UITheme.Colors.White
 		nameLbl.Text = "ROD"
-		nameLbl.Parent = btn
+		nameLbl.Parent = face
 		rodSlotBtn = btn
 	end
 	if rodSlotBtn then
@@ -730,6 +771,86 @@ local function buildOrBindHUD()
 			local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
 			slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
 		end)
+	end
+
+	-- Unified Fish Bag Slot inside VS05_ToolHUD right beside Slot [3] Rod
+	local bagBtn = toolGui:FindFirstChild("FishBagCard") :: TextButton?
+	if not bagBtn then
+		local btn = Instance.new("TextButton")
+		btn.Name = "FishBagCard"
+		btn.AnchorPoint = Vector2.new(0.5, 1)
+		btn.Position = UDim2.new(0.5, 218, 1, -10)
+		btn.Size = UDim2.fromOffset(106, 54)
+		btn.BackgroundColor3 = UITheme.Colors.PanelBody
+		btn.Text = ""
+		btn.AutoButtonColor = true
+		btn.Parent = toolGui
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 12)
+		local st = Instance.new("UIStroke", btn)
+		st.Name = "Stroke"
+		st.Color = Color3.fromRGB(255, 190, 48)
+		st.Thickness = 3
+
+		local face = Instance.new("Frame")
+		face.Name = "Face"
+		face.Size = UDim2.new(1, -6, 1, -6)
+		face.Position = UDim2.fromOffset(3, 3)
+		face.BackgroundColor3 = Color3.fromRGB(42, 30, 14)
+		face.BorderSizePixel = 0
+		face.Parent = btn
+		Instance.new("UICorner", face).CornerRadius = UDim.new(0, 9)
+
+		local countLbl = Instance.new("TextLabel")
+		countLbl.Name = "CountLabel"
+		countLbl.BackgroundTransparency = 1
+		countLbl.Position = UDim2.fromOffset(4, 5)
+		countLbl.Size = UDim2.new(1, -8, 0, 22)
+		countLbl.Font = UITheme.Fonts.Display
+		countLbl.TextSize = 14
+		countLbl.TextColor3 = Color3.fromRGB(255, 214, 86)
+		countLbl.Text = "BAG: 0"
+		countLbl.Parent = face
+
+		local statusLbl = Instance.new("TextLabel")
+		statusLbl.Name = "StatusLabel"
+		statusLbl.BackgroundTransparency = 1
+		statusLbl.Position = UDim2.fromOffset(4, 27)
+		statusLbl.Size = UDim2.new(1, -8, 0, 16)
+		statusLbl.Font = UITheme.Fonts.Body
+		statusLbl.TextSize = 10
+		statusLbl.TextColor3 = Color3.fromRGB(255, 190, 48)
+		statusLbl.Text = "UNSECURED"
+		statusLbl.Parent = face
+
+		local function refreshFishBagCard()
+			local cnt = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or #_voyageBag
+			local banked = isDockedPhase()
+			countLbl.Text = string.format("BAG: %d", cnt)
+			if banked then
+				st.Color = UITheme.Colors.GlossGreen
+				face.BackgroundColor3 = Color3.fromRGB(16, 48, 30)
+				countLbl.TextColor3 = Color3.fromRGB(142, 250, 178)
+				statusLbl.TextColor3 = Color3.fromRGB(110, 238, 150)
+				statusLbl.Text = "BANKED"
+			else
+				st.Color = Color3.fromRGB(255, 190, 48)
+				face.BackgroundColor3 = Color3.fromRGB(42, 30, 14)
+				countLbl.TextColor3 = Color3.fromRGB(255, 214, 86)
+				statusLbl.TextColor3 = Color3.fromRGB(255, 190, 48)
+				statusLbl.Text = "UNSECURED"
+			end
+		end
+		localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(refreshFishBagCard)
+		Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshFishBagCard)
+		refreshFishBagCard()
+
+		btn.MouseButton1Click:Connect(function()
+			if bagModal then
+				refreshBagModal()
+				bagModal.Visible = not bagModal.Visible
+			end
+		end)
+		bagBtn = btn
 	end
 
 	local existingCast = toolGui:FindFirstChild("MobileCastButton")
@@ -977,6 +1098,10 @@ UserInputService.TouchEnded:Connect(function(touch)
 end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if input.KeyCode == Enum.KeyCode.Escape and bagModal and bagModal.Visible then
+		bagModal.Visible = false
+		return
+	end
 	if not processed and localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish" then
 		if input.KeyCode == Enum.KeyCode.One then
 			slotRemote:FireServer("Tool")
@@ -1074,86 +1199,136 @@ localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(function()
 	end
 end)
 
--- Diegetic Stern Trawl Net Assembly (2 tow ropes + floating buoy + wake trail + rarity burst)
-local trawlBuoy: Part? = nil
+-- Diegetic Stern Trawl Net Assembly (twin cylindrical floats, spreader bar, net body, 2 tow Beams, wake Trail & rarity burst)
+local trawlRig: Model? = nil
+local trawlFloatL: Part? = nil
+local trawlFloatR: Part? = nil
+local trawlSpreader: Part? = nil
+local trawlNetBody: Part? = nil
 local trawlBurst: ParticleEmitter? = nil
-local trawlWake: Trail? = nil
+local trawlWakeL: Trail? = nil
+local trawlWakeR: Trail? = nil
 local trawlRopeHolder: Part? = nil
 local trawlShipAttL: Attachment? = nil
 local trawlShipAttR: Attachment? = nil
 
 local function ensureSternTrawlVisuals(shipRoot: BasePart, shipHorizCF: CFrame)
-	if trawlBuoy and trawlBuoy.Parent then
-		local speed = math.abs(tonumber(Workspace:GetAttribute("VS08_ShipSpeed")) or 0)
-		local buoyPos = shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.15, 44))
-		trawlBuoy.CFrame = CFrame.lookAt(buoyPos, shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.15, 20)))
+	local speed = math.abs(tonumber(Workspace:GetAttribute("VS08_ShipSpeed")) or 0)
+	local sway = math.sin(os.clock() * 2.2) * (if speed > 4 then 0.35 else 0.12)
+	local bob = math.sin(os.clock() * 3.1) * 0.12
+	if trawlRig and trawlRig.Parent and trawlFloatL and trawlFloatR and trawlSpreader and trawlNetBody then
+		local lookFwd = shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.2, 20))
+		local fLPos = shipHorizCF:PointToWorldSpace(Vector3.new(-3.8 + sway, Water.seaLevel() + 0.2 + bob, 44))
+		local fRPos = shipHorizCF:PointToWorldSpace(Vector3.new(3.8 + sway, Water.seaLevel() + 0.2 - bob, 44))
+		local midPos = shipHorizCF:PointToWorldSpace(Vector3.new(sway, Water.seaLevel() + 0.28, 44))
+		local netPos = shipHorizCF:PointToWorldSpace(Vector3.new(sway * 1.15, Water.seaLevel() - 0.15, 47.6))
+		trawlFloatL.CFrame = CFrame.lookAt(fLPos, lookFwd) * CFrame.Angles(0, math.pi * 0.5, 0)
+		trawlFloatR.CFrame = CFrame.lookAt(fRPos, lookFwd) * CFrame.Angles(0, math.pi * 0.5, 0)
+		trawlSpreader.CFrame = CFrame.lookAt(midPos, lookFwd)
+		trawlNetBody.CFrame = CFrame.lookAt(netPos, midPos)
 		if trawlShipAttL and trawlShipAttR then
 			trawlShipAttL.WorldPosition = shipRoot.CFrame:PointToWorldSpace(Vector3.new(-8, 14, 34))
 			trawlShipAttR.WorldPosition = shipRoot.CFrame:PointToWorldSpace(Vector3.new(8, 14, 34))
 		end
-		if trawlWake then
-			trawlWake.Enabled = speed > 4
-		end
+		local wakeOn = speed > 4
+		if trawlWakeL then trawlWakeL.Enabled = wakeOn end
+		if trawlWakeR then trawlWakeR.Enabled = wakeOn end
 		return
 	end
 
+	local rig = Instance.new("Model")
+	rig.Name = "SternTrawlRig"
+	rig.Parent = fxFolder
+	trawlRig = rig
+
 	local holder = Instance.new("Part")
 	holder.Name = "SternTrawlAnchors"
-	holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
+	holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch, holder.CastShadow = true, false, false, false, false
 	holder.Transparency = 1
 	holder.Size = Vector3.one * 0.2
 	holder.CFrame = CFrame.identity
-	holder.Parent = fxFolder
+	holder.Parent = rig
 	local aL = Instance.new("Attachment", holder)
 	local aR = Instance.new("Attachment", holder)
 	trawlRopeHolder = holder
 	trawlShipAttL = aL
 	trawlShipAttR = aR
 
-	local buoy = Instance.new("Part")
-	buoy.Name = "SternTrawlBuoy"
-	buoy.Size = Vector3.new(2.8, 0.9, 3.6)
-	buoy.Color = Color3.fromRGB(224, 154, 48)
-	buoy.Material = Enum.Material.SmoothPlastic
-	buoy.Anchored, buoy.CanCollide, buoy.CanQuery, buoy.CanTouch = true, false, false, false
-	buoy.CFrame = CFrame.new(shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.15, 44)))
-	buoy.Parent = fxFolder
-	trawlBuoy = buoy
+	local function makeFloat(name: string, xOff: number): (Part, Attachment, Trail)
+		local fl = Instance.new("Part")
+		fl.Name = name
+		fl.Shape = Enum.PartType.Cylinder
+		fl.Size = Vector3.new(3.4, 1.1, 1.1)
+		fl.Color = Color3.fromRGB(238, 128, 34)
+		fl.Material = Enum.Material.SmoothPlastic
+		fl.Anchored, fl.CanCollide, fl.CanQuery, fl.CanTouch, fl.CastShadow = true, false, false, false, false
+		fl.CFrame = CFrame.new(shipHorizCF:PointToWorldSpace(Vector3.new(xOff, Water.seaLevel() + 0.2, 44)))
+		fl.Parent = rig
 
-	local bAtt = Instance.new("Attachment", buoy)
-	local wakeA0 = Instance.new("Attachment", buoy)
-	wakeA0.Position = Vector3.new(-1.2, 0, 1.5)
-	local wakeA1 = Instance.new("Attachment", buoy)
-	wakeA1.Position = Vector3.new(1.2, 0, 1.5)
+		local towAtt = Instance.new("Attachment", fl)
+		towAtt.Position = Vector3.new(-1.4, 0.2, 0)
+		local w0 = Instance.new("Attachment", fl)
+		w0.Position = Vector3.new(1.6, 0, -0.45)
+		local w1 = Instance.new("Attachment", fl)
+		w1.Position = Vector3.new(1.6, 0, 0.45)
 
-	local wake = Instance.new("Trail")
-	wake.Attachment0 = wakeA0
-	wake.Attachment1 = wakeA1
-	wake.Lifetime = 1.4
-	wake.MinLength = 0.2
-	wake.Color = ColorSequence.new(Color3.fromRGB(235, 248, 255))
-	wake.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
-	wake.Enabled = false
-	wake.Parent = buoy
-	trawlWake = wake
+		local wake = Instance.new("Trail")
+		wake.Attachment0 = w0
+		wake.Attachment1 = w1
+		wake.Lifetime = 1.3
+		wake.MinLength = 0.2
+		wake.Color = ColorSequence.new(Color3.fromRGB(235, 248, 255))
+		wake.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
+		wake.Enabled = false
+		wake.Parent = fl
+		return fl, towAtt, wake
+	end
+
+	local flL, attL, wkL = makeFloat("FloatL", -3.8)
+	local flR, attR, wkR = makeFloat("FloatR", 3.8)
+	trawlFloatL = flL
+	trawlFloatR = flR
+	trawlWakeL = wkL
+	trawlWakeR = wkR
+
+	local spreader = Instance.new("Part")
+	spreader.Name = "Spreader"
+	spreader.Size = Vector3.new(7.8, 0.35, 0.45)
+	spreader.Color = Color3.fromRGB(148, 102, 58)
+	spreader.Material = Enum.Material.WoodPlanks
+	spreader.Anchored, spreader.CanCollide, spreader.CanQuery, spreader.CanTouch, spreader.CastShadow = true, false, false, false, false
+	spreader.CFrame = CFrame.new(shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.28, 44)))
+	spreader.Parent = rig
+	trawlSpreader = spreader
+
+	local netBody = Instance.new("Part")
+	netBody.Name = "NetBody"
+	netBody.Size = Vector3.new(6.8, 1.4, 6.2)
+	netBody.Color = Color3.fromRGB(48, 86, 72)
+	netBody.Material = Enum.Material.Fabric
+	netBody.Transparency = 0.28
+	netBody.Anchored, netBody.CanCollide, netBody.CanQuery, netBody.CanTouch, netBody.CastShadow = true, false, false, false, false
+	netBody.CFrame = CFrame.new(shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() - 0.15, 47.6)))
+	netBody.Parent = rig
+	trawlNetBody = netBody
 
 	local pe = Instance.new("ParticleEmitter")
 	pe.Rate = 0
-	pe.Speed = NumberRange.new(10, 18)
+	pe.Speed = NumberRange.new(12, 20)
 	pe.SpreadAngle = Vector2.new(65, 65)
 	pe.Lifetime = NumberRange.new(0.45, 0.85)
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
-	pe.Parent = buoy
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
+	pe.Parent = netBody
 	trawlBurst = pe
 
-	for _, srcAtt in ipairs({ aL, aR }) do
+	for _, pair in ipairs({ { aL, attL }, { aR, attR } }) do
 		local beam = Instance.new("Beam")
-		beam.Attachment0 = srcAtt
-		beam.Attachment1 = bAtt
-		beam.Width0 = 0.14
-		beam.Width1 = 0.14
+		beam.Attachment0 = pair[1]
+		beam.Attachment1 = pair[2]
+		beam.Width0 = 0.16
+		beam.Width1 = 0.16
 		beam.FaceCamera = true
-		beam.Color = ColorSequence.new(Color3.fromRGB(196, 174, 134))
+		beam.Color = ColorSequence.new(Color3.fromRGB(204, 182, 138))
 		beam.Segments = 6
 		beam.CurveSize0 = -4
 		beam.CurveSize1 = 2
@@ -1162,12 +1337,12 @@ local function ensureSternTrawlVisuals(shipRoot: BasePart, shipHorizCF: CFrame)
 end
 
 local function triggerTrawlVisualBurst(rarity: string)
-	if trawlBurst and trawlBuoy then
+	if trawlBurst and trawlNetBody then
 		local meta = (FishCatalog.RarityMeta :: any)[rarity]
 		local col = if meta then meta.Color else Color3.fromRGB(110, 235, 160)
 		trawlBurst.Color = ColorSequence.new(col)
-		trawlBurst:Emit(14)
-		Sfx.play("Cast", trawlBuoy.Position)
+		trawlBurst:Emit(16)
+		Sfx.play("Cast", trawlNetBody.Position)
 	end
 end
 
@@ -1306,11 +1481,62 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 	end
 end)
 
+local heldFishRigs: { [Tool]: { handle: BasePart, rig: FishBody.Rig } } = {}
+
+local function trackHeldFish(inst: Instance)
+	if not inst:IsA("Tool") or heldFishRigs[inst] then
+		return
+	end
+	local function tryBind()
+		if heldFishRigs[inst] or not inst.Parent then
+			return
+		end
+		local handle = inst:FindFirstChild("Handle")
+		if not (handle and handle:IsA("BasePart")) then
+			return
+		end
+		local rarity = tostring(inst:GetAttribute("Rarity") or "Common")
+		local order = (FishCatalog.RarityOrder :: any)[rarity] or 1
+		local rig = FishBody.new(handle, order, 1)
+		if rig then
+			heldFishRigs[inst] = { handle = handle, rig = rig }
+		end
+	end
+	inst.ChildAdded:Connect(function(ch)
+		if ch.Name == "Handle" then
+			tryBind()
+		end
+	end)
+	inst.Destroying:Connect(function()
+		heldFishRigs[inst] = nil
+	end)
+	tryBind()
+end
+
+for _, inst in ipairs(CollectionService:GetTagged("VantaFishHeld")) do
+	trackHeldFish(inst)
+end
+CollectionService:GetInstanceAddedSignal("VantaFishHeld"):Connect(trackHeldFish)
+CollectionService:GetInstanceRemovedSignal("VantaFishHeld"):Connect(function(inst)
+	if inst:IsA("Tool") then
+		heldFishRigs[inst] = nil
+	end
+end)
+
 RunService.RenderStepped:Connect(function(dt: number)
 	local shipRoot = ShipFrame.GetShipRoot()
 	local shipHorizCF = ShipFrame.GetShipHorizCF(shipRoot)
 	if shipRoot then
 		ensureSternTrawlVisuals(shipRoot, shipHorizCF)
+	end
+	for tool, entry in pairs(heldFishRigs) do
+		if not tool.Parent or not entry.handle.Parent then
+			heldFishRigs[tool] = nil
+		elseif tool.Parent:FindFirstChildOfClass("Humanoid") then
+			local pitch, yaw, roll = entry.handle.CFrame:ToEulerAnglesYXZ()
+			FishBody.swim(entry.rig, dt, os.clock() * 4.2, 0.35, true)
+			FishBody.pose(entry.rig, dt, yaw, pitch, roll)
+		end
 	end
 	if _prevShipHorizCF then
 		local deltaHorizCF = shipHorizCF * (_prevShipHorizCF :: CFrame):Inverse()

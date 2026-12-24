@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
+local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
 local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
@@ -28,6 +29,7 @@ local helmInput = remotes:WaitForChild("VS02_HelmInput") :: RemoteEvent
 local leaveRemote = remotes:WaitForChild("VS08_LeaveHelm") :: RemoteEvent
 local hornRemote = remotes:WaitForChild("VS08_ShipHorn") :: RemoteEvent
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
+local fishingFxRemote = remotes:FindFirstChild("STS_FishingFX") :: RemoteEvent?
 
 -- Bind directly to rebuilt physical StarterGui.VS02_HelmHUD
 local screenGuiInst = playerGui:WaitForChild("VS02_HelmHUD", 15)
@@ -53,12 +55,17 @@ local viewBtn = strip:WaitForChild("Btn_View") :: TextButton
 local hornBtn = strip:WaitForChild("Btn_Horn") :: TextButton
 local exitBtn = strip:WaitForChild("Btn_Close") :: TextButton
 
--- Captain's Stern Trawl Net Progress Bar (156x18px above CaptainStrip, 667x375 safe)
+-- Clean non-overlapping center-bottom stack: CaptainStrip (-10), HeadingPill (-62), TrawlNetBar (-92), CaptainDiagBanner (-118)
+strip.Position = UDim2.new(0.5, 0, 1, -10)
+headPill.Position = UDim2.new(0.5, 0, 1, -62)
+diagPill.Position = UDim2.new(0.5, 0, 1, -118)
+
+-- Captain's Stern Trawl Net Progress Bar (224x20px cleanly above HeadingPill, 667x375 safe)
 local trawlBarFrame = Instance.new("Frame")
 trawlBarFrame.Name = "TrawlNetBar"
 trawlBarFrame.AnchorPoint = Vector2.new(0.5, 1)
-trawlBarFrame.Position = UDim2.new(0.5, 0, 1, -118)
-trawlBarFrame.Size = UDim2.fromOffset(156, 18)
+trawlBarFrame.Position = UDim2.new(0.5, 0, 1, -92)
+trawlBarFrame.Size = UDim2.fromOffset(224, 20)
 trawlBarFrame.BackgroundColor3 = UITheme.Colors.PanelBody
 trawlBarFrame.BackgroundTransparency = 0.1
 trawlBarFrame.Parent = helmRoot
@@ -85,6 +92,26 @@ trawlLbl.TextColor3 = UITheme.Colors.White
 trawlLbl.Text = "TRAWL NET 0%"
 trawlLbl.ZIndex = 2
 trawlLbl.Parent = trawlBarFrame
+
+local trawlFlashUntil = 0
+local trawlFlashText = ""
+local trawlFlashColor = UITheme.Colors.GoldTrim
+local fxConnTarget = fishingFxRemote or remotes:FindFirstChild("STS_FishingFX")
+if fxConnTarget and fxConnTarget:IsA("RemoteEvent") then
+	fxConnTarget.OnClientEvent:Connect(function(payload: any)
+		if type(payload) ~= "table" or payload.Action ~= "TrawlCatch" then
+			return
+		end
+		local rarity = tostring(payload.Rarity or "Common")
+		local meta = (FishCatalog.RarityMeta :: any)[rarity]
+		trawlFlashColor = if meta then meta.Color else UITheme.Colors.GoldTrim
+		trawlFlashText = string.format("CAUGHT: %s (%.1fkg)!", tostring(payload.DisplayName or "Fish"), tonumber(payload.WeightKg) or 0)
+		trawlFlashUntil = os.clock() + 2.8
+		if isHelmsman() then
+			Sfx.play("ui_click", nil, 0.06)
+		end
+	end)
+end
 
 local telDeck = helmRoot:WaitForChild("TelegraphDeck") :: Frame
 local telFace = telDeck:WaitForChild("DeckFace") :: Frame
@@ -1204,15 +1231,22 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	local trawlPct = math.clamp(tonumber(workspace:GetAttribute("STS_TrawlProgressPct")) or 0, 0, 100)
 	local trawlBoost = workspace:GetAttribute("STS_TrawlLuckBoost") == true
-	trawlFill.Size = UDim2.fromScale(trawlPct / 100, 1)
-	if trawlBoost then
-		trawlFill.BackgroundColor3 = Color3.fromRGB(0, 235, 255)
+	if os.clock() < trawlFlashUntil then
+		trawlFill.Size = UDim2.fromScale(1, 1)
+		trawlFill.BackgroundColor3 = trawlFlashColor
 		trawlStroke.Color = UITheme.Colors.GoldTrim
-		trawlLbl.Text = string.format("TRAWL +50%% LUCK! %d%%", trawlPct)
+		trawlLbl.Text = trawlFlashText
 	else
-		trawlFill.BackgroundColor3 = UITheme.Colors.GlossGreenBot
-		trawlStroke.Color = UITheme.Colors.OutlineBlack
-		trawlLbl.Text = string.format("TRAWL NET %d%%", trawlPct)
+		trawlFill.Size = UDim2.fromScale(trawlPct / 100, 1)
+		if trawlBoost then
+			trawlFill.BackgroundColor3 = Color3.fromRGB(0, 235, 255)
+			trawlStroke.Color = UITheme.Colors.GoldTrim
+			trawlLbl.Text = string.format("TRAWL +50%% LUCK! %d%%", trawlPct)
+		else
+			trawlFill.BackgroundColor3 = UITheme.Colors.GlossGreenBot
+			trawlStroke.Color = UITheme.Colors.OutlineBlack
+			trawlLbl.Text = string.format("TRAWL NET %d%%", trawlPct)
+		end
 	end
 end)
 
@@ -1240,14 +1274,14 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local goalLocalLook: Vector3
 	local targetFov: number
 	if camViewMode == "TacticalChase" then
-		-- High Tactical Chase: clear 200-stud forward sightline for hazards & Bow Cannon
-		goalLocalPos = Vector3.new(camSteer * 2.2, 55.0, 34.0)
-		goalLocalLook = Vector3.new(camSteer * 8.0, 12.0, -145.0)
+		-- High Tactical Chase: elevated well above the smokestack for an unobstructed 200-stud bow sightline
+		goalLocalPos = Vector3.new(camSteer * 2.5, 74.0, 42.0)
+		goalLocalLook = Vector3.new(camSteer * 9.0, 8.0, -155.0)
 		targetFov = 68 + speedFrac * 6
 	elseif camViewMode == "BowCam" then
 		-- Clean Forward Bow-Cam: ahead of wheelhouse roof (Z=-18.6) with clear 200-stud horizon sightline
 		goalLocalPos = Vector3.new(camSteer * 1.8, 39.0, -24.0)
-		goalLocalLook = Vector3.new(camSteer * 7.5, 12.0, -175.0)
+		goalLocalLook = Vector3.new(camSteer * 7.5, 10.0, -185.0)
 		targetFov = 66 + speedFrac * 7
 	else
 		-- Bridge Cockpit Over-Wheel

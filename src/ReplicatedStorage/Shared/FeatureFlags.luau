@@ -13,7 +13,7 @@ if RunService:IsServer() then
 end
 
 local FeatureFlags = {
-	DataStoreEnabled = false,
+	DataStoreEnabled = true,
 	MonetizationEnabled = false,
 	PostVSContentEnabled = false,
 	StudioDevStartEnabled = true,

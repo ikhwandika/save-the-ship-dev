@@ -61,6 +61,8 @@ type PlayerFishingState = {
 	RescuedFish: DataStoreProfileService.CaughtFishRecord?,
 	LastCatchAt: number,
 	LastCastAt: number,
+	LastBagReleaseAt: number,
+	EventTimes: { number },
 	EquippedTool: Tool?,
 }
 
@@ -82,6 +84,7 @@ local _bagSyncRemote: RemoteEvent? = nil
 local _currentSector = 1
 local _bestTrawlProgressZ = 0
 local _nextTrawlThresholdZ = FishingConfig.Bag.SternTrawlIntervalStuds
+local _lastTrawlAttrAt = 0
 local _rng = Random.new()
 
 local function getBagCap(player: Player): number
@@ -117,6 +120,8 @@ local function ensureState(player: Player): PlayerFishingState
 			RescuedFish = nil,
 			LastCatchAt = 0,
 			LastCastAt = 0,
+			LastBagReleaseAt = 0,
+			EventTimes = {},
 			EquippedTool = nil,
 		}
 		_states[player] = st
@@ -317,7 +322,7 @@ local function checkHotspot(worldPos: Vector3): (boolean, number)
 	return false, 1.0
 end
 
-local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLuck: number, hotspotLuck: number): FishCatalog.FishDef
+local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLuck: number, hotspotLuck: number, isTrawl: boolean?): FishCatalog.FishDef
 	local progressPct = tonumber(Workspace:GetAttribute("VS02_ProgressPct")) or 0
 	local actIdx = getActFromProgress(progressPct)
 	local pool = FishCatalog.GetByPool(actIdx, _currentSector)
@@ -337,22 +342,36 @@ local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLu
 	local weights: { number } = {}
 	local totalWeight = 0
 	for i, fish in ipairs(pool) do
+		if isTrawl and fish.Rarity == "Secret" then
+			weights[i] = 0
+			continue
+		end
 		local order = FishCatalog.RarityOrder[fish.Rarity] or 1
 		local luckBoost = if order >= 3 then (1 + (totalLuck - 1) * (0.35 * (order - 2))) else 1.0
 		local w = math.max(0.01, fish.Chance * luckBoost)
+		if isTrawl then
+			if fish.Rarity == "Mythic" then
+				w *= 0.35
+			elseif fish.Rarity == "Legendary" then
+				w *= 0.65
+			end
+		end
 		weights[i] = w
 		totalWeight += w
 	end
 
+	if totalWeight <= 0 then
+		return pool[1]
+	end
 	local pick = _rng:NextNumber(0, totalWeight)
 	local acc = 0
 	for i, fish in ipairs(pool) do
 		acc += weights[i]
-		if pick <= acc then
+		if weights[i] > 0 and pick <= acc then
 			return fish
 		end
 	end
-	return pool[#pool]
+	return pool[1]
 end
 
 local function buildFishRecord(fish: FishCatalog.FishDef, sectorId: number, rodMaxWeightKg: number): DataStoreProfileService.CaughtFishRecord
@@ -742,6 +761,22 @@ function FishingService.ClearVoyageBag(player: Player)
 	syncBagAttributesAndClient(player, st)
 end
 
+local function isSternInHotspotOrRisky(shipHorizCF: CFrame): boolean
+	if shipHorizCF.Position.X > 18 then
+		return true
+	end
+	local sternPos = shipHorizCF:PointToWorldSpace(Vector3.new(0, 0, 42))
+	for _, hs in ipairs(_hotspots) do
+		local r = hs.Radius + 12
+		local dx = sternPos.X - hs.WorldPos.X
+		local dz = sternPos.Z - hs.WorldPos.Z
+		if (dx * dx + dz * dz) <= r * r then
+			return true
+		end
+	end
+	return false
+end
+
 -- Captain's Stern Trawl Net: monotonic -Z progress every 700 studs while Helmsman holds Helm
 function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 	local progressZ = -shipHorizCF.Position.Z
@@ -749,6 +784,17 @@ function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 		return
 	end
 	_bestTrawlProgressZ = progressZ
+
+	local interval = FishingConfig.Bag.SternTrawlIntervalStuds
+	local inBonus = isSternInHotspotOrRisky(shipHorizCF)
+	local now = os.clock()
+	if now - _lastTrawlAttrAt >= 0.25 or _bestTrawlProgressZ >= _nextTrawlThresholdZ then
+		_lastTrawlAttrAt = now
+		local pct = math.clamp(math.floor(((_bestTrawlProgressZ % interval) / interval) * 100 + 0.5), 0, 100)
+		Workspace:SetAttribute("STS_TrawlProgressPct", pct)
+		Workspace:SetAttribute("STS_TrawlLuckBoost", inBonus)
+	end
+
 	if _bestTrawlProgressZ < _nextTrawlThresholdZ then
 		return
 	end
@@ -765,7 +811,7 @@ function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 	end
 
 	while _bestTrawlProgressZ >= _nextTrawlThresholdZ do
-		_nextTrawlThresholdZ += FishingConfig.Bag.SternTrawlIntervalStuds
+		_nextTrawlThresholdZ += interval
 		if not helmsman then
 			continue
 		end
@@ -773,9 +819,33 @@ function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 		local prof = DataStoreProfileService.GetProfile(helmsman)
 		local rodDef = RodCatalog.Get(prof.EquippedRod)
 		local sectorDef = SectorConfig.Get(_currentSector)
-		local fishDef = rollFishSpecies(helmsman, rodDef, 1.0, 1.0)
+		local hotspotLuck = if inBonus then 1.5 else 1.0
+		local fishDef = rollFishSpecies(helmsman, rodDef, 1.0, hotspotLuck, true)
 		local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
 		local added = addToVoyageBag(helmsman, st, record)
+		local upgraded = false
+		local replacedName: string? = nil
+
+		if not added and #st.VoyageBag > 0 then
+			local minIdx = 1
+			local minVal = st.VoyageBag[1].ValueCoins
+			for i = 2, #st.VoyageBag do
+				if st.VoyageBag[i].ValueCoins < minVal then
+					minVal = st.VoyageBag[i].ValueCoins
+					minIdx = i
+				end
+			end
+			if record.ValueCoins > minVal then
+				local oldRec = st.VoyageBag[minIdx]
+				local oldDef = FishCatalog.Get(oldRec.SpeciesId)
+				replacedName = if oldDef then oldDef.DisplayName else oldRec.SpeciesId
+				st.VoyageBag[minIdx] = record
+				RoundAwardTracker.RecordFishCatch(helmsman, record.ValueCoins - minVal)
+				syncBagAttributesAndClient(helmsman, st)
+				upgraded = true
+			end
+		end
+
 		if _fxRemote then
 			if added then
 				_fxRemote:FireClient(helmsman, {
@@ -785,12 +855,45 @@ function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 					Rarity = fishDef.Rarity,
 					WeightKg = record.WeightKg,
 					SectorName = sectorDef.Name,
+					Boosted = inBonus,
+				})
+			elseif upgraded then
+				_fxRemote:FireClient(helmsman, {
+					Action = "TrawlUpgraded",
+					Record = record,
+					DisplayName = fishDef.DisplayName,
+					Rarity = fishDef.Rarity,
+					WeightKg = record.WeightKg,
+					ReplacedName = replacedName or "Fish",
 				})
 			else
 				_fxRemote:FireClient(helmsman, {
 					Action = "TrawlBagFull",
 					Cap = getBagCap(helmsman),
 				})
+			end
+		end
+
+		if added or upgraded then
+			local nonHelmsmen: { Player } = {}
+			for _, p in ipairs(Players:GetPlayers()) do
+				if p ~= helmsman
+					and p:GetAttribute("VS07_InLifeboat") ~= true
+					and not DataStoreProfileService.IsSessionReleased(p)
+				then
+					table.insert(nonHelmsmen, p)
+				end
+			end
+			if #nonHelmsmen >= 1 then
+				for _, p in ipairs(nonHelmsmen) do
+					DataStoreProfileService.GrantCoins(p, 15)
+					if _fxRemote then
+						_fxRemote:FireClient(p, {
+							Action = "TrawlCrewAssist",
+							Coins = 15,
+						})
+					end
+				end
 			end
 		end
 	end
@@ -897,6 +1000,9 @@ end
 function FishingService.ResetForVoyage(sectorNumber: number?)
 	_bestTrawlProgressZ = 0
 	_nextTrawlThresholdZ = FishingConfig.Bag.SternTrawlIntervalStuds
+	_lastTrawlAttrAt = 0
+	Workspace:SetAttribute("STS_TrawlProgressPct", 0)
+	Workspace:SetAttribute("STS_TrawlLuckBoost", false)
 	for _, p in ipairs(Players:GetPlayers()) do
 		FishingService.ForceCancel(p)
 		if (sectorNumber or 1) <= 1 then
@@ -930,6 +1036,20 @@ function FishingService.Init(remotesFolder: Folder)
 		if type(action) ~= "string" then
 			return
 		end
+		local stRate = ensureState(player)
+		local nowRate = os.clock()
+		local prunedEvents: { number } = {}
+		for _, t in ipairs(stRate.EventTimes) do
+			if nowRate - t < 1.0 then
+				table.insert(prunedEvents, t)
+			end
+		end
+		stRate.EventTimes = prunedEvents
+		if #stRate.EventTimes >= 25 then
+			return
+		end
+		table.insert(stRate.EventTimes, nowRate)
+
 		if action == "Charge" then
 			local st = _states[player]
 			if st and not st.Active and player:GetAttribute("VS06_ActiveSlot") == "Rod" and not isPlayerBusyOrBlocked(player) then
@@ -1017,6 +1137,11 @@ function FishingService.Init(remotesFolder: Folder)
 		elseif action == "BagRelease" and type(arg1) == "string" then
 			local st = _states[player]
 			if st then
+				local nowRel = os.clock()
+				if nowRel - st.LastBagReleaseAt < 0.25 then
+					return
+				end
+				st.LastBagReleaseAt = nowRel
 				for i, rec in ipairs(st.VoyageBag) do
 					if rec.Uid == arg1 then
 						table.remove(st.VoyageBag, i)

@@ -15,6 +15,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local MiniGameConfig = require(Shared:WaitForChild("MiniGameConfig"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -26,6 +27,7 @@ local playerGui = localPlayer:WaitForChild("PlayerGui")
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("VS05_MiniGameState") :: RemoteEvent
 local stepRemote = remotes:WaitForChild("VS05_MiniGameStep") :: RemoteEvent
+local slotRemote = remotes:WaitForChild("VS06_SetSlot") :: RemoteEvent
 
 -- Active session state
 local activeKind = ""
@@ -538,14 +540,15 @@ local function setJumpLocked(locked: boolean)
 end
 
 local function setRepairCameraFocus(active: boolean)
-	local cam = Workspace.CurrentCamera
-	if not cam then return end
 	if localPlayer:GetAttribute("VS07_CutsceneActive") == true or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
+		CameraFOVController.ClearLayer("MiniGame")
 		return
 	end
-	TweenService:Create(cam, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		FieldOfView = if active then 64 else 70,
-	}):Play()
+	if active then
+		CameraFOVController.SetLayer("MiniGame", 35, 64)
+	else
+		CameraFOVController.ClearLayer("MiniGame")
+	end
 end
 
 local function setPumpScrollLocked(locked: boolean)
@@ -1031,7 +1034,7 @@ stateRemote.OnClientEvent:Connect(function(payload)
 		local kind = tostring(payload.Kind or "Patch")
 		if kind == "Fire" then
 			if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
-				localPlayer:SetAttribute("VS06_ActiveSlot", "Tool")
+				slotRemote:FireServer("Tool")
 				localPlayer:SetAttribute("VS05_Spraying", true)
 				showToast("SPRAYING FOAM! AIM AT THE FIRE!", UITheme.Colors.GlossGreenBot, 1.8)
 			else

@@ -388,22 +388,52 @@ local function track(tool: Instance)
 	end))
 end
 
-local function watchCharacter(char: Model)
+local _playerConns: { [Player]: { RBXScriptConnection } } = {}
+
+local function cleanupPlayerFishing(p: Player)
+	local conns = _playerConns[p]
+	if conns then
+		for _, c in ipairs(conns) do
+			c:Disconnect()
+		end
+		_playerConns[p] = nil
+	end
+	local toRemove: { Tool } = {}
+	for tool, _ in pairs(rods) do
+		if p.Character and tool.Parent == p.Character then
+			table.insert(toRemove, tool)
+		end
+	end
+	for _, tool in ipairs(toRemove) do
+		untrack(tool)
+	end
+end
+
+local function watchCharacter(p: Player, char: Model)
 	for _, ch in ipairs(char:GetChildren()) do
 		track(ch)
 	end
-	char.ChildAdded:Connect(track)
+	local c = char.ChildAdded:Connect(track)
+	_playerConns[p] = _playerConns[p] or {}
+	table.insert(_playerConns[p], c)
+end
+
+local function bindPlayer(p: Player)
+	cleanupPlayerFishing(p)
+	_playerConns[p] = {}
+	if p.Character then
+		watchCharacter(p, p.Character)
+	end
+	table.insert(_playerConns[p], p.CharacterAdded:Connect(function(char)
+		watchCharacter(p, char)
+	end))
 end
 
 for _, p in ipairs(Players:GetPlayers()) do
-	if p.Character then
-		watchCharacter(p.Character)
-	end
-	p.CharacterAdded:Connect(watchCharacter)
+	bindPlayer(p)
 end
-Players.PlayerAdded:Connect(function(p)
-	p.CharacterAdded:Connect(watchCharacter)
-end)
+Players.PlayerAdded:Connect(bindPlayer)
+Players.PlayerRemoving:Connect(cleanupPlayerFishing)
 
 local function inHand(): Rod?
 	for _, r in pairs(rods) do
@@ -675,7 +705,7 @@ local function buildOrBindHUD()
 		local mBtn = Instance.new("TextButton")
 		mBtn.Name = "MobileCastButton"
 		mBtn.AnchorPoint = Vector2.new(1, 1)
-		mBtn.Position = UDim2.new(1, -18, 1, -138)
+		mBtn.Position = UITheme.Layout.MobileAction.ToolBtnPos
 		mBtn.Size = UDim2.fromOffset(84, 84)
 		mBtn.BackgroundColor3 = UITheme.Colors.GlossGreen
 		mBtn.Text = ""
@@ -956,6 +986,110 @@ localPlayer:GetAttributeChangedSignal("STS_FloodMoveMode"):Connect(function()
 	end
 end)
 
+localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(function()
+	if localPlayer:GetAttribute("VS02_IsHelmsman") == true then
+		charging, holding, pressedDown = false, false, false
+		CastCamera.reset()
+	end
+end)
+
+-- Diegetic Stern Trawl Net Assembly (2 tow ropes + floating buoy + wake trail + rarity burst)
+local trawlBuoy: Part? = nil
+local trawlBurst: ParticleEmitter? = nil
+local trawlWake: Trail? = nil
+local trawlRopeHolder: Part? = nil
+local trawlShipAttL: Attachment? = nil
+local trawlShipAttR: Attachment? = nil
+
+local function ensureSternTrawlVisuals(shipRoot: BasePart, shipHorizCF: CFrame)
+	if trawlBuoy and trawlBuoy.Parent then
+		local speed = math.abs(tonumber(Workspace:GetAttribute("VS08_ShipSpeed")) or 0)
+		local buoyPos = shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.15, 44))
+		trawlBuoy.CFrame = CFrame.lookAt(buoyPos, shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.15, 20)))
+		if trawlShipAttL and trawlShipAttR then
+			trawlShipAttL.WorldPosition = shipRoot.CFrame:PointToWorldSpace(Vector3.new(-8, 14, 34))
+			trawlShipAttR.WorldPosition = shipRoot.CFrame:PointToWorldSpace(Vector3.new(8, 14, 34))
+		end
+		if trawlWake then
+			trawlWake.Enabled = speed > 4
+		end
+		return
+	end
+
+	local holder = Instance.new("Part")
+	holder.Name = "SternTrawlAnchors"
+	holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
+	holder.Transparency = 1
+	holder.Size = Vector3.one * 0.2
+	holder.CFrame = CFrame.identity
+	holder.Parent = fxFolder
+	local aL = Instance.new("Attachment", holder)
+	local aR = Instance.new("Attachment", holder)
+	trawlRopeHolder = holder
+	trawlShipAttL = aL
+	trawlShipAttR = aR
+
+	local buoy = Instance.new("Part")
+	buoy.Name = "SternTrawlBuoy"
+	buoy.Size = Vector3.new(2.8, 0.9, 3.6)
+	buoy.Color = Color3.fromRGB(224, 154, 48)
+	buoy.Material = Enum.Material.SmoothPlastic
+	buoy.Anchored, buoy.CanCollide, buoy.CanQuery, buoy.CanTouch = true, false, false, false
+	buoy.CFrame = CFrame.new(shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.15, 44)))
+	buoy.Parent = fxFolder
+	trawlBuoy = buoy
+
+	local bAtt = Instance.new("Attachment", buoy)
+	local wakeA0 = Instance.new("Attachment", buoy)
+	wakeA0.Position = Vector3.new(-1.2, 0, 1.5)
+	local wakeA1 = Instance.new("Attachment", buoy)
+	wakeA1.Position = Vector3.new(1.2, 0, 1.5)
+
+	local wake = Instance.new("Trail")
+	wake.Attachment0 = wakeA0
+	wake.Attachment1 = wakeA1
+	wake.Lifetime = 1.4
+	wake.MinLength = 0.2
+	wake.Color = ColorSequence.new(Color3.fromRGB(235, 248, 255))
+	wake.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 1) })
+	wake.Enabled = false
+	wake.Parent = buoy
+	trawlWake = wake
+
+	local pe = Instance.new("ParticleEmitter")
+	pe.Rate = 0
+	pe.Speed = NumberRange.new(10, 18)
+	pe.SpreadAngle = Vector2.new(65, 65)
+	pe.Lifetime = NumberRange.new(0.45, 0.85)
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) })
+	pe.Parent = buoy
+	trawlBurst = pe
+
+	for _, srcAtt in ipairs({ aL, aR }) do
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = srcAtt
+		beam.Attachment1 = bAtt
+		beam.Width0 = 0.14
+		beam.Width1 = 0.14
+		beam.FaceCamera = true
+		beam.Color = ColorSequence.new(Color3.fromRGB(196, 174, 134))
+		beam.Segments = 6
+		beam.CurveSize0 = -4
+		beam.CurveSize1 = 2
+		beam.Parent = holder
+	end
+end
+
+local function triggerTrawlVisualBurst(rarity: string)
+	if trawlBurst and trawlBuoy then
+		local meta = (FishCatalog.RarityMeta :: any)[rarity]
+		local col = if meta then meta.Color else Color3.fromRGB(110, 235, 160)
+		trawlBurst.Color = ColorSequence.new(col)
+		trawlBurst:Emit(14)
+		Sfx.play("Cast", trawlBuoy.Position)
+	end
+end
+
 bagSyncRemote.OnClientEvent:Connect(function(payload: any)
 	if type(payload) ~= "table" then
 		return
@@ -1056,9 +1190,24 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		local rarity = tostring(payload.Rarity or "Common")
 		local meta = (FishCatalog.RarityMeta :: any)[rarity]
 		trawlToast.TextColor3 = if meta then meta.Color else UITheme.Colors.GoldTrim
-		trawlToast.Text = string.format("STERN TRAWL CAUGHT: %s (%.1f kg)", tostring(payload.DisplayName or "Fish"), tonumber(payload.WeightKg) or 0)
+		local suffix = if payload.Boosted then " (+50% LUCK)" else ""
+		trawlToast.Text = string.format("STERN TRAWL CAUGHT: %s (%.1f kg)%s", tostring(payload.DisplayName or "Fish"), tonumber(payload.WeightKg) or 0, suffix)
 		trawlToast.Visible = true
+		triggerTrawlVisualBurst(rarity)
 		task.delay(3.2, function()
+			if _trawlToastToken == tok and trawlToast then
+				trawlToast.Visible = false
+			end
+		end)
+	elseif action == "TrawlUpgraded" and trawlToast then
+		_trawlToastToken += 1
+		local tok = _trawlToastToken
+		local rarity = tostring(payload.Rarity or "Common")
+		trawlToast.TextColor3 = UITheme.Colors.GoldTrim
+		trawlToast.Text = string.format("TRAWL UPGRADED: +%s (replaced %s)", tostring(payload.DisplayName or "Fish"), tostring(payload.ReplacedName or "Fish"))
+		trawlToast.Visible = true
+		triggerTrawlVisualBurst(rarity)
+		task.delay(3.5, function()
 			if _trawlToastToken == tok and trawlToast then
 				trawlToast.Visible = false
 			end
@@ -1067,9 +1216,20 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		_trawlToastToken += 1
 		local tok = _trawlToastToken
 		trawlToast.TextColor3 = Color3.fromRGB(255, 198, 72)
-		trawlToast.Text = "STERN TRAWL: FISH BAG FULL!"
+		trawlToast.Text = "TRAWL: BAG FULL (kept better fish)"
 		trawlToast.Visible = true
 		task.delay(3.2, function()
+			if _trawlToastToken == tok and trawlToast then
+				trawlToast.Visible = false
+			end
+		end)
+	elseif action == "TrawlCrewAssist" and trawlToast then
+		_trawlToastToken += 1
+		local tok = _trawlToastToken
+		trawlToast.TextColor3 = UITheme.Colors.GlossGreen
+		trawlToast.Text = string.format("HELM TRAWL ASSIST: +%d COINS", tonumber(payload.Coins) or 15)
+		trawlToast.Visible = true
+		task.delay(3.0, function()
 			if _trawlToastToken == tok and trawlToast then
 				trawlToast.Visible = false
 			end
@@ -1098,6 +1258,9 @@ end)
 RunService.RenderStepped:Connect(function(dt: number)
 	local shipRoot = ShipFrame.GetShipRoot()
 	local shipHorizCF = ShipFrame.GetShipHorizCF(shipRoot)
+	if shipRoot then
+		ensureSternTrawlVisuals(shipRoot, shipHorizCF)
+	end
 	if _prevShipHorizCF then
 		local deltaHorizCF = shipHorizCF * (_prevShipHorizCF :: CFrame):Inverse()
 		CatchShow.advect(deltaHorizCF)

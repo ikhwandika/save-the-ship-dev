@@ -1,10 +1,13 @@
 --!strict
 -- CastCamera (V2.2): Routes all fishing FOV offsets through CameraFOVController (no direct FieldOfView overwrites).
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Shared = script.Parent.Parent
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
+
+local localPlayer = Players.LocalPlayer
 
 local CastCamera = {}
 
@@ -78,15 +81,25 @@ function CastCamera.start()
 
 	RunService:BindToRenderStep("FishingCastCameraUndo", Enum.RenderPriority.Camera.Value - 1, function()
 		local cam = workspace.CurrentCamera
+		if localPlayer:GetAttribute("VS02_IsHelmsman") == true or (cam and cam.CameraType == Enum.CameraType.Scriptable) then
+			_lookOn = nil
+			return
+		end
 		if cam and _lookOn then
 			cam.CFrame *= _lookOn:Inverse()
 		end
 		_lookOn = nil
 	end)
 
-	RunService:BindToRenderStep("FishingCastCamera", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+	RunService:BindToRenderStep("FishingCastCamera", Enum.RenderPriority.Camera.Value + 2, function(dt: number)
 		local cam = workspace.CurrentCamera
 		if not cam then
+			return
+		end
+		if localPlayer:GetAttribute("VS02_IsHelmsman") == true or cam.CameraType == Enum.CameraType.Scriptable then
+			_lookOn = nil
+			_lookEased = 0
+			CameraFOVController.ClearOffset("CastCamera")
 			return
 		end
 		local now = os.clock()

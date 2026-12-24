@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
+local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -51,6 +52,39 @@ local strip = helmRoot:WaitForChild("CaptainStrip") :: Frame
 local viewBtn = strip:WaitForChild("Btn_View") :: TextButton
 local hornBtn = strip:WaitForChild("Btn_Horn") :: TextButton
 local exitBtn = strip:WaitForChild("Btn_Close") :: TextButton
+
+-- Captain's Stern Trawl Net Progress Bar (156x18px above CaptainStrip, 667x375 safe)
+local trawlBarFrame = Instance.new("Frame")
+trawlBarFrame.Name = "TrawlNetBar"
+trawlBarFrame.AnchorPoint = Vector2.new(0.5, 1)
+trawlBarFrame.Position = UDim2.new(0.5, 0, 1, -118)
+trawlBarFrame.Size = UDim2.fromOffset(156, 18)
+trawlBarFrame.BackgroundColor3 = UITheme.Colors.PanelBody
+trawlBarFrame.BackgroundTransparency = 0.1
+trawlBarFrame.Parent = helmRoot
+Instance.new("UICorner", trawlBarFrame).CornerRadius = UDim.new(0, 8)
+local trawlStroke = Instance.new("UIStroke", trawlBarFrame)
+trawlStroke.Color = UITheme.Colors.OutlineBlack
+trawlStroke.Thickness = 2
+
+local trawlFill = Instance.new("Frame")
+trawlFill.Name = "Fill"
+trawlFill.Size = UDim2.fromScale(0, 1)
+trawlFill.BackgroundColor3 = UITheme.Colors.GlossGreenBot
+trawlFill.BorderSizePixel = 0
+trawlFill.Parent = trawlBarFrame
+Instance.new("UICorner", trawlFill).CornerRadius = UDim.new(0, 8)
+
+local trawlLbl = Instance.new("TextLabel")
+trawlLbl.Name = "Label"
+trawlLbl.BackgroundTransparency = 1
+trawlLbl.Size = UDim2.fromScale(1, 1)
+trawlLbl.Font = UITheme.Fonts.Body
+trawlLbl.TextSize = 11
+trawlLbl.TextColor3 = UITheme.Colors.White
+trawlLbl.Text = "TRAWL NET 0%"
+trawlLbl.ZIndex = 2
+trawlLbl.Parent = trawlBarFrame
 
 local telDeck = helmRoot:WaitForChild("TelegraphDeck") :: Frame
 local telFace = telDeck:WaitForChild("DeckFace") :: Frame
@@ -1167,6 +1201,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 	else
 		diagPill.Visible = false
 	end
+
+	local trawlPct = math.clamp(tonumber(workspace:GetAttribute("STS_TrawlProgressPct")) or 0, 0, 100)
+	local trawlBoost = workspace:GetAttribute("STS_TrawlLuckBoost") == true
+	trawlFill.Size = UDim2.fromScale(trawlPct / 100, 1)
+	if trawlBoost then
+		trawlFill.BackgroundColor3 = Color3.fromRGB(0, 235, 255)
+		trawlStroke.Color = UITheme.Colors.GoldTrim
+		trawlLbl.Text = string.format("TRAWL +50%% LUCK! %d%%", trawlPct)
+	else
+		trawlFill.BackgroundColor3 = UITheme.Colors.GlossGreenBot
+		trawlStroke.Color = UITheme.Colors.OutlineBlack
+		trawlLbl.Text = string.format("TRAWL NET %d%%", trawlPct)
+	end
 end)
 
 -- 5. Dedicated 3-View Ship-Local Captain Camera (Camera + 1 priority: zero speed lag, avatar ghosting, free-look peek!)
@@ -1193,14 +1240,14 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local goalLocalLook: Vector3
 	local targetFov: number
 	if camViewMode == "TacticalChase" then
-		-- High Tactical Chase: balanced distance & gentle turn look-ahead (zero whip!)
+		-- High Tactical Chase: clear 200-stud forward sightline for hazards & Bow Cannon
 		goalLocalPos = Vector3.new(camSteer * 2.2, 55.0, 34.0)
-		goalLocalLook = Vector3.new(camSteer * 6.5, 14.0, -95.0)
+		goalLocalLook = Vector3.new(camSteer * 8.0, 12.0, -145.0)
 		targetFov = 68 + speedFrac * 6
 	elseif camViewMode == "BowCam" then
-		-- Clean Forward Bow-Cam: 5.4 studs ahead of wheelhouse roof (Z=-18.6)
+		-- Clean Forward Bow-Cam: ahead of wheelhouse roof (Z=-18.6) with clear 200-stud horizon sightline
 		goalLocalPos = Vector3.new(camSteer * 1.8, 39.0, -24.0)
-		goalLocalLook = Vector3.new(camSteer * 6.0, 14.0, -120.0)
+		goalLocalLook = Vector3.new(camSteer * 7.5, 12.0, -175.0)
 		targetFov = 66 + speedFrac * 7
 	else
 		-- Bridge Cockpit Over-Wheel
@@ -1229,8 +1276,14 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 		if math.abs(peekPitch) < 0.001 then peekPitch = 0 end
 	end
 
-	local worldPos = root.CFrame:PointToWorldSpace(curLocalPos)
-	local worldLook = root.CFrame:PointToWorldSpace(curLocalLook)
+	-- Stabilize TacticalChase & BowCam against 15-25 deg storm roll while keeping gentle sea heave
+	local camFrame = root.CFrame
+	if camViewMode ~= "BridgeCockpit" then
+		local horizCF = ShipFrame.GetShipHorizCF(root)
+		camFrame = horizCF:Lerp(root.CFrame, 0.22)
+	end
+	local worldPos = camFrame:PointToWorldSpace(curLocalPos)
+	local worldLook = camFrame:PointToWorldSpace(curLocalLook)
 	local baseCF = CFrame.lookAt(worldPos, worldLook)
 	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
 	CameraFOVController.SetLayer("Helm", 30, targetFov)

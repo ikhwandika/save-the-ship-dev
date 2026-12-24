@@ -100,8 +100,8 @@ local function defaultProfile(): PlayerProfile
 		EquippedHat = nil,
 		EquippedWeapon = "FlintlockPistol",
 		EquippedHorn = nil,
-		OwnedRods = { WoodRod = true },
-		EquippedRod = "WoodRod",
+		OwnedRods = { DriftwoodRod = true },
+		EquippedRod = "DriftwoodRod",
 		FishInventory = {},
 		FishBestiary = {},
 		OwnedShips = { SS_Mayday = true },
@@ -191,15 +191,17 @@ local function sanitizeProfile(raw: any): PlayerProfile
 	if type(raw.OwnedRods) == "table" then
 		for k, v in pairs(raw.OwnedRods) do
 			if type(k) == "string" and v == true then
-				d.OwnedRods[k] = true
+				local mapped = if k == "WoodRod" then "DriftwoodRod" else k
+				d.OwnedRods[mapped] = true
 			end
 		end
 	end
-	d.OwnedRods.WoodRod = true
-	if type(raw.EquippedRod) == "string" and d.OwnedRods[raw.EquippedRod] then
-		d.EquippedRod = raw.EquippedRod
+	d.OwnedRods.DriftwoodRod = true
+	local reqRod = if raw.EquippedRod == "WoodRod" then "DriftwoodRod" else raw.EquippedRod
+	if type(reqRod) == "string" and d.OwnedRods[reqRod] then
+		d.EquippedRod = reqRod
 	else
-		d.EquippedRod = "WoodRod"
+		d.EquippedRod = "DriftwoodRod"
 	end
 	if type(raw.FishInventory) == "table" then
 		local seenUid: { [string]: boolean } = {}

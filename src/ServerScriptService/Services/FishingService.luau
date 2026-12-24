@@ -747,6 +747,8 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 	tool.ToolTip = string.format("%.2f kg", targetRec.WeightKg)
 	tool:SetAttribute("FishUid", targetRec.Uid)
 	tool:SetAttribute("SpeciesId", fishDef.Id)
+	tool:SetAttribute("FishWeight", targetRec.WeightKg)
+	tool:SetAttribute("IsGiant", targetRec.IsGiant == true)
 	tool:SetAttribute("Rarity", fishDef.Rarity)
 	tool:AddTag("VantaFishHeld")
 
@@ -768,38 +770,6 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 	end
 	handle.Parent = tool
 	tool.Grip = CFrame.Angles(0, math.rad(90), 0)
-
-	local tag = Instance.new("BillboardGui")
-	tag.Name = "HeldTag"
-	tag.Size = UDim2.fromOffset(170, 44)
-	tag.StudsOffset = Vector3.new(0, math.max(1.8, handle.Size.Y * 0.7 + 1.1), 0)
-	tag.AlwaysOnTop = true
-	tag.MaxDistance = 60
-	tag.Adornee = handle
-	tag.Parent = handle
-
-	local nameLbl = Instance.new("TextLabel")
-	nameLbl.Name = "FishName"
-	nameLbl.BackgroundTransparency = 1
-	nameLbl.Size = UDim2.new(1, 0, 0.56, 0)
-	nameLbl.Font = Enum.Font.FredokaOne
-	nameLbl.TextScaled = true
-	nameLbl.TextColor3 = FishCatalog.RarityMeta[fishDef.Rarity].Color
-	nameLbl.TextStrokeTransparency = 0.2
-	nameLbl.Text = if targetRec.IsGiant then ("GIANT " .. fishDef.DisplayName) else fishDef.DisplayName
-	nameLbl.Parent = tag
-
-	local weightLbl = Instance.new("TextLabel")
-	weightLbl.Name = "Weight"
-	weightLbl.BackgroundTransparency = 1
-	weightLbl.Position = UDim2.fromScale(0, 0.56)
-	weightLbl.Size = UDim2.new(1, 0, 0.44, 0)
-	weightLbl.Font = Enum.Font.BuilderSansBold
-	weightLbl.TextScaled = true
-	weightLbl.TextColor3 = Color3.fromRGB(242, 246, 255)
-	weightLbl.TextStrokeTransparency = 0.25
-	weightLbl.Text = string.format("%.2f kg", targetRec.WeightKg)
-	weightLbl.Parent = tag
 
 	tool.Parent = char
 	st.HeldFishTool = tool

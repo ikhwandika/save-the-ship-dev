@@ -182,6 +182,9 @@ function PortPitstopService.EnsureBuilt()
 		if root and root:IsA("BasePart") then
 			root.Anchored = true
 			npc:PivotTo(CFrame.lookAt(Vector3.new(merchPos.X, 23.5, merchPos.Z), Vector3.new(merchPos.X - 20, 23.5, merchPos.Z)))
+			local bottomY = root.Position.Y - root.Size.Y * 0.5
+			local dy = 20.5 - bottomY
+			npc:PivotTo(npc:GetPivot() + Vector3.new(0, dy, 0))
 		end
 		CollectionService:AddTag(npc, "VantaSell")
 		if root then
@@ -236,6 +239,66 @@ function PortPitstopService.EnsureBuilt()
 			_eventRemote:FireClient(player, { Action = "OpenDecision", Sector = Workspace:GetAttribute("STS_CurrentSector") or 1 })
 		end
 	end)
+
+	-- 5. Decorate PortDeck corners with Vanta Palms & Growth (foliage non-colliding)
+	local portProps = fishingAssets and fishingAssets:FindFirstChild("PortProps")
+	if portProps then
+		local decor = Instance.new("Folder")
+		decor.Name = "PortDecor"
+		decor.Parent = folder
+		local palms = portProps:FindFirstChild("Palms")
+		local growth = portProps:FindFirstChild("Growth")
+		local palmPairs = {
+			{ "PalmATrunk", "PalmACrown" },
+			{ "PalmBTrunk", "PalmBCrown" },
+			{ "PalmCTrunk", "PalmCCrown" },
+		}
+		local growthList = if growth then growth:GetChildren() else {}
+		local corners = {
+			Vector3.new(dockBasePos.X + 16, 20.5, dockBasePos.Z - 30),
+			Vector3.new(dockBasePos.X - 16, 20.5, dockBasePos.Z - 30),
+			Vector3.new(dockBasePos.X + 16, 20.5, dockBasePos.Z + 30),
+			Vector3.new(dockBasePos.X - 16, 20.5, dockBasePos.Z + 30),
+		}
+		for i, cPos in ipairs(corners) do
+			if palms then
+				local pair = palmPairs[((i - 1) % #palmPairs) + 1]
+				local tSrc = palms:FindFirstChild(pair[1])
+				local cSrc = palms:FindFirstChild(pair[2])
+				if tSrc and tSrc:IsA("BasePart") then
+					local trunkBase = Vector3.new(tSrc.Position.X, tSrc.Position.Y - tSrc.Size.Y * 0.5, tSrc.Position.Z)
+					local delta = cPos - trunkBase
+					for _, srcPart in ipairs({ tSrc, cSrc }) do
+						if srcPart and srcPart:IsA("BasePart") then
+							local cl = srcPart:Clone()
+							cl.Anchored = true
+							cl.CanCollide = false
+							cl.Position = srcPart.Position + delta
+							cl.Parent = decor
+						end
+					end
+				end
+			end
+			local gSrc = if #growthList > 0 then growthList[((i - 1) % #growthList) + 1] else nil
+			if gSrc and (gSrc:IsA("Model") or gSrc:IsA("BasePart")) then
+				local gCl = gSrc:Clone()
+				for _, d in ipairs(gCl:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Anchored = true
+						d.CanCollide = false
+					end
+				end
+				if gCl:IsA("Model") then
+					gCl:PivotTo(CFrame.new(cPos + Vector3.new(2.5, 0, 2.5)))
+				elseif gCl:IsA("BasePart") then
+					gCl.Anchored = true
+					gCl.CanCollide = false
+					gCl.Position = cPos + Vector3.new(2.5, gCl.Size.Y * 0.5 - 0.15, 2.5)
+				end
+				gCl.Parent = decor
+			end
+		end
+	end
 end
 
 -- 3-Layer Zero-Rebuild Biome Swap for AdvanceSector (Sectors 1 -> 2 -> 3)

@@ -19,6 +19,7 @@ local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local FishBody = require(FishingShared:WaitForChild("FishBody"))
 local FishingSfx = require(FishingShared:WaitForChild("Sfx"))
+local HeldTag = require(FishingShared:WaitForChild("HeldTag"))
 local Merchant = require(FishingShared:WaitForChild("Merchant"))
 local SellToss = require(FishingShared:WaitForChild("SellToss"))
 local WaterFx = require(FishingShared:WaitForChild("WaterFx"))
@@ -42,6 +43,7 @@ end
 
 FishingSfx.start(fxFolder :: Instance)
 WaterFx.start(fxFolder :: Instance)
+HeldTag.start()
 Merchant.start()
 SellToss.start(fxFolder :: Instance)
 

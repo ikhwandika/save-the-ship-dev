@@ -64,6 +64,8 @@ local function equipHeldFish(player: Player, uid: string)
 	tool.ToolTip = string.format("%.2f kg", targetRec.WeightKg)
 	tool:SetAttribute("FishUid", targetRec.Uid)
 	tool:SetAttribute("SpeciesId", fishDef.Id)
+	tool:SetAttribute("FishWeight", targetRec.WeightKg)
+	tool:SetAttribute("IsGiant", targetRec.IsGiant == true)
 	tool:SetAttribute("Rarity", fishDef.Rarity)
 	tool:AddTag("VantaFishHeld")
 
@@ -85,38 +87,6 @@ local function equipHeldFish(player: Player, uid: string)
 	end
 	handle.Parent = tool
 	tool.Grip = CFrame.Angles(0, math.rad(90), 0)
-
-	local tag = Instance.new("BillboardGui")
-	tag.Name = "HeldTag"
-	tag.Size = UDim2.fromOffset(170, 44)
-	tag.StudsOffset = Vector3.new(0, math.max(1.8, handle.Size.Y * 0.7 + 1.1), 0)
-	tag.AlwaysOnTop = true
-	tag.MaxDistance = 60
-	tag.Adornee = handle
-	tag.Parent = handle
-
-	local nameLbl = Instance.new("TextLabel")
-	nameLbl.Name = "FishName"
-	nameLbl.BackgroundTransparency = 1
-	nameLbl.Size = UDim2.new(1, 0, 0.56, 0)
-	nameLbl.Font = Enum.Font.FredokaOne
-	nameLbl.TextScaled = true
-	nameLbl.TextColor3 = FishCatalog.RarityMeta[fishDef.Rarity].Color
-	nameLbl.TextStrokeTransparency = 0.2
-	nameLbl.Text = if targetRec.IsGiant then ("GIANT " .. fishDef.DisplayName) else fishDef.DisplayName
-	nameLbl.Parent = tag
-
-	local weightLbl = Instance.new("TextLabel")
-	weightLbl.Name = "Weight"
-	weightLbl.BackgroundTransparency = 1
-	weightLbl.Position = UDim2.fromScale(0, 0.56)
-	weightLbl.Size = UDim2.new(1, 0, 0.44, 0)
-	weightLbl.Font = Enum.Font.BuilderSansBold
-	weightLbl.TextScaled = true
-	weightLbl.TextColor3 = Color3.fromRGB(242, 246, 255)
-	weightLbl.TextStrokeTransparency = 0.25
-	weightLbl.Text = string.format("%.2f kg", targetRec.WeightKg)
-	weightLbl.Parent = tag
 
 	tool.Parent = char
 	_heldTools[player] = tool
@@ -185,6 +155,9 @@ local function buildStations()
 		if root and root:IsA("BasePart") then
 			root.Anchored = true
 			npc:PivotTo(CFrame.new(merchPos + Vector3.new(0, 3, 0)))
+			local bottomY = root.Position.Y - root.Size.Y * 0.5
+			local dy = merchPos.Y - bottomY
+			npc:PivotTo(npc:GetPivot() + Vector3.new(0, dy, 0))
 			CollectionService:AddTag(root, "VantaSell")
 			local pr = Instance.new("ProximityPrompt")
 			pr.Name = "LobbySellPrompt"
@@ -246,6 +219,62 @@ local function buildStations()
 	rodPr.Triggered:Connect(function(p)
 		if _shopEvent then _shopEvent:FireClient(p, { Action = "OpenRodShop" }) end
 	end)
+
+	-- Decorate Lobby dock with Vanta Palms & Growth (foliage non-colliding)
+	local portProps = fishingAssets and fishingAssets:FindFirstChild("PortProps")
+	if portProps then
+		local decor = Instance.new("Folder")
+		decor.Name = "LobbyPortProps"
+		decor.Parent = folder
+		local palms = portProps:FindFirstChild("Palms")
+		local growth = portProps:FindFirstChild("Growth")
+		local palmPairs = {
+			{ "PalmATrunk", "PalmACrown" },
+			{ "PalmBTrunk", "PalmBCrown" },
+			{ "PalmCTrunk", "PalmCCrown" },
+		}
+		local growthList = if growth then growth:GetChildren() else {}
+		local offsets = { Vector3.new(-22, 0, -14), Vector3.new(22, 0, -14), Vector3.new(-20, 0, 4), Vector3.new(20, 0, 4) }
+		for i, off in ipairs(offsets) do
+			local targetPos = base + off
+			if palms then
+				local pair = palmPairs[((i - 1) % #palmPairs) + 1]
+				local tSrc = palms:FindFirstChild(pair[1])
+				local cSrc = palms:FindFirstChild(pair[2])
+				if tSrc and tSrc:IsA("BasePart") then
+					local trunkBase = Vector3.new(tSrc.Position.X, tSrc.Position.Y - tSrc.Size.Y * 0.5, tSrc.Position.Z)
+					local delta = targetPos - trunkBase
+					for _, srcPart in ipairs({ tSrc, cSrc }) do
+						if srcPart and srcPart:IsA("BasePart") then
+							local cl = srcPart:Clone()
+							cl.Anchored = true
+							cl.CanCollide = false
+							cl.Position = srcPart.Position + delta
+							cl.Parent = decor
+						end
+					end
+				end
+			end
+			local gSrc = if #growthList > 0 then growthList[((i - 1) % #growthList) + 1] else nil
+			if gSrc and (gSrc:IsA("Model") or gSrc:IsA("BasePart")) then
+				local gCl = gSrc:Clone()
+				for _, d in ipairs(gCl:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Anchored = true
+						d.CanCollide = false
+					end
+				end
+				if gCl:IsA("Model") then
+					gCl:PivotTo(CFrame.new(targetPos + Vector3.new(2, 0, 2)))
+				elseif gCl:IsA("BasePart") then
+					gCl.Anchored = true
+					gCl.CanCollide = false
+					gCl.Position = targetPos + Vector3.new(2, gCl.Size.Y * 0.5 - 0.15, 2)
+				end
+				gCl.Parent = decor
+			end
+		end
+	end
 end
 
 function LobbyFishingService.Init(remotesFolder: Folder)

@@ -1,6 +1,6 @@
 --!strict
--- FishCatalog (V2.1): 25 VantaFishing starter species normalized to 0.2 - 1,950 kg
--- with Round 2 sell-value calibration, Swim/Monster metadata, and Giant 2x-5x non-snap trophy rules.
+-- FishCatalog (V2.1 + Owner Override D2): 25 VantaFishing starter species with 100% original Vanta Weight & Length
+-- (0.2 - 90,000 kg), normalized V2.1 BaseValue sell curve, Swim/Monster metadata, and Giant 2x-5x non-snap trophy rules.
 
 export type FishRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Secret"
 export type SwimStyle = "fish" | "stiff" | "shark" | "flat" | "ray" | "eel" | "serpent" | "puff"
@@ -96,7 +96,7 @@ FishCatalog.Species = {
 	},
 	{
 		Id = "Mackerel", DisplayName = "Mackerel", ModelName = "Mackerel", Rarity = "Common", Chance = 10,
-		WeightMinKg = 0.6, WeightMaxKg = 2.4, BaseValue = 31, Speed = 0.9, Length = 2.0, Back = 0.29,
+		WeightMinKg = 0.6, WeightMaxKg = 2.2, BaseValue = 31, Speed = 0.9, Length = 2.0, Back = 0.29,
 		Swim = "fish", Color = Color3.fromRGB(70, 150, 180), ActPools = { 1, 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
@@ -108,7 +108,7 @@ FishCatalog.Species = {
 	-- Uncommon (45 - 85 Coins)
 	{
 		Id = "Clownfish", DisplayName = "Clownfish", ModelName = "Clownfish", Rarity = "Uncommon", Chance = 7,
-		WeightMinKg = 0.2, WeightMaxKg = 0.8, BaseValue = 45, Speed = 1.0, Length = 1.2, Back = 0.28,
+		WeightMinKg = 0.2, WeightMaxKg = 0.6, BaseValue = 45, Speed = 1.0, Length = 1.2, Back = 0.28,
 		Swim = "fish", Color = Color3.fromRGB(250, 130, 50), ActPools = { 1, 2 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
@@ -123,7 +123,7 @@ FishCatalog.Species = {
 	},
 	{
 		Id = "Pufferfish", DisplayName = "Pufferfish", ModelName = "Pufferfish", Rarity = "Uncommon", Chance = 5,
-		WeightMinKg = 0.8, WeightMaxKg = 3.2, BaseValue = 72, Speed = 1.05, Length = 1.7, Back = 0.19,
+		WeightMinKg = 0.8, WeightMaxKg = 3.0, BaseValue = 72, Speed = 1.05, Length = 1.7, Back = 0.19,
 		Swim = "puff", Color = Color3.fromRGB(236, 220, 150), ActPools = { 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
@@ -135,7 +135,7 @@ FishCatalog.Species = {
 	-- Rare (120 - 200 Coins)
 	{
 		Id = "Angelfish", DisplayName = "Angelfish", ModelName = "Angelfish", Rarity = "Rare", Chance = 3.0,
-		WeightMinKg = 0.4, WeightMaxKg = 1.6, BaseValue = 120, Speed = 1.1, Length = 1.5, Back = 0.33,
+		WeightMinKg = 0.4, WeightMaxKg = 1.4, BaseValue = 120, Speed = 1.1, Length = 1.5, Back = 0.33,
 		Swim = "fish", Color = Color3.fromRGB(236, 238, 240), ActPools = { 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
@@ -177,14 +177,14 @@ FishCatalog.Species = {
 	},
 	{
 		Id = "Swordfish", DisplayName = "Swordfish", ModelName = "Swordfish", Rarity = "Epic", Chance = 1.0,
-		WeightMinKg = 12.0, WeightMaxKg = 42.0, BaseValue = 450, Speed = 1.35, Length = 6.0, Back = 0.49,
+		WeightMinKg = 12.0, WeightMaxKg = 40.0, BaseValue = 450, Speed = 1.35, Length = 6.0, Back = 0.49,
 		Swim = "stiff", Color = Color3.fromRGB(70, 110, 170), ActPools = { 3, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 
 	-- Legendary (650 - 1,100 Coins)
 	{
 		Id = "VoidCarp", DisplayName = "Void Carp", ModelName = "Void Carp", Rarity = "Legendary", Chance = 0.75,
-		WeightMinKg = 6.0, WeightMaxKg = 22.0, BaseValue = 650, Speed = 1.55, Length = 3.2, Back = 0.31,
+		WeightMinKg = 6.0, WeightMaxKg = 18.0, BaseValue = 650, Speed = 1.55, Length = 3.2, Back = 0.31,
 		Swim = "fish", Color = Color3.fromRGB(124, 92, 255), ActPools = { 3, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
@@ -198,17 +198,17 @@ FishCatalog.Species = {
 		Swim = "ray", Color = Color3.fromRGB(70, 90, 150), ActPools = { 3, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 
-	-- Mythic (1,600 - 2,800 Coins; normalized <= 1,950 kg for Tier 10 LeviathanBaneRod)
+	-- Mythic (1,600 - 2,800 Coins; original Vanta Weight 300 - 900 kg)
 	{
 		Id = "GreatWhite", DisplayName = "Great White", ModelName = "Great White", Rarity = "Mythic", Chance = 0.3,
-		WeightMinKg = 280.0, WeightMaxKg = 850.0, BaseValue = 1650, Speed = 1.7, Length = 10.0, Back = 0.42,
+		WeightMinKg = 300.0, WeightMaxKg = 900.0, BaseValue = 1650, Speed = 1.7, Length = 10.0, Back = 0.42,
 		Swim = "shark", Color = Color3.fromRGB(90, 106, 124), ActPools = { 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 
-	-- Secret (3,500 - 6,500 Coins; Bestiary displays "???" until caught)
+	-- Secret (3,500 - 6,500 Coins; original Vanta Weight 40,000 - 90,000 kg; Bestiary displays "???" until caught)
 	{
 		Id = "Leviathan", DisplayName = "Leviathan", ModelName = "Leviathan", Rarity = "Secret", Chance = 0.12,
-		WeightMinKg = 900.0, WeightMaxKg = 1950.0, BaseValue = 4200, Speed = 1.7, Length = 14.0, Back = 0.45,
+		WeightMinKg = 40000.0, WeightMaxKg = 90000.0, BaseValue = 4200, Speed = 1.7, Length = 14.0, Back = 0.45,
 		Swim = "serpent", Color = Color3.fromRGB(28, 62, 136), ActPools = { 4 }, MinSector = 1,
 		Monster = true, NoseOffset = 0.19, MouthOffset = Vector3.new(0, -0.012, -0.15), GiantTrophyNonSnap = true,
 	},

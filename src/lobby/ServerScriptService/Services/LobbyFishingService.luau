@@ -356,6 +356,8 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 			return DataStoreProfileService.BuyRod(player, arg1)
 		elseif action == "EquipRod" then
 			return DataStoreProfileService.EquipRod(player, arg1)
+		elseif action == "ToggleFavorite" then
+			return DataStoreProfileService.ToggleFavorite(player, arg1)
 		end
 		return { Ok = false, Reason = "UNKNOWN_ACTION" }
 	end

@@ -727,6 +727,15 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 		end
 	end
 	if not targetRec then
+		local prof = DataStoreProfileService.GetProfile(player)
+		for _, rec in ipairs(prof.FishInventory) do
+			if rec.Uid == uid then
+				targetRec = rec
+				break
+			end
+		end
+	end
+	if not targetRec then
 		return
 	end
 	local fishDef = FishCatalog.Get(targetRec.SpeciesId)
@@ -1088,8 +1097,14 @@ function FishingService.Init(remotesFolder: Folder)
 
 		if action == "SellFish" then
 			local res = DataStoreProfileService.SellFish(player, arg1)
-			if res.Ok and res.SoldFish and #res.SoldFish > 0 and _fxRemote then
-				_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+			if res.Ok then
+				local stHeld = _states[player]
+				if stHeld and stHeld.HeldFishUid == arg1 then
+					FishingService.UnequipHeldFish(player)
+				end
+				if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
+					_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+				end
 			end
 			return res
 		elseif action == "SellAllFish" then
@@ -1098,10 +1113,45 @@ function FishingService.Init(remotesFolder: Folder)
 			end
 			econHeavyAt[player] = now
 			local res = DataStoreProfileService.SellAllFish(player)
-			if res.Ok and res.SoldFish and #res.SoldFish > 0 and _fxRemote then
-				_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+			if res.Ok then
+				local stHeld = _states[player]
+				if stHeld and stHeld.HeldFishUid then
+					local stillExists = false
+					for _, rec in ipairs(stHeld.VoyageBag) do
+						if rec.Uid == stHeld.HeldFishUid then
+							stillExists = true
+							break
+						end
+					end
+					if not stillExists then
+						local prof = DataStoreProfileService.GetProfile(player)
+						for _, rec in ipairs(prof.FishInventory) do
+							if rec.Uid == stHeld.HeldFishUid then
+								stillExists = true
+								break
+							end
+						end
+					end
+					if not stillExists then
+						FishingService.UnequipHeldFish(player)
+					end
+				end
+				if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
+					_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
+				end
 			end
 			return res
+		elseif action == "ToggleFavorite" then
+			local stFav = ensureState(player)
+			for _, rec in ipairs(stFav.VoyageBag) do
+				if rec.Uid == arg1 then
+					local nextLocked = not (rec.Locked == true)
+					rec.Locked = if nextLocked then true else nil
+					syncBagAttributesAndClient(player, stFav)
+					return { Ok = true, Locked = nextLocked, Uid = arg1 }
+				end
+			end
+			return DataStoreProfileService.ToggleFavorite(player, arg1)
 		elseif action == "BuyRod" then
 			if (now - (econHeavyAt[player] or 0)) < 0.15 then
 				return { Ok = false, Reason = "RATE_LIMITED" }

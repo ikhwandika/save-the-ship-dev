@@ -214,6 +214,9 @@ FishingConfig.Catch = {
 	Sign = true,
 	SignTime = 2.8,
 	SignMotion = true,
+	Card = true,
+	Pop = true,
+	PopToBag = true,
 	ChatFrom = "Epic",
 	ServerWideFrom = "Secret",
 }
@@ -272,10 +275,29 @@ FishingConfig.Monster = {
 }
 
 FishingConfig.Bag = {
+	Size = 300,
 	StandardCap = 15,
 	VIPCap = 25,
 	SternTrawlIntervalStuds = 700,
 	HeldTag = true,
+}
+
+FishingConfig.Pad = {
+	Bag = Enum.KeyCode.DPadLeft,
+	Rods = Enum.KeyCode.DPadRight,
+	Settings = Enum.KeyCode.DPadDown,
+}
+
+FishingConfig.Auto = {
+	Enabled = false,
+}
+
+FishingConfig.Admin = {
+	Enabled = false,
+}
+
+FishingConfig.Coins = {
+	Name = "Coins",
 }
 
 FishingConfig.Hotspots = {

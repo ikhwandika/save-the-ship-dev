@@ -29,6 +29,7 @@ export type CaughtFishRecord = {
 	Mutation: string?,
 	ValueCoins: number,
 	EventTag: string?,
+	Locked: boolean?,
 }
 
 export type BestiaryEntry = {
@@ -146,6 +147,7 @@ local function cloneFishRecord(raw: any): CaughtFishRecord?
 		Mutation = if type(raw.Mutation) == "string" and raw.Mutation ~= "" then raw.Mutation else nil,
 		ValueCoins = value,
 		EventTag = if type(raw.EventTag) == "string" and raw.EventTag ~= "" then raw.EventTag else nil,
+		Locked = if raw.Locked == true then true else nil,
 	}
 end
 
@@ -799,6 +801,23 @@ function DataStoreProfileService.SellAllFish(player: Player): { Ok: boolean, Sol
 	syncAttributes(player, prof)
 	saveProfile(player.UserId, false)
 	return { Ok = true, SoldCount = soldCount, CoinsEarned = coinsEarned, NewCoins = prof.Coins, SoldFish = soldFish }
+end
+
+function DataStoreProfileService.ToggleFavorite(player: Player, uid: string): { Ok: boolean, Locked: boolean?, Uid: string?, Reason: string? }
+	local prof = DataStoreProfileService.GetProfile(player)
+	if type(uid) ~= "string" or uid == "" then
+		return { Ok = false, Reason = "INVALID_UID" }
+	end
+	for _, rec in ipairs(prof.FishInventory) do
+		if rec.Uid == uid then
+			local nextLocked = not (rec.Locked == true)
+			rec.Locked = if nextLocked then true else nil
+			_dirty[player.UserId] = true
+			sendPrivateFishingSync(player, prof)
+			return { Ok = true, Locked = nextLocked, Uid = uid }
+		end
+	end
+	return { Ok = false, Reason = "NOT_FOUND" }
 end
 
 function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: boolean, EquippedRod: string?, NewCoins: number, Reason: string? }

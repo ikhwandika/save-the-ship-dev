@@ -37,6 +37,7 @@ local RodPose = require(FishingShared:WaitForChild("RodPose"))
 local Sfx = require(FishingShared:WaitForChild("Sfx"))
 local ShipFrame = require(FishingShared:WaitForChild("ShipFrame"))
 local Water = require(FishingShared:WaitForChild("Water"))
+local WaterFx = require(FishingShared:WaitForChild("WaterFx"))
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -54,6 +55,7 @@ if not fxFolder then
 end
 
 Sfx.start(fxFolder)
+WaterFx.start(fxFolder)
 CastCamera.start()
 
 -- Local minigame & visual state
@@ -73,7 +75,15 @@ local _line = Line.new(fxFolder, 4)
 local _fight = Fight.new()
 local _hook = Hooked.new()
 local _monster = Monster.new()
-local _pose = RodPose.new()
+local _pose: RodPose.State? = nil
+local _poseTool: Tool? = nil
+local _tipBone: Bone? = nil
+local _spoolBone: Bone? = nil
+local _crankBone: Bone? = nil
+local _linePts: { Bone } = {}
+local _spin = 0
+local _thrashAt = 0
+local _nibbleAt = 0
 local _flex: RodFlex.State? = nil
 local _flexHandle: BasePart? = nil
 local _flexBones: { Bone } = {}
@@ -99,23 +109,62 @@ local function stopDefaultToolNone(char: Model?)
 	end
 end
 
-local function findEquippedRodHandle(): BasePart?
+local function findEquippedRodTool(): (Tool?, BasePart?)
 	local char = localPlayer.Character
 	if not char then
-		return nil
+		return nil, nil
 	end
 	for _, ch in ipairs(char:GetChildren()) do
 		if ch:IsA("Tool") and string.sub(ch.Name, 1, 11) == "FishingRod_" then
 			local h = ch:FindFirstChild("Handle")
 			if h and h:IsA("BasePart") then
-				return h
+				return ch, h
 			end
 		end
 	end
-	return nil
+	return nil, nil
 end
 
-local function ensureFlexForHandle(handle: BasePart)
+local function clearRodRig()
+	if _pose then
+		RodPose.release(_pose)
+		_pose = nil
+	end
+	_poseTool = nil
+	_tipBone = nil
+	_spoolBone = nil
+	_crankBone = nil
+	table.clear(_linePts)
+end
+
+local function ensureFlexAndPoseForTool(tool: Tool, handle: BasePart)
+	if _poseTool ~= tool then
+		clearRodRig()
+		_poseTool = tool
+		local profRodId = tostring(tool:GetAttribute("RodId") or localPlayer:GetAttribute("STS_EquippedRod") or "WoodRod")
+		local rodDef = RodCatalog.Get(profRodId)
+		_pose = RodPose.new(tool, rodDef)
+
+		local tip = handle:FindFirstChild("TipRing", true)
+		local spool = handle:FindFirstChild("Spool", true)
+		local crank = handle:FindFirstChild("Crank", true)
+		_tipBone = if tip and tip:IsA("Bone") then tip else nil
+		_spoolBone = if spool and spool:IsA("Bone") then spool else nil
+		_crankBone = if crank and crank:IsA("Bone") then crank else nil
+
+		table.clear(_linePts)
+		for _, name in ipairs({ "LineOut", "Guide1", "Guide2", "Guide3", "Guide4", "Guide5", "Guide6", "Guide7", "Guide8" }) do
+			local b = handle:FindFirstChild(name, true)
+			if b and b:IsA("Bone") then
+				table.insert(_linePts, b)
+			end
+		end
+		if #_linePts ~= #_line.rodAtts then
+			Line.destroy(_line)
+			_line = Line.new(fxFolder, #_linePts)
+		end
+	end
+
 	if _flexHandle == handle and _flex then
 		return
 	end
@@ -505,8 +554,16 @@ local function endPress()
 		_landLocal = shipHorizCF:PointToObjectSpace(aimWorld)
 		_phase = "Wait"
 		CastCamera.cast(power >= FishingConfig.Cast.Ratings[1].Min)
-		RodPose.cast(_pose)
+		if _pose then
+			RodPose.cast(_pose)
+		end
 		Sfx.play("Cast", aimWorld)
+		task.delay(0.32, function()
+			if _phase == "Wait" then
+				local cf = ShipFrame.GetShipHorizCF(nil)
+				WaterFx.land(cf:PointToWorldSpace(_landLocal))
+			end
+		end)
 		Bobber.show(_bob, fxFolder)
 		Line.show(_line, true)
 		actionRemote:FireServer("Cast", power, aimWorld)
@@ -554,6 +611,7 @@ localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(function()
 	end
 	if not isRod then
 		teardownFishingVisuals()
+		clearRodRig()
 		actionRemote:FireServer("Cancel")
 	else
 		stopDefaultToolNone(localPlayer.Character)
@@ -596,10 +654,11 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		if typeof(payload.LandLocal) == "Vector3" then
 			_landLocal = payload.LandLocal
 		end
-		Bar.reset(_bar)
-		Sfx.play("Bite")
 		local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
 		local waterWorld = shipHorizCF:PointToWorldSpace(_landLocal)
+		Bar.reset(_bar)
+		Sfx.play("Bite")
+		WaterFx.bite(waterWorld)
 		local def = FishCatalog.Get(_activeSpeciesId)
 		local fury = FishingConfig.GetFury(if def then def.Rarity else "Common")
 		Fight.start(_fight, _activeFishSpeed, fury)
@@ -611,12 +670,20 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 	elseif action == "Caught" and payload.Player == localPlayer then
 		local speciesId = tostring(payload.SpeciesId or "Minnow")
 		local rarity = tostring(payload.Rarity or "Common")
+		local def = FishCatalog.Get(speciesId)
+		local isMonster = def ~= nil and def.Monster == true
 		Sfx.play(FishingConfig.GetCatchSfxSlot(rarity))
 		CastCamera.pulse("Heave")
 		local char = localPlayer.Character
 		local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
+		local waterWorld = shipHorizCF:PointToWorldSpace(_landLocal)
+		WaterFx.leap(waterWorld)
+		if _pose then
+			RodPose.heave(_pose, 0.35, if isMonster then 1.6 else 1.0)
+			RodPose.jolt(_pose, if isMonster then 1.4 else 1.0)
+		end
 		if char then
-			CatchShow.spawn(char, speciesId, shipHorizCF:PointToWorldSpace(_landLocal), fxFolder)
+			CatchShow.spawn(char, speciesId, waterWorld, fxFolder)
 		end
 		teardownFishingVisuals()
 	elseif action == "Cancel" and payload.Player == localPlayer then
@@ -665,9 +732,33 @@ RunService.RenderStepped:Connect(function(dt: number)
 		stopDefaultToolNone(localPlayer.Character)
 	end
 
-	local handle = if isRodSlot then findEquippedRodHandle() else nil
-	if handle then
-		ensureFlexForHandle(handle)
+	local equippedTool, handle = if isRodSlot then findEquippedRodTool() else nil, nil
+	if equippedTool and handle then
+		ensureFlexAndPoseForTool(equippedTool, handle)
+	elseif _pose then
+		clearRodRig()
+	end
+
+	-- Update full 2-hand R15 RodPose springs
+	local char = localPlayer.Character
+	if _pose and char and isRodSlot then
+		local fill = if _phase == "Charging" then Arc.meter(os.clock() - _chargeAt, FishingConfig.Cast.FillTime) else 0
+		if _phase == "Reel" and _holding then
+			_spin = (_spin + dt * 14) % (math.pi * 2)
+		end
+		if _spoolBone then
+			_spoolBone.Transform = CFrame.Angles(_spin, 0, 0)
+		end
+		if _crankBone then
+			_crankBone.Transform = CFrame.Angles(_spin, 0, 0)
+		end
+		RodPose.update(_pose, char, {
+			phase = if _phase == "Charging" then "Charge" else _phase,
+			fill = fill,
+			spin = _spin,
+			side = math.clamp(_fight.head / 1.5, -1, 1),
+			pull = if _phase == "Reel" then math.clamp(_fight.strain, 0, 1) else 0,
+		}, dt)
 	end
 
 	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
@@ -711,11 +802,26 @@ RunService.RenderStepped:Connect(function(dt: number)
 			Hooked.step(_hook, fightPos, fightPos, shipHorizCF, yawRate, dt, _bar.inside, _bar.fishVel)
 		end
 		if handle then
-			local tipPos = handle.Position + handle.CFrame.LookVector * 3.5
+			local tipPos = if _tipBone then _tipBone.TransformedWorldCFrame.Position else (handle.Position + handle.CFrame.LookVector * 3.5)
+			local rodWorldPts: { Vector3 } = {}
+			for i, b in ipairs(_linePts) do
+				rodWorldPts[i] = b.TransformedWorldCFrame.Position
+			end
+			if #rodWorldPts == 0 then
+				rodWorldPts = { handle.Position, tipPos }
+			end
 			local cam = Workspace.CurrentCamera
-			Line.step(_line, tipPos, Bobber.tie(_bob, fightPos), true, { handle.Position, tipPos }, if cam then cam.CFrame.Position else tipPos, dt)
+			Line.step(_line, tipPos, Bobber.tie(_bob, fightPos), true, rodWorldPts, if cam then cam.CFrame.Position else tipPos, dt)
 			if _flex then
 				RodFlex.step(_flex, handle, _flexBones, _flexWeights, (fightPos - tipPos).Unit * 0.6, dt)
+			end
+		end
+		local now = os.clock()
+		if now - _thrashAt >= 0.45 then
+			_thrashAt = now
+			WaterFx.thrash(fightPos)
+			if _pose and _holding then
+				RodPose.tug(_pose, -38)
 			end
 		end
 		if _bar.done then
@@ -735,14 +841,32 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if _phase == "Wait" and isRodSlot then
 			local waterPos = Bobber.resolveShipWaterPos(_bob, shipHorizCF, _landLocal, yawRate, dt)
 			Bobber.place(_bob, nil, waterPos, 0.4, dt)
+			if os.clock() - _nibbleAt >= 1.8 then
+				_nibbleAt = os.clock()
+				WaterFx.ripple(waterPos)
+			end
 			if handle then
-				local tipPos = handle.Position + handle.CFrame.LookVector * 3.5
+				local tipPos = if _tipBone then _tipBone.TransformedWorldCFrame.Position else (handle.Position + handle.CFrame.LookVector * 3.5)
+				local rodWorldPts: { Vector3 } = {}
+				for i, b in ipairs(_linePts) do
+					rodWorldPts[i] = b.TransformedWorldCFrame.Position
+				end
+				if #rodWorldPts == 0 then
+					rodWorldPts = { handle.Position, tipPos }
+				end
 				local cam = Workspace.CurrentCamera
-				Line.step(_line, tipPos, Bobber.tie(_bob, waterPos), false, { handle.Position, tipPos }, if cam then cam.CFrame.Position else tipPos, dt)
+				Line.step(_line, tipPos, Bobber.tie(_bob, waterPos), false, rodWorldPts, if cam then cam.CFrame.Position else tipPos, dt)
 				if _flex then
 					RodFlex.step(_flex, handle, _flexBones, _flexWeights, Vector3.zero, dt)
 				end
 			end
 		end
+	end
+end)
+
+RunService.PreSimulation:Connect(function()
+	local char = localPlayer.Character
+	if _pose and char and localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod" then
+		RodPose.lean(_pose, char)
 	end
 end)

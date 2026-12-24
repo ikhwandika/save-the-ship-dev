@@ -178,4 +178,11 @@ function Sfx.play(name: string, at: Vector3?, gain: number?)
 	end
 end
 
+function Sfx.hold(name: string, time: number)
+	local bank = _banks[name]
+	if bank then
+		bank.free = math.max(bank.free, os.clock() + time)
+	end
+end
+
 return Sfx

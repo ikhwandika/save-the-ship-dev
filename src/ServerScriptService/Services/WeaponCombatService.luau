@@ -10,11 +10,12 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
+local FishingService = require(script.Parent:WaitForChild("FishingService"))
 
 local WeaponCombatService = {}
 
 type PlayerWeaponState = {
-	Slot: "Tool" | "Weapon",
+	Slot: "Tool" | "Weapon" | "Rod" | "Empty",
 	WeaponId: string,
 	Ammo: number,
 	Reloading: boolean,
@@ -110,12 +111,19 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 	_fxRemote = getRemote("VS06_WeaponFX")
 
 	slotRemote.OnServerEvent:Connect(function(player: Player, slot: any)
-		if slot ~= "Tool" and slot ~= "Weapon" and slot ~= "Empty" then
+		if slot ~= "Tool" and slot ~= "Weapon" and slot ~= "Rod" and slot ~= "Empty" then
 			return
 		end
 		local st = ensureState(player)
+		local prevSlot = st.Slot
 		st.Slot = slot
 		player:SetAttribute("VS06_ActiveSlot", slot)
+		if prevSlot == "Rod" and slot ~= "Rod" then
+			FishingService.ForceCancel(player)
+			FishingService.UnequipRodTool(player)
+		elseif slot == "Rod" then
+			FishingService.EquipRodTool(player)
+		end
 	end)
 
 	reloadRemote.OnServerEvent:Connect(function(player: Player)

@@ -1,0 +1,850 @@
+--!strict
+-- FishingService (V2.2): Server-authoritative Moving-Ship Fishing, Cast/ReelDone Security,
+-- Unified ForceCancel, VoyageCatchBag (15/25 VIP), 1-Fish Lifeboat Rescue, Monotonic -Z Stern Trawl, & Glowing Hotspots.
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Workspace = game:GetService("Workspace")
+
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local FishingShared = Shared:WaitForChild("Fishing")
+
+local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local LiveOpsConfig = require(Shared:WaitForChild("LiveOpsConfig"))
+local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
+local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
+local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
+local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+
+local Bar = require(FishingShared:WaitForChild("Bar"))
+local FishingConfig = require(FishingShared:WaitForChild("FishingConfig"))
+local ShipFrame = require(FishingShared:WaitForChild("ShipFrame"))
+
+local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
+
+local FishingService = {}
+
+type ActiveCast = {
+	Token: number,
+	Phase: "Cast" | "Wait" | "Bite" | "Reel",
+	Power: number,
+	LandLocal: Vector3,
+	InHotspot: boolean,
+	HotspotLuck: number,
+	RodId: string,
+	ReelSpeed: number,
+	SpeciesId: string?,
+	WeightKg: number?,
+	IsGiant: boolean?,
+	Mutation: string?,
+	ValueCoins: number?,
+	ReelStartedAt: number,
+	BiteWaitSec: number,
+}
+
+type PlayerFishingState = {
+	SessionToken: number,
+	Active: ActiveCast?,
+	VoyageBag: { DataStoreProfileService.CaughtFishRecord },
+	RescuedFish: DataStoreProfileService.CaughtFishRecord?,
+	LastCatchAt: number,
+	LastCastAt: number,
+	EquippedTool: Tool?,
+}
+
+type HotspotData = {
+	Id: string,
+	LocalPos: Vector3,
+	WorldPos: Vector3,
+	Radius: number,
+	LuckMult: number,
+	Lane: "SAFE" | "RISKY",
+}
+
+local _states: { [Player]: PlayerFishingState } = {}
+local _hotspots: { HotspotData } = {}
+local _hotspotFolder: Folder? = nil
+local _actionRemote: RemoteEvent? = nil
+local _fxRemote: RemoteEvent? = nil
+local _bagSyncRemote: RemoteEvent? = nil
+local _currentSector = 1
+local _bestTrawlProgressZ = 0
+local _nextTrawlThresholdZ = FishingConfig.Bag.SternTrawlIntervalStuds
+local _rng = Random.new()
+
+local function getBagCap(player: Player): number
+	if player:GetAttribute("GP_VIPCaptain") == true then
+		return FishingConfig.Bag.VIPCap
+	end
+	return FishingConfig.Bag.StandardCap
+end
+
+local function syncBagAttributesAndClient(player: Player, st: PlayerFishingState)
+	if not player.Parent then
+		return
+	end
+	local cap = getBagCap(player)
+	player:SetAttribute("STS_VoyageFishCount", #st.VoyageBag)
+	player:SetAttribute("STS_VoyageFishCap", cap)
+	if _bagSyncRemote then
+		_bagSyncRemote:FireClient(player, {
+			Bag = st.VoyageBag,
+			Cap = cap,
+			RescuedUid = if st.RescuedFish then st.RescuedFish.Uid else nil,
+		})
+	end
+end
+
+local function ensureState(player: Player): PlayerFishingState
+	local st = _states[player]
+	if not st then
+		st = {
+			SessionToken = 0,
+			Active = nil,
+			VoyageBag = {},
+			RescuedFish = nil,
+			LastCatchAt = 0,
+			LastCastAt = 0,
+			EquippedTool = nil,
+		}
+		_states[player] = st
+		syncBagAttributesAndClient(player, st)
+	end
+	return st
+end
+
+local function getRodAssetsFolder(): Folder?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local fishing = assets and assets:FindFirstChild("Fishing")
+	local rods = fishing and fishing:FindFirstChild("Rods")
+	return if rods and rods:IsA("Folder") then rods else nil
+end
+
+local function clearToolFromPlayer(player: Player, st: PlayerFishingState)
+	if st.EquippedTool then
+		st.EquippedTool:Destroy()
+		st.EquippedTool = nil
+	end
+	local char = player.Character
+	if char then
+		for _, ch in ipairs(char:GetChildren()) do
+			if ch:IsA("Tool") and string.sub(ch.Name, 1, 11) == "FishingRod_" then
+				ch:Destroy()
+			end
+		end
+	end
+	local bp = player:FindFirstChildOfClass("Backpack")
+	if bp then
+		for _, ch in ipairs(bp:GetChildren()) do
+			if ch:IsA("Tool") and string.sub(ch.Name, 1, 11) == "FishingRod_" then
+				ch:Destroy()
+			end
+		end
+	end
+end
+
+function FishingService.EquipRodTool(player: Player)
+	if not player.Parent then
+		return
+	end
+	if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
+		return
+	end
+	local char = player.Character
+	if not char then
+		return
+	end
+	local st = ensureState(player)
+	clearToolFromPlayer(player, st)
+
+	local prof = DataStoreProfileService.GetProfile(player)
+	local rodDef = RodCatalog.Get(prof.EquippedRod)
+	local rodsFolder = getRodAssetsFolder()
+	local modelName = rodDef.Model or "VantaRod"
+	local tpl = if rodsFolder then (rodsFolder:FindFirstChild(modelName) or rodsFolder:FindFirstChild("VantaRod")) else nil
+
+	local tool = Instance.new("Tool")
+	tool.Name = "FishingRod_" .. rodDef.Id
+	tool.RequiresHandle = true
+	tool.CanBeDropped = false
+	tool:SetAttribute("RodId", rodDef.Id)
+	tool:SetAttribute("RodModel", modelName)
+	tool:SetAttribute("BobberName", rodDef.Bobber or "VantaFloat")
+	tool:SetAttribute("BobberSpin", rodDef.BobberSpin or 0)
+	tool:SetAttribute("Phase", "Idle")
+	tool:SetAttribute("Mode", "Bar")
+
+	local handle: BasePart? = nil
+	if tpl and tpl:IsA("Model") then
+		local clone = tpl:Clone()
+		local primary = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
+		if primary then
+			primary.Name = "Handle"
+			primary.Parent = tool
+			for _, d in ipairs(clone:GetChildren()) do
+				if d ~= primary then
+					d.Parent = primary
+				end
+			end
+			for _, bp in ipairs(tool:GetDescendants()) do
+				if bp:IsA("BasePart") then
+					bp.Anchored = false
+					bp.CanCollide = false
+					bp.CanQuery = false
+					bp.Massless = true
+				end
+			end
+			handle = primary
+		end
+		clone:Destroy()
+	end
+
+	if not handle then
+		local p = Instance.new("Part")
+		p.Name = "Handle"
+		p.Size = Vector3.new(0.25, 0.25, 4.5)
+		p.Color = rodDef.Color
+		p.Material = Enum.Material.SmoothPlastic
+		p.Anchored = false
+		p.CanCollide = false
+		p.CanQuery = false
+		p.Massless = true
+		p.Parent = tool
+	end
+
+	tool.Parent = char
+	st.EquippedTool = tool
+end
+
+function FishingService.UnequipRodTool(player: Player)
+	local st = _states[player]
+	if st then
+		clearToolFromPlayer(player, st)
+	end
+end
+
+function FishingService.ForceCancel(player: Player)
+	local st = _states[player]
+	if not st then
+		return
+	end
+	st.SessionToken += 1
+	local hadActive = st.Active ~= nil
+	st.Active = nil
+	if st.EquippedTool then
+		st.EquippedTool:SetAttribute("Phase", "Idle")
+	end
+	if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
+		clearToolFromPlayer(player, st)
+	end
+	if hadActive and _fxRemote then
+		_fxRemote:FireAllClients({
+			Action = "Cancel",
+			Player = player,
+		})
+	end
+end
+
+local function isPlayerBusyOrBlocked(player: Player): boolean
+	local char = player.Character
+	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+	if not (char and hum and hum.Health > 0) then
+		return true
+	end
+	if char:GetAttribute("VS01_Ragdolled") == true then
+		return true
+	end
+	if player:GetAttribute("VS02_IsHelmsman") == true then
+		return true
+	end
+	if player:GetAttribute("VS07_InLifeboat") == true then
+		return true
+	end
+	if tostring(player:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+		return true
+	end
+	if Workspace:GetAttribute("VS07_PONRActive") == true then
+		return true
+	end
+	return false
+end
+
+local function getActFromProgress(progressPct: number): number
+	if progressPct < 17 then
+		return 1
+	elseif progressPct < 42 then
+		return 2
+	elseif progressPct < 70 then
+		return 3
+	end
+	return 4
+end
+
+local function checkHotspot(worldPos: Vector3): (boolean, number)
+	for _, hs in ipairs(_hotspots) do
+		local dx = worldPos.X - hs.WorldPos.X
+		local dz = worldPos.Z - hs.WorldPos.Z
+		if (dx * dx + dz * dz) <= hs.Radius * hs.Radius then
+			return true, hs.LuckMult
+		end
+	end
+	return false, 1.0
+end
+
+local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLuck: number, hotspotLuck: number): FishCatalog.FishDef
+	local progressPct = tonumber(Workspace:GetAttribute("VS02_ProgressPct")) or 0
+	local actIdx = getActFromProgress(progressPct)
+	local pool = FishCatalog.GetByPool(actIdx, _currentSector)
+	if #pool == 0 then
+		pool = FishCatalog.GetAll()
+	end
+
+	local mods = LiveOpsConfig.GetActiveModifiers()
+	local totalLuck = rodDef.LuckMult * castLuck * hotspotLuck * mods.LuckMult
+	if player:GetAttribute("GP_TwoXLuck") == true then
+		totalLuck *= 2.0
+	end
+	if Workspace:GetAttribute("STS_ShipLuckStorm") == true then
+		totalLuck *= 1.5
+	end
+
+	local weights: { number } = {}
+	local totalWeight = 0
+	for i, fish in ipairs(pool) do
+		local order = FishCatalog.RarityOrder[fish.Rarity] or 1
+		local luckBoost = if order >= 3 then (1 + (totalLuck - 1) * (0.35 * (order - 2))) else 1.0
+		local w = math.max(0.01, fish.Chance * luckBoost)
+		weights[i] = w
+		totalWeight += w
+	end
+
+	local pick = _rng:NextNumber(0, totalWeight)
+	local acc = 0
+	for i, fish in ipairs(pool) do
+		acc += weights[i]
+		if pick <= acc then
+			return fish
+		end
+	end
+	return pool[#pool]
+end
+
+local function buildFishRecord(fish: FishCatalog.FishDef, sectorId: number, rodMaxWeightKg: number): DataStoreProfileService.CaughtFishRecord
+	local mods = LiveOpsConfig.GetActiveModifiers()
+	local mutationId: string? = nil
+	local isGiant = false
+
+	-- Giant 2x-5x trophy roll (never snaps if rodMaxWeightKg >= fish.WeightMaxKg)
+	if FishCatalog.CanRodHoldSpecies(rodMaxWeightKg, fish) and _rng:NextNumber() < 0.04 then
+		mutationId = "Giant"
+		isGiant = true
+	elseif _rng:NextNumber() < (0.08 + mods.MutationBonus) then
+		local mutChoices = { "Glowing", "Stormborn", "Abyssal" }
+		mutationId = mutChoices[_rng:NextInteger(1, #mutChoices)]
+	end
+
+	local baseWeight = _rng:NextNumber(fish.WeightMinKg, fish.WeightMaxKg)
+	local mutDef = if mutationId then FishCatalog.Mutations[mutationId] else nil
+	local mult = if mutDef then _rng:NextNumber(mutDef.WeightMultRange[1], mutDef.WeightMultRange[2]) else 1.0
+	local weightKg = math.floor(baseWeight * mult * 100 + 0.5) / 100
+
+	local sectorDef = SectorConfig.Get(sectorId)
+	local valueCoins = FishCatalog.ComputeValue(fish, weightKg, mutationId, sectorDef.CoinMult)
+
+	return {
+		Uid = HttpService:GenerateGUID(false),
+		SpeciesId = fish.Id,
+		WeightKg = weightKg,
+		IsGiant = isGiant,
+		Mutation = mutationId,
+		ValueCoins = valueCoins,
+		EventTag = mods.ActiveEventId,
+	}
+end
+
+local function addToVoyageBag(player: Player, st: PlayerFishingState, record: DataStoreProfileService.CaughtFishRecord): boolean
+	local cap = getBagCap(player)
+	if #st.VoyageBag >= cap then
+		return false
+	end
+	table.insert(st.VoyageBag, record)
+	RoundAwardTracker.RecordFishCatch(player, record.ValueCoins)
+	syncBagAttributesAndClient(player, st)
+	return true
+end
+
+local function handleCast(player: Player, power: any, landWorld: any)
+	if not (ShipFrame.IsFiniteNum(power) and ShipFrame.IsFiniteVec3(landWorld)) then
+		return
+	end
+	if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" or isPlayerBusyOrBlocked(player) then
+		return
+	end
+	local st = ensureState(player)
+	if st.Active ~= nil then
+		return
+	end
+	local now = os.clock()
+	if now - st.LastCastAt < FishingConfig.Cast.Cooldown then
+		return
+	end
+	if #st.VoyageBag >= getBagCap(player) then
+		if _fxRemote then
+			_fxRemote:FireClient(player, { Action = "BagFull", Cap = getBagCap(player) })
+		end
+		return
+	end
+
+	local shipRoot = ShipFrame.GetShipRoot()
+	local char = player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not (shipRoot and hrp) then
+		return
+	end
+
+	local shipHorizCF = ShipFrame.GetShipHorizCF(shipRoot)
+	local charLocal = shipHorizCF:PointToObjectSpace(hrp.Position)
+	if not ShipFrame.IsOnUpperDeck(charLocal) then
+		-- Reject Lower Deck cast
+		return
+	end
+
+	local landLocalRaw = shipHorizCF:PointToObjectSpace(landWorld)
+	local landLocal = Vector3.new(landLocalRaw.X, 0, landLocalRaw.Z)
+	if ShipFrame.IsInsideHull2D(landLocal, 4.0) then
+		return
+	end
+
+	local charFlat = Vector3.new(charLocal.X, 0, charLocal.Z)
+	local castDist = (landLocal - charFlat).Magnitude
+	if castDist > FishingConfig.Cast.MaxDistance + 14 or castDist < 4 then
+		return
+	end
+
+	local clampedPower = math.clamp(power, 0, 1)
+	local castLuck = 1.0
+	for _, rt in ipairs(FishingConfig.Cast.Ratings) do
+		if clampedPower >= rt.Min then
+			castLuck = rt.Luck
+			break
+		end
+	end
+
+	local prof = DataStoreProfileService.GetProfile(player)
+	local rodDef = RodCatalog.Get(prof.EquippedRod)
+	local worldLand = shipHorizCF:PointToWorldSpace(landLocal)
+	local inHotspot, hotspotLuck = checkHotspot(worldLand)
+
+	st.LastCastAt = now
+	st.SessionToken += 1
+	local myToken = st.SessionToken
+
+	local waitMin = FishingConfig.Bite.WaitMin * (1 - rodDef.LureSpeed)
+	local waitMax = FishingConfig.Bite.WaitMax * (1 - rodDef.LureSpeed)
+	local biteWait = _rng:NextNumber(math.max(1.0, waitMin), math.max(1.5, waitMax))
+
+	st.Active = {
+		Token = myToken,
+		Phase = "Cast",
+		Power = clampedPower,
+		LandLocal = landLocal,
+		InHotspot = inHotspot,
+		HotspotLuck = hotspotLuck,
+		RodId = rodDef.Id,
+		ReelSpeed = rodDef.ReelSpeed,
+		ReelStartedAt = 0,
+		BiteWaitSec = biteWait,
+	}
+
+	if st.EquippedTool then
+		st.EquippedTool:SetAttribute("Phase", "Wait")
+		st.EquippedTool:SetAttribute("LandLocal", landLocal)
+	end
+
+	if _fxRemote then
+		_fxRemote:FireAllClients({
+			Action = "Cast",
+			Player = player,
+			Power = clampedPower,
+			LandLocal = landLocal,
+			InHotspot = inHotspot,
+		})
+	end
+
+	task.delay(0.45 + biteWait, function()
+		if not player.Parent or st.SessionToken ~= myToken or not st.Active then
+			return
+		end
+		if isPlayerBusyOrBlocked(player) or player:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
+			FishingService.ForceCancel(player)
+			return
+		end
+		local fishDef = rollFishSpecies(player, rodDef, castLuck, hotspotLuck)
+		local active = st.Active :: ActiveCast
+		active.Phase = "Reel"
+		active.SpeciesId = fishDef.Id
+		active.ReelStartedAt = os.clock()
+
+		if st.EquippedTool then
+			st.EquippedTool:SetAttribute("Phase", "Reel")
+			st.EquippedTool:SetAttribute("Fish", fishDef.Id)
+			st.EquippedTool:SetAttribute("FishSpeed", fishDef.Speed)
+			st.EquippedTool:SetAttribute("FishRarity", fishDef.Rarity)
+			st.EquippedTool:SetAttribute("ReelSpeed", rodDef.ReelSpeed)
+		end
+
+		if _fxRemote then
+			_fxRemote:FireAllClients({
+				Action = "Bite",
+				Player = player,
+				SpeciesId = fishDef.Id,
+				Rarity = fishDef.Rarity,
+				FishSpeed = fishDef.Speed,
+				ReelSpeed = rodDef.ReelSpeed,
+				LandLocal = active.LandLocal,
+			})
+		end
+	end)
+end
+
+local function handleReelDone(player: Player, telemetry: any)
+	local st = _states[player]
+	if not st or not st.Active or st.Active.Phase ~= "Reel" then
+		return
+	end
+	local active = st.Active
+	local fishDef = FishCatalog.Get(active.SpeciesId)
+	if not fishDef then
+		FishingService.ForceCancel(player)
+		return
+	end
+
+	local now = os.clock()
+	local elapsed = now - active.ReelStartedAt
+	local minServerSec = Bar.minServerReelSec(active.ReelSpeed, fishDef.Speed)
+	if elapsed < minServerSec then
+		warn(string.format("[FishingService] Rejected fast ReelDone (%s): elapsed=%.2fs < min=%.2fs", player.Name, elapsed, minServerSec))
+		FishingService.ForceCancel(player)
+		return
+	end
+
+	-- Validate telemetry { holds, holdSec }
+	if type(telemetry) ~= "table" or not ShipFrame.IsFiniteNum(telemetry.holds) or not ShipFrame.IsFiniteNum(telemetry.holdSec) then
+		FishingService.ForceCancel(player)
+		return
+	end
+	local holds = telemetry.holds :: number
+	local holdSec = telemetry.holdSec :: number
+	if holds < 1 or holdSec < 0.15 or holdSec > elapsed + 0.6 or holds > math.ceil(elapsed * 25) + 5 then
+		warn(string.format("[FishingService] Rejected invalid telemetry (%s): holds=%s holdSec=%s elapsed=%.2f", player.Name, tostring(holds), tostring(holdSec), elapsed))
+		FishingService.ForceCancel(player)
+		return
+	end
+
+	-- Catch cooldown >= 1.5s + Bite.WaitMin
+	if (now - st.LastCatchAt) < (1.5 + FishingConfig.Bite.WaitMin) and st.LastCatchAt > 0 then
+		FishingService.ForceCancel(player)
+		return
+	end
+
+	local prof = DataStoreProfileService.GetProfile(player)
+	local rodDef = RodCatalog.Get(prof.EquippedRod)
+	local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
+
+	st.LastCatchAt = now
+	st.Active = nil
+	if st.EquippedTool then
+		st.EquippedTool:SetAttribute("Phase", "Idle")
+	end
+
+	local added = addToVoyageBag(player, st, record)
+	if _fxRemote then
+		_fxRemote:FireAllClients({
+			Action = "Caught",
+			Player = player,
+			Record = record,
+			SpeciesId = fishDef.Id,
+			Rarity = fishDef.Rarity,
+			LandLocal = active.LandLocal,
+			AddedToBag = added,
+		})
+		if FishingConfig.ShouldAnnounceServerWide(fishDef.Rarity) then
+			_fxRemote:FireAllClients({
+				Action = "SecretAnnounce",
+				PlayerName = player.DisplayName,
+				SpeciesName = fishDef.DisplayName,
+				WeightKg = record.WeightKg,
+				Rarity = fishDef.Rarity,
+			})
+		end
+	end
+end
+
+function FishingService.RescueTopFishForLifeboat(player: Player): DataStoreProfileService.CaughtFishRecord?
+	local st = _states[player]
+	if not st or #st.VoyageBag == 0 then
+		return nil
+	end
+	local bestIdx = 1
+	local bestVal = -1
+	for i, rec in ipairs(st.VoyageBag) do
+		if rec.ValueCoins > bestVal then
+			bestVal = rec.ValueCoins
+			bestIdx = i
+		end
+	end
+	local top = st.VoyageBag[bestIdx]
+	st.RescuedFish = top
+	syncBagAttributesAndClient(player, st)
+	return top
+end
+
+function FishingService.GetVoyageFishForSettlement(player: Player, outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LOST"): { DataStoreProfileService.CaughtFishRecord }
+	local st = _states[player]
+	if not st then
+		return {}
+	end
+	if outcome == "HARBOR_ARRIVAL" then
+		return table.clone(st.VoyageBag)
+	elseif outcome == "PARTIAL_SAVE" then
+		if st.RescuedFish then
+			return { st.RescuedFish }
+		end
+		return {}
+	else
+		return {}
+	end
+end
+
+function FishingService.ClearVoyageBag(player: Player)
+	local st = _states[player]
+	if not st then
+		return
+	end
+	table.clear(st.VoyageBag)
+	st.RescuedFish = nil
+	syncBagAttributesAndClient(player, st)
+end
+
+-- Captain's Stern Trawl Net: monotonic -Z progress every 700 studs
+function FishingService.StepSternTrawl(shipHorizCF: CFrame)
+	local progressZ = -shipHorizCF.Position.Z
+	if progressZ <= _bestTrawlProgressZ then
+		return
+	end
+	_bestTrawlProgressZ = progressZ
+	if _bestTrawlProgressZ < _nextTrawlThresholdZ then
+		return
+	end
+	_nextTrawlThresholdZ += FishingConfig.Bag.SternTrawlIntervalStuds
+
+	local sectorDef = SectorConfig.Get(_currentSector)
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player:GetAttribute("VS07_InLifeboat") ~= true and not DataStoreProfileService.IsSessionReleased(player) then
+			local st = ensureState(player)
+			local prof = DataStoreProfileService.GetProfile(player)
+			local rodDef = RodCatalog.Get(prof.EquippedRod)
+			local fishDef = rollFishSpecies(player, rodDef, 1.0, 1.0)
+			local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
+			if addToVoyageBag(player, st, record) and _fxRemote then
+				_fxRemote:FireClient(player, {
+					Action = "TrawlCatch",
+					Record = record,
+					SectorName = sectorDef.Name,
+				})
+			end
+		end
+	end
+end
+
+local function clearHotspots()
+	table.clear(_hotspots)
+	if _hotspotFolder then
+		_hotspotFolder:ClearAllChildren()
+	end
+end
+
+local function isClearOfHazards(pos: Vector3, minDist: number): boolean
+	local ocRef = Workspace:FindFirstChild("OceanReference")
+	if not ocRef then
+		return true
+	end
+	local minDistSq = minDist * minDist
+	for _, folderName in ipairs({ "Reefs", "SeaMines" }) do
+		local sub = ocRef:FindFirstChild(folderName)
+		if sub then
+			for _, child in ipairs(sub:GetChildren()) do
+				local p: Vector3? = nil
+				if child:IsA("BasePart") then
+					p = child.Position
+				elseif child:IsA("Model") then
+					p = child:GetPivot().Position
+				end
+				if p then
+					local dx = pos.X - p.X
+					local dz = pos.Z - p.Z
+					if (dx * dx + dz * dz) < minDistSq then
+						return false
+					end
+				end
+			end
+		end
+	end
+	return true
+end
+
+function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
+	_currentSector = SectorConfig.Get(sectorNumber).Id
+	clearHotspots()
+
+	local folder = _hotspotFolder
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "FishingHotspots"
+		folder.Parent = Workspace
+		_hotspotFolder = folder
+	end
+
+	local cfg = FishingConfig.Hotspots
+	local safeTarget = _rng:NextInteger(cfg.SafeCount[1], cfg.SafeCount[2])
+	local riskyTarget = _rng:NextInteger(cfg.RiskyCount[1], cfg.RiskyCount[2])
+
+	local function trySpawn(lane: "SAFE" | "RISKY", idx: number)
+		for _ = 1, 14 do
+			local z = -_rng:NextNumber(800, RouteCourse.RouteLength - 700)
+			local x = if lane == "SAFE"
+				then _rng:NextNumber(-75, -28)
+				else _rng:NextNumber(28, 82)
+			local worldPos = Vector3.new(x, ShipConfig.OceanY, z)
+			if isClearOfHazards(worldPos, cfg.MinHazardClearanceStuds) then
+				local id = string.format("Hotspot_%s_%d", lane, idx)
+				local ring = Instance.new("Part")
+				ring.Name = id
+				ring.Shape = Enum.PartType.Cylinder
+				ring.Size = Vector3.new(0.4, cfg.Radius * 2, cfg.Radius * 2)
+				ring.CFrame = CFrame.new(worldPos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90))
+				ring.Anchored = true
+				ring.CanCollide = false
+				ring.CanQuery = false
+				ring.CanTouch = false
+				ring.Material = Enum.Material.Neon
+				ring.Color = if lane == "RISKY" then Color3.fromRGB(0, 240, 255) else Color3.fromRGB(110, 255, 175)
+				ring.Transparency = 0.55
+				ring:SetAttribute("Radius", cfg.Radius)
+				ring:SetAttribute("Lane", lane)
+				ring.Parent = folder
+
+				table.insert(_hotspots, {
+					Id = id,
+					LocalPos = Vector3.zero,
+					WorldPos = worldPos,
+					Radius = cfg.Radius,
+					LuckMult = cfg.LuckMult,
+					Lane = lane,
+				})
+				return
+			end
+		end
+	end
+
+	for i = 1, safeTarget do
+		trySpawn("SAFE", i)
+	end
+	for i = 1, riskyTarget do
+		trySpawn("RISKY", i)
+	end
+end
+
+function FishingService.ResetForVoyage(sectorNumber: number?)
+	_bestTrawlProgressZ = 0
+	_nextTrawlThresholdZ = FishingConfig.Bag.SternTrawlIntervalStuds
+	for _, p in ipairs(Players:GetPlayers()) do
+		FishingService.ForceCancel(p)
+		if (sectorNumber or 1) <= 1 then
+			FishingService.ClearVoyageBag(p)
+		end
+	end
+	FishingService.SpawnHotspotsForVoyage(sectorNumber)
+end
+
+function FishingService.Init(remotesFolder: Folder)
+	if _actionRemote then
+		return
+	end
+	local function getRemote(name: string): RemoteEvent
+		local ex = remotesFolder:FindFirstChild(name)
+		if ex and ex:IsA("RemoteEvent") then
+			return ex
+		end
+		local r = Instance.new("RemoteEvent")
+		r.Name = name
+		r.Parent = remotesFolder
+		return r
+	end
+
+	local actionEv = getRemote("STS_FishingAction")
+	_actionRemote = actionEv
+	_fxRemote = getRemote("STS_FishingFX")
+	_bagSyncRemote = getRemote("STS_VoyageBagSync")
+
+	actionEv.OnServerEvent:Connect(function(player: Player, action: any, arg1: any, arg2: any)
+		if type(action) ~= "string" then
+			return
+		end
+		if action == "Cast" then
+			handleCast(player, arg1, arg2)
+		elseif action == "ReelDone" then
+			handleReelDone(player, arg1)
+		elseif action == "Cancel" then
+			FishingService.ForceCancel(player)
+		elseif action == "BagRelease" and type(arg1) == "string" then
+			local st = _states[player]
+			if st then
+				for i, rec in ipairs(st.VoyageBag) do
+					if rec.Uid == arg1 then
+						table.remove(st.VoyageBag, i)
+						if st.RescuedFish and st.RescuedFish.Uid == arg1 then
+							st.RescuedFish = nil
+						end
+						syncBagAttributesAndClient(player, st)
+						break
+					end
+				end
+			end
+		end
+	end)
+
+	local function bindPlayer(player: Player)
+		ensureState(player)
+		player.CharacterRemoving:Connect(function()
+			FishingService.ForceCancel(player)
+			FishingService.UnequipRodTool(player)
+		end)
+		player.CharacterAdded:Connect(function(char)
+			local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
+			if hum then
+				hum.Died:Connect(function()
+					FishingService.ForceCancel(player)
+				end)
+			end
+			if player:GetAttribute("VS06_ActiveSlot") == "Rod" then
+				task.defer(FishingService.EquipRodTool, player)
+			end
+		end)
+	end
+
+	Players.PlayerAdded:Connect(bindPlayer)
+	for _, p in ipairs(Players:GetPlayers()) do
+		bindPlayer(p)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		FishingService.ForceCancel(player)
+		_states[player] = nil
+	end)
+end
+
+return FishingService

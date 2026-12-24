@@ -13,6 +13,7 @@ local MonetizationService = require(ServerShared:WaitForChild("MonetizationServi
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
 local Trove = require(Shared:WaitForChild("Trove"))
 
 local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
@@ -30,6 +31,7 @@ local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirector
 local LifeboatPONRService = require(script.Parent:WaitForChild("LifeboatPONRService"))
 local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
 local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
+local FishingService = require(script.Parent:WaitForChild("FishingService"))
 
 local VoyageSessionService = {}
 
@@ -88,6 +90,7 @@ local function ensureRemotes()
 	MonsterEventService.Init(_remotesFolder)
 	DisasterEventService.Init(_remotesFolder)
 	MatchSessionService.Init(_remotesFolder)
+	FishingService.Init(_remotesFolder)
 	PacingDirectorService.Init(_remotesFolder, function()
 		LifeboatPONRService.TriggerPONR()
 	end)
@@ -247,6 +250,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	DisasterEventService.AttachVessel(vessel)
 	DisasterEventService.Reset()
 	PacingDirectorService.Reset()
+	FishingService.ResetForVoyage(_currentSector)
 	-- Anchor all live players BEFORE destroying the lifeboat/resetting ship so nobody drops into ocean void!
 	for _, player in ipairs(Players:GetPlayers()) do
 		OnboardingFunnel.LogStep(player, 3, "GameplayLoadedAndStarted")
@@ -317,6 +321,9 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			-- Always step Monsters & Disasters even while Docked so [DEV] / early spawns never freeze!
 			MonsterEventService.Step(dt, PacingDirectorService.GetPreset())
 			DisasterEventService.Step(dt)
+		end
+		if not LifeboatPONRService.IsActive() and not snap.Docked and not snap.Arrived and vessel.PrimaryPart then
+			FishingService.StepSternTrawl(ShipFrame.GetShipHorizCF(vessel.PrimaryPart))
 		end
 		if not LifeboatPONRService.IsActive() and not snap.Docked then
 			PacingDirectorService.Step(

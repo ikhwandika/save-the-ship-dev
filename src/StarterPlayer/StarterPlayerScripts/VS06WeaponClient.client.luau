@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
@@ -129,12 +130,12 @@ local function syncWeaponModel(p: Player)
 	local char = p.Character
 	if not char then return end
 
-	-- Toggle visibility of Slot [1] 3D tool so hands never hold two items at once
+	-- Toggle visibility of Slot [1] 3D tool so hands never hold two items at once (hide for Weapon AND Rod)
 	for _, child in ipairs(char:GetChildren()) do
 		if child:IsA("Model") and string.sub(child.Name, 1, 15) == "Equipped3DTool_" then
 			for _, bp in ipairs(child:GetDescendants()) do
 				if bp:IsA("BasePart") then
-					bp.LocalTransparencyModifier = if slot == "Weapon" then 1 else 0
+					bp.LocalTransparencyModifier = if slot == "Tool" or slot == nil then 0 else 1
 				end
 			end
 		end
@@ -530,11 +531,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 			hum.AutoRotate = true
 		end
 	end
-	if cam and cam.CameraType == Enum.CameraType.Custom and localPlayer:GetAttribute("VS05_Spraying") ~= true then
-		local targetFov = if isWeapon and isAdsHeld then 52 elseif isWeapon then 62 else 70
-		if math.abs(cam.FieldOfView - targetFov) > 0.15 then
-			cam.FieldOfView = cam.FieldOfView + (targetFov - cam.FieldOfView) * math.min(1, dt * 10)
-		end
+	if isWeapon then
+		local targetFov = if isAdsHeld then 52 else 62
+		CameraFOVController.SetLayer("Weapon", 40, targetFov)
+	else
+		CameraFOVController.ClearLayer("Weapon")
 	end
 
 	-- Face avatar smoothly toward camera aim & tint crosshair GOLD when Soft Aim-Assist locks a monster/mine/barrel

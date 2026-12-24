@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -531,7 +532,7 @@ local function restoreDefaultCamera()
 		if hum then
 			cam.CameraSubject = hum
 		end
-		TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { FieldOfView = 70 }):Play()
+		CameraFOVController.ClearLayer("Helm")
 	end
 end
 
@@ -1232,5 +1233,5 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local worldLook = root.CFrame:PointToWorldSpace(curLocalLook)
 	local baseCF = CFrame.lookAt(worldPos, worldLook)
 	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
-	cam.FieldOfView += (targetFov - cam.FieldOfView) * math.min(1, dt * 6)
+	CameraFOVController.SetLayer("Helm", 30, targetFov)
 end)

@@ -13,6 +13,7 @@ local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingServ
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
+local FishingService = require(script.Parent:WaitForChild("FishingService"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -232,6 +233,7 @@ function ShipPhysicsRagdollService.RecoverRagdoll(player: Player)
 end
 
 function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: number?, impulse: Vector3?): boolean
+	FishingService.ForceCancel(player)
 	local character = player.Character
 	if not character then
 		return false
@@ -565,6 +567,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 						hrp.AssemblyAngularVelocity = Vector3.zero
 
 						local droppedTool = ToolRoleService.ClearPlayerTool(player)
+						FishingService.ForceCancel(player)
 						local rem = ReplicatedStorage:FindFirstChild("Remotes")
 						local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
 						if alertEv and alertEv:IsA("RemoteEvent") then

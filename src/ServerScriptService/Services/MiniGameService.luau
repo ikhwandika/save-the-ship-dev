@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local MiniGameConfig = require(Shared:WaitForChild("MiniGameConfig"))
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
+local FishingService = require(script.Parent:WaitForChild("FishingService"))
 
 local MiniGameService = {}
 
@@ -227,6 +228,7 @@ function MiniGameService.OpenForPlayer(player: Player, stationId: string)
 		sendState(player, { Action = "NeedTool", RequiredTool = missing })
 		return
 	end
+	FishingService.ForceCancel(player)
 	_playerStation[player] = stationId
 	sendState(player, {
 		Action = "Open",

@@ -22,6 +22,7 @@ local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
+local FishingService = require(script.Parent:WaitForChild("FishingService"))
 
 local LifeboatPONRService = {}
 
@@ -169,6 +170,7 @@ local function attachChestToCarrier(player: Player)
 	if not (char and hum and torso) then return end
 
 	_chestCarrier = player
+	FishingService.ForceCancel(player)
 	player:SetAttribute("VS07_CarryingChest", true)
 	hum.WalkSpeed = 12.8 -- -20% heavy carry speed!
 	hum.JumpPower = 42
@@ -236,6 +238,8 @@ local function boardPlayer(player: Player)
 	end
 	_boarded[player] = seatIdx
 	player:SetAttribute("VS07_InLifeboat", true)
+	FishingService.ForceCancel(player)
+	FishingService.RescueTopFishForLifeboat(player)
 	ShipPhysicsRagdollService.RecoverRagdoll(player)
 
 	-- Secure Captain's Golden Chest inside the lifeboat (welded to PivotRoot so 0 jitter!)
@@ -490,7 +494,15 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 			local finalCoins = math.floor(summary.CoinsEarned * coinMult + 0.5)
 			local finalXP = math.floor(summary.XPEarned * xpMult + 0.5)
 			local activeDiff = tostring(Workspace:GetAttribute("VS06_Difficulty") or "Normal")
-			DataStoreProfileService.AwardRound(p, summary.RoundTxId, finalCoins, finalXP, isWin, activeDiff)
+			local voyageFish = FishingService.GetVoyageFishForSettlement(p, outcome)
+			DataStoreProfileService.BankSectorAndAward(p, summary.RoundTxId, {
+				Coins = finalCoins,
+				XP = finalXP,
+				IsWin = isWin,
+				ModeName = activeDiff,
+				VoyageFish = voyageFish,
+			})
+			FishingService.ClearVoyageBag(p)
 			OnboardingFunnel.LogStep(p, 5, "Round1Completed")
 		end)
 	end
@@ -687,6 +699,9 @@ function LifeboatPONRService.TriggerPONR(): boolean
 	_ponrIntroHold = 2.2 -- Hold 25s escape countdown during 2.2s PONR Alert Shot so crew loses 0s!
 	_blastsFired = { false, false, false }
 	workspace:SetAttribute("VS07_PONRActive", true)
+	for _, p in ipairs(Players:GetPlayers()) do
+		FishingService.ForceCancel(p)
+	end
 	if _onStopThreatsCb then _onStopThreatsCb() end
 
 	spawnLifeboatAndChest()

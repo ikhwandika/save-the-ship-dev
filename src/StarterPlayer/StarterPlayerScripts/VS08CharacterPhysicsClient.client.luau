@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
@@ -221,17 +222,18 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if math.abs(hum.WalkSpeed - targetWS) > 0.2 then
 			hum.WalkSpeed = targetWS
 		end
-		local cam = Workspace.CurrentCamera
-		if cam and cam.CameraType == Enum.CameraType.Custom and not isWeapon then
-			local goalFov = if wantSprint then 74 else 70
-			if math.abs(cam.FieldOfView - goalFov) > 0.15 then
-				cam.FieldOfView += (goalFov - cam.FieldOfView) * math.min(1, dt * 8)
-			end
+		if wantSprint then
+			CameraFOVController.SetLayer("Sprint", 10, 74)
+		else
+			CameraFOVController.ClearLayer("Sprint")
 		end
+	else
+		CameraFOVController.ClearLayer("Sprint")
 	end
 
-	-- 2. Dynamic Sea-Legs Balance Lean (strictly Motor6D.Transform using cachedRootJoint)
-	if shipRoot and not isHelm and not isBoat and not isRag and not isRepair then
+	-- 2. Dynamic Sea-Legs Balance Lean (strictly Motor6D.Transform using cachedRootJoint; gated off when Slot == "Rod")
+	local isRodSlot = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
+	if shipRoot and not isHelm and not isBoat and not isRag and not isRepair and not isRodSlot then
 		local rightY = shipRoot.CFrame.RightVector.Y
 		local rollDeg = math.deg(math.asin(math.clamp(rightY, -1, 1)))
 		local rootJoint = cachedRootJoint

@@ -244,6 +244,7 @@ RunService.PreSimulation:Connect(function()
 
 		if shouldSwim then
 			floodMoveMode = "SWIM"
+			localPlayer:SetAttribute("STS_FloodMoveMode", "SWIM")
 			humanoid.WalkSpeed = 14
 			enterSwim(humanoid, hrp)
 			local lv = swimVelocity
@@ -283,10 +284,12 @@ RunService.PreSimulation:Connect(function()
 		elseif inLowerHull and currentWaterLevel >= 12 and submergeDepth >= 1.2 then
 			exitSwim(humanoid)
 			floodMoveMode = "WADE"
+			localPlayer:SetAttribute("STS_FloodMoveMode", "WADE")
 			humanoid.WalkSpeed = 14
 		elseif floodMoveMode ~= "DRY" then
 			exitSwim(humanoid)
 			floodMoveMode = "DRY"
+			localPlayer:SetAttribute("STS_FloodMoveMode", "DRY")
 			humanoid.WalkSpeed = 16
 		end
 	end

@@ -17,6 +17,7 @@ local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
+local FishingService = require(script.Parent:WaitForChild("FishingService"))
 
 local NavigationService = {}
 
@@ -150,6 +151,7 @@ local function acquireHelm(player: Player)
 	if not canHoldHelm(player) then
 		return
 	end
+	FishingService.ForceCancel(player)
 	local character = player.Character :: Model
 	local humanoid = character:FindFirstChildOfClass("Humanoid") :: Humanoid
 	_saved = { WalkSpeed = humanoid.WalkSpeed, JumpHeight = humanoid.JumpHeight, JumpPower = humanoid.JumpPower }

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local ToolsFolder = ReplicatedStorage:WaitForChild("Tools")
@@ -602,16 +603,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 
-	-- Smooth Over-the-Shoulder FOV zoom ONLY while spraying Extinguisher (never fights Weapon/Sprint FOV!)
-	local cam = Workspace.CurrentCamera
-	if cam and cam.CameraType == Enum.CameraType.Custom and slotIsTool then
-		if isSpraying then
-			if math.abs(cam.FieldOfView - 58) > 0.15 then
-				cam.FieldOfView = cam.FieldOfView + (58 - cam.FieldOfView) * math.min(1, dt * 8)
-			end
-		elseif wasSpraying then
-			cam.FieldOfView = baseFov
-		end
+	-- Smooth Over-the-Shoulder FOV zoom ONLY while spraying Extinguisher via CameraFOVController
+	if slotIsTool and isSpraying then
+		CameraFOVController.SetLayer("ToolAction", 20, 58)
+	else
+		CameraFOVController.ClearLayer("ToolAction")
 	end
 
 	if not isSpraying and not wasSpraying then

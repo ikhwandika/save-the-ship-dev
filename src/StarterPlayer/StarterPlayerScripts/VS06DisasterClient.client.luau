@@ -678,6 +678,7 @@ end
 local function setBracing(val: boolean)
 	if isBracing == val then return end
 	isBracing = val
+	localPlayer:SetAttribute("VS06_Bracing", val)
 	braceRemote:FireServer(val)
 	if val then
 		local tr = getBraceTrack()

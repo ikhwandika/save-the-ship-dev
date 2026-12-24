@@ -40,6 +40,50 @@ local waterRow = leftCol:WaitForChild("WaterBadge") :: Frame
 local waterVal = waterRow:WaitForChild("ValueLabel") :: TextLabel
 local salvRow = leftCol:WaitForChild("SalvageBadge") :: Frame
 local salvVal = salvRow:WaitForChild("ValueLabel") :: TextLabel
+
+-- Permanent V2.2 Fish Bag Unsecured Badge directly below SalvageBadge
+local fishBagRow = leftCol:FindFirstChild("FishBagBadge") :: Frame?
+local fishBagVal: TextLabel? = nil
+if not fishBagRow then
+	local row = Instance.new("Frame")
+	row.Name = "FishBagBadge"
+	row.Size = salvRow.Size
+	row.LayoutOrder = salvRow.LayoutOrder + 1
+	row.BackgroundColor3 = Color3.fromRGB(48, 34, 12)
+	row.BackgroundTransparency = 0.2
+	row.Parent = leftCol
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+	local st = Instance.new("UIStroke", row)
+	st.Color = Color3.fromRGB(255, 190, 48)
+	st.Thickness = 2
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = "ValueLabel"
+	lbl.Size = UDim2.new(1, -12, 1, 0)
+	lbl.Position = UDim2.fromOffset(6, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.FredokaOne
+	lbl.TextSize = 13
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.TextColor3 = Color3.fromRGB(255, 208, 72)
+	lbl.Text = "FISH BAG 0/15 (UNSECURED)"
+	lbl.Parent = row
+	fishBagRow = row
+	fishBagVal = lbl
+else
+	fishBagVal = fishBagRow:FindFirstChild("ValueLabel") :: TextLabel?
+end
+
+local function refreshFishBagBadge()
+	if not fishBagVal then
+		return
+	end
+	local count = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or 0
+	local cap = tonumber(localPlayer:GetAttribute("STS_VoyageFishCap")) or 15
+	fishBagVal.Text = string.format("FISH BAG %d/%d (UNSECURED)", count, cap)
+end
+localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(refreshFishBagBadge)
+localPlayer:GetAttributeChangedSignal("STS_VoyageFishCap"):Connect(refreshFishBagBadge)
+refreshFishBagBadge()
 local fireRow = leftCol:WaitForChild("FireAlertBadge") :: Frame
 local fireVal = fireRow:WaitForChild("ValueLabel") :: TextLabel
 local leakRow = leftCol:WaitForChild("LeakAlertBadge") :: Frame

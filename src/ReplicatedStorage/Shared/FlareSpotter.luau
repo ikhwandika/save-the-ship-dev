@@ -39,6 +39,7 @@ local FlareSpotter = {}
 local MAX_SHARED_HIGHLIGHTS = 6
 local _activeHighlights: { Highlight } = {}
 local _activeMarkers: { Instance } = {}
+local _activeMarkersById: { [string]: Instance } = {}
 
 local function cleanupExpired()
 	for i = #_activeHighlights, 1, -1 do
@@ -110,6 +111,14 @@ local function pushHighlight(adornee: Instance, color: Color3, duration: number)
 end
 
 local function spawnDiegeticMarker(cand: SpotCandidate, duration: number)
+	local prev = _activeMarkersById[cand.Id]
+	if prev then
+		if prev.Parent then
+			prev:Destroy()
+		end
+		_activeMarkersById[cand.Id] = nil
+	end
+
 	local ring = Instance.new("Part")
 	ring.Name = "VS08_FlareSonarRing"
 	ring.Shape = Enum.PartType.Cylinder
@@ -145,6 +154,12 @@ local function spawnDiegeticMarker(cand: SpotCandidate, duration: number)
 	lbl.Parent = bb
 
 	table.insert(_activeMarkers, ring)
+	_activeMarkersById[cand.Id] = ring
+	task.delay(duration, function()
+		if _activeMarkersById[cand.Id] == ring then
+			_activeMarkersById[cand.Id] = nil
+		end
+	end)
 	Debris:AddItem(ring, duration)
 end
 
@@ -233,8 +248,13 @@ function FlareSpotter.Trigger(opts: SpotterOpts)
 		end
 	end
 
+	local ocRef = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
+	local minesFolder = if ocRef then ocRef:FindFirstChild("SeaMines") else nil
 	for _, mine in ipairs(RouteCourse.GetActiveSeaMines()) do
-		consider(mine.Id, mine.X, mine.Z, mine.Radius, "Mine", Color3.fromRGB(255, 64, 76), "SEA MINE")
+		local mInst = if minesFolder then minesFolder:FindFirstChild(mine.Id) else nil
+		if mInst and mInst:GetAttribute("VS08_Detonated") ~= true then
+			consider(mine.Id, mine.X, mine.Z, mine.Radius, "Mine", Color3.fromRGB(255, 64, 76), "SEA MINE")
+		end
 	end
 
 	if opts.RevealHotspots then

@@ -748,10 +748,14 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		triggerHornKey()
 		return
 	elseif input.KeyCode == Enum.KeyCode.Space then
-		fireBowCannon()
+		if not processed then
+			fireBowCannon()
+		end
 		return
 	elseif input.KeyCode == Enum.KeyCode.Q then
-		fireBridgeFlare()
+		if not processed then
+			fireBridgeFlare()
+		end
 		return
 	end
 	if processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end

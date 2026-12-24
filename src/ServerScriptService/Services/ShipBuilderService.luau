@@ -85,6 +85,7 @@ function ShipBuilderService.ResetSeaMines()
 		return
 	end
 	for _, model in ipairs(mines:GetChildren()) do
+		model:SetAttribute("VS08_Detonated", false)
 		for _, desc in ipairs(model:GetDescendants()) do
 			if desc:IsA("BasePart") and desc.Name ~= "PivotRoot" then
 				desc.Transparency = 0

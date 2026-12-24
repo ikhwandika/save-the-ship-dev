@@ -660,82 +660,6 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	end)
 end
 
-local function handleReelDone(player: Player, telemetry: any)
-	local st = _states[player]
-	if not st or not st.Active or st.Active.Phase ~= "Reel" then
-		return
-	end
-	local active = st.Active
-	local fishDef = FishCatalog.Get(active.SpeciesId)
-	if not fishDef then
-		FishingService.ForceCancel(player)
-		return
-	end
-
-	local now = os.clock()
-	local elapsed = now - active.ReelStartedAt
-	local minServerSec = Bar.minServerReelSec(active.ReelSpeed, fishDef.Speed)
-	if elapsed < minServerSec then
-		warn(string.format("[FishingService] Rejected fast ReelDone (%s): elapsed=%.2fs < min=%.2fs", player.Name, elapsed, minServerSec))
-		FishingService.ForceCancel(player)
-		return
-	end
-
-	-- Validate telemetry { holds, holdSec }
-	if type(telemetry) ~= "table" or not ShipFrame.IsFiniteNum(telemetry.holds) or not ShipFrame.IsFiniteNum(telemetry.holdSec) then
-		FishingService.ForceCancel(player)
-		return
-	end
-	local holds = telemetry.holds :: number
-	local holdSec = telemetry.holdSec :: number
-	if holds < 1 or holdSec < 0.15 or holdSec > elapsed + 0.6 or holds > math.ceil(elapsed * 25) + 5 then
-		warn(string.format("[FishingService] Rejected invalid telemetry (%s): holds=%s holdSec=%s elapsed=%.2f", player.Name, tostring(holds), tostring(holdSec), elapsed))
-		FishingService.ForceCancel(player)
-		return
-	end
-
-	-- Catch cooldown >= 1.5s + Bite.WaitMin
-	if (now - st.LastCatchAt) < (1.5 + FishingConfig.Bite.WaitMin) and st.LastCatchAt > 0 then
-		FishingService.ForceCancel(player)
-		return
-	end
-
-	local prof = DataStoreProfileService.GetProfile(player)
-	local rodDef = RodCatalog.Get(prof.EquippedRod)
-	local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
-
-	st.LastCatchAt = now
-	st.Active = nil
-	if st.EquippedTool then
-		st.EquippedTool:SetAttribute("Phase", "Idle")
-		st.EquippedTool:SetAttribute("Progress", 0)
-		st.EquippedTool:SetAttribute("LandOk", false)
-		st.EquippedTool:SetAttribute("BiteRarity", nil)
-	end
-
-	local added = addToVoyageBag(player, st, record)
-	if _fxRemote then
-		_fxRemote:FireAllClients({
-			Action = "Caught",
-			Player = player,
-			Record = record,
-			SpeciesId = fishDef.Id,
-			Rarity = fishDef.Rarity,
-			LandLocal = active.LandLocal,
-			AddedToBag = added,
-		})
-		if FishingConfig.ShouldAnnounceServerWide(fishDef.Rarity) then
-			_fxRemote:FireAllClients({
-				Action = "SecretAnnounce",
-				PlayerName = player.DisplayName,
-				SpeciesName = fishDef.DisplayName,
-				WeightKg = record.WeightKg,
-				Rarity = fishDef.Rarity,
-			})
-		end
-	end
-end
-
 function FishingService.RescueTopFishForLifeboat(player: Player): DataStoreProfileService.CaughtFishRecord?
 	local st = _states[player]
 	if not st or #st.VoyageBag == 0 then
@@ -883,7 +807,8 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 end
 
 local function isSternInHotspotOrRisky(shipHorizCF: CFrame): boolean
-	if shipHorizCF.Position.X > 18 then
+	local _, _, _, _, laneName = RouteCourse.GetBounds(shipHorizCF.Position.Z, shipHorizCF.Position.X)
+	if laneName == "RISKY" then
 		return true
 	end
 	local sternPos = shipHorizCF:PointToWorldSpace(Vector3.new(0, 0, 42))
@@ -968,7 +893,7 @@ function FishingService.StepSternTrawl(shipHorizCF: CFrame)
 		end
 		if #nonHelmsmen >= 1 then
 			for _, p in ipairs(nonHelmsmen) do
-				DataStoreProfileService.GrantCoins(p, 15)
+				DataStoreProfileService.AddCoinsBuffered(p, 15)
 				if _fxRemote then
 					_fxRemote:FireClient(p, {
 						Action = "TrawlCrewAssist",
@@ -1033,11 +958,15 @@ function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
 	local riskyTarget = _rng:NextInteger(cfg.RiskyCount[1], cfg.RiskyCount[2])
 
 	local function trySpawn(lane: "SAFE" | "RISKY", idx: number)
-		for _ = 1, 14 do
-			local z = -_rng:NextNumber(800, RouteCourse.RouteLength - 700)
-			local x = if lane == "SAFE"
-				then _rng:NextNumber(-75, -28)
-				else _rng:NextNumber(28, 82)
+		for _ = 1, 20 do
+			local z = -_rng:NextNumber(2150, 3650)
+			local x = if lane == "RISKY"
+				then _rng:NextNumber(-145, -68)
+				else _rng:NextNumber(72, 220)
+			local _, minX, maxX, _, boundLane = RouteCourse.GetBounds(z, x)
+			if boundLane ~= lane or x < (minX + 12) or x > (maxX - 12) then
+				continue
+			end
 			local worldPos = Vector3.new(x, ShipConfig.OceanY, z)
 			if isClearOfHazards(worldPos, cfg.MinHazardClearanceStuds) then
 				local id = string.format("Hotspot_%s_%d", lane, idx)
@@ -1223,8 +1152,6 @@ function FishingService.Init(remotesFolder: Folder)
 					FishingService.ForceCancel(player)
 				end
 			end
-		elseif action == "ReelDone" then
-			handleReelDone(player, arg1)
 		elseif action == "Cancel" or action == "Stop" then
 			FishingService.ForceCancel(player)
 		elseif action == "HoldFish" and type(arg1) == "string" then

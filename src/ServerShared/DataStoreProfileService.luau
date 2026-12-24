@@ -709,6 +709,15 @@ function DataStoreProfileService.HasProcessedReceipt(player: Player, receiptId: 
 	return false
 end
 
+function DataStoreProfileService.AddCoinsBuffered(player: Player, amount: number): number
+	local prof = DataStoreProfileService.GetProfile(player)
+	local add = math.max(0, math.floor(amount))
+	prof.Coins += add
+	_dirty[player.UserId] = true
+	syncAttributes(player, prof)
+	return prof.Coins
+end
+
 function DataStoreProfileService.GrantCoins(player: Player, amount: number): number
 	local prof = DataStoreProfileService.GetProfile(player)
 	local add = math.max(0, math.floor(amount))

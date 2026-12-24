@@ -494,15 +494,21 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 			local finalCoins = math.floor(summary.CoinsEarned * coinMult + 0.5)
 			local finalXP = math.floor(summary.XPEarned * xpMult + 0.5)
 			local activeDiff = tostring(Workspace:GetAttribute("VS06_Difficulty") or "Normal")
+			local currentSector = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
 			local voyageFish = FishingService.GetVoyageFishForSettlement(p, outcome)
-			DataStoreProfileService.BankSectorAndAward(p, summary.RoundTxId, {
+			local ok = DataStoreProfileService.BankSectorAndAward(p, summary.RoundTxId, {
 				Coins = finalCoins,
 				XP = finalXP,
 				IsWin = isWin,
 				ModeName = activeDiff,
 				VoyageFish = voyageFish,
+				SectorReached = currentSector,
 			})
-			FishingService.ClearVoyageBag(p)
+			if ok then
+				FishingService.ClearVoyageBag(p)
+			else
+				warn(string.format("[LifeboatPONRService] BankSectorAndAward failed for %s; preserving VoyageBag.", p.Name))
+			end
 			OnboardingFunnel.LogStep(p, 5, "Round1Completed")
 		end)
 	end

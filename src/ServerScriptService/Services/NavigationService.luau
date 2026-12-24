@@ -914,6 +914,7 @@ local function hideMineVisual(mineId: string)
 	local mines = if ocean then ocean:FindFirstChild("SeaMines") else nil
 	local model = if mines then mines:FindFirstChild(mineId) else nil
 	if model then
+		model:SetAttribute("VS08_Detonated", true)
 		for _, desc in ipairs(model:GetDescendants()) do
 			if desc:IsA("BasePart") then
 				desc.Transparency = 1

@@ -164,7 +164,7 @@ function FishingService.EquipRodTool(player: Player)
 	local prof = DataStoreProfileService.GetProfile(player)
 	local rodDef = RodCatalog.Get(prof.EquippedRod)
 	local rodsFolder = getRodAssetsFolder()
-	local modelName = rodDef.Model or "VantaRod"
+	local modelName = rodDef.VisualModel or "VantaRod"
 	local tpl = if rodsFolder then (rodsFolder:FindFirstChild(modelName) or rodsFolder:FindFirstChild("VantaRod")) else nil
 
 	local tool = Instance.new("Tool")
@@ -178,29 +178,37 @@ function FishingService.EquipRodTool(player: Player)
 	tool:SetAttribute("Phase", "Idle")
 	tool:SetAttribute("Mode", "Bar")
 
+	local function boneLocal(handlePart: BasePart, boneName: string): CFrame?
+		local bone = handlePart:FindFirstChild(boneName, true)
+		if not bone or not bone:IsA("Bone") then
+			return nil
+		end
+		local cf = bone.CFrame
+		local p = bone.Parent
+		while p and p:IsA("Bone") do
+			cf = p.CFrame * cf
+			p = p.Parent
+		end
+		return cf
+	end
+
 	local handle: BasePart? = nil
 	if tpl and tpl:IsA("Model") then
-		local clone = tpl:Clone()
-		local primary = clone.PrimaryPart or clone:FindFirstChildWhichIsA("BasePart")
-		if primary then
-			primary.Name = "Handle"
-			primary.Parent = tool
-			for _, d in ipairs(clone:GetChildren()) do
-				if d ~= primary then
-					d.Parent = primary
-				end
-			end
-			for _, bp in ipairs(tool:GetDescendants()) do
-				if bp:IsA("BasePart") then
-					bp.Anchored = false
-					bp.CanCollide = false
-					bp.CanQuery = false
-					bp.Massless = true
-				end
-			end
-			handle = primary
+		local srcPrimary = tpl.PrimaryPart or tpl:FindFirstChildWhichIsA("BasePart")
+		if srcPrimary then
+			local clonedHandle = srcPrimary:Clone()
+			clonedHandle.Name = "Handle"
+			clonedHandle.Anchored = false
+			clonedHandle.CanCollide = false
+			clonedHandle.CanQuery = false
+			clonedHandle.CanTouch = false
+			clonedHandle.Massless = true
+			clonedHandle.Parent = tool
+			local grip = boneLocal(clonedHandle, "Grip")
+			local at = (if grip then grip.Position else Vector3.zero) + Vector3.new(0, 0, -(rodDef.Hold or 0))
+			tool.Grip = CFrame.new(at) * CFrame.Angles(-math.rad(FishingConfig.Rod.Raise), 0, 0)
+			handle = clonedHandle
 		end
-		clone:Destroy()
 	end
 
 	if not handle then

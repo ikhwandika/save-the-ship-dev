@@ -217,11 +217,16 @@ local function buildOrBindHUD()
 		return
 	end
 
-	-- Compact ActiveToolBar (280 -> 170) so 3 slots fit cleanly on 667x375
+	-- Clean 3-slot centered hotbar layout (667x375 safe, 0 overlap)
 	local activeBar = toolGui:FindFirstChild("ActiveToolBar")
 	local slot2Card = toolGui:FindFirstChild("WeaponSlotCard")
 	if activeBar and activeBar:IsA("GuiObject") then
-		activeBar.Size = UDim2.fromOffset(170, activeBar.Size.Y.Offset > 0 and activeBar.Size.Y.Offset or 58)
+		activeBar.Size = UDim2.fromOffset(170, 54)
+		activeBar.Position = UDim2.new(0.5, -136, 1, -10)
+	end
+	if slot2Card and slot2Card:IsA("GuiObject") then
+		slot2Card.Size = UDim2.fromOffset(136, 54)
+		slot2Card.Position = UDim2.new(0.5, 25, 1, -10)
 	end
 
 	-- Slot [3] Rod Card next to Slot [2]
@@ -231,11 +236,9 @@ local function buildOrBindHUD()
 	else
 		local btn = Instance.new("TextButton")
 		btn.Name = "RodSlotCard"
-		btn.AnchorPoint = if slot2Card and slot2Card:IsA("GuiObject") then slot2Card.AnchorPoint else Vector2.new(0.5, 1)
-		local yPos = if slot2Card and slot2Card:IsA("GuiObject") then slot2Card.Position.Y else UDim.new(1, -14)
-		local xOffset = if slot2Card and slot2Card:IsA("GuiObject") then (slot2Card.Position.X.Offset + 124) else 190
-		btn.Position = UDim2.new(0.5, xOffset, yPos.Scale, yPos.Offset)
-		btn.Size = UDim2.fromOffset(112, 58)
+		btn.AnchorPoint = Vector2.new(0.5, 1)
+		btn.Position = UDim2.new(0.5, 161, 1, -10)
+		btn.Size = UDim2.fromOffset(120, 54)
 		btn.BackgroundColor3 = Color3.fromRGB(26, 44, 72)
 		btn.Text = ""
 		btn.AutoButtonColor = false
@@ -732,7 +735,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 		stopDefaultToolNone(localPlayer.Character)
 	end
 
-	local equippedTool, handle = if isRodSlot then findEquippedRodTool() else nil, nil
+	local equippedTool: Tool? = nil
+	local handle: BasePart? = nil
+	if isRodSlot then
+		equippedTool, handle = findEquippedRodTool()
+	end
 	if equippedTool and handle then
 		ensureFlexAndPoseForTool(equippedTool, handle)
 	elseif _pose then
@@ -860,6 +867,29 @@ RunService.RenderStepped:Connect(function(dt: number)
 					RodFlex.step(_flex, handle, _flexBones, _flexWeights, Vector3.zero, dt)
 				end
 			end
+		elseif isRodSlot and handle then
+			-- Idle / Charging: keep rod flex alive and hang bobber from tip
+			Bobber.show(_bob, fxFolder)
+			Line.show(_line, true)
+			local tipPos = if _tipBone then _tipBone.TransformedWorldCFrame.Position else (handle.Position + handle.CFrame.LookVector * 3.5)
+			local rodWorldPts: { Vector3 } = {}
+			for i, b in ipairs(_linePts) do
+				rodWorldPts[i] = b.TransformedWorldCFrame.Position
+			end
+			if #rodWorldPts == 0 then
+				rodWorldPts = { handle.Position, tipPos }
+			end
+			local cam = Workspace.CurrentCamera
+			Line.step(_line, tipPos, nil, false, rodWorldPts, if cam then cam.CFrame.Position else tipPos, dt)
+			local tailPos = _line.p[_line.n + 1] or (tipPos - Vector3.new(0, 1.4, 0))
+			Bobber.aim(_bob, Vector3.yAxis, 6, dt)
+			Bobber.place(_bob, tailPos, nil, 0.2, dt)
+			if _flex then
+				RodFlex.step(_flex, handle, _flexBones, _flexWeights, Vector3.zero, dt)
+			end
+		elseif not isRodSlot then
+			Bobber.show(_bob, nil)
+			Line.show(_line, false)
 		end
 	end
 end)

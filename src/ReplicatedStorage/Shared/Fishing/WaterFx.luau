@@ -366,9 +366,7 @@ end
 
 function WaterFx.plop(pos: Vector3)
 	Sfx.play("Plop", pos)
-	if WaterFx.nibble then
-		WaterFx.nibble(pos, 0.8)
-	end
+	WaterFx.ripple(pos)
 end
 
 return WaterFx

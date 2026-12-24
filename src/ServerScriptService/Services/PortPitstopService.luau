@@ -45,6 +45,11 @@ local _decisions: { [Player]: "SAIL_DEEPER" | "CASH_OUT" } = {}
 local _bankingInFlight: { [Player]: boolean } = {}
 local _cashOutPendingCb: ((Player, boolean) -> ())? = nil
 local _activeCrewCb: (() -> number)? = nil
+local _phaseCb: ((string) -> ())? = nil
+
+function PortPitstopService.SetPhaseCallback(cb: (string) -> ())
+	_phaseCb = cb
+end
 
 local UPGRADES = {
 	HullRepair = { Id = "HullRepair", Name = "Hull Repair (+40% HP)", Cost = 120 },
@@ -439,7 +444,12 @@ function PortPitstopService.EnterPortPitstop(
 
 	PortPitstopService.EnsureBuilt()
 	PortPitstopService.SetGangplankVisible(true)
-	Workspace:SetAttribute("VS08_VoyagePhase", "PORT_PITSTOP")
+	if _phaseCb then
+		_phaseCb("PORT_PITSTOP")
+	else
+		Workspace:SetAttribute("VS08_VoyagePhase", "PORT_PITSTOP")
+		Workspace:SetAttribute("VS01_Phase", "PORT_PITSTOP")
+	end
 
 	local roundTxId = string.format("sector_%d_%s", sectorNumber, HttpService:GenerateGUID(false))
 	local survived: { Player } = {}
@@ -460,16 +470,18 @@ function PortPitstopService.EnterPortPitstop(
 			local finalXP = math.floor(summary.XPEarned * xpMult + 0.5)
 			local activeDiff = tostring(Workspace:GetAttribute("VS06_Difficulty") or "Normal")
 			local voyageFish = FishingService.GetVoyageFishForSettlement(p, "HARBOR_ARRIVAL")
-			local ok = DataStoreProfileService.BankSectorAndAward(p, summary.RoundTxId, {
-				Coins = finalCoins,
-				XP = finalXP,
-				IsWin = true,
-				ModeName = activeDiff,
-				VoyageFish = voyageFish,
-				SectorReached = sectorNumber,
-			})
+			local callOk, ok = pcall(function()
+				return DataStoreProfileService.BankSectorAndAward(p, summary.RoundTxId, {
+					Coins = finalCoins,
+					XP = finalXP,
+					IsWin = true,
+					ModeName = activeDiff,
+					VoyageFish = voyageFish,
+					SectorReached = sectorNumber,
+				})
+			end)
 			_bankingInFlight[p] = nil
-			if ok then
+			if callOk and ok then
 				FishingService.ClearVoyageBag(p)
 			else
 				warn(string.format("[PortPitstopService] BankSectorAndAward failed for %s; preserving VoyageBag.", p.Name))

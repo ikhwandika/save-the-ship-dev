@@ -100,10 +100,14 @@ local _released: { [number]: boolean } = {}
 local _loadSucceeded: { [number]: boolean } = {}
 local _writeBusy: { [number]: boolean } = {}
 
-local function withWriteLock(uid: number, fn: () -> ...any): ...any
+local function withWriteLock(uid: number, onTimeout: () -> ...any, fn: () -> ...any): ...any
 	local deadline = os.clock() + 10.0
 	while _writeBusy[uid] and os.clock() < deadline do
 		task.wait(0.02)
+	end
+	if _writeBusy[uid] then
+		warn(string.format("[DataStoreProfileService] Write lock timeout for %d; failing closed.", uid))
+		return onTimeout()
 	end
 	_writeBusy[uid] = true
 	local results = table.pack(pcall(fn))
@@ -588,16 +592,20 @@ end
 -- CRITICAL: Call BEFORE TeleportAsync so destination server acquires lock cleanly.
 function DataStoreProfileService.ReleaseSession(player: Player): boolean
 	local uid = player.UserId
-	if _released[uid] then
-		return true
-	end
-	_released[uid] = true
-	local ok = saveProfile(uid, true)
-	if not ok then
-		_released[uid] = nil
+	return withWriteLock(uid, function()
 		return false
-	end
-	return true
+	end, function()
+		if _released[uid] then
+			return true
+		end
+		_released[uid] = true
+		local ok = saveProfile(uid, true)
+		if not ok then
+			_released[uid] = nil
+			return false
+		end
+		return true
+	end)
 end
 
 function DataStoreProfileService.SyncFishingProfile(player: Player)
@@ -608,8 +616,12 @@ end
 -- Call when TeleportAsync FAILS so the player keeps an active session lock on this server.
 function DataStoreProfileService.ReacquireSession(player: Player)
 	local uid = player.UserId
-	_released[uid] = nil
-	saveProfile(uid, false)
+	withWriteLock(uid, function()
+		return nil
+	end, function()
+		_released[uid] = nil
+		saveProfile(uid, false)
+	end)
 end
 
 function DataStoreProfileService.AwardRound(player: Player, roundTxId: string, coins: number, xp: number, isWin: boolean, modeName: string?): boolean
@@ -628,6 +640,8 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 		return false, { BankedCount = 0, SkippedDupeCount = 0 }
 	end
 	return withWriteLock(uid, function()
+		return false, { BankedCount = 0, SkippedDupeCount = 0 }
+	end, function()
 		if _released[uid] then
 			return false, { BankedCount = 0, SkippedDupeCount = 0 }
 		end
@@ -771,6 +785,8 @@ function DataStoreProfileService.GrantCoins(player: Player, amount: number): num
 		return tonumber(player:GetAttribute("STS_Coins")) or 0
 	end
 	return withWriteLock(uid, function()
+		return tonumber(player:GetAttribute("STS_Coins")) or 0
+	end, function()
 		if _released[uid] then
 			return tonumber(player:GetAttribute("STS_Coins")) or 0
 		end
@@ -800,6 +816,8 @@ function DataStoreProfileService.SpendCoins(player: Player, amount: number): (bo
 		return false, tonumber(player:GetAttribute("STS_Coins")) or 0
 	end
 	return withWriteLock(uid, function()
+		return false, tonumber(player:GetAttribute("STS_Coins")) or 0
+	end, function()
 		if _released[uid] then
 			return false, tonumber(player:GetAttribute("STS_Coins")) or 0
 		end
@@ -832,6 +850,8 @@ function DataStoreProfileService.SellFish(player: Player, uid: string): { Ok: bo
 		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 	end
 	return withWriteLock(userId, function()
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "WRITE_LOCK_TIMEOUT" }
+	end, function()
 		if _released[userId] then
 			return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 		end
@@ -879,6 +899,8 @@ function DataStoreProfileService.SellAllFish(player: Player, maxRarityOrder: num
 		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 	end
 	return withWriteLock(userId, function()
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "WRITE_LOCK_TIMEOUT" }
+	end, function()
 		if _released[userId] then
 			return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 		end
@@ -923,23 +945,31 @@ function DataStoreProfileService.SellAllFish(player: Player, maxRarityOrder: num
 end
 
 function DataStoreProfileService.ToggleFavorite(player: Player, uid: string): { Ok: boolean, Locked: boolean?, Uid: string?, Reason: string? }
-	if _released[player.UserId] then
+	local userId = player.UserId
+	if _released[userId] then
 		return { Ok = false, Reason = "SESSION_RELEASED" }
 	end
-	local prof = DataStoreProfileService.GetProfile(player)
-	if type(uid) ~= "string" or uid == "" then
-		return { Ok = false, Reason = "INVALID_UID" }
-	end
-	for _, rec in ipairs(prof.FishInventory) do
-		if rec.Uid == uid then
-			local nextLocked = not (rec.Locked == true)
-			rec.Locked = if nextLocked then true else nil
-			_dirty[player.UserId] = true
-			sendPrivateFishingSync(player, prof)
-			return { Ok = true, Locked = nextLocked, Uid = uid }
+	return withWriteLock(userId, function()
+		return { Ok = false, Reason = "WRITE_LOCK_TIMEOUT" }
+	end, function()
+		if _released[userId] then
+			return { Ok = false, Reason = "SESSION_RELEASED" }
 		end
-	end
-	return { Ok = false, Reason = "NOT_FOUND" }
+		local prof = DataStoreProfileService.GetProfile(player)
+		if type(uid) ~= "string" or uid == "" then
+			return { Ok = false, Reason = "INVALID_UID" }
+		end
+		for _, rec in ipairs(prof.FishInventory) do
+			if rec.Uid == uid then
+				local nextLocked = not (rec.Locked == true)
+				rec.Locked = if nextLocked then true else nil
+				_dirty[userId] = true
+				sendPrivateFishingSync(player, prof)
+				return { Ok = true, Locked = nextLocked, Uid = uid }
+			end
+		end
+		return { Ok = false, Reason = "NOT_FOUND" }
+	end)
 end
 
 function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: boolean, EquippedRod: string?, NewCoins: number, Reason: string? }
@@ -948,6 +978,8 @@ function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: bo
 		return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 	end
 	return withWriteLock(userId, function()
+		return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "WRITE_LOCK_TIMEOUT" }
+	end, function()
 		if _released[userId] then
 			return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 		end
@@ -995,17 +1027,25 @@ function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: bo
 end
 
 function DataStoreProfileService.EquipRod(player: Player, rodId: string): { Ok: boolean, EquippedRod: string?, NewCoins: number, Reason: string? }
-	if _released[player.UserId] then
+	local userId = player.UserId
+	if _released[userId] then
 		return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 	end
-	local prof = DataStoreProfileService.GetProfile(player)
-	if type(rodId) ~= "string" or prof.OwnedRods[rodId] ~= true then
-		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "NOT_OWNED" }
-	end
-	prof.EquippedRod = rodId
-	_dirty[player.UserId] = true
-	syncAttributes(player, prof)
-	return { Ok = true, EquippedRod = rodId, NewCoins = prof.Coins }
+	return withWriteLock(userId, function()
+		return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "WRITE_LOCK_TIMEOUT" }
+	end, function()
+		if _released[userId] then
+			return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
+		end
+		local prof = DataStoreProfileService.GetProfile(player)
+		if type(rodId) ~= "string" or prof.OwnedRods[rodId] ~= true then
+			return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "NOT_OWNED" }
+		end
+		prof.EquippedRod = rodId
+		_dirty[userId] = true
+		syncAttributes(player, prof)
+		return { Ok = true, EquippedRod = rodId, NewCoins = prof.Coins }
+	end)
 end
 
 function DataStoreProfileService.IsSessionReleased(player: Player): boolean
@@ -1018,6 +1058,8 @@ function DataStoreProfileService.ProcessReceiptAtomic(player: Player, receiptId:
 		return false, false
 	end
 	return withWriteLock(uid, function()
+		return false, false
+	end, function()
 		if _released[uid] then
 			return false, false
 		end
@@ -1058,6 +1100,8 @@ function DataStoreProfileService.RedeemCode(player: Player, code: string, reward
 		return false, "TELEPORTING"
 	end
 	return withWriteLock(uid, function()
+		return false, "WRITE_LOCK_TIMEOUT"
+	end, function()
 		if _released[uid] then
 			return false, "TELEPORTING"
 		end
@@ -1101,6 +1145,8 @@ function DataStoreProfileService.BuyOrEquipItem(player: Player, itemId: string):
 		return false, "INVALID_ITEM"
 	end
 	return withWriteLock(uid, function()
+		return false, "WRITE_LOCK_TIMEOUT"
+	end, function()
 		if _released[uid] then
 			return false, "TELEPORTING"
 		end
@@ -1217,6 +1263,8 @@ function DataStoreProfileService.Init()
 			for _, uid in ipairs(uidsToSave) do
 				if _dirty[uid] and not _released[uid] and _loadSucceeded[uid] then
 					withWriteLock(uid, function()
+						return nil
+					end, function()
 						if _dirty[uid] and not _released[uid] and _loadSucceeded[uid] then
 							saveProfile(uid, false)
 						end

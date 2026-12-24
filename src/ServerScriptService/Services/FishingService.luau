@@ -15,6 +15,7 @@ local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FishingEconomyService = require(ServerShared:WaitForChild("FishingEconomyService"))
 local LiveOpsConfig = require(Shared:WaitForChild("LiveOpsConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
@@ -747,37 +748,10 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 
 	player:SetAttribute("VS06_ActiveSlot", "Fish")
 
-	local tool = Instance.new("Tool")
-	tool.Name = "HeldFish_" .. fishDef.Id
-	tool.RequiresHandle = true
-	tool.CanBeDropped = false
-	tool.ToolTip = string.format("%.2f kg", targetRec.WeightKg)
-	tool:SetAttribute("FishUid", targetRec.Uid)
-	tool:SetAttribute("SpeciesId", fishDef.Id)
-	tool:SetAttribute("FishWeight", targetRec.WeightKg)
-	tool:SetAttribute("IsGiant", targetRec.IsGiant == true)
-	tool:SetAttribute("Rarity", fishDef.Rarity)
-	tool:AddTag("VantaFishHeld")
-
-	local handle = FishLook.make(fishDef.Id, fishDef.Color, targetRec.WeightKg, FishLook.getAssetsFolder())
-	handle.Name = "Handle"
-	handle.Anchored = false
-	handle.Massless = true
-	handle.CanCollide = false
-	handle.CanQuery = false
-	handle.CanTouch = false
-	for _, d in ipairs(handle:GetDescendants()) do
-		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.Massless = true
-			d.CanCollide = false
-			d.CanQuery = false
-			d.CanTouch = false
-		end
+	local tool = FishingEconomyService.BuildHeldFishTool(targetRec.Uid, targetRec.SpeciesId, targetRec.WeightKg, targetRec.IsGiant == true)
+	if not tool then
+		return
 	end
-	handle.Parent = tool
-	tool.Grip = CFrame.Angles(0, math.rad(90), 0)
-
 	tool.Parent = char
 	st.HeldFishTool = tool
 	st.HeldFishUid = targetRec.Uid
@@ -1059,70 +1033,28 @@ function FishingService.Init(remotesFolder: Folder)
 	_fxRemote = getRemote("STS_FishingFX")
 	_bagSyncRemote = getRemote("STS_VoyageBagSync")
 
-	local econFunc = remotesFolder:FindFirstChild("STS_PortEconomyAction")
-	if not (econFunc and econFunc:IsA("RemoteFunction")) then
-		local rf = Instance.new("RemoteFunction")
-		rf.Name = "STS_PortEconomyAction"
-		rf.Parent = remotesFolder
-		econFunc = rf
-	end
-	local econTimes: { [Player]: { number } } = {}
-	local econHeavyAt: { [Player]: number } = {}
-	(econFunc :: RemoteFunction).OnServerInvoke = function(player: Player, action: any, arg1: any)
-		if type(action) ~= "string" then
-			return { Ok = false, Reason = "INVALID_ACTION" }
-		end
-		local now = os.clock()
-		local list = econTimes[player] or {}
-		local pruned: { number } = {}
-		for _, t in ipairs(list) do
-			if now - t < 1.0 then
-				table.insert(pruned, t)
+	FishingEconomyService.BindEconomyRemote(remotesFolder, {
+		IsPortOrLobby = function(): boolean
+			return (game.PlaceId == PlaceConfig.LobbyPlaceId) or (Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP")
+		end,
+		OnToggleVoyageFavorite = function(player: Player, uid: string)
+			local stFav = ensureState(player)
+			for _, rec in ipairs(stFav.VoyageBag) do
+				if rec.Uid == uid then
+					local nextLocked = not (rec.Locked == true)
+					rec.Locked = if nextLocked then true else nil
+					syncBagAttributesAndClient(player, stFav)
+					return { Ok = true, Locked = nextLocked, Uid = uid }
+				end
 			end
-		end
-		if #pruned >= 10 then
-			econTimes[player] = pruned
-			return { Ok = false, Reason = "RATE_LIMITED" }
-		end
-		table.insert(pruned, now)
-		econTimes[player] = pruned
-
-		if DataStoreProfileService.IsSessionReleased(player) then
-			return { Ok = false, Reason = "SESSION_RELEASED" }
-		end
-
-		local isLobbyPlace = (game.PlaceId == PlaceConfig.LobbyPlaceId)
-		local isPortPhase = Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP"
-		if (action == "SellFish" or action == "SellAllFish" or action == "BuyRod") and not isLobbyPlace and not isPortPhase then
-			return { Ok = false, Reason = "PORT_ONLY" }
-		end
-
-		if action == "SellFish" then
-			if (now - (econHeavyAt[player] or 0)) < 0.25 then
-				return { Ok = false, Reason = "RATE_LIMITED" }
-			end
-			econHeavyAt[player] = now
-			local res = DataStoreProfileService.SellFish(player, arg1)
-			if res.Ok then
-				local stHeld = _states[player]
-				if stHeld and stHeld.HeldFishUid == arg1 then
+			return nil
+		end,
+		OnAfterSell = function(player: Player, res: any, action: string, arg1: any)
+			local stHeld = _states[player]
+			if stHeld and stHeld.HeldFishUid then
+				if action == "SellFish" and stHeld.HeldFishUid == arg1 then
 					FishingService.UnequipHeldFish(player)
-				end
-				if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
-					_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
-				end
-			end
-			return res
-		elseif action == "SellAllFish" then
-			if (now - (econHeavyAt[player] or 0)) < 0.15 then
-				return { Ok = false, Reason = "RATE_LIMITED" }
-			end
-			econHeavyAt[player] = now
-			local maxOrder = if type(arg1) == "number" then arg1 else nil
-			local res = DataStoreProfileService.SellAllFish(player, maxOrder)
-			if res.Ok then
-				local stHeld = _states[player]
-				if stHeld and stHeld.HeldFishUid then
+				elseif action == "SellAllFish" then
 					local stillExists = false
 					for _, rec in ipairs(stHeld.VoyageBag) do
 						if rec.Uid == stHeld.HeldFishUid then
@@ -1143,47 +1075,18 @@ function FishingService.Init(remotesFolder: Folder)
 						FishingService.UnequipHeldFish(player)
 					end
 				end
-				if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
-					_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
-				end
 			end
-			return res
-		elseif action == "ToggleFavorite" then
-			local stFav = ensureState(player)
-			for _, rec in ipairs(stFav.VoyageBag) do
-				if rec.Uid == arg1 then
-					local nextLocked = not (rec.Locked == true)
-					rec.Locked = if nextLocked then true else nil
-					syncBagAttributesAndClient(player, stFav)
-					return { Ok = true, Locked = nextLocked, Uid = arg1 }
-				end
+			if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
+				_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
 			end
-			return DataStoreProfileService.ToggleFavorite(player, arg1)
-		elseif action == "BuyRod" then
-			if (now - (econHeavyAt[player] or 0)) < 0.15 then
-				return { Ok = false, Reason = "RATE_LIMITED" }
-			end
-			econHeavyAt[player] = now
-			local res = DataStoreProfileService.BuyRod(player, arg1)
-			if res.Ok and player:GetAttribute("VS06_ActiveSlot") == "Rod" then
+		end,
+		OnAfterBuyOrEquipRod = function(player: Player)
+			if player:GetAttribute("VS06_ActiveSlot") == "Rod" then
 				FishingService.ForceCancel(player)
 				FishingService.EquipRodTool(player)
 			end
-			return res
-		elseif action == "EquipRod" then
-			local res = DataStoreProfileService.EquipRod(player, arg1)
-			if res.Ok and player:GetAttribute("VS06_ActiveSlot") == "Rod" then
-				FishingService.ForceCancel(player)
-				FishingService.EquipRodTool(player)
-			end
-			return res
-		end
-		return { Ok = false, Reason = "UNKNOWN_ACTION" }
-	end
-	Players.PlayerRemoving:Connect(function(player: Player)
-		econTimes[player] = nil
-		econHeavyAt[player] = nil
-	end)
+		end,
+	})
 
 	actionEv.OnServerEvent:Connect(function(player: Player, action: any, arg1: any, arg2: any)
 		if type(action) ~= "string" then

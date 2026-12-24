@@ -21,6 +21,7 @@ local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
@@ -473,17 +474,7 @@ local uiWheelRot = 0
 local visualLeverAngle = 0
 
 local function bindStudPress(btn: TextButton)
-	local face = btn:FindFirstChild("Face")
-	if not (face and face:IsA("Frame")) then return end
-	btn.MouseButton1Down:Connect(function()
-		Sfx.play("ui_click", nil, 0.08)
-		TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, 5) }):Play()
-	end)
-	local function rel()
-		TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
-	end
-	btn.MouseButton1Up:Connect(rel)
-	btn.MouseLeave:Connect(rel)
+	UIButtonFX.BindStudPress(btn, { LipPx = 5, PlaySfx = true, SfxVolume = 0.08 })
 end
 
 for _, b in ipairs({ viewBtn, hornBtn, exitBtn }) do

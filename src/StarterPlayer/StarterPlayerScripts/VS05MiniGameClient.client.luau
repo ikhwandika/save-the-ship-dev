@@ -19,6 +19,7 @@ local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local MiniGameConfig = require(Shared:WaitForChild("MiniGameConfig"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
@@ -351,18 +352,9 @@ if needToastGui then
 end
 local needToastInst = if needToastGui then needToastGui:FindFirstChild("NeedToolToast") else nil
 local needToast: TextLabel? = if needToastInst and needToastInst:IsA("TextLabel") then needToastInst else nil
-local needToastToken = 0
-
 local function showToast(text: string, color: Color3?, duration: number?)
 	if not needToast then return end
-	needToastToken += 1
-	local myToken = needToastToken
-	needToast.Text = Localization.TranslateText(text)
-	needToast.BackgroundColor3 = color or UITheme.Colors.GlossRedBot
-	needToast.Visible = true
-	task.delay(duration or 2.2, function()
-		if needToastToken == myToken and needToast then needToast.Visible = false end
-	end)
+	UIButtonFX.ShowToast(needToast, Localization.TranslateText(text), color or UITheme.Colors.GlossRedBot, duration or 2.2)
 end
 
 local function addTrauma(amount: number)

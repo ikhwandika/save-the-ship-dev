@@ -1,7 +1,6 @@
 --!strict
--- V24PortShopClient (V2.4A): Minimal Chunky Stud FishMerchant & RodShop Modals
--- bound inside VS05_ToolHUD (mobile-safe 667x375), wired to STS_PortEconomyAction & STS_ProfileFishingSync.
--- Exposes _G.OpenFishMerchant / _G.OpenRodShop + player attributes for V2.4B ProximityPrompts.
+-- V24PortShopClient (V2.4A): Minimal Chunky Stud RunUpgrades & PortDecisionBar
+-- bound inside VS05_ToolHUD (mobile-safe 667x375), wired to STS_PortPitstopAction & BagUI.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -364,10 +363,6 @@ Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(function()
 		BagUI.closeAll()
 	end
 end)
-
-local globalEnv: any = _G
-globalEnv.OpenFishMerchant = openFishMerchant
-globalEnv.OpenRodShop = openRodShop
 
 localPlayer:GetAttributeChangedSignal("STS_OpenFishMerchant"):Connect(openFishMerchant)
 localPlayer:GetAttributeChangedSignal("STS_OpenRodShop"):Connect(openRodShop)

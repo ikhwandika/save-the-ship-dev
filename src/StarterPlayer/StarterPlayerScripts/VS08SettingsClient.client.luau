@@ -15,6 +15,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
@@ -71,34 +72,7 @@ else
 end
 
 local function bindStudMotion(btn: TextButton, lipPx: number)
-	local face = btn:FindFirstChild("Face")
-	local pop = btn:FindFirstChild("PopScale") :: UIScale?
-	local function setScale(s: number, dur: number, style: Enum.EasingStyle)
-		if not pop then return end
-		if GuiService.ReducedMotionEnabled then
-			pop.Scale = 1
-			return
-		end
-		TweenService:Create(pop, TweenInfo.new(dur, style, Enum.EasingDirection.Out), { Scale = s }):Play()
-	end
-	btn.MouseEnter:Connect(function()
-		setScale(1.04, 0.12, Enum.EasingStyle.Quad)
-	end)
-	btn.MouseButton1Down:Connect(function()
-		Sfx.play("ui_click", nil, 0.06)
-		setScale(0.94, 0.06, Enum.EasingStyle.Quad)
-		if face and face:IsA("Frame") then
-			TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, lipPx) }):Play()
-		end
-	end)
-	local function release(hovering: boolean)
-		setScale(if hovering then 1.03 else 1.0, 0.14, Enum.EasingStyle.Back)
-		if face and face:IsA("Frame") then
-			TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
-		end
-	end
-	btn.MouseButton1Up:Connect(function() release(true) end)
-	btn.MouseLeave:Connect(function() release(false) end)
+	UIButtonFX.BindStudMotion(btn, { LipPx = lipPx, PlaySfx = true, SfxVolume = 0.06, UsePopScaleChild = true })
 end
 
 bindStudMotion(openBtn, 5)

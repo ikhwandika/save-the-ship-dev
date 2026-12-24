@@ -18,6 +18,7 @@ local Localization = require(Shared:WaitForChild("Localization"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
+local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 
 local localPlayer = Players.LocalPlayer
@@ -112,28 +113,9 @@ local currentKind = "QuickJoin"
 local isLocked = false
 local isCaptain = true
 local pendingInvite = false
-local toastToken = 0
 
 local function bindStudMotion(btn: TextButton)
-	local sc = btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", btn)
-	btn.MouseEnter:Connect(function()
-		if GuiService.ReducedMotionEnabled or not btn.Active then return end
-		TweenService:Create(sc, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.04 }):Play()
-	end)
-	btn.MouseLeave:Connect(function()
-		TweenService:Create(sc, TweenInfo.new(0.10, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	end)
-	btn.MouseButton1Down:Connect(function()
-		if GuiService.ReducedMotionEnabled or not btn.Active then return end
-		TweenService:Create(sc, TweenInfo.new(0.06, Enum.EasingStyle.Quad), { Scale = 0.94 }):Play()
-	end)
-	btn.MouseButton1Up:Connect(function()
-		if GuiService.ReducedMotionEnabled then
-			sc.Scale = 1
-			return
-		end
-		TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-	end)
+	UIButtonFX.BindStudMotion(btn, { CheckActive = true })
 end
 
 for _, b in ipairs({
@@ -186,17 +168,7 @@ local function closeModal(id: string, frame: Frame)
 end
 
 local function showToast(msg: string, duration: number?)
-	toastToken += 1
-	local tok = toastToken
-	statusToast.Visible = true
-	statusText.Text = msg
-	if duration then
-		task.delay(duration, function()
-			if toastToken == tok then
-				statusToast.Visible = false
-			end
-		end)
-	end
+	UIButtonFX.ShowToast(statusText, msg, nil, duration, statusToast)
 end
 
 local function getOwnedMap(): { [string]: boolean }

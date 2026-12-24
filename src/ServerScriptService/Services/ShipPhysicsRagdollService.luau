@@ -65,6 +65,7 @@ function ShipPhysicsRagdollService.ClearPlayerState(player: Player)
 	_ragdollTokens[player] = nil
 	_ragdollActive[player] = nil
 	_overboardRescue[player] = nil
+	_overboardRescueTokens[player] = nil
 end
 
 function ShipPhysicsRagdollService.AttachVessel(vessel: Model)
@@ -186,7 +187,11 @@ function ShipPhysicsRagdollService.GetDeckSpawnCFrame(slotIndex: number): CFrame
 			end
 		end
 	end
-	return ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
+	Players.PlayerRemoving:Connect(function(player: Player)
+	ShipPhysicsRagdollService.ClearPlayerState(player)
+end)
+
+return ShipPhysicsRagdollService.GetSafeRecoveryCFrame()
 end
 
 function ShipPhysicsRagdollService.GetShipLinearVelocity(): Vector3
@@ -629,5 +634,9 @@ function ShipPhysicsRagdollService.GetSnapshot(): ShipStateSnapshot
 		OOBRecoveries = _oobRecoveries,
 	}
 end
+
+Players.PlayerRemoving:Connect(function(player: Player)
+	ShipPhysicsRagdollService.ClearPlayerState(player)
+end)
 
 return ShipPhysicsRagdollService

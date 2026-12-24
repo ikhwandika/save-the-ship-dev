@@ -75,6 +75,17 @@ local _lastReverseAt = -100
 local _lastMutinyAt = -100
 local _mutinyVotes: { [Player]: boolean } = {}
 local _helmLockoutUntil: { [Player]: number } = {}
+local _castMutinyVoteFn: ((Player) -> ())? = nil
+local _phaseCb: ((string) -> ())? = nil
+
+local function setVoyagePhase(phase: string)
+	if _phaseCb then
+		_phaseCb(phase)
+	else
+		workspace:SetAttribute("VS08_VoyagePhase", phase)
+		workspace:SetAttribute("VS01_Phase", phase)
+	end
+end
 
 local _driftPhase = 0
 local _reefHits = 0
@@ -460,7 +471,7 @@ function NavigationService.Init(remotesFolder: Folder)
 	end
 
 	(_mutinyRemote :: RemoteEvent).OnServerEvent:Connect(castMutinyVote)
-	_G.__STS_CastMutinyVote = castMutinyVote
+	_castMutinyVoteFn = castMutinyVote
 
 	helmRemote.OnServerEvent:Connect(function(player: Player, steer: any, throttle: any)
 		if player ~= _helmsman or _arrived then
@@ -720,9 +731,8 @@ function NavigationService.AttachVessel(vessel: Model)
 	mutinyPrompt.Enabled = false
 	mutinyPrompt.Parent = helm
 	mutinyPrompt.Triggered:Connect(function(voter: Player)
-		local fn = _G.__STS_CastMutinyVote
-		if type(fn) == "function" then
-			fn(voter)
+		if _castMutinyVoteFn then
+			_castMutinyVoteFn(voter)
 		end
 	end)
 	_mutinyPrompt = mutinyPrompt
@@ -817,7 +827,7 @@ function NavigationService.Reset(sectorNumber: number?)
 	_lastMutinyAt = -100
 	table.clear(_mutinyVotes)
 	table.clear(_helmLockoutUntil)
-	workspace:SetAttribute("VS08_VoyagePhase", "DOCKED")
+	setVoyagePhase("DOCKED")
 	workspace:SetAttribute("VS08_AnchorDropped", false)
 	workspace:SetAttribute("VS08_DockingGrade", "")
 	workspace:SetAttribute("VS08_ThrottleFrac", _throttle)
@@ -845,6 +855,10 @@ function NavigationService.SetCastOffCallback(cb: () -> ())
 	_castOffCb = cb
 end
 
+function NavigationService.SetPhaseCallback(cb: (string) -> ())
+	_phaseCb = cb
+end
+
 function NavigationService.IsDocked(): boolean
 	return _docked
 end
@@ -856,7 +870,7 @@ function NavigationService.TriggerCastOff()
 	_docked = false
 	_throttle = math.max(_throttle, 0.75)
 	_speed = math.max(_speed, 4.5)
-	workspace:SetAttribute("VS08_VoyagePhase", "VOYAGE")
+	setVoyagePhase("VOYAGE")
 	if _hornRemote then
 		_hornRemote:FireAllClients({
 			Sender = if _helmsman then _helmsman.DisplayName else "PORT CONTROL",
@@ -1388,7 +1402,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			local dockGrade = if isSmooth then "SMOOTH" else "CRASH"
 			_salvageScore += dockBonus
 			workspace:SetAttribute("VS08_DockingGrade", dockGrade)
-			workspace:SetAttribute("VS08_VoyagePhase", "PORT_PITSTOP")
+			setVoyagePhase("PORT_PITSTOP")
 
 			_z = -RouteCourse.RouteLength
 			_arrived = true

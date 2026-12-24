@@ -16,6 +16,7 @@ local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local FlareSpotter = require(Shared:WaitForChild("FlareSpotter"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
@@ -104,16 +105,7 @@ local hitMarkerToken = 0
 local mouseLockedByWeapon = false
 
 local function bindStudPress(btn: TextButton)
-	local face = btn:FindFirstChild("Face")
-	if not (face and face:IsA("Frame")) then return end
-	btn.MouseButton1Down:Connect(function()
-		TweenService:Create(face, TweenInfo.new(0.05, Enum.EasingStyle.Quad), { Position = UDim2.fromOffset(0, 5) }):Play()
-	end)
-	local function rel()
-		TweenService:Create(face, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 0) }):Play()
-	end
-	btn.MouseButton1Up:Connect(rel)
-	btn.MouseLeave:Connect(rel)
+	UIButtonFX.BindStudPress(btn, { LipPx = 5, PlaySfx = false })
 end
 bindStudPress(fireBtn)
 bindStudPress(reloadBtn)

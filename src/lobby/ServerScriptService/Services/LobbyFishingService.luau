@@ -12,8 +12,7 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
-local FishLook = require(Shared:WaitForChild("Fishing"):WaitForChild("FishLook"))
+local FishingEconomyService = require(ServerShared:WaitForChild("FishingEconomyService"))
 
 local LobbyFishingService = {}
 
@@ -50,44 +49,12 @@ local function equipHeldFish(player: Player, uid: string)
 	if not targetRec then
 		return
 	end
-	local fishDef = FishCatalog.Get(targetRec.SpeciesId)
-	if not fishDef then
-		return
-	end
-
 	clearHeldFish(player)
 
-	local tool = Instance.new("Tool")
-	tool.Name = "HeldFish_" .. fishDef.Id
-	tool.RequiresHandle = true
-	tool.CanBeDropped = false
-	tool.ToolTip = string.format("%.2f kg", targetRec.WeightKg)
-	tool:SetAttribute("FishUid", targetRec.Uid)
-	tool:SetAttribute("SpeciesId", fishDef.Id)
-	tool:SetAttribute("FishWeight", targetRec.WeightKg)
-	tool:SetAttribute("IsGiant", targetRec.IsGiant == true)
-	tool:SetAttribute("Rarity", fishDef.Rarity)
-	tool:AddTag("VantaFishHeld")
-
-	local handle = FishLook.make(fishDef.Id, fishDef.Color, targetRec.WeightKg, FishLook.getAssetsFolder())
-	handle.Name = "Handle"
-	handle.Anchored = false
-	handle.Massless = true
-	handle.CanCollide = false
-	handle.CanQuery = false
-	handle.CanTouch = false
-	for _, d in ipairs(handle:GetDescendants()) do
-		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.Massless = true
-			d.CanCollide = false
-			d.CanQuery = false
-			d.CanTouch = false
-		end
+	local tool = FishingEconomyService.BuildHeldFishTool(targetRec.Uid, targetRec.SpeciesId, targetRec.WeightKg, targetRec.IsGiant == true)
+	if not tool then
+		return
 	end
-	handle.Parent = tool
-	tool.Grip = CFrame.Angles(0, math.rad(90), 0)
-
 	tool.Parent = char
 	_heldTools[player] = tool
 end
@@ -291,63 +258,17 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 	_shopEvent = ensureRemote("STS_LobbyShopEvent")
 	local fishActRemote = ensureRemote("STS_LobbyFishAction")
 
-	local econFunc = remotesFolder:FindFirstChild("STS_PortEconomyAction")
-	if not (econFunc and econFunc:IsA("RemoteFunction")) then
-		local rf = Instance.new("RemoteFunction")
-		rf.Name = "STS_PortEconomyAction"
-		rf.Parent = remotesFolder
-		econFunc = rf
-	end
-
-	local econTimes: { [Player]: { number } } = {}
-	local econHeavyAt: { [Player]: number } = {}
 	local fishActAt: { [Player]: number } = {}
-	;(econFunc :: RemoteFunction).OnServerInvoke = function(player: Player, action: any, arg1: any)
-		if type(action) ~= "string" then
-			return { Ok = false, Reason = "INVALID_ACTION" }
-		end
-		if DataStoreProfileService.IsSessionReleased(player) then
-			return { Ok = false, Reason = "SESSION_RELEASED" }
-		end
-		local now = os.clock()
-		local list = econTimes[player] or {}
-		local pruned: { number } = {}
-		for _, t in ipairs(list) do
-			if now - t < 1.0 then table.insert(pruned, t) end
-		end
-		if #pruned >= 10 then
-			econTimes[player] = pruned
-			return { Ok = false, Reason = "RATE_LIMITED" }
-		end
-		table.insert(pruned, now)
-		econTimes[player] = pruned
-
-		if action == "SellFish" then
-			if (now - (econHeavyAt[player] or 0)) < 0.25 then
-				return { Ok = false, Reason = "RATE_LIMITED" }
-			end
-			econHeavyAt[player] = now
-			local res = DataStoreProfileService.SellFish(player, arg1)
-			if res.Ok then
-				local held = _heldTools[player]
-				if held and held:GetAttribute("FishUid") == arg1 then
+	FishingEconomyService.BindEconomyRemote(remotesFolder, {
+		IsPortOrLobby = function(): boolean
+			return true
+		end,
+		OnAfterSell = function(player: Player, res: any, action: string, arg1: any)
+			local held = _heldTools[player]
+			if held then
+				if action == "SellFish" and held:GetAttribute("FishUid") == arg1 then
 					clearHeldFish(player)
-				end
-				if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
-					_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
-				end
-			end
-			return res
-		elseif action == "SellAllFish" then
-			if (now - (econHeavyAt[player] or 0)) < 0.25 then
-				return { Ok = false, Reason = "RATE_LIMITED" }
-			end
-			econHeavyAt[player] = now
-			local maxOrder = if type(arg1) == "number" then arg1 else nil
-			local res = DataStoreProfileService.SellAllFish(player, maxOrder)
-			if res.Ok then
-				local held = _heldTools[player]
-				if held then
+				elseif action == "SellAllFish" then
 					local heldUid = held:GetAttribute("FishUid")
 					local stillExists = false
 					local prof = DataStoreProfileService.GetProfile(player)
@@ -361,24 +282,12 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 						clearHeldFish(player)
 					end
 				end
-				if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
-					_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
-				end
 			end
-			return res
-		elseif action == "BuyRod" then
-			if (now - (econHeavyAt[player] or 0)) < 0.25 then
-				return { Ok = false, Reason = "RATE_LIMITED" }
+			if res.SoldFish and #res.SoldFish > 0 and _fxRemote then
+				_fxRemote:FireAllClients({ Action = "SellToss", Player = player, Fish = res.SoldFish })
 			end
-			econHeavyAt[player] = now
-			return DataStoreProfileService.BuyRod(player, arg1)
-		elseif action == "EquipRod" then
-			return DataStoreProfileService.EquipRod(player, arg1)
-		elseif action == "ToggleFavorite" then
-			return DataStoreProfileService.ToggleFavorite(player, arg1)
-		end
-		return { Ok = false, Reason = "UNKNOWN_ACTION" }
-	end
+		end,
+	})
 
 	fishActRemote.OnServerEvent:Connect(function(player: Player, action: any, arg1: any)
 		local now = os.clock()
@@ -400,8 +309,6 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 		p.CharacterRemoving:Connect(function() clearHeldFish(p) end)
 	end
 	Players.PlayerRemoving:Connect(function(player)
-		econTimes[player] = nil
-		econHeavyAt[player] = nil
 		fishActAt[player] = nil
 		clearHeldFish(player)
 	end)

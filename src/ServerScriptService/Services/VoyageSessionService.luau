@@ -118,8 +118,7 @@ local function ensureRemotes()
 	end)
 	NavigationService.SetCastOffCallback(function()
 		if _phase == "DOCKED" then
-			_phase = "VOYAGE"
-			workspace:SetAttribute("VS01_Phase", _phase)
+			VoyageSessionService.SetPhase("VOYAGE")
 		end
 		PacingDirectorService.OnCastOff()
 	end)
@@ -221,8 +220,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	_roundId += 1
 	local sectorInfo = SectorConfig.Get(sectorNumber)
 	_currentSector = sectorInfo.Id
-	_phase = "DOCKED"
-	workspace:SetAttribute("VS01_Phase", _phase)
+	VoyageSessionService.SetPhase("DOCKED")
 	workspace:SetAttribute("STS_CurrentSector", _currentSector)
 	workspace:SetAttribute("STS_SectorThemeKey", sectorInfo.ThemeKey)
 	if not preserveBoosts then
@@ -319,8 +317,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act4", { RoundId = _roundId })
 		end
 		if snap.Arrived and _phase ~= "PORT_PITSTOP" and not PortPitstopService.IsPitstopActive() then
-			_phase = "PORT_PITSTOP"
-			workspace:SetAttribute("VS01_Phase", _phase)
+			VoyageSessionService.SetPhase("PORT_PITSTOP")
 			MonsterEventService.Reset()
 			DisasterEventService.Reset()
 			PortPitstopService.EnterPortPitstop(
@@ -463,6 +460,12 @@ function VoyageSessionService.GetActiveCrewCount(): number
 	return count
 end
 
+function VoyageSessionService.SetPhase(phase: string)
+	_phase = phase
+	workspace:SetAttribute("VS08_VoyagePhase", phase)
+	workspace:SetAttribute("VS01_Phase", phase)
+end
+
 function VoyageSessionService.GetPhase(): string
 	return _phase
 end
@@ -471,6 +474,8 @@ function VoyageSessionService.Init()
 	ensureRemotes()
 	PortPitstopService.Init(ReplicatedStorage:WaitForChild("Remotes") :: Folder)
 	PortPitstopService.SetCrewCallbacks(VoyageSessionService.MarkCashOutPending, VoyageSessionService.GetActiveCrewCount)
+	PortPitstopService.SetPhaseCallback(VoyageSessionService.SetPhase)
+	NavigationService.SetPhaseCallback(VoyageSessionService.SetPhase)
 	PortPitstopService.EnsureBuilt()
 
 	local vessel = ShipBuilderService.EnsureBuilt()

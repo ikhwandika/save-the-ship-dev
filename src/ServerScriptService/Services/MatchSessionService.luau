@@ -96,6 +96,8 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 	return okTp
 end
 
+local _cachedReservedServerId: string? = nil
+
 local function registerActiveSession(userId: number, matchId: string, accessCode: string?)
 	if RunService:IsStudio() or not accessCode or accessCode == "" then
 		return
@@ -148,9 +150,9 @@ local function validateJoiner(player: Player)
 					PacingDirectorService.SetDifficulty(record.Difficulty)
 				end
 				if type(record.ReservedServerId) == "string" and record.ReservedServerId ~= "" then
-					(_G :: any).__STS_CachedAccessCode = record.ReservedServerId
+					_cachedReservedServerId = record.ReservedServerId
 				elseif type(record.AccessCode) == "string" and record.AccessCode ~= "" then
-					(_G :: any).__STS_CachedAccessCode = record.AccessCode
+					_cachedReservedServerId = record.AccessCode
 				end
 			end
 		end
@@ -190,7 +192,7 @@ local function validateJoiner(player: Player)
 		end
 		logEvent(player, "VS09_GameplayArrived")
 		if _matchId then
-			local accessCode: string? = (_G :: any).__STS_CachedAccessCode
+			local accessCode: string? = _cachedReservedServerId
 			if not accessCode then
 				local matchMap = getMatchMap()
 				if matchMap then
@@ -199,7 +201,7 @@ local function validateJoiner(player: Player)
 					end)
 					if ok and type(record) == "table" then
 						accessCode = if type(record.ReservedServerId) == "string" then record.ReservedServerId elseif type(record.AccessCode) == "string" then record.AccessCode else nil
-						(_G :: any).__STS_CachedAccessCode = accessCode
+						_cachedReservedServerId = accessCode
 					end
 				end
 			end

@@ -7,6 +7,7 @@ local Debris = game:GetService("Debris")
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local RouteCourse = require(script.Parent:WaitForChild("RouteCourse"))
@@ -238,7 +239,8 @@ function FlareSpotter.Trigger(opts: SpotterOpts)
 	local coneDeg = opts.ConeDeg or 360
 	local range = opts.Range or 160
 	local duration = opts.Duration or 6
-	local maxHl = math.clamp(opts.MaxHighlights or 4, 0, MAX_SHARED_HIGHLIGHTS)
+	local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local maxHl = math.clamp(opts.MaxHighlights or 4, 0, if isMobile then 2 else MAX_SHARED_HIGHLIGHTS)
 	local isFull360 = coneDeg >= 359
 	local minCos = math.cos(math.rad(coneDeg))
 

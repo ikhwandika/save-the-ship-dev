@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -283,9 +284,30 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	return b, a0, a1
 end
 
+local function isMobileClient(): boolean
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+local function countActiveTechHighlights(excludeKey: string): number
+	local n = 0
+	for k, h in pairs(techHighlights) do
+		if k ~= excludeKey and h.Enabled then
+			n += 1
+		end
+	end
+	return n
+end
+
 local function setTechnicalHighlight(key: string, adornee: Instance?, color: Color3?, pulseAlpha: number?)
 	local hl = techHighlights[key]
 	if adornee and color then
+		if isMobileClient() and countActiveTechHighlights(key) >= 2 then
+			if hl then
+				hl.Enabled = false
+				hl.Adornee = nil
+			end
+			return
+		end
 		if not hl or not hl.Parent then
 			local newHl = Instance.new("Highlight")
 			newHl.Name = "TechHL_" .. key

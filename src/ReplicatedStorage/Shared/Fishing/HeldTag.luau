@@ -80,7 +80,12 @@ local function on(tool: Instance)
 	live[tool] = tag
 end
 
+local conns: { [Instance]: RBXScriptConnection } = {}
+
 local function watch(tool: Instance)
+	if conns[tool] then
+		conns[tool]:Disconnect()
+	end
 	local function check()
 		if tool.Parent and tool.Parent:FindFirstChildOfClass("Humanoid") then
 			on(tool)
@@ -88,7 +93,7 @@ local function watch(tool: Instance)
 			off(tool)
 		end
 	end
-	tool.AncestryChanged:Connect(check)
+	conns[tool] = tool.AncestryChanged:Connect(check)
 	task.spawn(function()
 		tool:WaitForChild("Handle", 5)
 		check()
@@ -100,7 +105,13 @@ function HeldTag.start()
 		return
 	end
 	CollectionService:GetInstanceAddedSignal(TAG):Connect(watch)
-	CollectionService:GetInstanceRemovedSignal(TAG):Connect(off)
+	CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(tool: Instance)
+		if conns[tool] then
+			conns[tool]:Disconnect()
+			conns[tool] = nil
+		end
+		off(tool)
+	end)
 	for _, tool in ipairs(CollectionService:GetTagged(TAG)) do
 		watch(tool)
 	end

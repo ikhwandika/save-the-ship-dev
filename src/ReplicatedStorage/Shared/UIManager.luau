@@ -36,6 +36,7 @@ function UIManager.RegisterScreenGui(gui: ScreenGui)
 		return
 	end
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	local uiScale = gui:FindFirstChildOfClass("UIScale")
 	if not uiScale then
@@ -60,8 +61,27 @@ function UIManager.RegisterScreenGui(gui: ScreenGui)
 	end
 end
 
+local _modalListeners: { (boolean) -> () } = {}
+
 function UIManager.RegisterModal(modalId: string, closeFn: () -> ())
 	_modals[modalId] = closeFn
+end
+
+function UIManager.OnModalStateChanged(cb: (boolean) -> ()): () -> ()
+	table.insert(_modalListeners, cb)
+	return function()
+		local idx = table.find(_modalListeners, cb)
+		if idx then
+			table.remove(_modalListeners, idx)
+		end
+	end
+end
+
+local function emitModalState()
+	local isOpen = _activeModal ~= nil
+	for _, cb in ipairs(_modalListeners) do
+		task.spawn(cb, isOpen)
+	end
 end
 
 function UIManager.NotifyModalOpened(modalId: string)
@@ -72,11 +92,13 @@ function UIManager.NotifyModalOpened(modalId: string)
 		end
 	end
 	_activeModal = modalId
+	emitModalState()
 end
 
 function UIManager.NotifyModalClosed(modalId: string)
 	if _activeModal == modalId then
 		_activeModal = nil
+		emitModalState()
 	end
 end
 

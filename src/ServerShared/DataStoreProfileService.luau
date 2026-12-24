@@ -13,8 +13,13 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
 local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
+
+local function isFinite(n: any): boolean
+	return type(n) == "number" and n == n and math.abs(n) < math.huge
+end
 
 local FISHING_SYNC_REMOTE_NAME = "STS_ProfileFishingSync"
 local MAX_FISH_STANDARD = 300
@@ -137,8 +142,8 @@ local function cloneFishRecord(raw: any): CaughtFishRecord?
 	if type(raw.SpeciesId) ~= "string" or raw.SpeciesId == "" then
 		return nil
 	end
-	local weight = if typeof(raw.WeightKg) == "number" then math.max(0.01, math.floor(raw.WeightKg * 100 + 0.5) / 100) else 0.2
-	local value = if typeof(raw.ValueCoins) == "number" then math.max(0, math.floor(raw.ValueCoins)) else 0
+	local weight = if isFinite(raw.WeightKg) then math.max(0.01, math.floor(raw.WeightKg * 100 + 0.5) / 100) else 0.2
+	local value = if isFinite(raw.ValueCoins) then math.max(0, math.floor(raw.ValueCoins)) else 0
 	return {
 		Uid = raw.Uid,
 		SpeciesId = raw.SpeciesId,
@@ -180,9 +185,9 @@ local function sanitizeProfile(raw: any): PlayerProfile
 		return d
 	end
 	d.SchemaVersion = 2
-	d.Coins = if typeof(raw.Coins) == "number" then math.max(0, math.floor(raw.Coins)) else 0
-	d.XP = if typeof(raw.XP) == "number" then math.max(0, math.floor(raw.XP)) else 0
-	d.Level = if typeof(raw.Level) == "number" then math.max(1, math.floor(raw.Level)) else 1
+	d.Coins = if isFinite(raw.Coins) then math.max(0, math.floor(raw.Coins)) else 0
+	d.XP = if isFinite(raw.XP) then math.max(0, math.floor(raw.XP)) else 0
+	d.Level = if isFinite(raw.Level) then math.max(1, math.floor(raw.Level)) else 1
 	if type(raw.OwnedItems) == "table" then
 		for k, v in pairs(raw.OwnedItems) do
 			if type(k) == "string" and v == true then
@@ -395,9 +400,6 @@ local function saveProfile(userId: number, releaseLock: boolean): boolean
 	if not _loadSucceeded[userId] then
 		return false
 	end
-	if not releaseLock then
-		_released[userId] = nil
-	end
 	if not canUseDataStore() then
 		_dirty[userId] = nil
 		return true
@@ -498,20 +500,25 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 					local now = os.time()
 					if type(old) == "table" and type(old.SessionLock) == "table" then
 						local lock = old.SessionLock
-						if lock.JobId ~= myJob and (now - (tonumber(lock.LockedAt) or 0)) < LOCK_STALE_SEC then
-							if attempt <= #RETRY_DELAYS then
-								lockConflict = true
-								return nil -- abort write so we can retry with backoff
-							end
+						if lock.JobId ~= nil and lock.JobId ~= myJob and (now - (tonumber(lock.LockedAt) or 0)) < LOCK_STALE_SEC then
+							lockConflict = true
+							return nil -- never steal an active lock on another server
 						end
 					end
 					p.SessionLock = { JobId = myJob, LockedAt = now }
 					return p
 				end)
 			end)
-			if lockConflict and attempt <= #RETRY_DELAYS then
-				task.wait(RETRY_DELAYS[attempt])
-				continue
+			if lockConflict then
+				if attempt <= #RETRY_DELAYS then
+					task.wait(RETRY_DELAYS[attempt])
+					continue
+				end
+				warn(string.format("[DataStoreProfileService] SessionLock active on another server for %d after retries.", uid))
+				if not RunService:IsStudio() and player.Parent then
+					player:Kick("Your save session is still closing on another server. Please rejoin in a few seconds.")
+				end
+				break
 			end
 			if ok and type(res) == "table" then
 				loaded = sanitizeProfile(res)
@@ -621,8 +628,8 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 	local prevInv = cloneFishInventory(prof.FishInventory)
 	local prevBestiary = cloneBestiary(prof.FishBestiary)
 
-	local addCoins = math.max(0, math.floor(tonumber(payload.Coins) or 0))
-	local addXP = math.max(0, math.floor(tonumber(payload.XP) or 0))
+	local addCoins = if isFinite(payload.Coins) then math.max(0, math.floor(payload.Coins :: number)) else 0
+	local addXP = if isFinite(payload.XP) then math.max(0, math.floor(payload.XP :: number)) else 0
 	prof.Coins += addCoins
 	prof.XP += addXP
 	prof.Level = math.max(1, 1 + math.floor(prof.XP / 250))
@@ -644,8 +651,8 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 		end
 	end
 
-	if typeof(payload.SectorReached) == "number" then
-		prof.Stats.HighestSector = math.max(prof.Stats.HighestSector, math.max(1, math.floor(payload.SectorReached)))
+	if isFinite(payload.SectorReached) then
+		prof.Stats.HighestSector = math.max(prof.Stats.HighestSector, math.max(1, math.floor(payload.SectorReached :: number)))
 	end
 
 	local bankedCount = 0
@@ -716,6 +723,9 @@ end
 
 function DataStoreProfileService.AddCoinsBuffered(player: Player, amount: number): number
 	local prof = DataStoreProfileService.GetProfile(player)
+	if _released[player.UserId] or not isFinite(amount) then
+		return prof.Coins
+	end
 	local add = math.max(0, math.floor(amount))
 	prof.Coins += add
 	_dirty[player.UserId] = true
@@ -725,29 +735,50 @@ end
 
 function DataStoreProfileService.GrantCoins(player: Player, amount: number): number
 	local prof = DataStoreProfileService.GetProfile(player)
+	if _released[player.UserId] or not isFinite(amount) then
+		return prof.Coins
+	end
+	local prevCoins = prof.Coins
 	local add = math.max(0, math.floor(amount))
 	prof.Coins += add
 	_dirty[player.UserId] = true
+	if not saveProfile(player.UserId, false) then
+		prof.Coins = prevCoins
+		_dirty[player.UserId] = nil
+		syncAttributes(player, prof)
+		return prof.Coins
+	end
 	syncAttributes(player, prof)
-	saveProfile(player.UserId, false)
 	return prof.Coins
 end
 
 function DataStoreProfileService.SpendCoins(player: Player, amount: number): (boolean, number)
 	local prof = DataStoreProfileService.GetProfile(player)
+	if _released[player.UserId] or not isFinite(amount) then
+		return false, prof.Coins
+	end
 	local cost = math.max(0, math.floor(amount))
 	if prof.Coins < cost then
 		return false, prof.Coins
 	end
+	local prevCoins = prof.Coins
 	prof.Coins -= cost
 	_dirty[player.UserId] = true
+	if not saveProfile(player.UserId, false) then
+		prof.Coins = prevCoins
+		_dirty[player.UserId] = nil
+		syncAttributes(player, prof)
+		return false, prof.Coins
+	end
 	syncAttributes(player, prof)
-	saveProfile(player.UserId, false)
 	return true, prof.Coins
 end
 
 function DataStoreProfileService.SellFish(player: Player, uid: string): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, SoldFish: { { SpeciesId: string, WeightKg: number } }?, Reason: string? }
 	local prof = DataStoreProfileService.GetProfile(player)
+	if _released[player.UserId] then
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "SESSION_RELEASED" }
+	end
 	if type(uid) ~= "string" or uid == "" then
 		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "INVALID_UID" }
 	end
@@ -763,26 +794,42 @@ function DataStoreProfileService.SellFish(player: Player, uid: string): { Ok: bo
 	if not (foundIdx and foundRec) then
 		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "NOT_FOUND" }
 	end
-	if (foundRec :: any).Locked == true then
+	if foundRec.Locked == true then
 		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "LOCKED" }
 	end
+	local prevCoins = prof.Coins
 	local earned = math.max(0, math.floor(tonumber(foundRec.ValueCoins) or 0))
 	local soldFish = { { SpeciesId = foundRec.SpeciesId, WeightKg = foundRec.WeightKg } }
 	table.remove(prof.FishInventory, foundIdx)
 	prof.Coins += earned
 	_dirty[player.UserId] = true
+	if not saveProfile(player.UserId, false) then
+		table.insert(prof.FishInventory, foundIdx, foundRec)
+		prof.Coins = prevCoins
+		_dirty[player.UserId] = nil
+		syncAttributes(player, prof)
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "SAVE_FAILED" }
+	end
 	syncAttributes(player, prof)
 	return { Ok = true, SoldCount = 1, CoinsEarned = earned, NewCoins = prof.Coins, SoldFish = soldFish }
 end
 
-function DataStoreProfileService.SellAllFish(player: Player): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, SoldFish: { { SpeciesId: string, WeightKg: number } }?, Reason: string? }
+function DataStoreProfileService.SellAllFish(player: Player, maxRarityOrder: number?): { Ok: boolean, SoldCount: number, CoinsEarned: number, NewCoins: number, SoldFish: { { SpeciesId: string, WeightKg: number } }?, Reason: string? }
 	local prof = DataStoreProfileService.GetProfile(player)
+	if _released[player.UserId] then
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "SESSION_RELEASED" }
+	end
+	local capOrder: number? = if isFinite(maxRarityOrder) then math.clamp(math.floor(maxRarityOrder :: number), 1, 7) else nil
+	local prevInv = cloneFishInventory(prof.FishInventory)
+	local prevCoins = prof.Coins
 	local kept: { CaughtFishRecord } = {}
 	local soldFish: { { SpeciesId: string, WeightKg: number } } = {}
 	local soldCount = 0
 	local coinsEarned = 0
 	for _, rec in ipairs(prof.FishInventory) do
-		if (rec :: any).Locked == true then
+		local def = FishCatalog.Get(rec.SpeciesId)
+		local rOrder = if def then ((FishCatalog.RarityOrder :: any)[def.Rarity] or 1) else 1
+		if rec.Locked == true or (capOrder ~= nil and rOrder > capOrder) then
 			table.insert(kept, rec)
 		else
 			soldCount += 1
@@ -798,12 +845,21 @@ function DataStoreProfileService.SellAllFish(player: Player): { Ok: boolean, Sol
 	prof.FishInventory = kept
 	prof.Coins += coinsEarned
 	_dirty[player.UserId] = true
+	if not saveProfile(player.UserId, false) then
+		prof.FishInventory = prevInv
+		prof.Coins = prevCoins
+		_dirty[player.UserId] = nil
+		syncAttributes(player, prof)
+		return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "SAVE_FAILED" }
+	end
 	syncAttributes(player, prof)
-	saveProfile(player.UserId, false)
 	return { Ok = true, SoldCount = soldCount, CoinsEarned = coinsEarned, NewCoins = prof.Coins, SoldFish = soldFish }
 end
 
 function DataStoreProfileService.ToggleFavorite(player: Player, uid: string): { Ok: boolean, Locked: boolean?, Uid: string?, Reason: string? }
+	if _released[player.UserId] then
+		return { Ok = false, Reason = "SESSION_RELEASED" }
+	end
 	local prof = DataStoreProfileService.GetProfile(player)
 	if type(uid) ~= "string" or uid == "" then
 		return { Ok = false, Reason = "INVALID_UID" }
@@ -822,6 +878,9 @@ end
 
 function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: boolean, EquippedRod: string?, NewCoins: number, Reason: string? }
 	local prof = DataStoreProfileService.GetProfile(player)
+	if _released[player.UserId] then
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "SESSION_RELEASED" }
+	end
 	if type(rodId) ~= "string" or rodId == "" then
 		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "INVALID_ROD" }
 	end
@@ -835,23 +894,38 @@ function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: bo
 	if not rodDef then
 		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "UNKNOWN_ROD" }
 	end
+	if not RodCatalog.CanUnlock(rodId, prof.Stats.HighestSector) then
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "SECTOR_LOCKED" }
+	end
 	if prof.OwnedRods[rodId] == true then
 		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "ALREADY_OWNED" }
 	end
 	if prof.Coins < rodDef.Price then
 		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "INSUFFICIENT_COINS" }
 	end
+	local prevCoins = prof.Coins
+	local prevEquipped = prof.EquippedRod
 	prof.Coins -= rodDef.Price
 	prof.OwnedRods[rodId] = true
 	prof.EquippedRod = rodId
 	_dirty[player.UserId] = true
+	if not saveProfile(player.UserId, false) then
+		prof.Coins = prevCoins
+		prof.OwnedRods[rodId] = nil
+		prof.EquippedRod = prevEquipped
+		_dirty[player.UserId] = nil
+		syncAttributes(player, prof)
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "SAVE_FAILED" }
+	end
 	syncAttributes(player, prof)
-	saveProfile(player.UserId, false)
 	return { Ok = true, EquippedRod = rodId, NewCoins = prof.Coins }
 end
 
 function DataStoreProfileService.EquipRod(player: Player, rodId: string): { Ok: boolean, EquippedRod: string?, NewCoins: number, Reason: string? }
 	local prof = DataStoreProfileService.GetProfile(player)
+	if _released[player.UserId] then
+		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "SESSION_RELEASED" }
+	end
 	if type(rodId) ~= "string" or prof.OwnedRods[rodId] ~= true then
 		return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "NOT_OWNED" }
 	end
@@ -903,16 +977,27 @@ function DataStoreProfileService.RedeemCode(player: Player, code: string, reward
 	if prof.RedeemedCodes[code] then
 		return false, "ALREADY_REDEEMED"
 	end
+	local prevCoins = prof.Coins
 	prof.RedeemedCodes[code] = true
 	if rewardCoins > 0 then
 		prof.Coins += rewardCoins
 	end
+	local addedItem = type(rewardItemId) == "string" and rewardItemId ~= "" and not prof.OwnedItems[rewardItemId]
 	if type(rewardItemId) == "string" and rewardItemId ~= "" then
 		prof.OwnedItems[rewardItemId] = true
 	end
 	_dirty[player.UserId] = true
+	if not saveProfile(player.UserId, false) then
+		prof.RedeemedCodes[code] = nil
+		prof.Coins = prevCoins
+		if addedItem and rewardItemId then
+			prof.OwnedItems[rewardItemId] = nil
+		end
+		_dirty[player.UserId] = nil
+		syncAttributes(player, prof)
+		return false, "SAVE_FAILED"
+	end
 	syncAttributes(player, prof)
-	saveProfile(player.UserId, false)
 	return true, "REDEEMED"
 end
 
@@ -925,8 +1010,13 @@ function DataStoreProfileService.BuyOrEquipItem(player: Player, itemId: string):
 		return false, "INVALID_ITEM"
 	end
 	local prof = DataStoreProfileService.GetProfile(player)
+	local prevCoins = prof.Coins
+	local wasOwned = prof.OwnedItems[itemId] == true
+	local prevHat = prof.EquippedHat
+	local prevWeapon = prof.EquippedWeapon
+	local prevHorn = prof.EquippedHorn
 	local action = "EQUIPPED"
-	if not prof.OwnedItems[itemId] then
+	if not wasOwned then
 		if prof.Coins < item.Price then
 			return false, "NOT_ENOUGH_COINS"
 		end
@@ -944,9 +1034,40 @@ function DataStoreProfileService.BuyOrEquipItem(player: Player, itemId: string):
 	end
 
 	_dirty[player.UserId] = true
+	if not saveProfile(player.UserId, false) then
+		prof.Coins = prevCoins
+		if not wasOwned then
+			prof.OwnedItems[itemId] = nil
+		end
+		prof.EquippedHat = prevHat
+		prof.EquippedWeapon = prevWeapon
+		prof.EquippedHorn = prevHorn
+		_dirty[player.UserId] = nil
+		syncAttributes(player, prof)
+		return false, "SAVE_FAILED"
+	end
 	syncAttributes(player, prof)
-	saveProfile(player.UserId, false)
 	return true, action
+end
+
+function DataStoreProfileService.ErasePlayerData(userId: number): boolean
+	if type(userId) ~= "number" or userId <= 0 then
+		return false
+	end
+	_profiles[userId] = nil
+	_dirty[userId] = nil
+	_released[userId] = nil
+	_loadSucceeded[userId] = nil
+	if not _store then
+		return true
+	end
+	local ok, err = pcall(function()
+		(_store :: DataStore):RemoveAsync("u_" .. tostring(userId))
+	end)
+	if not ok then
+		warn(string.format("[DataStoreProfileService] ErasePlayerData failed for %d: %s", userId, tostring(err)))
+	end
+	return ok
 end
 
 function DataStoreProfileService.Init()
@@ -984,11 +1105,20 @@ function DataStoreProfileService.Init()
 	end)
 
 	game:BindToClose(function()
+		local pending = 0
 		for uid in pairs(_profiles) do
 			if not _released[uid] then
 				_released[uid] = true
-				saveProfile(uid, true)
+				pending += 1
+				task.spawn(function()
+					pcall(saveProfile, uid, true)
+					pending -= 1
+				end)
 			end
+		end
+		local t0 = os.clock()
+		while pending > 0 and (os.clock() - t0) < 25 do
+			task.wait(0.05)
 		end
 	end)
 end

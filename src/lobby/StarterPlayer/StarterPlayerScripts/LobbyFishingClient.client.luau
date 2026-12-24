@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local BagUI = require(FishingShared:WaitForChild("BagUI"))
@@ -52,6 +53,10 @@ lobbyHud.Name = "STS_LobbyFishingHUD"
 lobbyHud.ResetOnSpawn = false
 lobbyHud.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 lobbyHud.Parent = playerGui
+UIManager.RegisterScreenGui(lobbyHud)
+UIManager.OnModalStateChanged(function(isOpen: boolean)
+	lobbyHud.Enabled = not isOpen
+end)
 
 local bagBtn = Instance.new("TextButton")
 bagBtn.Name = "Btn_LobbyFishBag"

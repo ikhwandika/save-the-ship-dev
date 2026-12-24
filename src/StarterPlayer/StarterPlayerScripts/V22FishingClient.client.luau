@@ -21,6 +21,7 @@ local FishingShared = Shared:WaitForChild("Fishing")
 
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
 local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local Arc = require(FishingShared:WaitForChild("Arc"))
@@ -131,13 +132,6 @@ local seenProg = 0
 
 local _prevShipHorizCF: CFrame? = nil
 local _voyageBag: { { Uid: string, SpeciesId: string, WeightKg: number, ValueCoins: number, IsGiant: boolean? } } = {}
-local _storageFish: { { Uid: string, SpeciesId: string, WeightKg: number, ValueCoins: number, IsGiant: boolean? } } = {}
-local _ownedRods: { [string]: boolean } = { DriftwoodRod = true }
-local _equippedRod = tostring(localPlayer:GetAttribute("STS_EquippedRod") or "DriftwoodRod")
-local _storageCap = 300
-local _coins = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
-local _bagCap = 15
-local econFunc = remotes:WaitForChild("STS_PortEconomyAction", 10) :: RemoteFunction?
 
 local function gui(name: string): Instance?
 	return playerGui:FindFirstChild(name)
@@ -846,8 +840,8 @@ local function buildOrBindHUD()
 
 	local toast = Instance.new("TextLabel")
 	toast.Name = "TrawlToast"
-	toast.AnchorPoint = Vector2.new(0.5, 1)
-	toast.Position = UDim2.new(0.5, 0, 1, -118)
+	toast.AnchorPoint = Vector2.new(0.5, 0)
+	toast.Position = UDim2.new(0.5, 0, 0, 56)
 	toast.Size = UDim2.new(0.72, 0, 0, 32)
 	toast.BackgroundColor3 = UITheme.Colors.PanelBody
 	toast.BackgroundTransparency = 0.12
@@ -869,6 +863,11 @@ local function buildOrBindHUD()
 	tStroke.Color = UITheme.Colors.OutlineBlack
 	tStroke.Thickness = 2
 	trawlToast = toast
+	UIManager.OnModalStateChanged(function(isOpen: boolean)
+		if isOpen and trawlToast then
+			trawlToast.Visible = false
+		end
+	end)
 
 	local sBtn = Instance.new("TextButton")
 	sBtn.Name = "StoreHeldFishButton"
@@ -921,7 +920,11 @@ UserInputService.TouchStarted:Connect(function(touch, onGui)
 	if not r then
 		return
 	end
-	local p, view = touch.Position, Workspace.CurrentCamera.ViewportSize
+	local cam = Workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local p, view = touch.Position, cam.ViewportSize
 	if p.X < view.X * 0.4 and p.Y > view.Y * 0.35 then
 		return
 	end
@@ -942,7 +945,9 @@ UserInputService.TouchMoved:Connect(function(touch)
 	end
 	local at = Vector2.new(touch.Position.X, touch.Position.Y)
 	if charging and fingerFrom then
-		local slip = (FishingConfig.Cast.FingerSlip or 0.08) * Workspace.CurrentCamera.ViewportSize.Y
+		local cam = Workspace.CurrentCamera
+		local viewY = if cam then cam.ViewportSize.Y else 720
+		local slip = (FishingConfig.Cast.FingerSlip or 0.08) * viewY
 		if (at - fingerFrom).Magnitude > slip then
 			charging = false
 			actionRemote:FireServer("Stop")
@@ -1341,9 +1346,11 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		end
 	elseif action == "SecretAnnounce" then
 		BagUI.showCatch({
+			SpeciesId = if type(payload.SpeciesId) == "string" then payload.SpeciesId else nil,
 			DisplayName = tostring(payload.SpeciesName or "Leviathan"),
 			Rarity = "Secret",
 			WeightKg = tonumber(payload.WeightKg) or 0,
+			ValueCoins = if type(payload.ValueCoins) == "number" then payload.ValueCoins else nil,
 			IsNew = true,
 		})
 	end

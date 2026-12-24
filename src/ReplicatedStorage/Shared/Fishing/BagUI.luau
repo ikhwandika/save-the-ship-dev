@@ -636,6 +636,7 @@ local function showRods()
 	fill(w, "Header.Count", eqDef.DisplayName)
 
 	local portOrLobby = canSellNow()
+	local highestSector = tonumber(plr:GetAttribute("STS_HighestSector")) or 1
 	for _, rod in ipairs(allRods) do
 		local c = rodCards[rod.Id]
 		if not c then
@@ -643,6 +644,7 @@ local function showRods()
 		end
 		local owned = _ownedRods[rod.Id] == true
 		local equipped = owned and (_equippedRod == rod.Id)
+		local unlocked = RodCatalog.CanUnlock(rod.Id, highestSector)
 		local equipBtn = c:FindFirstChild("Equip")
 		if equipBtn and equipBtn:IsA("GuiButton") then
 			equipBtn.Visible = true
@@ -656,6 +658,11 @@ local function showRods()
 				equipBtn.BackgroundColor3 = Color3.fromRGB(46, 152, 92)
 				if lbl and lbl:IsA("TextLabel") then
 					lbl.Text = "EQUIP"
+				end
+			elseif not unlocked then
+				equipBtn.BackgroundColor3 = Color3.fromRGB(74, 80, 94)
+				if lbl and lbl:IsA("TextLabel") then
+					lbl.Text = string.format("SECTOR %d", rod.RequiredSector)
 				end
 			elseif not portOrLobby then
 				equipBtn.BackgroundColor3 = Color3.fromRGB(74, 80, 94)
@@ -723,7 +730,7 @@ local function rodList(w: GuiObject)
 						_equippedRod = tostring(res.EquippedRod or rod.Id)
 						showRods()
 					end
-				elseif canSellNow() and _coins >= rod.Price then
+				elseif canSellNow() and RodCatalog.CanUnlock(rod.Id, tonumber(plr:GetAttribute("STS_HighestSector")) or 1) and _coins >= rod.Price then
 					local res = _econFunc:InvokeServer("BuyRod", rod.Id)
 					if type(res) == "table" and res.Ok then
 						_ownedRods[rod.Id] = true
@@ -749,7 +756,7 @@ local function applyScale()
 	local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
 	local compactCap = if vp.Y <= 440 then 0.88 else 1.1
 	local s = math.min(0.84 + set.UiSize * 0.32, compactCap)
-	for _, n in ipairs(WINDOWS) do
+	for _, n in ipairs({ "Bag", "Rods", "Settings", "Talk", "Catch", "Alert" }) do
 		local w = window(n)
 		if w then
 			local sc = w:FindFirstChild("UiScale") :: UIScale?
@@ -797,14 +804,7 @@ local function wireSettings()
 		set.CatchCard = false
 		applySettings()
 	end)
-	press(w, "BarSide.Pick1", function()
-		set.BarSide = "Left"
-		applySettings()
-	end)
-	press(w, "BarSide.Pick2", function()
-		set.BarSide = "Right"
-		applySettings()
-	end)
+	visible(w, "BarSide", false)
 end
 
 -- ---------- Merchant Talk ----------
@@ -935,8 +935,15 @@ function BagUI.note(name: string)
 end
 
 function BagUI.sold(_count: number, coins: number)
-	local layer, into = find(kit, "Fly"), find(kit, "Hud.Corner.Coins")
-	if Config.Sell.Glints and layer and layer:IsA("GuiObject") and into and into:IsA("GuiObject") then
+	local layer = find(getKit(), "Fly")
+	local pg = plr:FindFirstChildOfClass("PlayerGui")
+	local into: Instance? = nil
+	if pg then
+		local toolHud = pg:FindFirstChild("VS05_ToolHUD")
+		local lobbyHud = pg:FindFirstChild("STS_LobbyFishingHUD")
+		into = (toolHud and toolHud:FindFirstChild("FishBagCard")) or (lobbyHud and lobbyHud:FindFirstChild("Btn_LobbyFishBag"))
+	end
+	if Config.Sell.Glints and layer and layer:IsA("GuiObject") and into and into:IsA("GuiObject") and into.Visible then
 		local from = UserInputService:GetMouseLocation() - GuiService:GetGuiInset()
 		Motion.fly(layer, from, into, math.clamp(4 + math.floor(math.log10(math.max(coins, 1)) * 2.5), 5, 12))
 	end
@@ -956,7 +963,7 @@ function BagUI.showCatch(fishData: { SpeciesId: string?, DisplayName: string?, R
 	local rMeta = (FishCatalog.RarityMeta :: any)[rName]
 	local rCol = if rMeta then rMeta.Color else Color3.fromRGB(205, 210, 220)
 	local wKg = tonumber(fishData.WeightKg) or 1
-	local val = tonumber(fishData.ValueCoins) or (if def then def.BaseValue else 20)
+	local val = if fishData.ValueCoins ~= nil then tonumber(fishData.ValueCoins) else nil
 
 	_catchSeq += 1
 	local mySeq = _catchSeq
@@ -980,7 +987,8 @@ function BagUI.showCatch(fishData: { SpeciesId: string?, DisplayName: string?, R
 	end
 	visible(cFrame, "New", isNew)
 	local giantTag = if fishData.IsGiant then " [GIANT]" else ""
-	label(cFrame, "Line", string.format("%s%s • %g kg • +%dc", dName, giantTag, wKg, val))
+	local valPart = if val ~= nil then string.format(" • +%dc", val) else ""
+	label(cFrame, "Line", string.format("%s%s • %g kg%s", dName, giantTag, wKg, valPart))
 	tint(cFrame, "Line", rCol)
 
 	cFrame.Visible = true
@@ -1225,20 +1233,10 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 				local res = _econFunc:InvokeServer("SellFish", uid)
 				if type(res) == "table" and res.Ok then
 					BagUI.sold(tonumber(res.SoldCount) or 1, tonumber(res.CoinsEarned) or 0)
-					if _isLobby then
-						-- Storage sync arrives via STS_ProfileFishingSync; remove locally for instant responsiveness
-						for i, rec in ipairs(_storageFish) do
-							if rec.uid == uid then
-								table.remove(_storageFish, i)
-								break
-							end
-						end
-					else
-						for i, rec in ipairs(_storageFish) do
-							if rec.uid == uid then
-								table.remove(_storageFish, i)
-								break
-							end
+					for i, rec in ipairs(_storageFish) do
+						if rec.uid == uid then
+							table.remove(_storageFish, i)
+							break
 						end
 					end
 					sync(false)
@@ -1250,13 +1248,14 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 			if not _econFunc or not canSellNow() then
 				return
 			end
+			local maxOrder = (FishCatalog.RarityOrder :: any)[caps[cap]] or 7
 			task.spawn(function()
-				local res = _econFunc:InvokeServer("SellAllFish")
+				local res = _econFunc:InvokeServer("SellAllFish", maxOrder)
 				if type(res) == "table" and res.Ok then
 					BagUI.sold(tonumber(res.SoldCount) or 0, tonumber(res.CoinsEarned) or 0)
 					local kept: { BagEntry } = {}
 					for _, rec in ipairs(_storageFish) do
-						if rec.f then
+						if rec.f or rank(rec) > maxOrder then
 							table.insert(kept, rec)
 						end
 					end
@@ -1295,9 +1294,16 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 
 		wireSettings()
 		applySettings()
-		if Workspace.CurrentCamera then
-			Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
+		local function bindCam(cam: Camera?)
+			if cam then
+				cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyScale)
+				applyScale()
+			end
 		end
+		bindCam(Workspace.CurrentCamera)
+		Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+			bindCam(Workspace.CurrentCamera)
+		end)
 
 		UserInputService.InputBegan:Connect(function(i, processed)
 			if processed then

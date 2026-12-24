@@ -133,7 +133,7 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
-	local coinGrant = if prod.Key == "StarterCoinPack" then (prod.CoinGrant or 500) else 0
+	local coinGrant = prod.CoinGrant or 0
 	local savedOk, alreadyProcessed = DataStoreProfileService.ProcessReceiptAtomic(player, receiptId, coinGrant)
 	if not savedOk then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
@@ -206,6 +206,12 @@ function MonetizationService.Init(remotesFolder: Folder)
 		if not wasPurchased then return end
 		local gp = MonetizationConfig.FindGamepassById(passId)
 		if gp then
+			local ownsOk, ownsPass = pcall(function()
+				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
+			end)
+			if not ownsOk or not ownsPass then
+				return
+			end
 			player:SetAttribute(gp.AttributeName, true)
 			applyPlayerPerks(player)
 			if _monetRemote then

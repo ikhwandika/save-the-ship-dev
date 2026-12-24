@@ -28,7 +28,13 @@ local _playerStation: { [Player]: string } = {}
 local _lastStepAt: { [Player]: number } = {}
 local _gainBudget: { [Player]: number } = {}
 local _lastBudgetAt: { [Player]: number } = {}
+local _lastMissAt: { [string]: number } = {}
 local _stateRemote: RemoteEvent? = nil
+
+local function isSafeHarborOrDocked(): boolean
+	local ph = workspace:GetAttribute("VS08_VoyagePhase")
+	return ph == "PORT_PITSTOP" or ph == "DOCKED"
+end
 
 local function sendState(player: Player, payload: { [string]: any })
 	if _stateRemote then
@@ -73,6 +79,11 @@ function MiniGameService.Init(remotesFolder: Folder)
 	local stepRemote = ensureRemote("VS05_MiniGameStep")
 
 	stepRemote.OnServerEvent:Connect(function(player: Player, action: unknown, quality: unknown)
+		if isSafeHarborOrDocked() then
+			_playerStation[player] = nil
+			sendState(player, { Action = "Close" })
+			return
+		end
 		local sid = _playerStation[player]
 		if not sid then
 			return
@@ -108,6 +119,11 @@ function MiniGameService.Init(remotesFolder: Folder)
 		end
 
 		if action == "Miss" then
+			local nowMiss = os.clock()
+			if (nowMiss - (_lastMissAt[sid] or 0)) < 1.2 then
+				return
+			end
+			_lastMissAt[sid] = nowMiss
 			local isStunClose = (quality == "StunClose")
 			local penalty = if isStunClose
 				then MiniGameConfig.MissPenalty.StunClose
@@ -219,6 +235,9 @@ function MiniGameService.RegisterStation(stationId: string, kind: StationKind, p
 end
 
 function MiniGameService.OpenForPlayer(player: Player, stationId: string)
+	if isSafeHarborOrDocked() then
+		return
+	end
 	local station = _stations[stationId]
 	if not station or not isPlayerValidForStation(player, station) then
 		return
@@ -260,6 +279,9 @@ function MiniGameService.Reset()
 		sendState(p, { Action = "Close" })
 	end
 	table.clear(_playerStation)
+	table.clear(_gainBudget)
+	table.clear(_lastBudgetAt)
+	table.clear(_lastMissAt)
 end
 
 return MiniGameService

@@ -300,9 +300,14 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 	end
 
 	local econTimes: { [Player]: { number } } = {}
+	local econHeavyAt: { [Player]: number } = {}
+	local fishActAt: { [Player]: number } = {}
 	;(econFunc :: RemoteFunction).OnServerInvoke = function(player: Player, action: any, arg1: any)
 		if type(action) ~= "string" then
 			return { Ok = false, Reason = "INVALID_ACTION" }
+		end
+		if DataStoreProfileService.IsSessionReleased(player) then
+			return { Ok = false, Reason = "SESSION_RELEASED" }
 		end
 		local now = os.clock()
 		local list = econTimes[player] or {}
@@ -330,7 +335,12 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 			end
 			return res
 		elseif action == "SellAllFish" then
-			local res = DataStoreProfileService.SellAllFish(player)
+			if (now - (econHeavyAt[player] or 0)) < 0.25 then
+				return { Ok = false, Reason = "RATE_LIMITED" }
+			end
+			econHeavyAt[player] = now
+			local maxOrder = if type(arg1) == "number" then arg1 else nil
+			local res = DataStoreProfileService.SellAllFish(player, maxOrder)
 			if res.Ok then
 				local held = _heldTools[player]
 				if held then
@@ -353,6 +363,10 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 			end
 			return res
 		elseif action == "BuyRod" then
+			if (now - (econHeavyAt[player] or 0)) < 0.25 then
+				return { Ok = false, Reason = "RATE_LIMITED" }
+			end
+			econHeavyAt[player] = now
 			return DataStoreProfileService.BuyRod(player, arg1)
 		elseif action == "EquipRod" then
 			return DataStoreProfileService.EquipRod(player, arg1)
@@ -363,11 +377,22 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 	end
 
 	fishActRemote.OnServerEvent:Connect(function(player: Player, action: any, arg1: any)
+		local now = os.clock()
+		if (now - (fishActAt[player] or 0)) < 0.3 then
+			return
+		end
+		fishActAt[player] = now
 		if action == "HoldFish" and type(arg1) == "string" then
 			equipHeldFish(player, arg1)
 		elseif action == "StoreFish" then
 			clearHeldFish(player)
 		end
+	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		econTimes[player] = nil
+		econHeavyAt[player] = nil
+		fishActAt[player] = nil
 	end)
 
 	Players.PlayerAdded:Connect(function(player)

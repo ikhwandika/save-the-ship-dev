@@ -22,11 +22,11 @@ MiniGameConfig.MatchTool = {
 } :: { [StationKind]: string? }
 
 MiniGameConfig.StepLimits = {
-	Patch = { MinInterval = 0.12, MaxPerSec = 36, Burst = 25 },
-	Electrical = { MinInterval = 0.16, MaxPerSec = 34, Burst = 25 },
-	Engine = { MinInterval = 0.18, MaxPerSec = 28, Burst = 18 },
-	Pump = { MinInterval = 0.18, MaxPerSec = 26, Burst = 18 },
-	Fire = { MinInterval = 0.22, MaxPerSec = 26, Burst = 16 },
+	Patch = { MinInterval = 0.15, MaxPerSec = 18, Burst = 12 },
+	Electrical = { MinInterval = 0.20, MaxPerSec = 16, Burst = 10 },
+	Engine = { MinInterval = 0.22, MaxPerSec = 16, Burst = 10 },
+	Pump = { MinInterval = 0.20, MaxPerSec = 16, Burst = 10 },
+	Fire = { MinInterval = 0.25, MaxPerSec = 18, Burst = 12 },
 } :: { [StationKind]: { MinInterval: number, MaxPerSec: number, Burst: number } }
 
 MiniGameConfig.Gains = {

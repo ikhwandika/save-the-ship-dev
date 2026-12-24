@@ -19,6 +19,7 @@ local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(script.Parent:WaitForChild("FishingConfig"))
+local Assets = require(script.Parent:WaitForChild("UiAssets"))
 local FishCatalog = require(script.Parent.Parent:WaitForChild("FishCatalog"))
 local Catalog = {
 	color = function(r: string): Color3
@@ -305,14 +306,9 @@ local function card(info: any)
 		end
 	end
 	if pop then
-		local into = if Config.Catch.PopToBag and kit then kit:FindFirstChild("FishTab", true) else nil
 		local tint, shine = Catalog.color(info.Rarity), power(info.Rarity)
 		cardRun += 1
-		Motion.prize(c, tint, shine, Config.Catch.SignTime, if into and into:IsA("GuiObject") then into else nil, function()
-			if into and CatchShow.landed then
-				CatchShow.landed(tint, shine)
-			end
-		end)
+		Motion.prize(c, tint, shine, Config.Catch.SignTime, nil, nil)
 		return
 	end
 	if next(inks) == nil then

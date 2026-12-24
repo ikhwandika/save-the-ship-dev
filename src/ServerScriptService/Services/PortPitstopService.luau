@@ -4,6 +4,7 @@
 -- Individual Cash-Out (AFK default CASH OUT, ReleaseSession + Lobby teleport), and 3-Layer Sector Biome Swap.
 
 local CollectionService = game:GetService("CollectionService")
+local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,11 +23,12 @@ local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 local FishingService = require(script.Parent:WaitForChild("FishingService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
+local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
+local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
-local LOBBY_PLACE_ID = 138030655940625
 local PORT_COUNTDOWN_SEC = 45
 
 local PortPitstopService = {}
@@ -376,21 +378,44 @@ local function executeCashOut(player: Player)
 		_cashOutPendingCb(player, true)
 	end
 	player:SetAttribute("STS_CashOutPending", true)
+	MatchSessionService.ClearPlayerSession(player)
 	local released = DataStoreProfileService.ReleaseSession(player)
 	if not released then
 		warn(string.format("[PortPitstopService] ReleaseSession returned false for %s; aborting teleport.", player.Name))
+		player:SetAttribute("STS_CashOutPending", false)
+		if _cashOutPendingCb then
+			_cashOutPendingCb(player, false)
+		end
 		return
 	end
 	if _eventRemote then
 		_eventRemote:FireClient(player, { Action = "CashOutConfirmed" })
 	end
 	if RunService:IsStudio() then
-		print(string.format("[PortPitstopService] Studio Cash-Out confirmed for %s (session released, skipping TeleportAsync to %d).", player.Name, LOBBY_PLACE_ID))
+		print(string.format("[PortPitstopService] Studio Cash-Out confirmed for %s (session released, skipping TeleportAsync to %d).", player.Name, PlaceConfig.LobbyPlaceId))
 		return
 	end
-	pcall(function()
-		TeleportService:TeleportAsync(LOBBY_PLACE_ID, { player })
-	end)
+	local tpOk = false
+	for attempt = 1, PlaceConfig.TeleportMaxRetries do
+		local ok, err = pcall(function()
+			TeleportService:TeleportAsync(PlaceConfig.LobbyPlaceId, { player })
+		end)
+		if ok then
+			tpOk = true
+			break
+		end
+		warn(string.format("[PortPitstopService] TeleportAsync attempt %d failed for %s: %s", attempt, player.Name, tostring(err)))
+		if attempt < PlaceConfig.TeleportMaxRetries then
+			task.wait(1.0 * attempt)
+		end
+	end
+	if not tpOk and player.Parent then
+		DataStoreProfileService.ReacquireSession(player)
+		player:SetAttribute("STS_CashOutPending", false)
+		if _cashOutPendingCb then
+			_cashOutPendingCb(player, false)
+		end
+	end
 end
 
 function PortPitstopService.EnterPortPitstop(
@@ -411,7 +436,7 @@ function PortPitstopService.EnterPortPitstop(
 	PortPitstopService.SetGangplankVisible(true)
 	Workspace:SetAttribute("VS08_VoyagePhase", "PORT_PITSTOP")
 
-	local roundTxId = string.format("sector_%d_%d", sectorNumber, math.floor(os.clock() * 100))
+	local roundTxId = string.format("sector_%d_%s", sectorNumber, HttpService:GenerateGUID(false))
 	local survived: { Player } = {}
 	for _, p in ipairs(Players:GetPlayers()) do
 		if p.Parent and not DataStoreProfileService.IsSessionReleased(p) then

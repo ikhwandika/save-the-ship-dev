@@ -60,9 +60,13 @@ function GroupAndCodeService.Init(remotesFolder: Folder)
 				return
 			end
 			if PlaceConfig.GroupId <= 0 then
-				_groupVerified[player.UserId] = true
-				player:SetAttribute("STS_GroupMember", true)
-				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Perk Verified! (+10% Coin perk active)" })
+				if RunService:IsStudio() then
+					_groupVerified[player.UserId] = true
+					player:SetAttribute("STS_GroupMember", true)
+					re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Perk Verified! (+10% Coin perk active)" })
+				else
+					re:FireClient(player, { Action = "Result", Ok = false, Message = "Group verification is not configured yet." })
+				end
 				return
 			end
 			local ok, inGroup = pcall(function()

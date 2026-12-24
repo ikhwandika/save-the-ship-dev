@@ -45,6 +45,12 @@ FishingConfig.Sounds = {
 		CatchMythic = { Volume = 0.62, Speed = { 1.15, 1.18 }, Vary = 0.04, Tone = 1, Reverb = 2.8, Takes = { { Id = 96102213526905, Start = 0.42 } } },
 		CatchSecret = { Volume = 0.72, Speed = { 1.20, 1.24 }, Vary = 0.04, Tone = 1, Reverb = 3.5, Takes = { { Id = 96102213526905, Start = 0.42 } } },
 		IntoBag = { Volume = 0.6, Speed = { 0.95, 1.08 }, Vary = 0.12, Tone = 2, Takes = { { Id = 139719503904449 } } },
+		Plop = { World = true, Volume = 0.45, Speed = { 0.92, 1.1 }, Vary = 0.15, Takes = { { Id = 119135010875996, Start = 0.6, Length = 0.35 } } },
+		Splash = { World = true, Volume = 0.32, Gap = 0.6, Speed = { 0.92, 1.1 }, Vary = 0.2, Takes = { { Id = 119135010875996, Start = 0.5, Length = 0.45 } } },
+		FishOut = { World = true, Volume = 0.45, Fade = 0.2, Speed = { 0.95, 1.05 }, Takes = { { Id = 119135010875996, Start = 0.45, Length = 0.5 } } },
+		BigSplash = { World = true, Far = 400, Volume = 0.58, Gap = 0.3, Fade = 0.3, Speed = { 0.93, 1.05 }, Takes = { { Id = 119135010875996, Start = 0.4, Length = 0.85 } } },
+		Breach = { World = true, Far = 500, Volume = 0.72, Fade = 0.9, Takes = { { Id = 119135010875996, Start = 0.4, Length = 1.1 } } },
+		Roar = { World = true, Far = 500, Volume = 0.65, Speed = { 0.78, 0.92 }, Vary = 0.1, Takes = { { Id = 110642487340183 } } },
 		Lost = { Volume = 0.4, Takes = {} },
 	},
 }
@@ -214,7 +220,7 @@ FishingConfig.Catch = {
 	Sign = true,
 	SignTime = 2.8,
 	SignMotion = true,
-	Card = true,
+	Card = false, -- BagUI.showCatch() is single owner of FishingKit.Catch
 	Pop = true,
 	PopToBag = true,
 	ChatFrom = "Epic",

@@ -538,7 +538,7 @@ function NavigationService.Init(remotesFolder: Folder)
 
 	if _bowCannonRemote then
 		_bowCannonRemote.OnServerEvent:Connect(function(player: Player)
-			if player ~= _helmsman or _arrived then
+			if player ~= _helmsman or _arrived or _docked or workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
 				return
 			end
 			local now = os.clock()
@@ -635,7 +635,7 @@ function NavigationService.Init(remotesFolder: Folder)
 
 	if _bridgeFlareRemote then
 		_bridgeFlareRemote.OnServerEvent:Connect(function(player: Player)
-			if player ~= _helmsman or _arrived then
+			if player ~= _helmsman or _arrived or _docked or workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
 				return
 			end
 			local now = os.clock()

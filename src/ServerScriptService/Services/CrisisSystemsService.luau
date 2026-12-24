@@ -722,8 +722,21 @@ function CrisisSystemsService.SetBoilerVentCallback(cb: (Player) -> ())
 	_boilerVentCb = cb
 end
 
-function CrisisSystemsService.Step(waterLevel: number): CrisisState
-	_stepClock += 0.1
+function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
+	if workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+		if _boilerVentPrompt then
+			_boilerVentPrompt.Enabled = false
+		end
+		return {
+			EngineFailed = false,
+			ElectricalFailed = false,
+			ActiveFires = 0,
+			FireAtPump = false,
+			PowerOnline = true,
+			EngineFactor = 1.0,
+		}
+	end
+	_stepClock += dt
 
 	local heat = tonumber(workspace:GetAttribute("VS08_BoilerHeat")) or 0
 	if _boilerVentPrompt then

@@ -16,6 +16,7 @@ local FishingShared = Shared:WaitForChild("Fishing")
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
 local LiveOpsConfig = require(Shared:WaitForChild("LiveOpsConfig"))
+local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
@@ -226,7 +227,7 @@ function FishingService.EquipRodTool(player: Player)
 		local p = Instance.new("Part")
 		p.Name = "Handle"
 		p.Size = Vector3.new(0.25, 0.25, 4.5)
-		p.Color = rodDef.Color
+		p.Color = (rodDef :: any).Color or Color3.fromRGB(160, 120, 75)
 		p.Material = Enum.Material.SmoothPlastic
 		p.Anchored = false
 		p.CanCollide = false
@@ -364,9 +365,6 @@ local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLu
 
 	local mods = LiveOpsConfig.GetActiveModifiers()
 	local totalLuck = rodDef.LuckMult * castLuck * hotspotLuck * mods.LuckMult
-	if player:GetAttribute("GP_TwoXLuck") == true then
-		totalLuck *= 2.0
-	end
 	if Workspace:GetAttribute("STS_ShipLuckStorm") == true then
 		totalLuck *= 1.5
 	end
@@ -1089,7 +1087,11 @@ function FishingService.Init(remotesFolder: Folder)
 		table.insert(pruned, now)
 		econTimes[player] = pruned
 
-		local isLobbyPlace = (game.PlaceId == 138030655940625)
+		if DataStoreProfileService.IsSessionReleased(player) then
+			return { Ok = false, Reason = "SESSION_RELEASED" }
+		end
+
+		local isLobbyPlace = (game.PlaceId == PlaceConfig.LobbyPlaceId)
 		local isPortPhase = Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP"
 		if (action == "SellFish" or action == "SellAllFish" or action == "BuyRod") and not isLobbyPlace and not isPortPhase then
 			return { Ok = false, Reason = "PORT_ONLY" }
@@ -1112,7 +1114,8 @@ function FishingService.Init(remotesFolder: Folder)
 				return { Ok = false, Reason = "RATE_LIMITED" }
 			end
 			econHeavyAt[player] = now
-			local res = DataStoreProfileService.SellAllFish(player)
+			local maxOrder = if type(arg1) == "number" then arg1 else nil
+			local res = DataStoreProfileService.SellAllFish(player, maxOrder)
 			if res.Ok then
 				local stHeld = _states[player]
 				if stHeld and stHeld.HeldFishUid then
@@ -1266,8 +1269,10 @@ function FishingService.Init(remotesFolder: Folder)
 							_fxRemote:FireAllClients({
 								Action = "SecretAnnounce",
 								PlayerName = player.DisplayName,
+								SpeciesId = fishDef.Id,
 								SpeciesName = fishDef.DisplayName,
 								WeightKg = record.WeightKg,
+								ValueCoins = record.ValueCoins,
 								Rarity = fishDef.Rarity,
 							})
 						end

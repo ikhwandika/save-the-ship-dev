@@ -345,7 +345,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			local dt = task.wait(tickInterval)
 			_simTime += dt
 
-			local crisis = CrisisSystemsService.Step(_lastWaterLevel)
+			local crisis = CrisisSystemsService.Step(dt, _lastWaterLevel)
 			local pumpBlocked = (not crisis.PowerOnline) or crisis.FireAtPump
 			local blockReason = if crisis.FireAtPump
 				then "Bilge Pump (On Fire!)"

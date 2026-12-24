@@ -303,6 +303,9 @@ function MonsterEventService.Reset()
 	end
 	workspace:SetAttribute("VS06_KrakenSpeedFactor", 1.0)
 	workspace:SetAttribute("VS06_KrakenListBias", 0.0)
+	workspace:SetAttribute("VS06_ActiveCrabs", 0)
+	workspace:SetAttribute("VS06_CrabSabotageWarn", false)
+	workspace:SetAttribute("VS04_PowerCutByCrab", false)
 end
 
 function MonsterEventService.GetActiveCounts(): (number, number)
@@ -1100,7 +1103,8 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 					* CFrame.Angles(0, c.Yaw, skitterRoll)
 			)
 
-			if not c.SabotageWarned and c.Age >= math.max(1, preset.CrabSabotageSec - 5.0) then
+			local distToElec = (c.LocalPos - ELEC_PANEL_LOCAL).Magnitude
+			if distToElec <= 10.0 and not c.SabotageWarned and c.Age >= math.max(1, preset.CrabSabotageSec - 5.0) then
 				c.SabotageWarned = true
 				workspace:SetAttribute("VS06_CrabSabotageWarn", true)
 				if _alertRemote then
@@ -1112,7 +1116,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 					})
 				end
 			end
-			if c.Age >= preset.CrabSabotageSec then
+			if distToElec <= 10.0 and c.Age >= preset.CrabSabotageSec then
 				c.Age = 0
 				c.SabotageWarned = false
 				workspace:SetAttribute("VS06_CrabSabotageWarn", false)

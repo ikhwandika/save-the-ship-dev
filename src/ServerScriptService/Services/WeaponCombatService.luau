@@ -110,10 +110,16 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 	local reloadRemote = getRemote("VS06_WeaponReload")
 	_fxRemote = getRemote("VS06_WeaponFX")
 
+	local lastSlotAt: { [Player]: number } = {}
 	slotRemote.OnServerEvent:Connect(function(player: Player, slot: any)
 		if slot ~= "Tool" and slot ~= "Weapon" and slot ~= "Rod" and slot ~= "Fish" and slot ~= "Empty" then
 			return
 		end
+		local nowSlot = os.clock()
+		if (nowSlot - (lastSlotAt[player] or 0)) < 0.12 then
+			return
+		end
+		lastSlotAt[player] = nowSlot
 		local st = ensureState(player)
 		local prevSlot = (player:GetAttribute("VS06_ActiveSlot") :: string?) or st.Slot
 		st.Slot = slot
@@ -141,6 +147,10 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 	end)
 
 	fireRemote.OnServerEvent:Connect(function(player: Player, aimPos: unknown, targetInst: unknown)
+		local ph = workspace:GetAttribute("VS08_VoyagePhase")
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" then
+			return
+		end
 		if typeof(aimPos) ~= "Vector3" then
 			return
 		end
@@ -286,9 +296,13 @@ function WeaponCombatService.Init(remotesFolder: Folder)
 				local distToTarget = toTarget.Magnitude
 				local maxConeCos = math.cos(math.rad((def.AimAssistDeg or 8) + 8))
 				if distToTarget > 0.1 and distToTarget <= (maxRange + 12) and aimUnit:Dot(toTarget.Unit) >= maxConeCos and isCombatTargetPart(targetInst) then
-					hitMonster = _hitCallback(player, targetInst, targetInst.Position, def.Damage, def.Knockback)
-					if hitMonster then
-						endPos = targetInst.Position
+					local losRes = raycastCombat(origin, toTarget, baseExclude, nil, nil)
+					local clearLos = (losRes == nil) or (losRes.Instance == targetInst) or isCombatTargetPart(losRes.Instance)
+					if clearLos then
+						hitMonster = _hitCallback(player, targetInst, targetInst.Position, def.Damage, def.Knockback)
+						if hitMonster then
+							endPos = targetInst.Position
+						end
 					end
 				end
 			end

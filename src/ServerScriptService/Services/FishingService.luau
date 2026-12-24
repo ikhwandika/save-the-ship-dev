@@ -385,11 +385,23 @@ local function addToVoyageBag(player: Player, st: PlayerFishingState, record: Da
 	return true
 end
 
+local function rejectCast(player: Player, reason: string?)
+	if _fxRemote then
+		_fxRemote:FireClient(player, {
+			Action = "Cancel",
+			Player = player,
+			Reason = reason,
+		})
+	end
+end
+
 local function handleCast(player: Player, power: any, landWorld: any)
 	if not (ShipFrame.IsFiniteNum(power) and ShipFrame.IsFiniteVec3(landWorld)) then
+		rejectCast(player, nil)
 		return
 	end
 	if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" or isPlayerBusyOrBlocked(player) then
+		rejectCast(player, nil)
 		return
 	end
 	local st = ensureState(player)
@@ -398,12 +410,14 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	end
 	local now = os.clock()
 	if now - st.LastCastAt < FishingConfig.Cast.Cooldown then
+		rejectCast(player, nil)
 		return
 	end
 	if #st.VoyageBag >= getBagCap(player) then
 		if _fxRemote then
 			_fxRemote:FireClient(player, { Action = "BagFull", Cap = getBagCap(player) })
 		end
+		rejectCast(player, nil)
 		return
 	end
 
@@ -411,25 +425,29 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not (shipRoot and hrp) then
+		rejectCast(player, nil)
+		return
+	end
+
+	local shipLocalPos = shipRoot.CFrame:PointToObjectSpace(hrp.Position)
+	if not ShipFrame.IsOnUpperDeck(shipLocalPos) then
+		rejectCast(player, "CAST FROM THE UPPER DECK!")
 		return
 	end
 
 	local shipHorizCF = ShipFrame.GetShipHorizCF(shipRoot)
 	local charLocal = shipHorizCF:PointToObjectSpace(hrp.Position)
-	if not ShipFrame.IsOnUpperDeck(charLocal) then
-		-- Reject Lower Deck cast
-		return
-	end
-
 	local landLocalRaw = shipHorizCF:PointToObjectSpace(landWorld)
 	local landLocal = Vector3.new(landLocalRaw.X, 0, landLocalRaw.Z)
 	if ShipFrame.IsInsideHull2D(landLocal, 4.0) then
+		rejectCast(player, "AIM AT OPEN WATER!")
 		return
 	end
 
 	local charFlat = Vector3.new(charLocal.X, 0, charLocal.Z)
 	local castDist = (landLocal - charFlat).Magnitude
 	if castDist > FishingConfig.Cast.MaxDistance + 14 or castDist < 4 then
+		rejectCast(player, "CAST OUT OF RANGE!")
 		return
 	end
 

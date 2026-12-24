@@ -81,7 +81,10 @@ local _tipBone: Bone? = nil
 local _spoolBone: Bone? = nil
 local _crankBone: Bone? = nil
 local _linePts: { Bone } = {}
+local _toolConns: { RBXScriptConnection } = {}
 local _spin = 0
+local beginPress: () -> ()
+local endPress: () -> ()
 local _thrashAt = 0
 local _nibbleAt = 0
 local _flex: RodFlex.State? = nil
@@ -126,6 +129,10 @@ local function findEquippedRodTool(): (Tool?, BasePart?)
 end
 
 local function clearRodRig()
+	for _, c in ipairs(_toolConns) do
+		c:Disconnect()
+	end
+	table.clear(_toolConns)
 	if _pose then
 		RodPose.release(_pose)
 		_pose = nil
@@ -141,6 +148,12 @@ local function ensureFlexAndPoseForTool(tool: Tool, handle: BasePart)
 	if _poseTool ~= tool then
 		clearRodRig()
 		_poseTool = tool
+		table.insert(_toolConns, tool.Activated:Connect(function()
+			beginPress()
+		end))
+		table.insert(_toolConns, tool.Deactivated:Connect(function()
+			endPress()
+		end))
 		local profRodId = tostring(tool:GetAttribute("RodId") or localPlayer:GetAttribute("STS_EquippedRod") or "WoodRod")
 		local rodDef = RodCatalog.Get(profRodId)
 		_pose = RodPose.new(tool, rodDef)
@@ -364,6 +377,7 @@ local function buildOrBindHUD()
 	bfStroke.Thickness = 3
 
 	local track = Instance.new("Frame")
+	track.Name = "Track"
 	track.Size = UDim2.new(1, -16, 0, 18)
 	track.Position = UDim2.fromOffset(8, 6)
 	track.BackgroundColor3 = Color3.fromRGB(34, 46, 68)
@@ -372,6 +386,7 @@ local function buildOrBindHUD()
 	Instance.new("UICorner", track).CornerRadius = UDim.new(0, 6)
 
 	local box = Instance.new("Frame")
+	box.Name = "Box"
 	box.Size = UDim2.fromScale(FishingConfig.Bar.BoxSize, 1)
 	box.BackgroundColor3 = Color3.fromRGB(240, 246, 255)
 	box.BackgroundTransparency = 0.25
@@ -380,6 +395,7 @@ local function buildOrBindHUD()
 	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
 
 	local pip = Instance.new("Frame")
+	pip.Name = "Pip"
 	pip.Size = UDim2.fromOffset(10, 22)
 	pip.AnchorPoint = Vector2.new(0.5, 0.5)
 	pip.Position = UDim2.fromScale(0.5, 0.5)
@@ -510,7 +526,7 @@ local function refreshBagModal()
 	end
 end
 
-local function computeAimWorld(): Vector3
+local function computeAimWorld(powerOverride: number?): Vector3
 	local shipRoot = ShipFrame.GetShipRoot()
 	local shipHorizCF = ShipFrame.GetShipHorizCF(shipRoot)
 	local char = localPlayer.Character
@@ -518,10 +534,22 @@ local function computeAimWorld(): Vector3
 	if not hrp then
 		return shipHorizCF:PointToWorldSpace(Vector3.new(38, 0, 0))
 	end
-	local look = hrp.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	local dir = if flat.Magnitude > 0.05 then flat.Unit else -shipHorizCF.RightVector
-	local power = Arc.meter(os.clock() - _chargeAt, FishingConfig.Cast.FillTime)
+	local cam = Workspace.CurrentCamera
+	local dir: Vector3
+	if cam then
+		local look = cam.CFrame.LookVector
+		if not UserInputService.TouchEnabled and UserInputService.MouseBehavior == Enum.MouseBehavior.Default then
+			local m = UserInputService:GetMouseLocation()
+			local ray = cam:ViewportPointToRay(m.X, m.Y)
+			look = ray.Direction
+		end
+		local flat = Vector3.new(look.X, 0, look.Z)
+		dir = if flat.Magnitude > 0.05 then flat.Unit else -shipHorizCF.RightVector
+	else
+		local flat = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+		dir = if flat.Magnitude > 0.05 then flat.Unit else -shipHorizCF.RightVector
+	end
+	local power = powerOverride or Arc.meter(os.clock() - _chargeAt, FishingConfig.Cast.FillTime)
 	local dist = FishingConfig.Cast.MinDistance + (FishingConfig.Cast.MaxDistance - FishingConfig.Cast.MinDistance) * power
 	local candidateWorld = Vector3.new(hrp.Position.X + dir.X * dist, Water.seaLevel(), hrp.Position.Z + dir.Z * dist)
 	local lp = shipHorizCF:PointToObjectSpace(candidateWorld)
@@ -531,7 +559,7 @@ local function computeAimWorld(): Vector3
 	return shipHorizCF:PointToWorldSpace(lp)
 end
 
-local function beginPress()
+beginPress = function()
 	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
 		return
 	end
@@ -549,12 +577,20 @@ local function beginPress()
 	end
 end
 
-local function endPress()
+endPress = function()
 	if _phase == "Charging" then
 		local power = Arc.meter(os.clock() - _chargeAt, FishingConfig.Cast.FillTime)
-		local aimWorld = computeAimWorld()
+		local aimWorld = computeAimWorld(power)
 		local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
 		_landLocal = shipHorizCF:PointToObjectSpace(aimWorld)
+		local char = localPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			local to = Vector3.new(aimWorld.X - hrp.Position.X, 0, aimWorld.Z - hrp.Position.Z)
+			if to.Magnitude > 1 then
+				hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + to.Unit)
+			end
+		end
 		_phase = "Wait"
 		CastCamera.cast(power >= FishingConfig.Cast.Ratings[1].Min)
 		if _pose then
@@ -583,10 +619,7 @@ if mobileCastBtn then
 end
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-	if processed then
-		return
-	end
-	if input.KeyCode == Enum.KeyCode.Three then
+	if input.KeyCode == Enum.KeyCode.Three and not processed then
 		local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
 		slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
 		return
@@ -595,6 +628,13 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		-- Tool equips consume MouseButton1 (processed == true); only skip if pointer is over a GuiButton
+		local guiHits = playerGui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
+		for _, g in ipairs(guiHits) do
+			if g:IsA("GuiButton") and g.Visible then
+				return
+			end
+		end
 		beginPress()
 	end
 end)
@@ -691,6 +731,17 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		teardownFishingVisuals()
 	elseif action == "Cancel" and payload.Player == localPlayer then
 		teardownFishingVisuals()
+		if type(payload.Reason) == "string" and secretBanner then
+			secretBanner.TextColor3 = Color3.fromRGB(255, 208, 72)
+			secretBanner.Text = payload.Reason
+			secretBanner.Visible = true
+			task.delay(2.5, function()
+				if secretBanner then
+					secretBanner.Visible = false
+					secretBanner.TextColor3 = Color3.fromRGB(0, 245, 255)
+				end
+			end)
+		end
 	elseif action == "BagFull" and payload.Player == nil then
 		if bagModal then
 			refreshBagModal()

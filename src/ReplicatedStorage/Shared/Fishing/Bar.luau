@@ -26,12 +26,12 @@ function Bar.new(): State
 	return {
 		x = 0.5 - FishingConfig.Bar.BoxSize / 2,
 		v = 0,
-		fish = 0.5,
-		target = 0.5,
-		retarget = 0,
+		fish = 0.72,
+		target = 0.72,
+		retarget = 0.6,
 		progress = FishingConfig.Bar.Start,
 		done = false,
-		inside = true,
+		inside = false,
 		fishVel = 0,
 		holds = 0,
 		holdSec = 0,
@@ -42,9 +42,9 @@ end
 function Bar.reset(b: State)
 	b.x = 0.5 - FishingConfig.Bar.BoxSize / 2
 	b.v = 0
-	b.fish = 0.5
-	b.target = 0.5
-	b.retarget = 0
+	b.fish = 0.72
+	b.target = 0.72
+	b.retarget = 0.6
 	b.progress = FishingConfig.Bar.Start
 	b.done = false
 	b.inside = true

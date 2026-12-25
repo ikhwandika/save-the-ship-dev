@@ -1,6 +1,6 @@
 --!strict
--- PacingDirectorService (Phase A): 4-Act Expedition Pacing Director (0-4,800 stud / 6-8 min),
--- 3 Voyage Forecasts, 10-Min Hard Superstorm Timer, Breathing Cooldown, Mercy Brake,
+-- PacingDirectorService (Phase A): 4-Act Expedition Pacing Director (0-6,800 stud),
+-- 3 Voyage Forecasts, S1 3-Stage Escalating Storm, Breathing Cooldown, Mercy Brake,
 -- Limited Boss Overlap, Hybrid Cause-and-Effect Wear-and-Tear, and Solo/1-6p Dynamic Scaling.
 
 local Players = game:GetService("Players")
@@ -244,23 +244,29 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		end
 	end
 
-	if _wasMajorActive and not majorActive then
+	local anyCrisisActive = majorActive or (activeThreats > 0)
+	if _wasMajorActive and not anyCrisisActive then
 		local pCountNow = getActiveCrewCount()
-		_breathingLeft = _preset.BreathingCooldownSec * DifficultyConfig.GetCrisisIntervalMult(_preset, pCountNow)
+		local scaledBreath = _preset.BreathingCooldownSec * DifficultyConfig.GetCrisisIntervalMult(_preset, pCountNow)
+		local minBreath = if _preset.Name == "Sailor's Nightmare"
+			then (if pCountNow <= 1 then 8.0 else 6.0)
+			else (if pCountNow <= 1 then 18.0 else 12.0)
+		_breathingLeft = math.max(minBreath, scaledBreath)
 		_bossOverlapLightningUsed = false
 	end
-	_wasMajorActive = majorActive
+	_wasMajorActive = anyCrisisActive
 
-	if not majorActive and _breathingLeft > 0 then
+	if not anyCrisisActive and _breathingLeft > 0 then
 		_breathingLeft = math.max(0, _breathingLeft - dt)
 	end
 
-	-- Track technical crisis activity for Hybrid Wear-and-Tear Failsafe
+	-- Track technical crisis activity for Hybrid Wear-and-Tear Failsafe (slower in Calm Seas)
+	local calmMult = if _stormStage == 1 then 0.60 elseif _stormStage == 2 then 1.0 else 1.20
 	local techNow = countTechCrises(floodState, crisisState)
 	if techNow > _prevTechCount then
 		_sinceLastTechCrisis = 0.0
 	elseif progressPct >= 14 then
-		_sinceLastTechCrisis += dt
+		_sinceLastTechCrisis += dt * calmMult
 	end
 	_prevTechCount = techNow
 
@@ -310,7 +316,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	end
 
 	-- ACT 3 Rogue Wave (held back during Kraken unless AllowWaveDuringKraken == true in Storm!)
-	if progressPct >= 64 and not _act3WaveDone then
+	if progressPct >= 64 and not _act3WaveDone and activeThreats < maxThreats and not DisasterEventService.IsAnyDisasterActive() then
 		if (not krakenActive) or _preset.AllowWaveDuringKraken then
 			_act3WaveDone = true
 			DisasterEventService.TriggerRogueWave(_preset)
@@ -334,7 +340,8 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 
 	-- Dynamic Recurring Encounter Scheduler (eliminates dead air between acts while respecting MaxThreats & Forecast!)
 	if progressPct >= 20 and not majorActive and activeThreats < maxThreats then
-		_nextDynamicEventIn -= dt
+		local stageSpeed = if _stormStage == 1 then 0.65 elseif _stormStage == 2 then 1.0 else 1.25
+		_nextDynamicEventIn -= dt * stageSpeed
 		if _nextDynamicEventIn <= 0 then
 			local mult = DifficultyConfig.GetCrisisIntervalMult(_preset, pCount)
 			local baseCd = if progressPct >= 79 then 18.0 elseif progressPct >= 42 then 27.0 else 34.0

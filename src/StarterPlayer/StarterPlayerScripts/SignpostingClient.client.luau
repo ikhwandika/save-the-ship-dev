@@ -82,6 +82,7 @@ for _, attrName in ipairs({
 	"VS08_OnboardingPatchDone",
 	"VS03_PumpBlocked",
 	"VS03_PumpBlockReason",
+	"STS_ShipInFishingZone",
 }) do
 	Workspace:GetAttributeChangedSignal(attrName):Connect(markDirty)
 end
@@ -633,7 +634,7 @@ local function findNearestPart(parts: { BasePart }, fromPos: Vector3): BasePart?
 	return best
 end
 
-local function setObjective(text: string?, accentColor: Color3?)
+local function setObjective(text: string?, accentColor: Color3?, showWhileHelm: boolean?)
 	if not (objPill and objLbl) then
 		return
 	end
@@ -641,7 +642,7 @@ local function setObjective(text: string?, accentColor: Color3?)
 	local disGui = playerGui:FindFirstChild("VS06_DisasterHUD")
 	local topAlert = if disGui then disGui:FindFirstChild("TopAlertPill") :: GuiObject? else nil
 	local blockedByAlert = topAlert ~= nil and topAlert.Visible
-	local blockedByHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+	local blockedByHelm = (localPlayer:GetAttribute("VS02_IsHelmsman") == true) and (showWhileHelm ~= true)
 	local shouldShow = hasText and not blockedByAlert and not blockedByHelm
 	if objPill.Visible ~= shouldShow then
 		objPill.Visible = shouldShow
@@ -1123,11 +1124,27 @@ local function updateSignposting(now: number)
 		elseif pct >= Thresholds.HarborApproachPct and phase == "VOYAGE" then
 			objText = Localization.T("OBJ_HARBOR_AHEAD")
 		elseif phase == "VOYAGE" then
-			objText = if isHelmsman
-				then "Steer ship • Watch for Sea Mines & Leaks"
-				else "Press [3] to Fish • Repair leaks • Defend deck"
+			if Workspace:GetAttribute("STS_ShipInFishingZone") == true then
+				objText = Localization.T("OBJ_FISHING_ZONE")
+				priorityColor = Color3.fromRGB(70, 220, 255)
+			else
+				objText = if isHelmsman
+					then Localization.T("OBJ_SAIL_HELM")
+					else Localization.T("OBJ_SAIL_CREW")
+			end
 		end
 	end
+
+	local hasActiveCrisis = ponr
+		or hasCrabs
+		or hasKraken
+		or fires > 0
+		or electrified
+		or (boilerHeat >= Thresholds.BoilerHeatCritical and not engBad)
+		or breaches > 0
+		or engBad
+		or pwrBad
+		or (water >= Thresholds.PumpAlertWaterPct and not pumpOn and not pumpBlocked)
 
 	-- Tool Rack detour when player lacks required tool
 	local missingTool = (requiredTool ~= nil and myTool ~= requiredTool)
@@ -1178,7 +1195,7 @@ local function updateSignposting(now: number)
 	end
 
 	-- Keep top-center ObjectivePill visible for ALL active crises so new players always have a clear action cue!
-	setObjective(objText, wayfindColor)
+	setObjective(objText, wayfindColor, hasActiveCrisis)
 	setSingleHighlight("Wayfind", wayfindAdornee, wayfindColor)
 
 	-- Beam update

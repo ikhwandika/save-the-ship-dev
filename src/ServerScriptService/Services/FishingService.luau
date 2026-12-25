@@ -363,6 +363,12 @@ local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLu
 
 	local mods = LiveOpsConfig.GetActiveModifiers()
 	local totalLuck = rodDef.LuckMult * castLuck * hotspotLuck * mods.LuckMult
+	local stormStage = tonumber(Workspace:GetAttribute("STS_StormStage")) or 1
+	if stormStage == 2 then
+		totalLuck *= 1.25
+	elseif stormStage >= 3 then
+		totalLuck *= 1.50
+	end
 	if Workspace:GetAttribute("STS_ShipLuckStorm") == true then
 		totalLuck *= 1.5
 	end
@@ -373,6 +379,9 @@ local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLu
 		local order = FishCatalog.RarityOrder[fish.Rarity] or 1
 		local luckBoost = if order >= 3 then (1 + (totalLuck - 1) * (0.35 * (order - 2))) else 1.0
 		local w = math.max(0.01, fish.Chance * luckBoost)
+		if stormStage >= 3 and (fish.Rarity == "Mythic" or fish.Rarity == "Secret") then
+			w *= 2.0
+		end
 		weights[i] = w
 		totalWeight += w
 	end

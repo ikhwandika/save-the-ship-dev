@@ -46,13 +46,8 @@ local _bossOverlapLightningUsed = false
 local _sinceLastTechCrisis = 0.0
 local _prevTechCount = 0
 local _nextDynamicEventIn = 34.0
-local _superstormAssaultTimer = 0.0
-
-local _stormTimeLeft = 450.0
-local _warn3mDone = false
-local _warn1mDone = false
-local _warn30sDone = false
-local _superstormTriggered = false
+local _stormStage = 1
+local _abyssalPulseTimer = 0.0
 local _onSuperstormExpired: (() -> ())? = nil
 local _activeCrewCountProvider: (() -> number)? = nil
 
@@ -130,10 +125,6 @@ end
 function PacingDirectorService.SetDifficulty(name: string)
 	_preset = DifficultyConfig.GetPreset(name)
 	Workspace:SetAttribute("VS06_Difficulty", _preset.Name)
-	if _roundElapsed < 5.0 and not _superstormTriggered then
-		_stormTimeLeft = _preset.SuperstormDurationSec
-		Workspace:SetAttribute("VS08_StormTimeLeft", math.ceil(_stormTimeLeft))
-	end
 end
 
 function PacingDirectorService.GetPreset(): DifficultyConfig.DifficultyPreset
@@ -144,8 +135,8 @@ function PacingDirectorService.GetForecast(): VoyageForecast
 	return _forecast
 end
 
-function PacingDirectorService.GetStormTimeLeft(): number
-	return _stormTimeLeft
+function PacingDirectorService.GetStormStage(): number
+	return _stormStage
 end
 
 function PacingDirectorService.OnCastOff()
@@ -173,18 +164,14 @@ function PacingDirectorService.Reset()
 	_sinceLastTechCrisis = 0.0
 	_prevTechCount = 0
 	_nextDynamicEventIn = 32.0
-	_superstormAssaultTimer = 0.0
-
-	_stormTimeLeft = _preset.SuperstormDurationSec
-	_warn3mDone = false
-	_warn1mDone = false
-	_warn30sDone = false
-	_superstormTriggered = false
+	_stormStage = 1
+	_abyssalPulseTimer = 0.0
 
 	Workspace:SetAttribute("VS06_Difficulty", _preset.Name)
 	Workspace:SetAttribute("VS08_VoyageForecast", _forecast)
 	Workspace:SetAttribute("VS10_KrakenWindowPct", _krakenTriggerPct)
-	Workspace:SetAttribute("VS08_StormTimeLeft", math.ceil(_stormTimeLeft))
+	Workspace:SetAttribute("STS_StormStage", 1)
+	Workspace:SetAttribute("STS_StormName", "CALM")
 	Workspace:SetAttribute("VS08_SuperstormWarnStage", 0)
 end
 
@@ -216,50 +203,45 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		fireBanner("Clear", FORECAST_HINTS[_forecast] or ("FORECAST: " .. _forecast), 4.2)
 	end
 
-	-- Track Major Event state & Breathing Cooldown early so Superstorm timer respects active Kraken Boss fights!
+	-- Track Major Event state & Breathing Cooldown
 	local krakens, crabs = MonsterEventService.GetActiveCounts()
 	local krakenActive = krakens > 0
 	local majorActive = krakenActive or crabs > 0 or DisasterEventService.IsAnyDisasterActive()
 
-	-- Superstorm Voyage Timer: slows to 0.15x during Kraken Boss fights so Abyssal Hunt never causes unfair sudden PONR!
-	-- When it hits 0:00, triggers an escalating Superstorm Assault (Waves + Lightning + Breaches) instead of instant PONR at 0% water.
-	if not _superstormTriggered then
-		local anchorDropped = Workspace:GetAttribute("VS08_AnchorDropped") == true
-		local activeCrew = getActiveCrewCount()
-		local stormRate = if krakenActive then 0.15 elseif (activeCrew <= 1 and anchorDropped) then 0.35 else 1.0
-		_stormTimeLeft = math.max(0, _stormTimeLeft - dt * stormRate)
-		local ceilSec = math.ceil(_stormTimeLeft)
-		if Workspace:GetAttribute("VS08_StormTimeLeft") ~= ceilSec then
-			Workspace:SetAttribute("VS08_StormTimeLeft", ceilSec)
-		end
+	local pCount = getActiveCrewCount()
+	local maxThreats = DifficultyConfig.GetMaxConcurrent(_preset, pCount)
+	local activeThreats = countActiveThreats(floodState, crisisState)
+	local mercyPaused = floodState.WaterLevel >= _preset.MercyWaterThreshold
 
-		if not _warn3mDone and _stormTimeLeft <= 180 then
-			_warn3mDone = true
-			Workspace:SetAttribute("VS08_SuperstormWarnStage", 1)
-			fireBanner("Lightning", "SUPERSTORM CLOSING IN — 3:00 LEFT TO REACH HARBOR!", 4.5)
-		elseif not _warn1mDone and _stormTimeLeft <= 60 then
-			_warn1mDone = true
-			Workspace:SetAttribute("VS08_SuperstormWarnStage", 2)
-			fireBanner("Kraken", "SUPERSTORM CLOSING IN — 1:00 LEFT! PUSH OVERDRIVE!", 5.0)
-		elseif not _warn30sDone and _stormTimeLeft <= 30 then
-			_warn30sDone = true
-			Workspace:SetAttribute("VS08_SuperstormWarnStage", 3)
-			fireBanner("Kraken", "SUPERSTORM IMMINENT — 0:30 LEFT TO HARBOR!", 5.0)
-		elseif _stormTimeLeft <= 0 then
-			_superstormTriggered = true
-			_superstormAssaultTimer = 0
-			fireBanner("Kraken", "SUPERSTORM HIT! REACH HARBOR BEFORE THE HULL BREAKS!", 5.0)
-			DisasterEventService.TriggerRogueWave(_preset)
-			DisasterEventService.TriggerLightningSquall()
-		end
-	else
-		-- Escalating Superstorm Assault every 14s until crew docks or sinks naturally
-		_superstormAssaultTimer += dt
-		if _superstormAssaultTimer >= 14.0 then
-			_superstormAssaultTimer = 0
-			if not DisasterEventService.IsAnyDisasterActive() then
-				DisasterEventService.TriggerRogueWave(_preset)
-				DisasterEventService.TriggerLightningSquall()
+	-- S1 Escalating Storm (no hard 10:00 auto-lose timer; ship only sinks naturally at 100% flood)
+	local sec = tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1
+	local squallTime = if sec >= 2 then 110.0 else 150.0
+	local abyssalTime = if sec >= 2 then 240.0 else 330.0
+	if _stormStage < 2 and (progressPct >= 30 or _roundElapsed >= squallTime) then
+		_stormStage = 2
+		Workspace:SetAttribute("STS_StormStage", 2)
+		Workspace:SetAttribute("STS_StormName", "SQUALL")
+		Workspace:SetAttribute("VS08_SuperstormWarnStage", 1)
+		fireBanner("Lightning", "SQUALL RISING! +25% FISHING LUCK — WATCH THE HULL!", 4.5)
+	elseif _stormStage < 3 and (progressPct >= 68 or _roundElapsed >= abyssalTime) then
+		_stormStage = 3
+		_abyssalPulseTimer = 0.0
+		Workspace:SetAttribute("STS_StormStage", 3)
+		Workspace:SetAttribute("STS_StormName", "ABYSSAL_STORM")
+		Workspace:SetAttribute("VS08_SuperstormWarnStage", 2)
+		fireBanner("Kraken", "ABYSSAL STORM! 2x MYTHIC & SECRET ODDS — SURVIVE THE WAVES!", 5.0)
+	end
+
+	if _stormStage >= 3 then
+		_abyssalPulseTimer += dt
+		if _abyssalPulseTimer >= 24.0 then
+			_abyssalPulseTimer = 0.0
+			if not mercyPaused and _breathingLeft <= 0 and activeThreats < maxThreats and not DisasterEventService.IsAnyDisasterActive() then
+				if math.random() < 0.55 then
+					DisasterEventService.TriggerRogueWave(_preset)
+				else
+					DisasterEventService.TriggerLightningSquall()
+				end
 			end
 		end
 	end
@@ -283,11 +265,6 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		_sinceLastTechCrisis += dt
 	end
 	_prevTechCount = techNow
-
-	local pCount = getActiveCrewCount()
-	local maxThreats = DifficultyConfig.GetMaxConcurrent(_preset, pCount)
-	local activeThreats = countActiveThreats(floodState, crisisState)
-	local mercyPaused = floodState.WaterLevel >= _preset.MercyWaterThreshold
 
 	if mercyPaused or _breathingLeft > 0 then
 		return

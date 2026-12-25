@@ -56,39 +56,47 @@ local stormPill = screenGui:FindFirstChild("StormTimerPill") :: Frame?
 local stormLabel = if stormPill then stormPill:FindFirstChild("TimerLabel") :: TextLabel? else nil
 local forecastLabel = if stormPill then stormPill:FindFirstChild("ForecastLabel") :: TextLabel? else nil
 
-local function refreshStormTimer()
+local function refreshStormStatus()
 	if not (stormPill and stormLabel) then
 		return
 	end
-	local secLeft = math.max(0, math.floor((tonumber(workspace:GetAttribute("VS08_StormTimeLeft")) or 600) + 0.5))
-	local mins = math.floor(secLeft / 60)
-	local secs = secLeft % 60
-	stormLabel.Text = Localization.T("STORM_TIMER", mins, secs)
-	if secLeft <= 60 then
+	local stage = tonumber(workspace:GetAttribute("STS_StormStage")) or 1
+	if stage >= 3 then
+		stormLabel.Text = "ABYSSAL STORM"
 		stormLabel.TextColor3 = UITheme.Colors.AlertDanger
-	elseif secLeft <= 180 then
+		if forecastLabel then
+			forecastLabel.Text = "2x SECRET ODDS!"
+			forecastLabel.TextColor3 = Color3.fromRGB(0, 245, 255)
+		end
+	elseif stage == 2 then
+		stormLabel.Text = "SQUALL RISING"
 		stormLabel.TextColor3 = UITheme.Colors.AlertWarn
+		if forecastLabel then
+			forecastLabel.Text = "+25% FISHING LUCK"
+			forecastLabel.TextColor3 = UITheme.Colors.GoldTrim
+		end
 	else
+		stormLabel.Text = "CALM SEAS"
 		stormLabel.TextColor3 = UITheme.Colors.White
-	end
-	if forecastLabel then
-		local fc = tostring(workspace:GetAttribute("VS08_VoyageForecast") or "VOYAGE")
-		forecastLabel.Text = Localization.T(fc)
-		if fc == "SQUALL WATCH" then
-			forecastLabel.TextColor3 = UITheme.Colors.AlertInfo
-		elseif fc == "CRAB MIGRATION" then
-			forecastLabel.TextColor3 = UITheme.Colors.AlertWarn
-		elseif fc == "ABYSSAL HUNT" then
-			forecastLabel.TextColor3 = UITheme.Colors.AlertDanger
-		else
-			forecastLabel.TextColor3 = UITheme.Colors.White
+		if forecastLabel then
+			local fc = tostring(workspace:GetAttribute("VS08_VoyageForecast") or "VOYAGE")
+			forecastLabel.Text = Localization.T(fc)
+			if fc == "SQUALL WATCH" then
+				forecastLabel.TextColor3 = UITheme.Colors.AlertInfo
+			elseif fc == "CRAB MIGRATION" then
+				forecastLabel.TextColor3 = UITheme.Colors.AlertWarn
+			elseif fc == "ABYSSAL HUNT" then
+				forecastLabel.TextColor3 = UITheme.Colors.AlertDanger
+			else
+				forecastLabel.TextColor3 = UITheme.Colors.White
+			end
 		end
 	end
 end
 
-workspace:GetAttributeChangedSignal("VS08_StormTimeLeft"):Connect(refreshStormTimer)
-workspace:GetAttributeChangedSignal("VS08_VoyageForecast"):Connect(refreshStormTimer)
-refreshStormTimer()
+workspace:GetAttributeChangedSignal("STS_StormStage"):Connect(refreshStormStatus)
+workspace:GetAttributeChangedSignal("VS08_VoyageForecast"):Connect(refreshStormStatus)
+refreshStormStatus()
 
 local latestSnap: { [string]: any }? = nil
 

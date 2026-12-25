@@ -86,6 +86,43 @@ local _lastShoutAt: { [Player]: number } = {}
 local _lastSkipAt: { [Player]: number } = {}
 local _lastReadyAt: { [Player]: number } = {}
 
+local function getAnchorLocalCFrame(vessel: Model, root: BasePart, anchorName: string, fallback: CFrame): CFrame
+	local anchors = vessel:FindFirstChild("Anchors")
+	local anchor = if anchors then anchors:FindFirstChild(anchorName) else vessel:FindFirstChild(anchorName, true)
+	if anchor then
+		if anchor:IsA("Attachment") then
+			return root.CFrame:ToObjectSpace(anchor.WorldCFrame)
+		elseif anchor:IsA("BasePart") then
+			return root.CFrame:ToObjectSpace(anchor.CFrame)
+		end
+	end
+	warn(string.format("[LifeboatPONRService] Missing vessel anchor '%s'; using fallback.", anchorName))
+	return fallback
+end
+
+local function cloneEvacTag(parent: BasePart, name: string, size: UDim2, offset: Vector3, maxDist: number, text: string, textSize: number, color: Color3): TextLabel?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local worldUI = assets and assets:FindFirstChild("WorldUI")
+	local tpl = worldUI and worldUI:FindFirstChild("EvacTag")
+	if not (tpl and tpl:IsA("BillboardGui")) then
+		warn("[LifeboatPONRService] Missing template ReplicatedStorage.Assets.WorldUI.EvacTag")
+		return nil
+	end
+	local bb = tpl:Clone()
+	bb.Name = name
+	bb.Size = size
+	bb.StudsOffset = offset
+	bb.MaxDistance = maxDist
+	bb.Parent = parent
+	local lbl = bb:FindFirstChild("Label") :: TextLabel?
+	if lbl then
+		lbl.Text = text
+		lbl.TextSize = textSize
+		lbl.TextColor3 = color
+	end
+	return lbl
+end
+
 local function getVS07Asset(name: string): Model?
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local vs07 = assets and assets:FindFirstChild("VS07")
@@ -294,7 +331,9 @@ local function boardPlayer(player: Player)
 		if _seatWelds[player] then _seatWelds[player]:Destroy() end
 		hum.Sit = true
 		hrp.AssemblyLinearVelocity = Vector3.zero
-		hrp.CFrame = lbRoot.CFrame * CFrame.new(SEAT_OFFSETS[seatIdx])
+		local seatAtt = lbRoot:FindFirstChild("Seat_" .. tostring(seatIdx))
+		local seatOff = if seatAtt and seatAtt:IsA("Attachment") then seatAtt.Position else SEAT_OFFSETS[seatIdx]
+		hrp.CFrame = lbRoot.CFrame * CFrame.new(seatOff)
 		local sw = Instance.new("WeldConstraint")
 		sw.Name = "VS07_SeatWeld"
 		sw.Part0 = lbRoot
@@ -327,7 +366,8 @@ local function spawnLifeboatAndChest()
 		local lb = lbTpl:Clone()
 		lb.Name = "ActiveSharedLifeboat"
 		lb.Parent = folder
-		lb:PivotTo(root.CFrame * LIFEBOAT_LOCAL_CF)
+		local lbLocalCF = getAnchorLocalCFrame(vessel, root, "Anchor_Lifeboat", LIFEBOAT_LOCAL_CF)
+		lb:PivotTo(root.CFrame * lbLocalCF)
 		_lifeboat = lb
 
 		local rp = lb.PrimaryPart or lb:FindFirstChildWhichIsA("BasePart")
@@ -367,26 +407,16 @@ local function spawnLifeboatAndChest()
 			end)
 			_lifeboatPrompt = pr
 
-			local bb = Instance.new("BillboardGui")
-			bb.Name = "LifeboatBeacon"
-			bb.Size = UDim2.fromOffset(220, 44)
-			bb.StudsOffset = Vector3.new(0, 7.5, 0)
-			bb.AlwaysOnTop = true
-			bb.MaxDistance = 260
-			bb.Parent = rp
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.fromScale(1, 1)
-			lbl.BackgroundTransparency = 1
-			lbl.Font = Enum.Font.FredokaOne
-			lbl.TextSize = 20
-			lbl.TextColor3 = Color3.fromRGB(255, 206, 56)
-			lbl.Text = "LIFEBOAT • 0 / 1 ABOARD"
-			lbl.Parent = bb
-			local st = Instance.new("UIStroke")
-			st.Thickness = 3
-			st.Color = Color3.fromRGB(18, 18, 18)
-			st.Parent = lbl
-			_lifeboatCounterLbl = lbl
+			_lifeboatCounterLbl = cloneEvacTag(
+				rp,
+				"LifeboatBeacon",
+				UDim2.fromOffset(220, 44),
+				Vector3.new(0, 7.5, 0),
+				260,
+				"LIFEBOAT • 0 / 1 ABOARD",
+				20,
+				Color3.fromRGB(255, 206, 56)
+			)
 			updateLifeboatCounter()
 		end
 	end
@@ -397,7 +427,7 @@ local function spawnLifeboatAndChest()
 		local ch = chTpl:Clone()
 		ch.Name = "ActiveGoldenChest"
 		ch.Parent = folder
-		_chestLocalPos = CHEST_SPAWN_LOCAL
+		_chestLocalPos = getAnchorLocalCFrame(vessel, root, "Anchor_GoldenChest", CFrame.new(CHEST_SPAWN_LOCAL)).Position
 		_chestVelocityLocal = Vector3.zero
 		ch:PivotTo(root.CFrame * CFrame.new(_chestLocalPos))
 		_chestModel = ch
@@ -420,24 +450,16 @@ local function spawnLifeboatAndChest()
 			end)
 			_chestPrompt = pr
 
-			local bb = Instance.new("BillboardGui")
-			bb.Size = UDim2.fromOffset(190, 34)
-			bb.StudsOffset = Vector3.new(0, 4.2, 0)
-			bb.AlwaysOnTop = true
-			bb.MaxDistance = 140
-			bb.Parent = rp
-			local lbl = Instance.new("TextLabel")
-			lbl.Size = UDim2.fromScale(1, 1)
-			lbl.BackgroundTransparency = 1
-			lbl.Font = Enum.Font.FredokaOne
-			lbl.TextSize = 16
-			lbl.TextColor3 = Color3.fromRGB(255, 224, 72)
-			lbl.Text = "CAPTAIN'S CHEST (+150)"
-			lbl.Parent = bb
-			local st = Instance.new("UIStroke")
-			st.Thickness = 2.5
-			st.Color = Color3.fromRGB(18, 18, 18)
-			st.Parent = lbl
+			cloneEvacTag(
+				rp,
+				"ChestBeacon",
+				UDim2.fromOffset(190, 34),
+				Vector3.new(0, 4.2, 0),
+				140,
+				"CAPTAIN'S CHEST (+150)",
+				16,
+				Color3.fromRGB(255, 224, 72)
+			)
 		end
 	end
 end

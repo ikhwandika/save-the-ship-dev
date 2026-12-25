@@ -132,71 +132,23 @@ local rainPart: Part? = nil
 local rainEmitter: ParticleEmitter? = nil
 local currentWeather = "Clear"
 
--- Ship Marine Searchlights (SpotLights aimed OUTWARD onto dark sea & Kraken, plus gentle deck work lights — zero glare!)
+-- Ship Marine Searchlights (bound directly to Studio-authored SS_Mayday.StormLights)
+local _warnedMissingStormLights = false
 local function setShipFloodlights(enabled: boolean)
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	if not (vessel and vessel:IsA("Model")) then return end
-	local old = vessel:FindFirstChild("VS06_ShipFloodlights")
-	if old then old:Destroy() end
-	if not enabled then return end
-	local root = vessel.PrimaryPart
-	if not root then return end
-
-	local folder = Instance.new("Folder")
-	folder.Name = "VS06_ShipFloodlights"
-	folder.Parent = vessel
-
-	-- 1. Outward Marine Sea Searchlights (illuminate ocean & Kraken without blinding the deck!)
-	local searchlights = {
-		{ Name = "BowSearchlight", CF = CFrame.new(0, 26, -60) * CFrame.Angles(math.rad(-14), 0, 0), Face = Enum.NormalId.Front, Angle = 62, Range = 60, Bright = 3.2, Color = Color3.fromRGB(220, 238, 255) },
-		{ Name = "PortSearchlight", CF = CFrame.new(-26, 22, -16) * CFrame.Angles(0, 0, math.rad(16)), Face = Enum.NormalId.Left, Angle = 68, Range = 60, Bright = 2.8, Color = Color3.fromRGB(205, 232, 255) },
-		{ Name = "StbdSearchlight", CF = CFrame.new(26, 22, -16) * CFrame.Angles(0, 0, math.rad(-16)), Face = Enum.NormalId.Right, Angle = 68, Range = 60, Bright = 2.8, Color = Color3.fromRGB(205, 232, 255) },
-	}
-	for _, s in ipairs(searchlights) do
-		local lamp = Instance.new("Part")
-		lamp.Name = s.Name
-		lamp.Size = Vector3.new(1.2, 1.2, 1.2)
-		lamp.Transparency = 1
-		lamp.Anchored = true
-		lamp.CanCollide = false
-		lamp.CanQuery = false
-		lamp.CFrame = root.CFrame * s.CF
-		lamp:SetAttribute("LocalCFrame", s.CF)
-		lamp.Parent = folder
-
-		local sl = Instance.new("SpotLight")
-		sl.Face = s.Face
-		sl.Angle = s.Angle
-		sl.Range = s.Range
-		sl.Brightness = s.Bright
-		sl.Color = s.Color
-		sl.Shadows = true
-		sl.Parent = lamp
+	local stormLights = vessel:FindFirstChild("StormLights")
+	if not stormLights then
+		if not _warnedMissingStormLights then
+			_warnedMissingStormLights = true
+			warn("[VS06DisasterClient] Missing StormLights folder inside SaveTheShip_Vessel.")
+		end
+		return
 	end
-
-	-- 2. Subtle Warm Deck Lanterns (just enough to see crew & stations without flashbanging white superstructure)
-	local deckLanterns = {
-		{ Name = "DeckLanternBow", CF = CFrame.new(0, 22, -32), Range = 28, Bright = 0.42 },
-		{ Name = "DeckLanternStern", CF = CFrame.new(0, 22, 34), Range = 28, Bright = 0.42 },
-	}
-	for _, d in ipairs(deckLanterns) do
-		local lamp = Instance.new("Part")
-		lamp.Name = d.Name
-		lamp.Size = Vector3.new(1, 1, 1)
-		lamp.Transparency = 1
-		lamp.Anchored = true
-		lamp.CanCollide = false
-		lamp.CanQuery = false
-		lamp.CFrame = root.CFrame * d.CF
-		lamp:SetAttribute("LocalCFrame", d.CF)
-		lamp.Parent = folder
-
-		local pl = Instance.new("PointLight")
-		pl.Color = Color3.fromRGB(255, 222, 170)
-		pl.Range = d.Range
-		pl.Brightness = d.Bright
-		pl.Shadows = true
-		pl.Parent = lamp
+	for _, desc in ipairs(stormLights:GetDescendants()) do
+		if desc:IsA("SpotLight") or desc:IsA("PointLight") then
+			desc.Enabled = enabled
+		end
 	end
 end
 
@@ -863,28 +815,11 @@ end
 local function setRailGlow(enabled: boolean)
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	if not (vessel and vessel:IsA("Model")) then return end
-	local old = vessel:FindFirstChild("VS06_BraceRailGlow")
-	if old then old:Destroy() end
-	if not enabled then return end
-	local root = vessel.PrimaryPart
-	if not root then return end
-	local folder = Instance.new("Folder")
-	folder.Name = "VS06_BraceRailGlow"
-	folder.Parent = vessel
-	-- Golden diegetic glow strips along port & starboard open railings
-	for _, sideX in ipairs({ -28.5, 28.5 }) do
-		for _, zPos in ipairs({ -38, 38 }) do
-			local rail = Instance.new("Part")
-			rail.Name = "BraceBeacon"
-			rail.Size = Vector3.new(1.0, 1.0, 28)
-			rail.Color = Color3.fromRGB(255, 206, 52)
-			rail.Material = Enum.Material.Neon
-			rail.Transparency = 0.25
-			rail.Anchored = true
-			rail.CanCollide = false
-			rail.CanQuery = false
-			rail.CFrame = root.CFrame * CFrame.new(sideX, 16.8, zPos)
-			rail.Parent = folder
+	local glowFolder = vessel:FindFirstChild("BraceRailGlows")
+	if not glowFolder then return end
+	for _, child in ipairs(glowFolder:GetChildren()) do
+		if child:IsA("BasePart") then
+			child.Transparency = if enabled then 0.25 else 1
 		end
 	end
 end
@@ -1366,46 +1301,6 @@ RunService.RenderStepped:Connect(function()
 			if sirenSound then
 				pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
 				sirenSound = nil
-			end
-		end
-	end
-
-	-- Keep Ship Marine Searchlights & Lanterns locked to the moving vessel
-	if vessel and root then
-		if not cachedFloodsFolder or not cachedFloodsFolder.Parent then
-			cachedFloodsFolder = vessel:FindFirstChild("VS06_ShipFloodlights")
-		end
-		local floods = cachedFloodsFolder
-		if floods then
-			for _, lamp in ipairs(floods:GetChildren()) do
-				if lamp:IsA("BasePart") then
-					local lcf = lamp:GetAttribute("LocalCFrame")
-					if typeof(lcf) == "CFrame" then
-						lamp.CFrame = root.CFrame * lcf
-					else
-						local off = lamp:GetAttribute("LocalOffset")
-						if typeof(off) == "Vector3" then
-							lamp.CFrame = root.CFrame * CFrame.new(off)
-						end
-					end
-				end
-			end
-		end
-	end
-
-	-- Update glowing Brace rail beacons to follow ship smoothly
-	if waveActive and vessel and root then
-		local glow = vessel:FindFirstChild("VS06_BraceRailGlow")
-		if glow then
-			local i = 0
-			for _, sideX in ipairs({ -28.5, 28.5 }) do
-				for _, zPos in ipairs({ -38, 38 }) do
-					i += 1
-					local child = glow:GetChildren()[i]
-					if child and child:IsA("BasePart") then
-						child.CFrame = root.CFrame * CFrame.new(sideX, 16.8, zPos)
-					end
-				end
 			end
 		end
 	end

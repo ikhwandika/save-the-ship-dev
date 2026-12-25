@@ -171,26 +171,21 @@ local function tagModelMonsterId(model: Model, id: string)
 	end
 end
 
-local function makeCrabBillboard(parent: BasePart, title: string): TextLabel
-	local bb = Instance.new("BillboardGui")
+local function makeCrabBillboard(parent: BasePart, title: string): TextLabel?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local worldUI = assets and assets:FindFirstChild("WorldUI")
+	local tpl = worldUI and worldUI:FindFirstChild("MonsterTag")
+	if not (tpl and tpl:IsA("BillboardGui")) then
+		warn("[MonsterEventService] Missing template ReplicatedStorage.Assets.WorldUI.MonsterTag")
+		return nil
+	end
+	local bb = tpl:Clone()
 	bb.Name = "MonsterHP"
-	bb.Size = UDim2.fromOffset(118, 28)
-	bb.StudsOffset = Vector3.new(0, 3.2, 0)
-	bb.AlwaysOnTop = true
-	bb.MaxDistance = 95
 	bb.Parent = parent
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextSize = 15
-	lbl.TextColor3 = Color3.fromRGB(255, 178, 72)
-	lbl.Text = title
-	lbl.Parent = bb
-	local st = Instance.new("UIStroke")
-	st.Color = Color3.fromRGB(16, 16, 20)
-	st.Thickness = 2.5
-	st.Parent = lbl
+	local lbl = bb:FindFirstChild("Label") :: TextLabel?
+	if lbl then
+		lbl.Text = title
+	end
 	return lbl
 end
 
@@ -984,7 +979,15 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 	local MAIN_STAIR_BOT = Vector3.new(0, LOWER_Y, 15.8)
 	local BRIDGE_STAIR_BOT = Vector3.new(6.8, UPPER_DECK_LOCAL_Y, -33.4)
 	local BRIDGE_STAIR_TOP = Vector3.new(6.8, BRIDGE_Y, -20.2)
-	local ELEC_PANEL_LOCAL = Vector3.new(-16.5, LOWER_Y, 8.0)
+	local vesselRef = _vessel or root.Parent
+	local elecPanel = if vesselRef then (vesselRef:FindFirstChild("Col_ElectricalPanel", true) or vesselRef:FindFirstChild("Station_Electrical", true)) else nil
+	local ELEC_PANEL_LOCAL: Vector3
+	if elecPanel and elecPanel:IsA("BasePart") then
+		ELEC_PANEL_LOCAL = root.CFrame:PointToObjectSpace(elecPanel.Position)
+	else
+		warn("[MonsterEventService] Missing Col_ElectricalPanel/Station_Electrical in vessel; using deck fallback.")
+		ELEC_PANEL_LOCAL = Vector3.new(0, LOWER_Y, 8.0)
+	end
 
 	local function getDeckIndex(y: number): number
 		if y < 5.5 then

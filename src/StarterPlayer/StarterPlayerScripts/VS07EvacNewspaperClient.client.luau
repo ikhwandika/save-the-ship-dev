@@ -131,9 +131,26 @@ end
 local function clearSinkingVFX()
 	local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 	if vessel then
-		for _, n in ipairs({ "VS07_RedEmergencyLights", "VS07_EscapeChevrons", "VS07_SinkSmoke" }) do
-			local f = vessel:FindFirstChild(n); if f then f:Destroy() end
+		local lights = vessel:FindFirstChild("EmergencyLights")
+		if lights then
+			for _, p in ipairs(lights:GetChildren()) do
+				if p:IsA("BasePart") then
+					p.Transparency = 1
+					local pl = p:FindFirstChildOfClass("PointLight")
+					if pl then pl.Enabled = false end
+				end
+			end
 		end
+		local chevs = vessel:FindFirstChild("EscapeChevrons")
+		if chevs then
+			for _, p in ipairs(chevs:GetChildren()) do
+				if p:IsA("BasePart") then
+					p.Transparency = 1
+				end
+			end
+		end
+		local smk = vessel:FindFirstChild("VS07_SinkSmoke")
+		if smk then smk:Destroy() end
 	end
 end
 
@@ -143,19 +160,23 @@ local function spawnSinkingVFX()
 	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 	if not (vessel and root) then return end
 
-	local lightsFolder = Instance.new("Folder"); lightsFolder.Name = "VS07_RedEmergencyLights"; lightsFolder.Parent = vessel
-	for i, off in ipairs({ Vector3.new(0, 22, -26), Vector3.new(0, 22, 26), Vector3.new(-18, 17, 10), Vector3.new(18, 17, 40) }) do
-		local p = Instance.new("Part"); p.Name = "RedStrobe_" .. tostring(i); p.Size = Vector3.new(1.5, 1.5, 1.5); p.Shape = Enum.PartType.Ball
-		p.Color = Color3.fromRGB(255, 40, 32); p.Material = Enum.Material.Neon; p.Anchored = true; p.CanCollide = false; p.CanQuery = false
-		p.CFrame = root.CFrame * CFrame.new(off); p:SetAttribute("LocalOffset", off); p.Parent = lightsFolder
-		local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255, 36, 28); pl.Range = 55; pl.Brightness = 3.5; pl.Parent = p
+	local lights = vessel:FindFirstChild("EmergencyLights")
+	if lights then
+		for _, p in ipairs(lights:GetChildren()) do
+			if p:IsA("BasePart") then
+				p.Transparency = 0
+				local pl = p:FindFirstChildOfClass("PointLight")
+				if pl then pl.Enabled = true end
+			end
+		end
 	end
-
-	local chevFolder = Instance.new("Folder"); chevFolder.Name = "VS07_EscapeChevrons"; chevFolder.Parent = vessel
-	for i, off in ipairs({ Vector3.new(0, 13.8, -10), Vector3.new(6, 13.8, 4), Vector3.new(10, 13.8, 18), Vector3.new(14, 13.8, 30), Vector3.new(16, 13.8, 38) }) do
-		local bar = Instance.new("Part"); bar.Name = "Chevron_" .. tostring(i); bar.Size = Vector3.new(3.6, 0.22, 1.2)
-		bar.Color = Color3.fromRGB(255, 188, 36); bar.Material = Enum.Material.Neon; bar.Transparency = 0.15; bar.Anchored = true; bar.CanCollide = false; bar.CanQuery = false
-		bar.CFrame = root.CFrame * CFrame.new(off); bar:SetAttribute("LocalOffset", off); bar.Parent = chevFolder
+	local chevs = vessel:FindFirstChild("EscapeChevrons")
+	if chevs then
+		for _, p in ipairs(chevs:GetChildren()) do
+			if p:IsA("BasePart") then
+				p.Transparency = 0.15
+			end
+		end
 	end
 
 	local smokeAnchor = Instance.new("Part"); smokeAnchor.Name = "VS07_SinkSmoke"; smokeAnchor.Size = Vector3.new(4, 1, 4); smokeAnchor.Transparency = 1
@@ -517,20 +538,18 @@ RunService.RenderStepped:Connect(function(dt: number)
 		local left = math.max(0, ponrEndAt - now)
 		if topPill and pillText then pillText.Text = Localization.T("PONR_COUNTDOWN", left) end
 		local pulse = 0.5 + 0.5 * math.sin(now * 9.0)
-		local lights = vessel and vessel:FindFirstChild("VS07_RedEmergencyLights")
+		local lights = vessel and vessel:FindFirstChild("EmergencyLights")
 		if lights then
 			for _, p in ipairs(lights:GetChildren()) do
 				if p:IsA("BasePart") then
-					local off = p:GetAttribute("LocalOffset"); if typeof(off) == "Vector3" then p.CFrame = root.CFrame * CFrame.new(off) end
 					local pl = p:FindFirstChildOfClass("PointLight"); if pl then pl.Brightness = 1.2 + pulse * 4.0 end
 				end
 			end
 		end
-		local chevs = vessel and vessel:FindFirstChild("VS07_EscapeChevrons")
+		local chevs = vessel and vessel:FindFirstChild("EscapeChevrons")
 		if chevs then
 			for i, p in ipairs(chevs:GetChildren()) do
 				if p:IsA("BasePart") then
-					local off = p:GetAttribute("LocalOffset"); if typeof(off) == "Vector3" then p.CFrame = root.CFrame * CFrame.new(off) end
 					p.Transparency = 0.1 + 0.45 * (0.5 + 0.5 * math.sin(now * 7 - i * 0.8))
 				end
 			end

@@ -77,9 +77,6 @@ function Controller.Start()
 	braceBtn.Visible = false
 	braceLabel.Text = Localization.T("DIS_BRACE")
 	braceBtn.BackgroundColor3 = Color3.fromRGB(250, 188, 32)
-	Localization.OnChanged(function()
-		braceLabel.Text = Localization.T(if isBracing then "DIS_BRACE_SAFE" else "DIS_BRACE")
-	end)
 
 	local function syncZeroCrisisBadges()
 		local mode = HUDModeController.GetMode()
@@ -122,6 +119,9 @@ function Controller.Start()
 	local krakenSlamBraceUntil = 0
 	local activeSlamRings: { BasePart } = {}
 	local isBracing = false
+	Localization.OnChanged(function()
+		braceLabel.Text = Localization.T(if isBracing then "DIS_BRACE_SAFE" else "DIS_BRACE")
+	end)
 
 	local function isBraceActive(): boolean
 		return waveActive or os.clock() < krakenSlamBraceUntil

@@ -174,12 +174,16 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 	end
 
 	if prod.Key == "ShipWide2xBoost" then
+		if _shipBoostPurchaseInFlight then
+			warn(string.format("[MonetizationService] Deferring ShipWide2xBoost receipt for %s (inFlight=true)", player.Name))
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
 		if DataStoreProfileService.HasProcessedReceipt(player, receiptId) then
 			return Enum.ProductPurchaseDecision.PurchaseGranted
 		end
 		local phase = workspace:GetAttribute("VS08_VoyagePhase")
-		if phase ~= "DOCKED" or workspace:GetAttribute("STS_ShipWide2xBoost") == true or _shipBoostPurchaseInFlight then
-			warn(string.format("[MonetizationService] Deferring ShipWide2xBoost receipt for %s (phase=%s, active=%s, inFlight=%s)", player.Name, tostring(phase), tostring(workspace:GetAttribute("STS_ShipWide2xBoost")), tostring(_shipBoostPurchaseInFlight)))
+		if phase ~= "DOCKED" or workspace:GetAttribute("STS_ShipWide2xBoost") == true then
+			warn(string.format("[MonetizationService] Deferring ShipWide2xBoost receipt for %s (phase=%s, active=%s)", player.Name, tostring(phase), tostring(workspace:GetAttribute("STS_ShipWide2xBoost"))))
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
 		_shipBoostPurchaseInFlight = true

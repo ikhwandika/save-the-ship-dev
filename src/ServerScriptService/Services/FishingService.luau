@@ -783,35 +783,6 @@ local function clearHotspots()
 	Workspace:SetAttribute("STS_ActiveFishingZoneName", "")
 end
 
-local function isClearOfHazards(pos: Vector3, minDist: number): boolean
-	local ocRef = Workspace:FindFirstChild("OceanReference")
-	if not ocRef then
-		return true
-	end
-	local minDistSq = minDist * minDist
-	for _, folderName in ipairs({ "Reefs", "SeaMines" }) do
-		local sub = ocRef:FindFirstChild(folderName)
-		if sub then
-			for _, child in ipairs(sub:GetChildren()) do
-				local p: Vector3? = nil
-				if child:IsA("BasePart") then
-					p = child.Position
-				elseif child:IsA("Model") then
-					p = child:GetPivot().Position
-				end
-				if p then
-					local dx = pos.X - p.X
-					local dz = pos.Z - p.Z
-					if (dx * dx + dz * dz) < minDistSq then
-						return false
-					end
-				end
-			end
-		end
-	end
-	return true
-end
-
 function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
 	_currentSector = SectorConfig.Get(sectorNumber).Id
 	clearHotspots()
@@ -824,52 +795,63 @@ function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
 		_hotspotFolder = folder
 	end
 
-	local zoneSpecs = {
-		{
-			Id = "Zone_1_CoastalReef",
-			Name = "COASTAL REEF (+25% LUCK)",
-			Z = -1500,
-			HintX = 0,
-			Radius = 55,
-			LuckMult = 1.25,
-			Lane = "SAFE" :: "SAFE",
-			Color = Color3.fromRGB(95, 245, 195),
-		},
-		{
-			Id = "Zone_2A_SafeCove",
-			Name = "SAFE COVE (+35% LUCK)",
-			Z = -3400,
-			HintX = 120,
-			Radius = 55,
-			LuckMult = 1.35,
-			Lane = "SAFE" :: "SAFE",
-			Color = Color3.fromRGB(110, 255, 175),
-		},
-		{
-			Id = "Zone_2B_AbyssalFork",
-			Name = "ABYSSAL FORK (+75% LUCK)",
-			Z = -3400,
-			HintX = -120,
-			Radius = 55,
-			LuckMult = 1.75,
-			Lane = "RISKY" :: "RISKY",
-			Color = Color3.fromRGB(0, 235, 255),
-		},
-		{
-			Id = "Zone_3_StormAbyss",
-			Name = "STORM ABYSS (+100% LUCK)",
-			Z = -5400,
-			HintX = 0,
-			Radius = 55,
-			LuckMult = 2.00,
-			Lane = "RISKY" :: "RISKY",
-			Color = Color3.fromRGB(190, 110, 255),
-		},
+	type ZoneSpec = {
+		Id: string,
+		Name: string,
+		X: number,
+		Z: number,
+		Radius: number,
+		LuckMult: number,
+		Lane: "SAFE" | "RISKY",
+		Color: Color3,
 	}
+	local zoneSpecs: { ZoneSpec } = {}
+
+	local gp = Workspace:FindFirstChild("Gameplay")
+	local markers = if gp then gp:FindFirstChild("Markers") else nil
+	local zoneMarkers = if markers then markers:FindFirstChild("FishingZones") else nil
+	if zoneMarkers then
+		local parts: { BasePart } = {}
+		for _, child in ipairs(zoneMarkers:GetChildren()) do
+			if child:IsA("BasePart") then
+				child.Transparency = 1
+				table.insert(parts, child)
+			end
+		end
+		table.sort(parts, function(a, b)
+			return a.Name < b.Name
+		end)
+		for _, marker in ipairs(parts) do
+			local rawLane = tostring(marker:GetAttribute("Lane") or "SAFE")
+			local lane: "SAFE" | "RISKY" = if rawLane == "RISKY" then "RISKY" else "SAFE"
+			local radius = tonumber(marker:GetAttribute("Radius")) or 55
+			local luck = tonumber(marker:GetAttribute("LuckMult")) or 1.25
+			local zoneName = tostring(marker:GetAttribute("ZoneName") or marker.Name)
+			table.insert(zoneSpecs, {
+				Id = marker.Name,
+				Name = zoneName,
+				X = marker.Position.X,
+				Z = marker.Position.Z,
+				Radius = radius,
+				LuckMult = luck,
+				Lane = lane,
+				Color = marker.Color,
+			})
+		end
+	end
+
+	if #zoneSpecs == 0 then
+		warn("[FishingService] Missing Workspace.Gameplay.Markers.FishingZones; using default channel coordinates.")
+		zoneSpecs = {
+			{ Id = "Zone_1_CoastalReef", Name = "COASTAL REEF (+25% LUCK)", X = -48, Z = -1500, Radius = 55, LuckMult = 1.25, Lane = "SAFE", Color = Color3.fromRGB(95, 245, 195) },
+			{ Id = "Zone_2A_SafeCove", Name = "SAFE COVE (+35% LUCK)", X = 125, Z = -3400, Radius = 55, LuckMult = 1.35, Lane = "SAFE", Color = Color3.fromRGB(110, 255, 175) },
+			{ Id = "Zone_2B_AbyssalFork", Name = "ABYSSAL FORK (+75% LUCK)", X = -96, Z = -3400, Radius = 55, LuckMult = 1.75, Lane = "RISKY", Color = Color3.fromRGB(0, 235, 255) },
+			{ Id = "Zone_3_StormAbyss", Name = "STORM ABYSS (+100% LUCK)", X = -100, Z = -5400, Radius = 55, LuckMult = 2.00, Lane = "RISKY", Color = Color3.fromRGB(190, 110, 255) },
+		}
+	end
 
 	for _, spec in ipairs(zoneSpecs) do
-		local centerX = RouteCourse.GetBounds(spec.Z, spec.HintX)
-		local worldPos = Vector3.new(centerX, ShipConfig.OceanY, spec.Z)
+		local worldPos = Vector3.new(spec.X, ShipConfig.OceanY, spec.Z)
 
 		local ring = Instance.new("Part")
 		ring.Name = spec.Id

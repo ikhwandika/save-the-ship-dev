@@ -347,6 +347,8 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 				local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 				local shipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 				FishingService.StepShipZone(shipRoot)
+			else
+				FishingService.StepShipZone(nil)
 			end
 			PacingDirectorService.Step(
 				dt,

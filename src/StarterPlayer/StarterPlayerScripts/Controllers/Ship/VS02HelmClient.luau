@@ -422,25 +422,37 @@ function Controller.Start()
 	end
 
 	-- Draggable Engine Telegraph Lever (Mouse & Touch)
+	local sliderTouchInput: InputObject? = nil
 	sliderTrack.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			draggingSlider = true
+			updateSliderFromY(input.Position.Y)
+		elseif input.UserInputType == Enum.UserInputType.Touch and not draggingSlider then
+			draggingSlider = true
+			sliderTouchInput = input
 			updateSliderFromY(input.Position.Y)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input)
-		if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		if not draggingSlider then return end
+		if input.UserInputType == Enum.UserInputType.Touch and input ~= sliderTouchInput then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			updateSliderFromY(input.Position.Y)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)
-		if draggingSlider and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then
+		if not draggingSlider then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			draggingSlider = false
+		elseif input.UserInputType == Enum.UserInputType.Touch and input == sliderTouchInput then
+			sliderTouchInput = nil
 			draggingSlider = false
 		end
 	end)
 
 	-- Rotatable Ship's Wheel UI (drag circularly around wheel center, or hold A/D)
 	local draggingWheel = false
+	local wheelTouchInput: InputObject? = nil
 	local wheelDragAccum = 0
 	local lastWheelAng = 0
 
@@ -452,8 +464,13 @@ function Controller.Start()
 
 	if wheelBtn then
 		wheelBtn.InputBegan:Connect(function(i: InputObject)
-			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			if i.UserInputType == Enum.UserInputType.MouseButton1 then
 				draggingWheel = true
+				lastWheelAng = getWheelPointerAngle(i.Position)
+				wheelDragAccum = buttonSteer
+			elseif i.UserInputType == Enum.UserInputType.Touch and not draggingWheel then
+				draggingWheel = true
+				wheelTouchInput = i
 				lastWheelAng = getWheelPointerAngle(i.Position)
 				wheelDragAccum = buttonSteer
 			end
@@ -462,6 +479,7 @@ function Controller.Start()
 
 	UserInputService.InputChanged:Connect(function(i: InputObject)
 		if not draggingWheel or not wheelBtn then return end
+		if i.UserInputType == Enum.UserInputType.Touch and i ~= wheelTouchInput then return end
 		if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
 			local ang = getWheelPointerAngle(i.Position)
 			local delta = ang - lastWheelAng
@@ -474,7 +492,14 @@ function Controller.Start()
 	end)
 
 	UserInputService.InputEnded:Connect(function(i: InputObject)
-		if draggingWheel and (i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch) then
+		if not draggingWheel then return end
+		if i.UserInputType == Enum.UserInputType.MouseButton1 then
+			draggingWheel = false
+			wheelDragAccum = 0
+			buttonSteer = 0
+			sendHelmInput()
+		elseif i.UserInputType == Enum.UserInputType.Touch and i == wheelTouchInput then
+			wheelTouchInput = nil
 			draggingWheel = false
 			wheelDragAccum = 0
 			buttonSteer = 0
@@ -870,7 +895,7 @@ function Controller.Start()
 			else
 				keySteer = 0
 				keyThrottleDir = 0
-				prevFDown = false
+				prevFDown = UserInputService:IsKeyDown(Enum.KeyCode.F) or UserInputService:IsKeyDown(Enum.KeyCode.X)
 			end
 			if keyThrottleDir ~= 0 and not draggingSlider then
 				setThrottleFrac(throttleFrac + keyThrottleDir * 1.15 * dt)

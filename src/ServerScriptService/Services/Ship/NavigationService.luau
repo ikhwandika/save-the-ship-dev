@@ -101,14 +101,18 @@ end
 
 local function updatePrompt()
 	local prompt = _prompt
+	local blocked = _arrived
+		or workspace:GetAttribute("VS07_PONRActive") == true
+		or workspace:GetAttribute("VS07_RoundEnding") == true
+		or workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP"
 	if prompt then
 		local helmsman = _helmsman
-		prompt.Enabled = (helmsman == nil)
+		prompt.Enabled = (helmsman == nil) and not blocked
 		prompt.ActionText = if helmsman then "Leave the Helm" else "Take the Helm"
 		prompt.ObjectText = if helmsman then "Helm: " .. helmsman.DisplayName else "Ship's Wheel"
 	end
 	if _mutinyPrompt then
-		_mutinyPrompt.Enabled = (_helmsman ~= nil) and (#Players:GetPlayers() >= 2)
+		_mutinyPrompt.Enabled = (_helmsman ~= nil) and not blocked and (#Players:GetPlayers() >= 2)
 		_mutinyPrompt.ObjectText = if _helmsman then ("Mutiny: " .. _helmsman.DisplayName) else "Eject Helmsman"
 	end
 end
@@ -346,6 +350,15 @@ function NavigationService.Init(_remotesFolder: Folder?)
 			end
 		end)
 	end
+
+	VoyageStateMachine.PhaseChanged:Connect(function()
+		updatePrompt()
+	end)
+	workspace:GetAttributeChangedSignal("VS07_PONRActive"):Connect(updatePrompt)
+	workspace:GetAttributeChangedSignal("VS07_RoundEnding"):Connect(updatePrompt)
+	PlayerLifecycle.OnPlayerAdded(function()
+		updatePrompt()
+	end)
 
 	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		_lastInputAt[player] = nil

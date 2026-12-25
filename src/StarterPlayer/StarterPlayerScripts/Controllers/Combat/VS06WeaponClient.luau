@@ -399,6 +399,19 @@ function Controller.Start()
 	end
 
 	local function toggleSlot(target: "Tool" | "Weapon")
+		if target == "Weapon" then
+			local ph = Workspace:GetAttribute("VS08_VoyagePhase")
+			if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "RESETTING"
+				or Workspace:GetAttribute("VS07_PONRActive") == true
+				or Workspace:GetAttribute("VS07_RoundEnding") == true
+				or UIManager.IsAnyModalOpen()
+				or localPlayer:GetAttribute("VS02_IsHelmsman") == true
+				or localPlayer:GetAttribute("VS07_InLifeboat") == true
+				or localPlayer:GetAttribute("VS07_CutsceneActive") == true
+				or tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+				return
+			end
+		end
 		Sfx.play("ui_click", nil, 0.08)
 		local cur = localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool"
 		local nextSlot = if cur == target then "Empty" else target
@@ -549,8 +562,9 @@ function Controller.Start()
 			or (localPlayer:GetAttribute("VS07_InLifeboat") == true)
 			or (localPlayer:GetAttribute("VS07_CutsceneActive") == true)
 			or (tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "")
+		local ph = Workspace:GetAttribute("VS08_VoyagePhase")
 		local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon") and not isBlocked
-		aimCrosshair.Visible = isWeapon
+		aimCrosshair.Visible = isWeapon and not UIManager.IsAnyModalOpen() and ph ~= "PORT_PITSTOP" and ph ~= "DOCKED" and ph ~= "RESETTING"
 		local isTouch = CameraInputController.IsTouchInput()
 		local shouldLockMouse = isWeapon and not isTouch and UserInputService.MouseEnabled and not UIManager.IsAnyModalOpen() and UserInputService:GetFocusedTextBox() == nil
 		if shouldLockMouse then

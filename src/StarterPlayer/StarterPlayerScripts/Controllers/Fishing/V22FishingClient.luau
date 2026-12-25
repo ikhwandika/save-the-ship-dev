@@ -303,7 +303,7 @@ function Controller.Start()
 			rodSlotStroke.Thickness = if isRod then 4 else 3
 		end
 		if not isRod then
-			core.CancelLocal(wasRodSlot)
+			core.CancelLocal(wasRodSlot and slot ~= "Fish")
 		else
 			core.StopDefaultToolNone(localPlayer.Character)
 		end

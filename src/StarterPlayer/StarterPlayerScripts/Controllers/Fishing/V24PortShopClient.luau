@@ -143,6 +143,7 @@ function Controller.Start()
 				btn.AutoButtonColor = false
 				btn.Active = false
 				btn.Interactable = false
+				btn.Selectable = false
 			else
 				local canAfford = _coins >= cost
 				if canAfford then
@@ -335,6 +336,9 @@ function Controller.Start()
 				pbStatus.Text = "CASH-OUT FAILED — RETURNED TO DECK!"
 				sailBtn.Visible = false
 				cashBtn.Visible = false
+				if GuiService.SelectedObject ~= nil and GuiService.SelectedObject:IsDescendantOf(portBar) then
+					UIManager.ClearModalFocus()
+				end
 				portBar.Visible = true
 				task.delay(3.5, function()
 					if _overflowUnlockToken ~= tok then

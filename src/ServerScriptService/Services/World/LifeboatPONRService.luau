@@ -85,6 +85,7 @@ local _chestLost = false
 local _blastsFired = { false, false, false }
 local _readyPlayers: { [Player]: boolean } = {}
 local _bankingInFlight: { [Player]: boolean } = {}
+local _bankFailed: { [Player]: boolean } = {}
 local _autoRestartAt = 0
 local _lastShoutAt: { [Player]: number } = {}
 local _lastSkipAt: { [Player]: number } = {}
@@ -552,8 +553,10 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 			end)
 			_bankingInFlight[p] = nil
 			if callOk and ok and _roundId == txRoundId then
+				_bankFailed[p] = nil
 				FishingService.ClearVoyageBag(p)
 			elseif not (callOk and ok) then
+				_bankFailed[p] = true
 				warn(string.format("[LifeboatPONRService] BankSectorAndAward failed for %s; preserving VoyageBag.", p.Name))
 			end
 			OnboardingFunnel.LogStep(p, 5, "Round1Completed")
@@ -577,6 +580,10 @@ end
 
 function LifeboatPONRService.IsBankingInFlight(player: Player): boolean
 	return _bankingInFlight[player] == true
+end
+
+function LifeboatPONRService.ShouldPreserveVoyageBag(player: Player): boolean
+	return _bankingInFlight[player] == true or _bankFailed[player] == true
 end
 
 function LifeboatPONRService.GetLifeboatPosition(): Vector3?
@@ -639,6 +646,8 @@ function LifeboatPONRService.Init(_remotesFolder: Folder?)
 		_lastReadyAt[player] = now
 		local total = math.max(1, #getActiveCrewPlayers())
 		if total <= 1 then
+			_autoRestartAt = 0
+			_lastBroadcastCountdown = -1
 			VoyageStateMachine.RoundResetRequested:Fire()
 			return
 		end
@@ -699,6 +708,7 @@ function LifeboatPONRService.Init(_remotesFolder: Folder?)
 		end
 		_boarded[player] = nil
 		_readyPlayers[player] = nil
+		_bankFailed[player] = nil
 		_lastShoutAt[player] = nil
 		_lastSkipAt[player] = nil
 		_lastReadyAt[player] = nil

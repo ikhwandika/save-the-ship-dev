@@ -249,7 +249,9 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	DisasterEventService.AttachVessel(vessel)
 	DisasterEventService.Reset()
 	PacingDirectorService.Reset()
-	FishingService.ResetForVoyage(_currentSector, PortPitstopService.ShouldPreserveVoyageBag)
+	FishingService.ResetForVoyage(_currentSector, function(p: Player): boolean
+		return PortPitstopService.ShouldPreserveVoyageBag(p) or LifeboatPONRService.ShouldPreserveVoyageBag(p)
+	end)
 	-- Anchor all live players BEFORE destroying the lifeboat/resetting ship so nobody drops into ocean void!
 	for _, player in ipairs(Players:GetPlayers()) do
 		if VoyageStateMachine.IsCashOutPending(player) or DataStoreProfileService.IsSessionReleased(player) then
@@ -457,7 +459,15 @@ function VoyageSessionService.StartRound()
 end
 
 function VoyageSessionService.AdvanceSector(nextSector: number)
-	startVoyageLoop(nextSector, true)
+	if _resetInFlight then
+		return
+	end
+	_resetInFlight = true
+	local ok, err = pcall(startVoyageLoop, nextSector, true)
+	_resetInFlight = false
+	if not ok then
+		warn("[VoyageSessionService] AdvanceSector error: " .. tostring(err))
+	end
 end
 
 function VoyageSessionService.ResetRound()

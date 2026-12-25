@@ -147,23 +147,33 @@ function PortPitstopService.EnsureBuilt()
 		warn("[PortPitstopService] Missing PortGangplank inside PortPitstopDock.")
 	end
 
+	local function isPromptAllowed(player: Player): boolean
+		if not _pitstopActive or Workspace:GetAttribute("VS08_VoyagePhase") ~= "PORT_PITSTOP" then
+			return false
+		end
+		if DataStoreProfileService.IsSessionReleased(player) or player:GetAttribute("STS_CashOutPending") == true then
+			return false
+		end
+		return true
+	end
+
 	bindStationPrompt(dock, "FishMerchantStand", "VantaSell", function(player: Player)
-		if _eventRemote then
+		if _eventRemote and isPromptAllowed(player) then
 			_eventRemote:FireClient(player, { Action = "OpenMerchant" })
 		end
 	end)
 	bindStationPrompt(dock, "RodShopStand", "STS_RodShop", function(player: Player)
-		if _eventRemote then
+		if _eventRemote and isPromptAllowed(player) then
 			_eventRemote:FireClient(player, { Action = "OpenRodShop" })
 		end
 	end)
 	bindStationPrompt(dock, "RunUpgradeBoard", "STS_UpgradeBoard", function(player: Player)
-		if _eventRemote then
+		if _eventRemote and isPromptAllowed(player) then
 			_eventRemote:FireClient(player, { Action = "OpenUpgrades" })
 		end
 	end)
 	bindStationPrompt(dock, "SailDeeperGate", "STS_SailDeeperGate", function(player: Player)
-		if _eventRemote then
+		if _eventRemote and isPromptAllowed(player) then
 			_eventRemote:FireClient(player, { Action = "OpenDecision", Sector = Workspace:GetAttribute("STS_CurrentSector") or 1 })
 		end
 	end)
@@ -272,6 +282,7 @@ end
 
 local function executeCashOut(player: Player)
 	_cashOutInFlight[player] = true
+	_cashOutBankRetrying[player] = true
 	VoyageStateMachine.SetCashOutPending(player, true)
 	player:SetAttribute("STS_CashOutPending", true)
 	local waitStart = os.clock()
@@ -280,7 +291,6 @@ local function executeCashOut(player: Player)
 	end
 	local failedBank = _bankFailed[player]
 	if failedBank then
-		_cashOutBankRetrying[player] = true
 		local retryFish = FishingService.GetVoyageFishForSettlement(player, "HARBOR_ARRIVAL")
 		local uidSet: { [string]: boolean } = {}
 		for _, rec in ipairs(retryFish) do
@@ -305,6 +315,8 @@ local function executeCashOut(player: Player)
 			recoverFailedCashOut(player, false)
 			return
 		end
+	else
+		_cashOutBankRetrying[player] = nil
 	end
 	local released = DataStoreProfileService.ReleaseSession(player)
 	if not released then
@@ -331,10 +343,10 @@ local function executeCashOut(player: Player)
 		end)
 		return
 	end
-	_cashOutTeleportFailed[player] = nil
 	_cashOutTeleporting[player] = true
 	local tpOk = false
 	for attempt = 1, PlaceConfig.TeleportMaxRetries do
+		_cashOutTeleportFailed[player] = nil
 		local ok, err = pcall(function()
 			TeleportService:TeleportAsync(PlaceConfig.LobbyPlaceId, { player })
 		end)
@@ -478,6 +490,8 @@ function PortPitstopService.EnterPortPitstop(
 			if p.Parent and not DataStoreProfileService.IsSessionReleased(p) then
 				local choice = _decisions[p] or "CASH_OUT" -- AFK default = CASH OUT
 				if choice == "CASH_OUT" then
+					_cashOutInFlight[p] = true
+					_cashOutBankRetrying[p] = true
 					task.spawn(executeCashOut, p)
 				else
 					sailors += 1
@@ -613,6 +627,7 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 				end
 				local failedBank = _bankFailed[player]
 				if failedBank then
+					_bankingInFlight[player] = true
 					local retryFish = FishingService.GetVoyageFishForSettlement(player, "HARBOR_ARRIVAL")
 					local uidSet: { [string]: boolean } = {}
 					for _, rec in ipairs(retryFish) do
@@ -628,11 +643,15 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 							SectorReached = failedBank.Sector,
 						})
 					end)
+					_bankingInFlight[player] = nil
 					if rCallOk and rOk then
 						_bankFailed[player] = nil
 						FishingService.ClearVoyageBagByUids(player, uidSet)
 					else
 						return { Ok = false, Reason = "BANK_FAILED_RETRY" }
+					end
+					if not _pitstopActive or Workspace:GetAttribute("VS08_VoyagePhase") ~= "PORT_PITSTOP" then
+						return { Ok = false, Status = StateSchema.PortPurchaseStatus.INVALID_PHASE, Reason = "PORT_ONLY" }
 					end
 				end
 				local prof = DataStoreProfileService.GetProfile(player)

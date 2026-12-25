@@ -446,6 +446,9 @@ local function saveProfile(userId: number, releaseLock: boolean): boolean
 	local lastErr: any = nil
 	local maxAttempts = #SAVE_RETRY_DELAYS + 1
 	for attempt = 1, maxAttempts do
+		if not releaseLock and _released[userId] then
+			return false
+		end
 		lockStolen = false
 		local ok, err = pcall(function()
 			store:UpdateAsync(key, function(old)
@@ -531,6 +534,10 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 		end
 	end
 
+	local waitBusyStart = os.clock()
+	while _writeBusy[uid] and (os.clock() - waitBusyStart) < 3.0 do
+		task.wait(0.05)
+	end
 	_released[uid] = nil
 	_loading[uid] = true
 	_loadSucceeded[uid] = false
@@ -777,6 +784,7 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 							end
 						end
 					else
+						existingUids[rec.Uid] = true
 						prof.Coins += math.max(0, math.floor(rec.ValueCoins or 0))
 						bankedCount += 1
 						prof.Stats.TotalFishCaught += 1
@@ -1441,6 +1449,19 @@ function DataStoreProfileService.Init()
 			_lastLockRefreshAt[uid] = nil
 		else
 			_released[uid] = true
+			task.spawn(function()
+				local drainStart = os.clock()
+				while _writeBusy[uid] and (os.clock() - drainStart) < 35.0 do
+					task.wait(0.1)
+				end
+				if _released[uid] then
+					_profiles[uid] = nil
+					_dirty[uid] = nil
+					_released[uid] = nil
+					_loadSucceeded[uid] = nil
+					_lastLockRefreshAt[uid] = nil
+				end
+			end)
 		end
 	end)
 

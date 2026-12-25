@@ -183,21 +183,47 @@ function Controller.Start()
 		end
 	end
 	roomPanel:GetPropertyChangedSignal("Visible"):Connect(syncLobbyFishingHudVisibility)
+	local _modalHidingOverlay = false
 	UIManager.OnModalStateChanged(function(isOpen: boolean)
-		if not isOpen then
+		if isOpen then
+			if not _modalHidingOverlay then
+				_modalHidingOverlay = true
+				_roomPanelWanted = roomPanel.Visible
+				_inviteToastWanted = invToast.Visible
+				roomPanel.Visible = false
+				invToast.Visible = false
+			end
+		else
+			_modalHidingOverlay = false
 			roomPanel.Visible = _roomPanelWanted
 			invToast.Visible = _inviteToastWanted
 		end
 		syncLobbyFishingHudVisibility()
 	end)
 
+	local function isEffectivelyVisible(obj: Instance, rootFrame: Instance): boolean
+		local cur: Instance? = obj
+		while cur do
+			if cur:IsA("GuiObject") and not cur.Visible then
+				return false
+			end
+			if cur == rootFrame then
+				return true
+			end
+			cur = cur.Parent
+		end
+		return true
+	end
+
 	local function findPrimarySelectable(frame: Frame): GuiObject?
-		local closeBtn = frame:FindFirstChild("Btn_Close", true)
-		if closeBtn and closeBtn:IsA("GuiButton") and closeBtn.Visible and closeBtn.Selectable then
-			return closeBtn
+		for _, closeName in ipairs({ "Btn_Close", "Btn_CloseShop", "Btn_CloseInvite", "Btn_CloseRoles", "Btn_CancelSolo" }) do
+			local closeBtn = frame:FindFirstChild(closeName, true)
+			if closeBtn and closeBtn:IsA("GuiButton") and closeBtn.Selectable and closeBtn.Active and closeBtn.Interactable and isEffectivelyVisible(closeBtn, frame) then
+				return closeBtn
+			end
 		end
 		for _, desc in ipairs(frame:GetDescendants()) do
-			if desc:IsA("GuiButton") and desc.Visible and desc.Selectable then
+			if desc:IsA("GuiButton") and desc.Selectable and desc.Active and desc.Interactable and isEffectivelyVisible(desc, frame) then
 				return desc
 			end
 		end
@@ -206,12 +232,13 @@ function Controller.Start()
 
 	local function openModal(id: string, frame: Frame)
 		local wasOpen = UIManager.IsAnyModalOpen()
-		local prevRoom = if not wasOpen then roomPanel.Visible else _roomPanelWanted
-		local prevInv = if not wasOpen then invToast.Visible else _inviteToastWanted
+		local prevRoom = if not wasOpen and not _modalHidingOverlay then roomPanel.Visible else _roomPanelWanted
+		local prevInv = if not wasOpen and not _modalHidingOverlay then invToast.Visible else _inviteToastWanted
 		if not UIManager.NotifyModalOpened(id) then
 			return
 		end
 		if not wasOpen then
+			_modalHidingOverlay = true
 			_roomPanelWanted = prevRoom
 			_inviteToastWanted = prevInv
 		end
@@ -226,6 +253,7 @@ function Controller.Start()
 		UIManager.NotifyModalClosed(id)
 		UIManager.ClearModalFocus()
 		if not UIManager.IsAnyModalOpen() then
+			_modalHidingOverlay = false
 			roomPanel.Visible = _roomPanelWanted
 			invToast.Visible = _inviteToastWanted
 		end

@@ -555,7 +555,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 					if outOfHullX or outOfHullY or outOfHullZ or belowOcean then
 						-- During PONR Evacuation or Port Pitstop, players are allowed outside the hull (ocean / dock)!
 						local voyagePhase = workspace:GetAttribute("VS08_VoyagePhase")
-						if workspace:GetAttribute("VS07_PONRActive") == true or voyagePhase == "PORT_PITSTOP" then
+						if workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true or voyagePhase == "PORT_PITSTOP" then
 							continue
 						end
 						local hum = character:FindFirstChildOfClass("Humanoid")

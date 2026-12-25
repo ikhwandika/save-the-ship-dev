@@ -272,7 +272,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	local charCache: { [Model]: { hum: Humanoid?, hrp: BasePart?, head: BasePart? } } = setmetatable({}, { __mode = "k" }) :: any
 	local function getCharParts(char: Model): (Humanoid?, BasePart?, BasePart?)
 		local entry = charCache[char]
-		if entry and (not entry.hum or entry.hum.Parent == char) and (not entry.hrp or entry.hrp.Parent == char) then
+		if entry and entry.hum and entry.hum.Parent == char and entry.hrp and entry.hrp.Parent == char and entry.head and entry.head.Parent == char then
 			return entry.hum, entry.hrp, entry.head
 		end
 		local hum = char:FindFirstChildOfClass("Humanoid")
@@ -531,7 +531,8 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			if tool == localEquippedTool then
 				localEquippedTool = nil
 			end
-			cancelLocal(true)
+			local shouldSendCancel = (tool.Parent ~= nil) and (localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Fish")
+			cancelLocal(shouldSendCancel)
 		end)
 		r.trove:Connect(tool.Destroying, function()
 			untrack(tool)
@@ -960,7 +961,11 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 		local alert, alertMark = getFishingAlert()
 		local phase = if r then r.phase else "Idle"
 		local char = localPlayer.Character
-		local _, hrp, head = if char then getCharParts(char) else nil, nil, nil
+		local hrp: BasePart? = nil
+		local head: BasePart? = nil
+		if char then
+			_, hrp, head = getCharParts(char)
+		end
 		local dev = Device.now()
 
 		if meter then

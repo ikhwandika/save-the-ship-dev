@@ -76,6 +76,7 @@ function GroupAndCodeService.Init(_remotesFolder: Folder?)
 				player:SetAttribute("STS_GroupMember", true)
 				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Member Verified! (+10% Coin perk unlocked)" })
 			else
+				if not player.Parent then return end
 				re:FireClient(player, { Action = "Result", Ok = false, Message = "Join our Roblox Group first, then click Verify again!" })
 			end
 			return
@@ -103,6 +104,7 @@ function GroupAndCodeService.Init(_remotesFolder: Folder?)
 			return
 		end
 		local ok, status = DataStoreProfileService.RedeemCode(player, clean, reward.Coins, reward.ItemId)
+		if not player.Parent then return end
 		if not ok then
 			if status == "ALREADY_REDEEMED" then
 				re:FireClient(player, { Action = "Result", Ok = false, MessageKey = "LOBBY_CODE_ALREADY", Message = "Code already redeemed!" })

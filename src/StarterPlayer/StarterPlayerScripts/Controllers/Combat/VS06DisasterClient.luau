@@ -75,6 +75,11 @@ function Controller.Start()
 	end
 	topPill.Visible = false
 	braceBtn.Visible = false
+	braceLabel.Text = Localization.T("DIS_BRACE")
+	braceBtn.BackgroundColor3 = Color3.fromRGB(250, 188, 32)
+	Localization.OnChanged(function()
+		braceLabel.Text = Localization.T(if isBracing then "DIS_BRACE_SAFE" else "DIS_BRACE")
+	end)
 
 	local function syncZeroCrisisBadges()
 		local mode = HUDModeController.GetMode()
@@ -1106,6 +1111,8 @@ function Controller.Start()
 			table.insert(activeSlamRings, outer)
 			table.insert(activeSlamRings, inner)
 			krakenSlamBraceUntil = math.max(krakenSlamBraceUntil, os.clock() + dur + 0.35)
+			braceLabel.Text = Localization.T(if isBracing then "DIS_BRACE_SAFE" else "DIS_BRACE")
+			braceBtn.BackgroundColor3 = if isBracing then Color3.fromRGB(64, 214, 108) else Color3.fromRGB(250, 188, 32)
 			showBraceButton()
 
 		elseif act == "KrakenSlamCancel" then
@@ -1307,8 +1314,8 @@ function Controller.Start()
 			waveStartAt = os.clock()
 			waveDuration = cd
 			showBraceButton()
-			local bLbl = braceBtn:FindFirstChild("Label")
-			if bLbl and bLbl:IsA("TextLabel") then bLbl.Text = Localization.T("DIS_BRACE") end
+			braceLabel.Text = Localization.T(if isBracing then "DIS_BRACE_SAFE" else "DIS_BRACE")
+			braceBtn.BackgroundColor3 = if isBracing then Color3.fromRGB(64, 214, 108) else Color3.fromRGB(250, 188, 32)
 			showTopPill(Localization.T("DIS_WAVE_PILL", cd), cd, Color3.fromRGB(250, 188, 32), 3)
 			startSculptedWaveApproach(side, cd)
 			if sirenSound then pcall(function() sirenSound:Stop(); sirenSound:Destroy() end) end
@@ -1316,8 +1323,10 @@ function Controller.Start()
 
 		elseif act == "RogueWaveImpact" then
 			waveActive = false
-			hideBraceButton(false)
-			setBracing(false)
+			if not isBraceActive() then
+				hideBraceButton(false)
+				setBracing(false)
+			end
 			setRailGlow(false)
 			if sirenSound then
 				pcall(function() sirenSound:Stop(); sirenSound:Destroy() end)
@@ -1350,9 +1359,11 @@ function Controller.Start()
 
 		elseif act == "RogueWaveCancel" then
 			waveActive = false
-			hideBraceButton(true)
+			if not isBraceActive() then
+				hideBraceButton(true)
+				setBracing(false)
+			end
 			hideTopPill(true)
-			setBracing(false)
 			setRailGlow(false)
 			if waveModel and waveModel.Parent then
 				waveModel:Destroy()
@@ -1485,9 +1496,11 @@ function Controller.Start()
 			end
 			if elapsed >= waveDuration + 1.0 then
 				waveActive = false
-				hideBraceButton(false)
+				if not isBraceActive() then
+					hideBraceButton(false)
+					setBracing(false)
+				end
 				hideTopPill(false)
-				setBracing(false)
 				setRailGlow(false)
 				if waveModel and waveModel.Parent then
 					waveModel:Destroy()
@@ -1498,11 +1511,19 @@ function Controller.Start()
 					sirenSound = nil
 				end
 			end
-		elseif krakenSlamBraceUntil > 0 and now >= krakenSlamBraceUntil then
+		end
+		if krakenSlamBraceUntil > 0 and now >= krakenSlamBraceUntil then
 			krakenSlamBraceUntil = 0
+			for _, part in ipairs(activeSlamRings) do
+				if part.Parent then
+					part:Destroy()
+				end
+			end
 			table.clear(activeSlamRings)
-			hideBraceButton(false)
-			setBracing(false)
+			if not waveActive then
+				hideBraceButton(false)
+				setBracing(false)
+			end
 		end
 
 		-- Animate Stylized Cartoon Ocean & Interior Ship Flood Water scrolling wave/foam textures!
@@ -1692,11 +1713,11 @@ function Controller.Start()
 		end
 		table.clear(activeSlamRings)
 		krakenSlamBraceUntil = 0
+		hideBraceButton(true)
+		setBracing(false)
 		if waveActive then
 			waveActive = false
-			hideBraceButton(true)
 			hideTopPill(true)
-			setBracing(false)
 			setRailGlow(false)
 			if waveModel and waveModel.Parent then
 				waveModel:Destroy()

@@ -102,6 +102,9 @@ local function syncGamepassesAndGroup(player: Player)
 		if player:GetAttribute(gp.AttributeName) == true then
 			owns = true
 		end
+		if not player.Parent then
+			return
+		end
 		player:SetAttribute(gp.AttributeName, owns)
 	end
 
@@ -117,10 +120,10 @@ local function syncGamepassesAndGroup(player: Player)
 	if player:GetAttribute("STS_GroupMember") == true then
 		inGroup = true
 	end
-	player:SetAttribute("STS_GroupMember", inGroup)
 	if not player.Parent then
 		return
 	end
+	player:SetAttribute("STS_GroupMember", inGroup)
 	applyPlayerPerks(player)
 	if player:GetAttribute("GP_VIPCaptain") == true then
 		player:SetAttribute("STS_FishCap", DataStoreProfileService.GetFishInventoryCap(player))
@@ -171,6 +174,9 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 	end
 
 	if prod.Key == "ShipWide2xBoost" then
+		if DataStoreProfileService.HasProcessedReceipt(player, receiptId) then
+			return Enum.ProductPurchaseDecision.PurchaseGranted
+		end
 		local phase = workspace:GetAttribute("VS08_VoyagePhase")
 		if phase ~= "DOCKED" or workspace:GetAttribute("STS_ShipWide2xBoost") == true or _shipBoostPurchaseInFlight then
 			warn(string.format("[MonetizationService] Deferring ShipWide2xBoost receipt for %s (phase=%s, active=%s, inFlight=%s)", player.Name, tostring(phase), tostring(workspace:GetAttribute("STS_ShipWide2xBoost")), tostring(_shipBoostPurchaseInFlight)))
@@ -179,7 +185,7 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 		_shipBoostPurchaseInFlight = true
 		local coinGrant = prod.CoinGrant or 0
 		local callOk, savedOk, alreadyProcessed = pcall(DataStoreProfileService.ProcessReceiptAtomic, player, receiptId, coinGrant)
-		if callOk and savedOk and workspace:GetAttribute("STS_ShipWide2xBoost") ~= true then
+		if callOk and savedOk and not alreadyProcessed and workspace:GetAttribute("STS_ShipWide2xBoost") ~= true then
 			MonetizationService.ActivateShipWideBoost(player.DisplayName)
 		end
 		_shipBoostPurchaseInFlight = false

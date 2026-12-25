@@ -942,10 +942,11 @@ function Controller.Start()
 		local suppressBillboards = (bbCfg.HideInHelm and isHelmsman) or (bbCfg.HideInMiniGame and inMiniGame)
 
 		-- === PERSISTENT TECHNICAL OBJECT HIGHLIGHTS (ALWAYS ON WHILE PROBLEM ACTIVE) ===
-		-- 1) Active Hull Breaches (billboards/prompts here; highlights applied after Engine/Elec/Pump so Touch cap favors critical stations)
+		-- 1) Active Hull Breaches (disable stale Breach highlights first so Touch cap prioritizes Fire/Engine/Elec/Pump)
 		local activeBreaches: { BasePart } = {}
 		local activeBreachFlags: { [string]: BasePart } = {}
 		for _, entry in ipairs(cachedBreaches) do
+			setTechnicalHighlight(entry.Key, nil, nil, nil)
 			local pr = entry.Prompt
 			local isBreachActive = pr ~= nil and pr.Enabled
 			if entry.Sign then
@@ -1014,15 +1015,14 @@ function Controller.Start()
 		end
 
 		local activeCrabsAttr = tonumber(Workspace:GetAttribute("VS06_ActiveCrabs")) or 0
-		local powerCutByCrab = Workspace:GetAttribute("VS04_PowerCutByCrab") == true
 		local crabNearElec = false
 		if cachedElecPart and activeCrabsAttr > 0 then
 			local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
 			if mFolder then
 				for _, child in ipairs(mFolder:GetChildren()) do
-					if child:IsA("Model") and string.find(child.Name, "Crab", 1, true) then
+					if child:IsA("Model") and child:GetAttribute("VS06_CrabId") ~= nil then
 						local rp = child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart")
-						if rp and (rp.Position - cachedElecPart.Position).Magnitude <= 20 then
+						if rp and (rp.Position - cachedElecPart.Position).Magnitude <= 18 then
 							crabNearElec = true
 							break
 						end
@@ -1133,12 +1133,12 @@ function Controller.Start()
 				priorityColor = Colors.Helm
 				forceBeam = not isHelmsman
 				objText = if isHelmsman then Localization.T("OBJ_PUSH_THROTTLE") else Localization.T("OBJ_BOARD_BRIDGE")
-			elseif hasCrabs and monsterPart and (powerCutByCrab or (pwrBad and crabNearElec)) then
+			elseif hasCrabs and monsterPart and crabNearElec then
 				priorityTarget = monsterPart
 				priorityAdornee = monsterModel
 				priorityColor = Colors.Monster
 				forceBeam = not isHelmsman
-				objText = if powerCutByCrab or (pwrBad and crabNearElec) then Localization.T("OBJ_CRABS_PWR") else Localization.T("OBJ_CRABS")
+				objText = Localization.T("OBJ_CRABS_PWR")
 			elseif fires > 0 then
 				priorityTarget = findNearestPart(activeFires, myPos)
 				priorityIsTechnical = true

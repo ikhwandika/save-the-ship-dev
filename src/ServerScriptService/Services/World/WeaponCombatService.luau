@@ -114,6 +114,22 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 		lastSlotAt[player] = nowSlot
 		local st = ensureState(player)
 		local prevSlot = (player:GetAttribute("VS06_ActiveSlot") :: string?) or st.Slot
+		if slot == "Weapon" then
+			local ph = workspace:GetAttribute("VS08_VoyagePhase")
+			if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "RESETTING" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
+				return
+			end
+			local char = player.Character
+			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+			if not (char and hum and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true) then
+				return
+			end
+			if player:GetAttribute("VS02_IsHelmsman") == true
+				or player:GetAttribute("VS07_InLifeboat") == true
+				or tostring(player:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+				return
+			end
+		end
 		if slot == "Rod" then
 			if prevSlot == "Rod" then
 				return
@@ -140,7 +156,7 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 
 	reloadRemote.OnServerEvent:Connect(function(player: Player)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")
-		if ph == "PORT_PITSTOP" or ph == "DOCKED" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "RESETTING" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
 			return
 		end
 		local char = player.Character
@@ -164,7 +180,7 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 
 	fireRemote.OnServerEvent:Connect(function(player: Player, aimPos: unknown, targetInst: unknown)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")
-		if ph == "PORT_PITSTOP" or ph == "DOCKED" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "RESETTING" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
 			return
 		end
 		if typeof(aimPos) ~= "Vector3" then

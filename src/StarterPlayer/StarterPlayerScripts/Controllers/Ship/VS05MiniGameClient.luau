@@ -781,6 +781,9 @@ function Controller.Start()
 
 	local function buildModeUI(kind: string)
 		clearStage()
+		if kind ~= "Pump" then
+			setPumpScrollLocked(false)
+		end
 		rootGui.Visible = true
 		progWrap.Visible = true
 		stageWrap.Visible = true
@@ -1196,7 +1199,7 @@ function Controller.Start()
 			return
 		end
 		if hrp and activeStationPart and activeStationPart.Parent then
-			if (hrp.Position - activeStationPart.Position).Magnitude > 14 then
+			if (hrp.Position - activeStationPart.Position).Magnitude > 18 then
 				closeOverlay(true)
 				return
 			end

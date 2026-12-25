@@ -496,7 +496,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 				DataStoreProfileService.ReacquireSession(p)
 			end
 			logEvent(p, "VS09_TeleportFailed")
-			if _queueRemote then
+			if p.Parent and _queueRemote then
 				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "BOARDING FAILED — PLEASE RETRY!", Done = true })
 			end
 			removePlayerFromBerth(p, false)
@@ -835,16 +835,26 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 		local tpOptions = Instance.new("TeleportOptions")
 		;(tpOptions :: any).ReservedServerId = sess.AccessCode
 		tpOptions:SetTeleportData({ MatchId = sess.MatchId })
+		if not player.Parent then
+			player:SetAttribute("STS_Launching", nil)
+			return
+		end
 		if not DataStoreProfileService.ReleaseSession(player) then
 			player:SetAttribute("STS_Launching", nil)
 			warn("[VS-10B] Aborting Rejoin: ReleaseSession failed for " .. player.Name)
-			if _queueRemote then
+			if player.Parent and _queueRemote then
 				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "SAVE LOCK BUSY — PLEASE RETRY!", Done = true })
 			end
 			return
 		end
+		if not player.Parent then
+			return
+		end
 		local okTp = false
 		for attempt = 1, PlaceConfig.TeleportMaxRetries do
+			if not player.Parent then
+				break
+			end
 			local ok = pcall(function()
 				TeleportService:TeleportAsync(PlaceConfig.GameplayPlaceId, { player }, tpOptions)
 			end)
@@ -985,6 +995,8 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 							berth.Locked = false
 							berth.MaxPlayers = PlaceConfig.MaxPartySize
 							berth.LockedIdleSec = 0
+							table.clear(berth.InvitedUserIds)
+							clearPendingInvitesForBerth(berth.Id)
 							if berth.Captain and _queueRemote then
 								_queueRemote:FireClient(berth.Captain, {
 									Action = "TeleportStatus",

@@ -13,10 +13,11 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
-local ToolsFolder = ReplicatedStorage:WaitForChild("Tools", 10)
+local assetsFolder = ReplicatedStorage:WaitForChild("Assets", 10)
+local ToolsFolder = (if assetsFolder then assetsFolder:FindFirstChild("Tools") else nil) or ReplicatedStorage:FindFirstChild("Tools")
 local AnimsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
 if not ToolsFolder or not AnimsFolder then
-	warn("[VS05ToolActionClient] Missing Tools or Animations folder in ReplicatedStorage.")
+	warn("[VS05ToolActionClient] Missing Assets.Tools or Animations folder in ReplicatedStorage.")
 end
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")

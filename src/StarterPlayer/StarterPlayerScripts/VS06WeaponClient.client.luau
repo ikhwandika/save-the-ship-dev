@@ -28,7 +28,8 @@ local slotRemote = remotes:WaitForChild("VS06_SetSlot") :: RemoteEvent
 local fireRemote = remotes:WaitForChild("VS06_WeaponFire") :: RemoteEvent
 local reloadRemote = remotes:WaitForChild("VS06_WeaponReload") :: RemoteEvent
 local fxRemote = remotes:WaitForChild("VS06_WeaponFX") :: RemoteEvent
-local toolsFolder = ReplicatedStorage:WaitForChild("Tools", 10)
+local assetsFolder = ReplicatedStorage:WaitForChild("Assets", 10)
+local weaponsFolder = (if assetsFolder then assetsFolder:FindFirstChild("Weapons") else nil) or ReplicatedStorage:FindFirstChild("Tools")
 local animsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
 
 local cachedAnimator: Animator? = nil
@@ -151,8 +152,8 @@ local function syncWeaponModel(p: Player)
 	end
 	local gripPart = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
 	local wId = tostring(p:GetAttribute("VS06_WeaponId") or WeaponRegistry.DefaultWeaponId)
-	if not toolsFolder then return end
-	local template = toolsFolder:FindFirstChild(wId) or toolsFolder:FindFirstChild("FlintlockPistol")
+	if not weaponsFolder then return end
+	local template = weaponsFolder:FindFirstChild(wId) or weaponsFolder:FindFirstChild("FlintlockPistol")
 	if not (gripPart and template and template:IsA("Model") and template.PrimaryPart) then return end
 
 	local clone = template:Clone()

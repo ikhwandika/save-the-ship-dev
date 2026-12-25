@@ -238,8 +238,10 @@ local function updateBlockadeVisual(blockadeId: string, hp: number, maxHp: numbe
 	if not model then
 		return
 	end
-	local beam = model:FindFirstChild("TimberBeam")
-	local emitter = if beam then beam:FindFirstChild("SplinterBurst") else nil
+	local beam = if model:IsA("Model")
+		then (model.PrimaryPart or model:FindFirstChild("Base") or model:FindFirstChild("TimberBeam"))
+		else nil
+	local emitter = if beam then (beam:FindFirstChild("SplinterEmitter") or beam:FindFirstChildWhichIsA("ParticleEmitter")) else nil
 	if not destroyed and hp < maxHp then
 		if beam and beam:IsA("BasePart") then
 			beam.CFrame = beam.CFrame * CFrame.Angles(0, 0, math.rad(6))
@@ -283,84 +285,30 @@ function NavigationService.ResetBlockades(sectorNumber: number?)
 	folder.Name = "DestructibleBlockades"
 	folder.Parent = ocean
 
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local mapKit = if assets then assets:FindFirstChild("MapKit") else nil
+	local tpl = if mapKit then mapKit:FindFirstChild("DestructibleBlockade") else nil
+	if not (tpl and tpl:IsA("Model")) then
+		warn("[NavigationService] Missing template ReplicatedStorage.Assets.MapKit.DestructibleBlockade")
+		publishWorldObstacles()
+		return
+	end
+
 	local defs = RouteCourse.GetActiveBlockades(sectorNumber)
 	for _, def in ipairs(defs) do
 		_activeBlockades[def.Id] = { Def = def, HP = def.HP, Destroyed = false }
 
-		local model = Instance.new("Model")
+		local model = tpl:Clone()
 		model.Name = def.Id
 		model:SetAttribute("VS08_BlockadeId", def.Id)
-
-		local base = Instance.new("Part")
-		base.Name = "TimberBeam"
-		base.Size = Vector3.new(def.Radius * 1.85, 8.5, 5.5)
-		base.Color = Color3.fromRGB(98, 62, 34)
-		base.Material = Enum.Material.WoodPlanks
-		base.Anchored = true
-		base.CanCollide = false
-		base.CanQuery = true
-		base.CFrame = CFrame.new(def.X, ShipConfig.OceanY + 3.2, def.Z)
-		base:SetAttribute("VS08_BlockadeId", def.Id)
-		base.Parent = model
-
-		local splinters = Instance.new("ParticleEmitter")
-		splinters.Name = "SplinterBurst"
-		splinters.Rate = 0
-		splinters.Speed = NumberRange.new(10, 24)
-		splinters.Lifetime = NumberRange.new(0.5, 1.0)
-		splinters.SpreadAngle = Vector2.new(75, 75)
-		splinters.Color = ColorSequence.new(Color3.fromRGB(168, 122, 74), Color3.fromRGB(90, 82, 78))
-		splinters.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.0), NumberSequenceKeypoint.new(1, 0) })
-		splinters.Parent = base
-
-		for _, postSpec in ipairs({ { Name = "PostL", XOff = -def.Radius * 0.82 }, { Name = "PostR", XOff = def.Radius * 0.82 } }) do
-			local post = Instance.new("Part")
-			post.Name = postSpec.Name
-			post.Size = Vector3.new(2.4, 12.5, 2.4)
-			post.Color = Color3.fromRGB(68, 42, 22)
-			post.Material = Enum.Material.WoodPlanks
-			post.Anchored = true
-			post.CanCollide = false
-			post.CanQuery = true
-			post.CFrame = CFrame.new(def.X + postSpec.XOff, ShipConfig.OceanY + 4.5, def.Z)
-			post:SetAttribute("VS08_BlockadeId", def.Id)
-			post.Parent = model
+		for _, desc in ipairs(model:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc:SetAttribute("VS08_BlockadeId", def.Id)
+			elseif desc:IsA("TextLabel") and desc.Name == "HPLabel" then
+				desc.Text = string.format("BLOCKADE %d/%d", def.HP, def.HP)
+			end
 		end
-
-		local stripe = Instance.new("Part")
-		stripe.Name = "HazardStripe"
-		stripe.Size = Vector3.new(def.Radius * 1.75, 1.8, 5.8)
-		stripe.Color = Color3.fromRGB(224, 62, 42)
-		stripe.Material = Enum.Material.Neon
-		stripe.Anchored = true
-		stripe.CanCollide = false
-		stripe.CanQuery = true
-		stripe.CFrame = CFrame.new(def.X, ShipConfig.OceanY + 6.4, def.Z)
-		stripe:SetAttribute("VS08_BlockadeId", def.Id)
-		stripe.Parent = model
-
-		local bb = Instance.new("BillboardGui")
-		bb.Name = "BlockadeTag"
-		bb.Size = UDim2.fromOffset(130, 30)
-		bb.StudsOffset = Vector3.new(0, 7, 0)
-		bb.AlwaysOnTop = true
-		bb.MaxDistance = 240
-		bb.Adornee = base
-		bb.Parent = base
-
-		local lbl = Instance.new("TextLabel")
-		lbl.Name = "HPLabel"
-		lbl.BackgroundColor3 = Color3.fromRGB(24, 18, 16)
-		lbl.BackgroundTransparency = 0.25
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.Font = Enum.Font.FredokaOne
-		lbl.TextSize = 13
-		lbl.TextColor3 = Color3.fromRGB(255, 164, 62)
-		lbl.Text = string.format("BLOCKADE %d/%d", def.HP, def.HP)
-		lbl.Parent = bb
-		Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
-
-		model.PrimaryPart = base
+		model:PivotTo(CFrame.new(def.X, ShipConfig.OceanY + 3.2, def.Z))
 		model.Parent = folder
 	end
 

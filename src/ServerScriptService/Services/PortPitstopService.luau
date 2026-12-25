@@ -35,9 +35,10 @@ local PortPitstopService = {}
 
 local _eventRemote: RemoteEvent? = nil
 local _actionFunc: RemoteFunction? = nil
-local _dockFolder: Folder? = nil
-local _gangplank: Part? = nil
+local _dockModel: Instance? = nil
+local _gangplank: BasePart? = nil
 local _activePropsFolder: Folder? = nil
+local _boundPrompts: { [ProximityPrompt]: boolean } = {}
 
 local _pitstopActive = false
 local _pitstopToken = 0
@@ -57,24 +58,6 @@ local UPGRADES = {
 	TrawlLuckCharm = { Id = "TrawlLuckCharm", Name = "Trawl Luck Charm (+25% Luck)", Cost = 180 },
 }
 
-local function getAnchorPos(markerName: string, fallback: Vector3): Vector3
-	local mw = Workspace:FindFirstChild("MaritimeWorld")
-	local markers = mw and mw:FindFirstChild("Markers")
-	local stations = markers and markers:FindFirstChild("PortStations")
-	local direct = markers and markers:FindFirstChild(markerName)
-	local target = direct or (stations and stations:FindFirstChild(markerName))
-	if target then
-		if target:IsA("BasePart") then
-			return target.Position
-		elseif target:IsA("Attachment") then
-			return target.WorldPosition
-		elseif target:IsA("Model") then
-			return target:GetPivot().Position
-		end
-	end
-	return fallback
-end
-
 function PortPitstopService.SetCrewCallbacks(markCashOutCb: (Player, boolean) -> (), activeCrewCb: () -> number)
 	_cashOutPendingCb = markCashOutCb
 	_activeCrewCb = activeCrewCb
@@ -93,220 +76,95 @@ function PortPitstopService.ResetRunUpgrades()
 	Workspace:SetAttribute("STS_RunUpgrade_TrawlLuck", false)
 end
 
-local function makeStationPart(parent: Instance, name: string, pos: Vector3, size: Vector3, color: Color3, promptAction: string, promptObj: string, onTrigger: (Player) -> ())
-	local p = Instance.new("Part")
-	p.Name = name
-	p.Size = size
-	p.Position = pos
-	p.Anchored = true
-	p.CanCollide = true
-	p.Material = Enum.Material.WoodPlanks
-	p.Color = color
-	p.Parent = parent
+local function findDockModel(): Instance?
+	local mw = Workspace:FindFirstChild("MaritimeWorld")
+	local direct = mw and mw:FindFirstChild("PortPitstopDock")
+	if direct then
+		return direct
+	end
+	local tagged = CollectionService:GetTagged("STS_PortDock")
+	return tagged[1]
+end
 
-	local bb = Instance.new("BillboardGui")
-	bb.Size = UDim2.fromOffset(140, 28)
-	bb.StudsOffset = Vector3.new(0, size.Y * 0.5 + 2.4, 0)
-	bb.AlwaysOnTop = true
-	bb.MaxDistance = 80
-	bb.Adornee = p
-	bb.Parent = p
-	local lbl = Instance.new("TextLabel")
-	lbl.BackgroundTransparency = 0.25
-	lbl.BackgroundColor3 = Color3.fromRGB(16, 26, 44)
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextSize = 13
-	lbl.TextColor3 = Color3.fromRGB(255, 224, 96)
-	lbl.Text = promptObj
-	lbl.Parent = bb
-	Instance.new("UICorner", lbl).CornerRadius = UDim.new(0, 6)
+local function bindStationPrompt(dock: Instance, stationName: string, tagName: string, onTrigger: (Player) -> ())
+	local target: Instance? = dock:FindFirstChild(stationName, true)
+	if not target then
+		for _, inst in ipairs(CollectionService:GetTagged(tagName)) do
+			if inst:IsDescendantOf(dock) then
+				target = inst
+				break
+			end
+		end
+	end
+	if not target then
+		warn(string.format("[PortPitstopService] Missing station '%s' (tag '%s') inside PortPitstopDock", stationName, tagName))
+		return
+	end
+	local pr = target:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if not pr then
+		warn(string.format("[PortPitstopService] Missing ProximityPrompt inside station '%s'", target:GetFullName()))
+		return
+	end
+	if not _boundPrompts[pr] then
+		_boundPrompts[pr] = true
+		pr.Triggered:Connect(onTrigger)
+	end
+end
 
-	local pr = Instance.new("ProximityPrompt")
-	pr.Name = name .. "Prompt"
-	pr.KeyboardKeyCode = Enum.KeyCode.E
-	pr.ActionText = promptAction
-	pr.ObjectText = promptObj
-	pr.HoldDuration = 0.15
-	pr.MaxActivationDistance = 14
-	pr.RequiresLineOfSight = false
-	pr.Parent = p
-	pr.Triggered:Connect(onTrigger)
-	return p
+function PortPitstopService.GetDockSpawnCFrame(): CFrame?
+	local dock = _dockModel or findDockModel()
+	if not dock then
+		return nil
+	end
+	local anchor = dock:FindFirstChild("Anchor_DockSpawn", true)
+	if anchor then
+		if anchor:IsA("Attachment") then
+			return anchor.WorldCFrame
+		elseif anchor:IsA("BasePart") then
+			return anchor.CFrame
+		end
+	end
+	if dock:IsA("Model") then
+		return dock:GetPivot()
+	end
+	return nil
 end
 
 function PortPitstopService.EnsureBuilt()
-	if _dockFolder and _dockFolder.Parent then
+	local dock = findDockModel()
+	if not dock then
+		warn("[PortPitstopService] Missing Workspace.MaritimeWorld.PortPitstopDock (tag 'STS_PortDock') — Studio template required.")
 		return
 	end
-	local old = Workspace:FindFirstChild("PortPitstopDock")
-	if old then
-		old:Destroy()
-	end
-	local folder = Instance.new("Folder")
-	folder.Name = "PortPitstopDock"
-	folder.Parent = Workspace
-	_dockFolder = folder
+	_dockModel = dock
 
-	local dockBasePos = getAnchorPos("PortDockAnchor", Vector3.new(58, 19.5, -RouteCourse.RouteLength))
-	local floorY = 20.5 - 1.0 -- Top surface at Y = 20.5 studs (flush with Main Deck)
-
-	local deck = Instance.new("Part")
-	deck.Name = "PortDeck"
-	deck.Size = Vector3.new(44, 2, 76)
-	deck.Position = Vector3.new(dockBasePos.X, floorY, dockBasePos.Z)
-	deck.Anchored = true
-	deck.CanCollide = true
-	deck.Material = Enum.Material.WoodPlanks
-	deck.Color = Color3.fromRGB(122, 86, 54)
-	deck.Parent = folder
-
-	-- Auto Gangplank bridging ship starboard rail (X ~ 26) to PortDeck (X ~ 36)
-	local gp = Instance.new("Part")
-	gp.Name = "PortGangplank"
-	gp.Size = Vector3.new(18, 0.8, 10)
-	gp.Position = Vector3.new(dockBasePos.X - 24, 20.2, dockBasePos.Z)
-	gp.Anchored = true
-	gp.CanCollide = false
-	gp.Transparency = 1
-	gp.Material = Enum.Material.WoodPlanks
-	gp.Color = Color3.fromRGB(154, 112, 68)
-	gp.Parent = folder
-	_gangplank = gp
-
-	-- 1. Vanta FishMerchant NPC
-	local merchPos = getAnchorPos("MerchantAnchor", Vector3.new(dockBasePos.X - 10, 20.5, dockBasePos.Z - 14))
-	local fishingAssets = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Fishing")
-	local merchTemplate = fishingAssets and fishingAssets:FindFirstChild("FishMerchant")
-	if merchTemplate and merchTemplate:IsA("Model") then
-		local npc = merchTemplate:Clone()
-		npc.Name = "PortFishMerchant"
-		for _, d in ipairs(npc:GetDescendants()) do
-			if d:IsA("BasePart") then
-				d.CanCollide = false
-			end
-		end
-		local root = npc.PrimaryPart or npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
-		if root and root:IsA("BasePart") then
-			root.Anchored = true
-			npc:PivotTo(CFrame.lookAt(Vector3.new(merchPos.X, 23.5, merchPos.Z), Vector3.new(merchPos.X - 20, 23.5, merchPos.Z)))
-			local bottomY = root.Position.Y - root.Size.Y * 0.5
-			local dy = 20.5 - bottomY
-			npc:PivotTo(npc:GetPivot() + Vector3.new(0, dy, 0))
-		end
-		CollectionService:AddTag(npc, "VantaSell")
-		if root then
-			CollectionService:AddTag(root, "VantaSell")
-		end
-		npc.Parent = folder
-
-		local promptHost = root or npc:FindFirstChildWhichIsA("BasePart")
-		if promptHost and promptHost:IsA("BasePart") then
-			local pr = Instance.new("ProximityPrompt")
-			pr.Name = "FishMerchantPrompt"
-			pr.KeyboardKeyCode = Enum.KeyCode.E
-			pr.ActionText = "Sell Fish"
-			pr.ObjectText = "Fish Merchant"
-			pr.HoldDuration = 0.15
-			pr.MaxActivationDistance = 16
-			pr.RequiresLineOfSight = false
-			pr.Parent = promptHost
-			pr.Triggered:Connect(function(player: Player)
-				if _eventRemote then
-					_eventRemote:FireClient(player, { Action = "OpenMerchant" })
-				end
-			end)
-		end
+	local gp = dock:FindFirstChild("PortGangplank", true)
+	if gp and gp:IsA("BasePart") then
+		_gangplank = gp
 	else
-		makeStationPart(folder, "FishMerchantStand", Vector3.new(merchPos.X, 22.5, merchPos.Z), Vector3.new(6, 4, 6), Color3.fromRGB(184, 124, 58), "Sell Fish", "FISH MERCHANT", function(player)
-			if _eventRemote then
-				_eventRemote:FireClient(player, { Action = "OpenMerchant" })
-			end
-		end)
+		warn("[PortPitstopService] Missing PortGangplank inside PortPitstopDock.")
 	end
 
-	-- 2. RodShop Stand
-	local rodPos = getAnchorPos("RodShopAnchor", Vector3.new(dockBasePos.X - 10, 22.5, dockBasePos.Z))
-	makeStationPart(folder, "RodShopStand", Vector3.new(rodPos.X, 22.5, rodPos.Z), Vector3.new(6, 4, 6), Color3.fromRGB(58, 124, 168), "Open Rod Shop", "ROD SHOP", function(player)
+	bindStationPrompt(dock, "FishMerchantStand", "VantaSell", function(player: Player)
+		if _eventRemote then
+			_eventRemote:FireClient(player, { Action = "OpenMerchant" })
+		end
+	end)
+	bindStationPrompt(dock, "RodShopStand", "STS_RodShop", function(player: Player)
 		if _eventRemote then
 			_eventRemote:FireClient(player, { Action = "OpenRodShop" })
 		end
 	end)
-
-	-- 3. RunUpgradeBoard
-	local upgPos = getAnchorPos("UpgradeBoardAnchor", Vector3.new(dockBasePos.X - 10, 22.5, dockBasePos.Z + 14))
-	makeStationPart(folder, "RunUpgradeBoard", Vector3.new(upgPos.X, 22.5, upgPos.Z), Vector3.new(6, 4.5, 4), Color3.fromRGB(154, 118, 42), "Ship Upgrades", "RUN UPGRADES", function(player)
+	bindStationPrompt(dock, "RunUpgradeBoard", "STS_UpgradeBoard", function(player: Player)
 		if _eventRemote then
 			_eventRemote:FireClient(player, { Action = "OpenUpgrades" })
 		end
 	end)
-
-	-- 4. SailDeeperGate
-	makeStationPart(folder, "SailDeeperGate", Vector3.new(dockBasePos.X + 4, 23.0, dockBasePos.Z), Vector3.new(6, 5, 8), Color3.fromRGB(46, 152, 92), "Port Decision", "SAIL DEEPER / CASH OUT", function(player)
+	bindStationPrompt(dock, "SailDeeperGate", "STS_SailDeeperGate", function(player: Player)
 		if _eventRemote then
 			_eventRemote:FireClient(player, { Action = "OpenDecision", Sector = Workspace:GetAttribute("STS_CurrentSector") or 1 })
 		end
 	end)
-
-	-- 5. Decorate PortDeck corners with Vanta Palms & Growth (foliage non-colliding)
-	local portProps = fishingAssets and fishingAssets:FindFirstChild("PortProps")
-	if portProps then
-		local decor = Instance.new("Folder")
-		decor.Name = "PortDecor"
-		decor.Parent = folder
-		local palms = portProps:FindFirstChild("Palms")
-		local growth = portProps:FindFirstChild("Growth")
-		local palmPairs = {
-			{ "PalmATrunk", "PalmACrown" },
-			{ "PalmBTrunk", "PalmBCrown" },
-			{ "PalmCTrunk", "PalmCCrown" },
-		}
-		local growthList = if growth then growth:GetChildren() else {}
-		local corners = {
-			Vector3.new(dockBasePos.X + 16, 20.5, dockBasePos.Z - 30),
-			Vector3.new(dockBasePos.X - 16, 20.5, dockBasePos.Z - 30),
-			Vector3.new(dockBasePos.X + 16, 20.5, dockBasePos.Z + 30),
-			Vector3.new(dockBasePos.X - 16, 20.5, dockBasePos.Z + 30),
-		}
-		for i, cPos in ipairs(corners) do
-			if palms then
-				local pair = palmPairs[((i - 1) % #palmPairs) + 1]
-				local tSrc = palms:FindFirstChild(pair[1])
-				local cSrc = palms:FindFirstChild(pair[2])
-				if tSrc and tSrc:IsA("BasePart") then
-					local trunkBase = Vector3.new(tSrc.Position.X, tSrc.Position.Y - tSrc.Size.Y * 0.5, tSrc.Position.Z)
-					local delta = cPos - trunkBase
-					for _, srcPart in ipairs({ tSrc, cSrc }) do
-						if srcPart and srcPart:IsA("BasePart") then
-							local cl = srcPart:Clone()
-							cl.Anchored = true
-							cl.CanCollide = false
-							cl.Position = srcPart.Position + delta
-							cl.Parent = decor
-						end
-					end
-				end
-			end
-			local gSrc = if #growthList > 0 then growthList[((i - 1) % #growthList) + 1] else nil
-			if gSrc and (gSrc:IsA("Model") or gSrc:IsA("BasePart")) then
-				local gCl = gSrc:Clone()
-				for _, d in ipairs(gCl:GetDescendants()) do
-					if d:IsA("BasePart") then
-						d.Anchored = true
-						d.CanCollide = false
-					end
-				end
-				if gCl:IsA("Model") then
-					gCl:PivotTo(CFrame.new(cPos + Vector3.new(2.5, 0, 2.5)))
-				elseif gCl:IsA("BasePart") then
-					gCl.Anchored = true
-					gCl.CanCollide = false
-					gCl.Position = cPos + Vector3.new(2.5, gCl.Size.Y * 0.5 - 0.15, 2.5)
-				end
-				gCl.Parent = decor
-			end
-		end
-	end
 end
 
 -- 3-Layer Zero-Rebuild Biome Swap for AdvanceSector (Sectors 1 -> 2 -> 3)
@@ -653,6 +511,8 @@ function PortPitstopService.Init(remotesFolder: Folder)
 		_decisions[player] = nil
 		_bankingInFlight[player] = nil
 	end)
+
+	PortPitstopService.EnsureBuilt()
 end
 
 return PortPitstopService

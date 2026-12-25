@@ -4,11 +4,18 @@
 --   * Attaches gold [CAPTAIN] overhead tag from GP_VIPCaptain in both Lobby & Gameplay.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CosmeticEquipService = {}
 
 local _initialized = false
+
+local function getCosmeticsFolder(): Folder?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local cosm = if assets then assets:FindFirstChild("Cosmetics") else nil
+	return if cosm and cosm:IsA("Folder") then cosm else nil
+end
 
 local function clearHat(char: Model)
 	local old = char:FindFirstChild("STS_EquippedHatModel")
@@ -28,52 +35,40 @@ local function attachHat(player: Player, char: Model)
 		return
 	end
 
-	local model = Instance.new("Model")
-	model.Name = "STS_EquippedHatModel"
-
-	local base = Instance.new("Part")
-	base.Name = "HatBase"
-	base.CanCollide = false
-	base.CanQuery = false
-	base.CanTouch = false
-	base.Massless = true
-	base.Material = Enum.Material.SmoothPlastic
-
-	if hatId == "SailorCap" then
-		base.Size = Vector3.new(1.5, 0.55, 1.5)
-		base.Color = Color3.fromRGB(242, 244, 248)
-		base.CFrame = head.CFrame * CFrame.new(0, 0.65, 0)
-		local band = Instance.new("Part")
-		band.Name = "Band"
-		band.Size = Vector3.new(1.56, 0.16, 1.56)
-		band.Color = Color3.fromRGB(24, 52, 108)
-		band.CanCollide = false; band.CanQuery = false; band.CanTouch = false; band.Massless = true
-		band.CFrame = head.CFrame * CFrame.new(0, 0.45, 0)
-		band.Parent = model
-		local w = Instance.new("WeldConstraint"); w.Part0 = base; w.Part1 = band; w.Parent = band
-	elseif hatId == "PirateBandana" then
-		base.Size = Vector3.new(1.52, 0.42, 1.52)
-		base.Color = Color3.fromRGB(182, 34, 42)
-		base.CFrame = head.CFrame * CFrame.new(0, 0.48, 0)
-	elseif hatId == "GrandAdmiralHat" then
-		base.Size = Vector3.new(2.2, 0.75, 1.25)
-		base.Color = Color3.fromRGB(23, 28, 52)
-		base.CFrame = head.CFrame * CFrame.new(0, 0.72, 0)
-		local trim = Instance.new("Part")
-		trim.Name = "GoldTrim"
-		trim.Size = Vector3.new(2.26, 0.16, 1.3)
-		trim.Color = Color3.fromRGB(240, 170, 20)
-		trim.CanCollide = false; trim.CanQuery = false; trim.CanTouch = false; trim.Massless = true
-		trim.CFrame = head.CFrame * CFrame.new(0, 0.44, 0)
-		trim.Parent = model
-		local w = Instance.new("WeldConstraint"); w.Part0 = base; w.Part1 = trim; w.Parent = trim
-	else
-		model:Destroy()
+	local cosm = getCosmeticsFolder()
+	local hats = if cosm then cosm:FindFirstChild("Hats") else nil
+	local tpl = if hats then hats:FindFirstChild(hatId) else nil
+	if not (tpl and tpl:IsA("Model")) then
+		warn(string.format("[CosmeticEquipService] Missing hat template ReplicatedStorage.Assets.Cosmetics.Hats.%s", hatId))
 		return
 	end
 
-	base.Parent = model
-	model.PrimaryPart = base
+	local model = tpl:Clone()
+	model.Name = "STS_EquippedHatModel"
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+		end
+	end
+
+	local base = model.PrimaryPart or model:FindFirstChild("HatBase") :: BasePart? or model:FindFirstChildWhichIsA("BasePart")
+	if not (base and base:IsA("BasePart")) then
+		model:Destroy()
+		warn(string.format("[CosmeticEquipService] Hat template '%s' has no BasePart.", hatId))
+		return
+	end
+
+	local rawOffset = model:GetAttribute("HeadOffset")
+	local offsetCF = if typeof(rawOffset) == "CFrame"
+		then rawOffset
+		elseif typeof(rawOffset) == "Vector3" then CFrame.new(rawOffset)
+		else CFrame.new(0, 0.6, 0)
+
+	model:PivotTo(head.CFrame * offsetCF)
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = head
 	weld.Part1 = base
@@ -94,27 +89,16 @@ local function syncVIPTag(player: Player, char: Model)
 	if old then
 		return
 	end
-	local bb = Instance.new("BillboardGui")
+
+	local cosm = getCosmeticsFolder()
+	local tpl = if cosm then cosm:FindFirstChild("VIPCaptainTag") else nil
+	if not (tpl and tpl:IsA("BillboardGui")) then
+		warn("[CosmeticEquipService] Missing template ReplicatedStorage.Assets.Cosmetics.VIPCaptainTag")
+		return
+	end
+	local bb = tpl:Clone()
 	bb.Name = "STS_VIPCaptainTag"
-	bb.Size = UDim2.fromOffset(140, 28)
-	bb.StudsOffset = Vector3.new(0, 2.3, 0)
-	bb.AlwaysOnTop = false
-	bb.MaxDistance = 75
 	bb.Parent = head
-
-	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.fromScale(1, 1)
-	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.FredokaOne
-	lbl.TextSize = 15
-	lbl.TextColor3 = Color3.fromRGB(240, 170, 20)
-	lbl.Text = "★ [CAPTAIN]"
-	lbl.Parent = bb
-
-	local st = Instance.new("UIStroke")
-	st.Color = Color3.fromRGB(18, 18, 18)
-	st.Thickness = 2.5
-	st.Parent = lbl
 end
 
 local function refreshPlayer(player: Player)

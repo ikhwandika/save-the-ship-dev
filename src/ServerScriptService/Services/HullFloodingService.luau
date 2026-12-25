@@ -119,10 +119,14 @@ local function updatePumpVisuals()
 		end
 	end
 	if _pumpLight then
-		if _pumpBlocked then
-			_pumpLight.Color = Color3.fromRGB(140, 82, 42)
-		else
-			_pumpLight.Color = if active then Color3.fromRGB(64, 224, 128) else Color3.fromRGB(235, 72, 62)
+		local col = if _pumpBlocked
+			then Color3.fromRGB(140, 82, 42)
+			elseif active then Color3.fromRGB(64, 224, 128)
+			else Color3.fromRGB(235, 72, 62)
+		_pumpLight.Color = col
+		local ptLight = _pumpLight:FindFirstChildOfClass("PointLight")
+		if ptLight then
+			ptLight.Color = col
 		end
 	end
 end
@@ -283,21 +287,24 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				jet.Enabled = false
 				jet.Parent = child
 
-				local plank = Instance.new("Part")
-				plank.Name = "PatchPlank"
-				plank.Size = Vector3.new(3.4, 0.95, 0.28)
-				plank.Color = Color3.fromRGB(168, 114, 62)
-				plank.Material = Enum.Material.WoodPlanks
-				plank.CanCollide = false
-				plank.CanQuery = false
-				plank.Massless = true
-				plank.Transparency = 1
-				plank.CFrame = child.CFrame * CFrame.new(0, 0, -0.25) * CFrame.Angles(0, 0, math.rad(6))
-				plank.Parent = child
-				local pw = Instance.new("WeldConstraint")
-				pw.Part0 = child
-				pw.Part1 = plank
-				pw.Parent = plank
+				local assets = ReplicatedStorage:FindFirstChild("Assets")
+				local shipProps = if assets then assets:FindFirstChild("ShipProps") else nil
+				local plankTpl = if shipProps then shipProps:FindFirstChild("PatchPlank") else nil
+				local plank: BasePart? = nil
+				if plankTpl and plankTpl:IsA("BasePart") then
+					local pClone = plankTpl:Clone()
+					pClone.Name = "PatchPlank"
+					pClone.Transparency = 1
+					pClone.CFrame = child.CFrame * CFrame.new(0, 0, -0.25) * CFrame.Angles(0, 0, math.rad(6))
+					pClone.Parent = child
+					local pw = Instance.new("WeldConstraint")
+					pw.Part0 = child
+					pw.Part1 = pClone
+					pw.Parent = pClone
+					plank = pClone
+				else
+					warn("[HullFloodingService] Missing template ReplicatedStorage.Assets.ShipProps.PatchPlank")
+				end
 
 				local jetSound = Instance.new("Sound")
 				jetSound.Name = "LeakJetSound"
@@ -383,22 +390,22 @@ function HullFloodingService.AttachVessel(vessel: Model)
 		end)
 		_pumpPrompt = prompt
 
-		local light = Instance.new("Part")
-		light.Name = "PumpStatusLight"
-		light.Size = Vector3.new(1.4, 1.4, 1.4)
-		light.Shape = Enum.PartType.Ball
-		light.Material = Enum.Material.Neon
-		light.Color = Color3.fromRGB(235, 72, 62)
-		light.CanCollide = false
-		light.CanQuery = false
-		light.Massless = true
-		light.CFrame = pump.CFrame * CFrame.new(0, 4.2, 0)
-		light.Parent = pump
-		local w = Instance.new("WeldConstraint")
-		w.Part0 = pump
-		w.Part1 = light
-		w.Parent = light
-		_pumpLight = light
+		local assets = ReplicatedStorage:FindFirstChild("Assets")
+		local shipProps = if assets then assets:FindFirstChild("ShipProps") else nil
+		local lightTpl = if shipProps then shipProps:FindFirstChild("PumpStatusLight") else nil
+		if lightTpl and lightTpl:IsA("BasePart") then
+			local light = lightTpl:Clone()
+			light.Name = "PumpStatusLight"
+			light.CFrame = pump.CFrame * CFrame.new(0, 4.2, 0)
+			light.Parent = pump
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = pump
+			w.Part1 = light
+			w.Parent = light
+			_pumpLight = light
+		else
+			warn("[HullFloodingService] Missing template ReplicatedStorage.Assets.ShipProps.PumpStatusLight")
+		end
 	end
 
 	updateWaterVisual()

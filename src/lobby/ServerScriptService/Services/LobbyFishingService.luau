@@ -19,6 +19,7 @@ local LobbyFishingService = {}
 local _heldTools: { [Player]: Tool } = {}
 local _fxRemote: RemoteEvent? = nil
 local _shopEvent: RemoteEvent? = nil
+local _boundPrompts: { [ProximityPrompt]: boolean } = {}
 
 local function clearHeldFish(player: Player)
 	local old = _heldTools[player]
@@ -59,189 +60,47 @@ local function equipHeldFish(player: Player, uid: string)
 	_heldTools[player] = tool
 end
 
-local function resolveDockOrigin(): Vector3
-	local berths = Workspace:FindFirstChild("LobbyBerths")
-	if berths then
-		local b1 = berths:FindFirstChild("Berth_1") or berths:FindFirstChildWhichIsA("Model") or berths:FindFirstChildWhichIsA("BasePart")
-		if b1 then
-			local pos = if b1:IsA("BasePart") then b1.Position elseif b1:IsA("Model") then b1:GetPivot().Position else Vector3.new(0, 12, 0)
-			return Vector3.new(pos.X, pos.Y, pos.Z)
+local function bindStationPrompt(stations: Instance, stationName: string, tagName: string, onTrigger: (Player) -> ())
+	local target: Instance? = stations:FindFirstChild(stationName, true)
+	if not target then
+		for _, inst in ipairs(CollectionService:GetTagged(tagName)) do
+			if inst:IsDescendantOf(stations) then
+				target = inst
+				break
+			end
 		end
 	end
-	local spawnLoc = Workspace:FindFirstChildOfClass("SpawnLocation")
-	if spawnLoc then
-		return spawnLoc.Position + Vector3.new(16, 0, -14)
-	end
-	return Vector3.new(16, 6, -14)
-end
-
-local function buildStations()
-	if Workspace:FindFirstChild("LobbyFishingStations") then
+	if not target then
+		warn(string.format("[LobbyFishingService] Missing station '%s' (tag '%s') inside LobbyFishingStations", stationName, tagName))
 		return
 	end
-	local folder = Instance.new("Folder")
-	folder.Name = "LobbyFishingStations"
-	folder.Parent = Workspace
-
-	local base = resolveDockOrigin()
-
-	-- UX Point #1: Clear 30-second onboarding signboard
-	local signPost = Instance.new("Part")
-	signPost.Name = "LobbyBoardingSign"
-	signPost.Size = Vector3.new(12, 4.5, 1)
-	signPost.Position = base + Vector3.new(0, 4.5, 0)
-	signPost.Anchored = true
-	signPost.CanCollide = true
-	signPost.Material = Enum.Material.WoodPlanks
-	signPost.Color = Color3.fromRGB(92, 60, 34)
-	signPost.Parent = folder
-
-	local signGui = Instance.new("SurfaceGui")
-	signGui.Face = Enum.NormalId.Front
-	signGui.Parent = signPost
-	local signLbl = Instance.new("TextLabel")
-	signLbl.BackgroundColor3 = Color3.fromRGB(18, 28, 48)
-	signLbl.Size = UDim2.fromScale(1, 1)
-	signLbl.Font = Enum.Font.FredokaOne
-	signLbl.TextScaled = true
-	signLbl.TextColor3 = Color3.fromRGB(255, 224, 96)
-	signLbl.Text = "SAIL  ->  FISH  ->  DOCK TO KEEP"
-	signLbl.Parent = signGui
-
-	-- FishMerchant Station
-	local merchPos = base + Vector3.new(-14, 0, -8)
-	local fishingAssets = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Fishing")
-	local merchTpl = fishingAssets and fishingAssets:FindFirstChild("FishMerchant")
-	if merchTpl and merchTpl:IsA("Model") then
-		local npc = merchTpl:Clone()
-		npc.Name = "LobbyFishMerchant"
-		for _, d in ipairs(npc:GetDescendants()) do
-			if d:IsA("BasePart") then d.CanCollide = false end
-		end
-		local root = npc.PrimaryPart or npc:FindFirstChild("HumanoidRootPart") or npc:FindFirstChildWhichIsA("BasePart")
-		if root and root:IsA("BasePart") then
-			root.Anchored = true
-			npc:PivotTo(CFrame.new(merchPos + Vector3.new(0, 3, 0)))
-			local bottomY = root.Position.Y - root.Size.Y * 0.5
-			local dy = merchPos.Y - bottomY
-			npc:PivotTo(npc:GetPivot() + Vector3.new(0, dy, 0))
-			CollectionService:AddTag(root, "VantaSell")
-			local pr = Instance.new("ProximityPrompt")
-			pr.Name = "LobbySellPrompt"
-			pr.KeyboardKeyCode = Enum.KeyCode.E
-			pr.ActionText = "Sell Fish"
-			pr.ObjectText = "Fish Merchant"
-			pr.HoldDuration = 0.15
-			pr.MaxActivationDistance = 16
-			pr.RequiresLineOfSight = false
-			pr.Parent = root
-			pr.Triggered:Connect(function(p)
-				if _shopEvent then _shopEvent:FireClient(p, { Action = "OpenMerchant" }) end
-			end)
-		end
-		CollectionService:AddTag(npc, "VantaSell")
-		npc.Parent = folder
-	else
-		local stand = Instance.new("Part")
-		stand.Name = "LobbyFishMerchantStand"
-		stand.Size = Vector3.new(6, 4, 6)
-		stand.Position = merchPos + Vector3.new(0, 2, 0)
-		stand.Anchored = true
-		stand.Material = Enum.Material.WoodPlanks
-		stand.Color = Color3.fromRGB(184, 124, 58)
-		stand.Parent = folder
-		CollectionService:AddTag(stand, "VantaSell")
-		local pr = Instance.new("ProximityPrompt")
-		pr.Name = "LobbySellPrompt"
-		pr.KeyboardKeyCode = Enum.KeyCode.E
-		pr.ActionText = "Sell Fish"
-		pr.ObjectText = "Fish Merchant"
-		pr.HoldDuration = 0.15
-		pr.MaxActivationDistance = 16
-		pr.RequiresLineOfSight = false
-		pr.Parent = stand
-		pr.Triggered:Connect(function(p)
-			if _shopEvent then _shopEvent:FireClient(p, { Action = "OpenMerchant" }) end
-		end)
+	local pr = target:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if not pr then
+		warn(string.format("[LobbyFishingService] Missing ProximityPrompt inside '%s'", target:GetFullName()))
+		return
 	end
+	if not _boundPrompts[pr] then
+		_boundPrompts[pr] = true
+		pr.Triggered:Connect(onTrigger)
+	end
+end
 
-	-- RodShop Stand
-	local rodStand = Instance.new("Part")
-	rodStand.Name = "LobbyRodShopStand"
-	rodStand.Size = Vector3.new(6, 4, 6)
-	rodStand.Position = base + Vector3.new(14, 2, -8)
-	rodStand.Anchored = true
-	rodStand.Material = Enum.Material.WoodPlanks
-	rodStand.Color = Color3.fromRGB(58, 124, 168)
-	rodStand.Parent = folder
-	local rodPr = Instance.new("ProximityPrompt")
-	rodPr.Name = "LobbyRodPrompt"
-	rodPr.KeyboardKeyCode = Enum.KeyCode.E
-	rodPr.ActionText = "Open Rod Shop"
-	rodPr.ObjectText = "Fishing Rod Shop"
-	rodPr.HoldDuration = 0.15
-	rodPr.MaxActivationDistance = 16
-	rodPr.RequiresLineOfSight = false
-	rodPr.Parent = rodStand
-	rodPr.Triggered:Connect(function(p)
-		if _shopEvent then _shopEvent:FireClient(p, { Action = "OpenRodShop" }) end
+local function bindStations()
+	local stations = Workspace:FindFirstChild("LobbyFishingStations")
+	if not stations then
+		warn("[LobbyFishingService] Missing Workspace.LobbyFishingStations — Studio template required.")
+		return
+	end
+	bindStationPrompt(stations, "LobbyFishMerchantStand", "VantaSell", function(p)
+		if _shopEvent then
+			_shopEvent:FireClient(p, { Action = "OpenMerchant" })
+		end
 	end)
-
-	-- Decorate Lobby dock with Vanta Palms & Growth (foliage non-colliding)
-	local portProps = fishingAssets and fishingAssets:FindFirstChild("PortProps")
-	if portProps then
-		local decor = Instance.new("Folder")
-		decor.Name = "LobbyPortProps"
-		decor.Parent = folder
-		local palms = portProps:FindFirstChild("Palms")
-		local growth = portProps:FindFirstChild("Growth")
-		local palmPairs = {
-			{ "PalmATrunk", "PalmACrown" },
-			{ "PalmBTrunk", "PalmBCrown" },
-			{ "PalmCTrunk", "PalmCCrown" },
-		}
-		local growthList = if growth then growth:GetChildren() else {}
-		local offsets = { Vector3.new(-22, 0, -14), Vector3.new(22, 0, -14), Vector3.new(-20, 0, 4), Vector3.new(20, 0, 4) }
-		for i, off in ipairs(offsets) do
-			local targetPos = base + off
-			if palms then
-				local pair = palmPairs[((i - 1) % #palmPairs) + 1]
-				local tSrc = palms:FindFirstChild(pair[1])
-				local cSrc = palms:FindFirstChild(pair[2])
-				if tSrc and tSrc:IsA("BasePart") then
-					local trunkBase = Vector3.new(tSrc.Position.X, tSrc.Position.Y - tSrc.Size.Y * 0.5, tSrc.Position.Z)
-					local delta = targetPos - trunkBase
-					for _, srcPart in ipairs({ tSrc, cSrc }) do
-						if srcPart and srcPart:IsA("BasePart") then
-							local cl = srcPart:Clone()
-							cl.Anchored = true
-							cl.CanCollide = false
-							cl.Position = srcPart.Position + delta
-							cl.Parent = decor
-						end
-					end
-				end
-			end
-			local gSrc = if #growthList > 0 then growthList[((i - 1) % #growthList) + 1] else nil
-			if gSrc and (gSrc:IsA("Model") or gSrc:IsA("BasePart")) then
-				local gCl = gSrc:Clone()
-				for _, d in ipairs(gCl:GetDescendants()) do
-					if d:IsA("BasePart") then
-						d.Anchored = true
-						d.CanCollide = false
-					end
-				end
-				if gCl:IsA("Model") then
-					gCl:PivotTo(CFrame.new(targetPos + Vector3.new(2, 0, 2)))
-				elseif gCl:IsA("BasePart") then
-					gCl.Anchored = true
-					gCl.CanCollide = false
-					gCl.Position = targetPos + Vector3.new(2, gCl.Size.Y * 0.5 - 0.15, 2)
-				end
-				gCl.Parent = decor
-			end
+	bindStationPrompt(stations, "LobbyRodShopStand", "STS_RodShop", function(p)
+		if _shopEvent then
+			_shopEvent:FireClient(p, { Action = "OpenRodShop" })
 		end
-	end
+	end)
 end
 
 function LobbyFishingService.Init(remotesFolder: Folder)
@@ -313,7 +172,7 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 		clearHeldFish(player)
 	end)
 
-	buildStations()
+	bindStations()
 end
 
 return LobbyFishingService

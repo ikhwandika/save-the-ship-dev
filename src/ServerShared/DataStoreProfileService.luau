@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
 local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
@@ -359,14 +360,7 @@ local function ensureFishingSyncRemote(): RemoteEvent
 		remotes.Name = "Remotes"
 		remotes.Parent = ReplicatedStorage
 	end
-	local existing = remotes:FindFirstChild(FISHING_SYNC_REMOTE_NAME)
-	if existing and existing:IsA("RemoteEvent") then
-		return existing
-	end
-	local remote = Instance.new("RemoteEvent")
-	remote.Name = FISHING_SYNC_REMOTE_NAME
-	remote.Parent = remotes
-	return remote
+	return Net.GetEvent(FISHING_SYNC_REMOTE_NAME)
 end
 
 local function sendPrivateFishingSync(player: Player, prof: PlayerProfile)

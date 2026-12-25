@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
@@ -53,20 +54,9 @@ local function isBraceAllowedNow(): boolean
 	return krakenFactor < 0.99
 end
 
-function DisasterEventService.Init(remotesFolder: Folder)
-	local function getRemote(name: string): RemoteEvent
-		local existing = remotesFolder:FindFirstChild(name)
-		if existing and existing:IsA("RemoteEvent") then
-			return existing
-		end
-		local r = Instance.new("RemoteEvent")
-		r.Name = name
-		r.Parent = remotesFolder
-		return r
-	end
-
-	_alertRemote = getRemote("VS06_DisasterAlert")
-	local braceRemote = getRemote("VS06_SetBracing")
+function DisasterEventService.Init(_remotesFolder: Folder?)
+	_alertRemote = Net.GetEvent(Net.Events.VS06_DisasterAlert)
+	local braceRemote = Net.GetEvent(Net.Events.VS06_SetBracing)
 
 	braceRemote.OnServerEvent:Connect(function(player: Player, isBracing: unknown)
 		local now = os.clock()

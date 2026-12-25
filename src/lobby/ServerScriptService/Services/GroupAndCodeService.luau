@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 
@@ -30,16 +31,8 @@ local PROMO_CODES: { [string]: CodeReward } = {
 local _groupVerified: { [number]: boolean } = {}
 local _cooldown: { [Player]: number } = {}
 
-function GroupAndCodeService.Init(remotesFolder: Folder)
-	local existing = remotesFolder:FindFirstChild("VS09_RedeemCode")
-	local re: RemoteEvent
-	if existing and existing:IsA("RemoteEvent") then
-		re = existing
-	else
-		re = Instance.new("RemoteEvent")
-		re.Name = "VS09_RedeemCode"
-		re.Parent = remotesFolder
-	end
+function GroupAndCodeService.Init(_remotesFolder: Folder?)
+	local re = Net.GetEvent(Net.Events.VS09_RedeemCode)
 
 	local stands = Workspace:FindFirstChild("LobbyStands")
 	local codeStand = if stands then stands:FindFirstChild("Stand_CodeRedeem") else nil

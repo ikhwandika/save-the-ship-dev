@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
@@ -580,20 +581,11 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 	_onStopThreatsCb = onStopThreats
 	MatchSessionService.SetBankingCheckCallback(LifeboatPONRService.IsBankingInFlight)
 
-	local function getRemote(name: string): RemoteEvent
-		local existing = remotesFolder:FindFirstChild(name)
-		if existing and existing:IsA("RemoteEvent") then return existing end
-		local r = Instance.new("RemoteEvent")
-		r.Name = name
-		r.Parent = remotesFolder
-		return r
-	end
-
-	_evacRemote = getRemote("VS07_EvacNewspaper")
-	_shoutRemote = getRemote("VS07_LifeboatShout")
-	_readyRemote = getRemote("VS07_SailAgainReady")
-	local devRemote = getRemote("VS07_RequestTestOutcome")
-	local skipRemote = getRemote("VS07_SkipCutscene")
+	_evacRemote = Net.GetEvent(Net.Events.VS07_EvacNewspaper)
+	_shoutRemote = Net.GetEvent(Net.Events.VS07_LifeboatShout)
+	_readyRemote = Net.GetEvent(Net.Events.VS07_SailAgainReady)
+	local devRemote = Net.GetEvent(Net.Events.VS07_RequestTestOutcome)
+	local skipRemote = Net.GetEvent(Net.Events.VS07_SkipCutscene)
 
 	skipRemote.OnServerEvent:Connect(function(player: Player)
 		if _state ~= "LAUNCHING" then return end

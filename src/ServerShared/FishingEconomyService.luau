@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(script.Parent:WaitForChild("DataStoreProfileService"))
@@ -60,14 +61,8 @@ function FishingEconomyService.BuildHeldFishTool(uid: string, speciesId: string,
 	return tool
 end
 
-function FishingEconomyService.BindEconomyRemote(remotesFolder: Folder, opts: EconomyOpts): RemoteFunction
-	local econFunc = remotesFolder:FindFirstChild("STS_PortEconomyAction")
-	if not (econFunc and econFunc:IsA("RemoteFunction")) then
-		local rf = Instance.new("RemoteFunction")
-		rf.Name = "STS_PortEconomyAction"
-		rf.Parent = remotesFolder
-		econFunc = rf
-	end
+function FishingEconomyService.BindEconomyRemote(_remotesFolder: Folder?, opts: EconomyOpts): RemoteFunction
+	local econFunc = Net.GetFunction(Net.Functions.STS_PortEconomyAction)
 
 	local econTimes: { [Player]: { number } } = {}
 	local econHeavyAt: { [Player]: number } = {}

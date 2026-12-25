@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
@@ -217,24 +218,13 @@ local function publishWorldObstacles()
 	ReplicatedStorage:SetAttribute("VS08_WorldObstaclesJson", HttpService:JSONEncode({ C = wc, B = wb }))
 end
 
-function NavigationService.Init(remotesFolder: Folder)
-	local function ensureRemote(name: string): RemoteEvent
-		local existing = remotesFolder:FindFirstChild(name)
-		if existing and existing:IsA("RemoteEvent") then
-			return existing
-		end
-		local re = Instance.new("RemoteEvent")
-		re.Name = name
-		re.Parent = remotesFolder
-		return re
-	end
-
+function NavigationService.Init(_remotesFolder: Folder?)
 	publishWorldObstacles()
 
-	local helmRemote = ensureRemote("VS02_HelmInput")
-	local leaveRemote = ensureRemote("VS08_LeaveHelm")
-	_hornRemote = ensureRemote("VS08_ShipHorn")
-	_mutinyRemote = ensureRemote("VS10_VoteMutiny")
+	local helmRemote = Net.GetEvent(Net.Events.VS02_HelmInput)
+	local leaveRemote = Net.GetEvent(Net.Events.VS08_LeaveHelm)
+	_hornRemote = Net.GetEvent(Net.Events.VS08_ShipHorn)
+	_mutinyRemote = Net.GetEvent(Net.Events.VS10_VoteMutiny)
 
 	local function castMutinyVote(voter: Player)
 		if not _helmsman or voter == _helmsman or voter.Parent ~= Players then

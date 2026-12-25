@@ -4,6 +4,9 @@
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Core"):WaitForChild("Net"))
 
 local QuickCalloutService = {}
 
@@ -57,20 +60,9 @@ local function spawnComicPing(player: Player, text: string, color: Color3)
 	Debris:AddItem(bb, 4.0)
 end
 
-function QuickCalloutService.Init(remotesFolder: Folder)
-	local function ensureRemote(name: string): RemoteEvent
-		local existing = remotesFolder:FindFirstChild(name)
-		if existing and existing:IsA("RemoteEvent") then
-			return existing
-		end
-		local re = Instance.new("RemoteEvent")
-		re.Name = name
-		re.Parent = remotesFolder
-		return re
-	end
-
-	local reqRemote = ensureRemote("VS05_RequestCallout")
-	_broadcastRemote = ensureRemote("VS05_CalloutBroadcast")
+function QuickCalloutService.Init(_remotesFolder: Folder?)
+	local reqRemote = Net.GetEvent(Net.Events.VS05_RequestCallout)
+	_broadcastRemote = Net.GetEvent(Net.Events.VS05_CalloutBroadcast)
 
 	reqRemote.OnServerEvent:Connect(function(player: Player, code: any)
 		if typeof(code) ~= "string" then

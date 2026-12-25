@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
@@ -80,15 +81,7 @@ end
 function PacingDirectorService.Init(remotesFolder: Folder, _: (() -> ())?)
 	Workspace:SetAttribute("VS06_Difficulty", _preset.Name)
 
-	local existing = remotesFolder:FindFirstChild("VS06_RequestTestEvent")
-	local r: RemoteEvent
-	if existing and existing:IsA("RemoteEvent") then
-		r = existing
-	else
-		r = Instance.new("RemoteEvent")
-		r.Name = "VS06_RequestTestEvent"
-		r.Parent = remotesFolder
-	end
+	local r = Net.GetEvent(Net.Events.VS06_RequestTestEvent)
 
 	r.OnServerEvent:Connect(function(player: Player, kind: any)
 		if not FeatureFlags.IsDevAuthorized(player) or type(kind) ~= "string" then

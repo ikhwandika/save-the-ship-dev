@@ -13,6 +13,7 @@ local TeleportService = game:GetService("TeleportService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
@@ -274,15 +275,7 @@ function MatchSessionService.Init(remotesFolder: Folder)
 	if _initialized then return end
 	_initialized = true
 
-	local existing = remotesFolder:FindFirstChild("VS09_ReturnToLobby")
-	local re: RemoteEvent
-	if existing and existing:IsA("RemoteEvent") then
-		re = existing
-	else
-		re = Instance.new("RemoteEvent")
-		re.Name = "VS09_ReturnToLobby"
-		re.Parent = remotesFolder
-	end
+	local re = Net.GetEvent(Net.Events.VS09_ReturnToLobby)
 	_returnRemote = re
 
 	re.OnServerEvent:Connect(function(player: Player)

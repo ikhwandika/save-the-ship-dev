@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
@@ -178,20 +179,9 @@ local function updateWaterVisual()
 	end
 end
 
-function HullFloodingService.Init(remotesFolder: Folder)
-	local function ensureRemote(name: string): RemoteEvent
-		local existing = remotesFolder:FindFirstChild(name)
-		if existing and existing:IsA("RemoteEvent") then
-			return existing
-		end
-		local re = Instance.new("RemoteEvent")
-		re.Name = name
-		re.Parent = remotesFolder
-		return re
-	end
-
-	local bailRemote = ensureRemote("VS03_RequestBucketBail")
-	local leakTestRemote = ensureRemote("VS03_RequestTestLeak")
+function HullFloodingService.Init(_remotesFolder: Folder?)
+	local bailRemote = Net.GetEvent(Net.Events.VS03_RequestBucketBail)
+	local leakTestRemote = Net.GetEvent(Net.Events.VS03_RequestTestLeak)
 
 	bailRemote.OnServerEvent:Connect(function(player: Player)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")

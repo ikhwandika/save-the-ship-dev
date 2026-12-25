@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
@@ -218,16 +219,8 @@ local function syncVisuals()
 	end
 end
 
-function CrisisSystemsService.Init(remotesFolder: Folder)
-	local existing = remotesFolder:FindFirstChild("VS04_RequestTestCrisis")
-	local remote: RemoteEvent
-	if existing and existing:IsA("RemoteEvent") then
-		remote = existing
-	else
-		remote = Instance.new("RemoteEvent")
-		remote.Name = "VS04_RequestTestCrisis"
-		remote.Parent = remotesFolder
-	end
+function CrisisSystemsService.Init(_remotesFolder: Folder?)
+	local remote = Net.GetEvent(Net.Events.VS04_RequestTestCrisis)
 
 	remote.OnServerEvent:Connect(function(player: Player, kind: any)
 		if not FeatureFlags.IsDevAuthorized(player) or typeof(kind) ~= "string" then
@@ -241,14 +234,8 @@ function CrisisSystemsService.Init(remotesFolder: Folder)
 		CrisisSystemsService.TriggerCrisis(kind)
 	end)
 
-	local directExt = remotesFolder:FindFirstChild("VS05_DirectExtinguish")
-	if not (directExt and directExt:IsA("RemoteEvent")) then
-		local r = Instance.new("RemoteEvent")
-		r.Name = "VS05_DirectExtinguish"
-		r.Parent = remotesFolder
-		directExt = r
-	end
-	(directExt :: RemoteEvent).OnServerEvent:Connect(function(player: Player)
+	local directExt = Net.GetEvent(Net.Events.VS05_DirectExtinguish)
+	directExt.OnServerEvent:Connect(function(player: Player)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")
 		if ph == "PORT_PITSTOP" or ph == "DOCKED" then
 			return

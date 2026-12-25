@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
@@ -165,15 +166,7 @@ function MonetizationService.Init(remotesFolder: Folder)
 	end
 	_initialized = true
 
-	local existing = remotesFolder:FindFirstChild("VS10_MonetizationAction")
-	local re: RemoteEvent
-	if existing and existing:IsA("RemoteEvent") then
-		re = existing
-	else
-		re = Instance.new("RemoteEvent")
-		re.Name = "VS10_MonetizationAction"
-		re.Parent = remotesFolder
-	end
+	local re = Net.GetEvent(Net.Events.VS10_MonetizationAction)
 	_monetRemote = re
 
 	re.OnServerEvent:Connect(function(player: Player, payload: any)

@@ -8,6 +8,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local WeaponRegistry = require(Shared:WaitForChild("WeaponRegistry"))
 local FishingService = require(script.Parent:WaitForChild("FishingService"))
@@ -95,22 +96,11 @@ end
 
 local lastSlotAt: { [Player]: number } = {}
 
-function WeaponCombatService.Init(remotesFolder: Folder)
-	local function getRemote(name: string): RemoteEvent
-		local existing = remotesFolder:FindFirstChild(name)
-		if existing and existing:IsA("RemoteEvent") then
-			return existing
-		end
-		local r = Instance.new("RemoteEvent")
-		r.Name = name
-		r.Parent = remotesFolder
-		return r
-	end
-
-	local slotRemote = getRemote("VS06_SetSlot")
-	local fireRemote = getRemote("VS06_WeaponFire")
-	local reloadRemote = getRemote("VS06_WeaponReload")
-	_fxRemote = getRemote("VS06_WeaponFX")
+function WeaponCombatService.Init(_remotesFolder: Folder?)
+	local slotRemote = Net.GetEvent(Net.Events.VS06_SetSlot)
+	local fireRemote = Net.GetEvent(Net.Events.VS06_WeaponFire)
+	local reloadRemote = Net.GetEvent(Net.Events.VS06_WeaponReload)
+	_fxRemote = Net.GetEvent(Net.Events.VS06_WeaponFX)
 
 	slotRemote.OnServerEvent:Connect(function(player: Player, slot: any)
 		if slot ~= "Tool" and slot ~= "Weapon" and slot ~= "Rod" and slot ~= "Fish" and slot ~= "Empty" then

@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local MiniGameConfig = require(Shared:WaitForChild("MiniGameConfig"))
 local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
@@ -63,20 +64,9 @@ local function isPlayerValidForStation(player: Player, station: StationEntry): b
 	return (hrp.Position - station.Part.Position).Magnitude <= MiniGameConfig.MaxStationDistance
 end
 
-function MiniGameService.Init(remotesFolder: Folder)
-	local function ensureRemote(name: string): RemoteEvent
-		local existing = remotesFolder:FindFirstChild(name)
-		if existing and existing:IsA("RemoteEvent") then
-			return existing
-		end
-		local re = Instance.new("RemoteEvent")
-		re.Name = name
-		re.Parent = remotesFolder
-		return re
-	end
-
-	_stateRemote = ensureRemote("VS05_MiniGameState")
-	local stepRemote = ensureRemote("VS05_MiniGameStep")
+function MiniGameService.Init(_remotesFolder: Folder?)
+	_stateRemote = Net.GetEvent(Net.Events.VS05_MiniGameState)
+	local stepRemote = Net.GetEvent(Net.Events.VS05_MiniGameStep)
 
 	stepRemote.OnServerEvent:Connect(function(player: Player, action: unknown, quality: unknown)
 		if isSafeHarborOrDocked() then

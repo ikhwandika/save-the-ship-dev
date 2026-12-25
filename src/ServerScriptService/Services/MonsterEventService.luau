@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
@@ -257,16 +258,8 @@ local function broadcastBossState(b: KrakenBossState?)
 	end
 end
 
-function MonsterEventService.Init(remotesFolder: Folder)
-	local existing = remotesFolder:FindFirstChild("VS06_DisasterAlert")
-	if existing and existing:IsA("RemoteEvent") then
-		_alertRemote = existing
-	else
-		local r = Instance.new("RemoteEvent")
-		r.Name = "VS06_DisasterAlert"
-		r.Parent = remotesFolder
-		_alertRemote = r
-	end
+function MonsterEventService.Init(_remotesFolder: Folder?)
+	_alertRemote = Net.GetEvent(Net.Events.VS06_DisasterAlert)
 end
 
 function MonsterEventService.AttachVessel(vessel: Model)

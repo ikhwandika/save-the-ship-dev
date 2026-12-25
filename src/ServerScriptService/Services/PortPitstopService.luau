@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
+local Net = require(Core:WaitForChild("Net"))
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
@@ -437,27 +438,12 @@ function PortPitstopService.IsCashOutInFlight(player: Player): boolean
 	return _cashOutInFlight[player] == true
 end
 
-function PortPitstopService.Init(remotesFolder: Folder)
+function PortPitstopService.Init(_remotesFolder: Folder?)
 	if _eventRemote then
 		return
 	end
-	local ev = remotesFolder:FindFirstChild("STS_PortPitstopEvent")
-	if not (ev and ev:IsA("RemoteEvent")) then
-		local r = Instance.new("RemoteEvent")
-		r.Name = "STS_PortPitstopEvent"
-		r.Parent = remotesFolder
-		ev = r
-	end
-	_eventRemote = ev :: RemoteEvent
-
-	local rf = remotesFolder:FindFirstChild("STS_PortPitstopAction")
-	if not (rf and rf:IsA("RemoteFunction")) then
-		local f = Instance.new("RemoteFunction")
-		f.Name = "STS_PortPitstopAction"
-		f.Parent = remotesFolder
-		rf = f
-	end
-	_actionFunc = rf :: RemoteFunction
+	_eventRemote = Net.GetEvent(Net.Events.STS_PortPitstopEvent)
+	_actionFunc = Net.GetFunction(Net.Functions.STS_PortPitstopAction)
 
 	local rateMap: { [Player]: number } = {}
 	(_actionFunc :: RemoteFunction).OnServerInvoke = function(player: Player, action: any, arg1: any)

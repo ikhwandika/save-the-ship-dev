@@ -19,6 +19,7 @@ local Workspace = game:GetService("Workspace")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local LobbyFishingService = require(script.Parent:WaitForChild("LobbyFishingService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
@@ -532,19 +533,10 @@ local function checkReconnectSession(player: Player)
 	end
 end
 
-function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
-	local function ensureRemote(name: string): RemoteEvent
-		local ex = remotesFolder:FindFirstChild(name)
-		if ex and ex:IsA("RemoteEvent") then return ex end
-		local r = Instance.new("RemoteEvent")
-		r.Name = name
-		r.Parent = remotesFolder
-		return r
-	end
-
-	_queueRemote = ensureRemote("VS09_BerthQueue")
-	_rejoinRemote = ensureRemote("VS09_RejoinVoyage")
-	_partyRemote = ensureRemote("VS09_PartyAction")
+function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any)
+	_queueRemote = Net.GetEvent(Net.Events.VS09_BerthQueue)
+	_rejoinRemote = Net.GetEvent(Net.Events.VS09_RejoinVoyage)
+	_partyRemote = Net.GetEvent(Net.Events.VS09_PartyAction)
 
 	registerUnifiedBerths()
 

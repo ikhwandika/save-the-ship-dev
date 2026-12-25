@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
@@ -586,19 +587,10 @@ local function bindStations()
 	end)
 end
 
-function LobbyFishingService.Init(remotesFolder: Folder)
-	local function ensureRemote(name: string): RemoteEvent
-		local ex = remotesFolder:FindFirstChild(name)
-		if ex and ex:IsA("RemoteEvent") then return ex end
-		local r = Instance.new("RemoteEvent")
-		r.Name = name
-		r.Parent = remotesFolder
-		return r
-	end
-
-	_fxRemote = ensureRemote("STS_FishingFX")
-	_shopEvent = ensureRemote("STS_LobbyShopEvent")
-	local fishActRemote = ensureRemote("STS_LobbyFishAction")
+function LobbyFishingService.Init(remotesFolder: Folder?)
+	_fxRemote = Net.GetEvent(Net.Events.STS_FishingFX)
+	_shopEvent = Net.GetEvent(Net.Events.STS_LobbyShopEvent)
+	local fishActRemote = Net.GetEvent(Net.Events.STS_LobbyFishAction)
 
 	FishingEconomyService.BindEconomyRemote(remotesFolder, {
 		IsPortOrLobby = function(): boolean

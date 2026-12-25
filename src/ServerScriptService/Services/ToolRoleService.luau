@@ -3,6 +3,9 @@
 -- and infinite auto-respawn anti-grief (GDI-L1-Q10, L3-Q07).
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Core"):WaitForChild("Net"))
 
 local ToolRoleService = {}
 
@@ -48,25 +51,11 @@ local function isNearAnyToolRack(player: Player): boolean
 	return false
 end
 
-function ToolRoleService.Init(remotesFolder: Folder)
-	local rackState = remotesFolder:FindFirstChild("VS05_ToolRackState")
-	if not rackState then
-		local r = Instance.new("RemoteEvent")
-		r.Name = "VS05_ToolRackState"
-		r.Parent = remotesFolder
-		rackState = r
-	end
-	_rackStateRemote = rackState :: RemoteEvent
+function ToolRoleService.Init(_remotesFolder: Folder?)
+	_rackStateRemote = Net.GetEvent(Net.Events.VS05_ToolRackState)
+	local selectTool = Net.GetEvent(Net.Events.VS05_SelectTool)
 
-	local selectTool = remotesFolder:FindFirstChild("VS05_SelectTool")
-	if not selectTool then
-		local r = Instance.new("RemoteEvent")
-		r.Name = "VS05_SelectTool"
-		r.Parent = remotesFolder
-		selectTool = r
-	end
-
-	(selectTool :: RemoteEvent).OnServerEvent:Connect(function(player: Player, toolName: unknown)
+	selectTool.OnServerEvent:Connect(function(player: Player, toolName: unknown)
 		if typeof(toolName) ~= "string" then
 			return
 		end

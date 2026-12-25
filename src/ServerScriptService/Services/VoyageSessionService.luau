@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
@@ -53,30 +54,12 @@ local _resetRemote: RemoteEvent
 local _stateRemote: RemoteEvent
 
 local function ensureRemotes()
-	local existing = ReplicatedStorage:FindFirstChild("Remotes")
-	if existing and existing:IsA("Folder") then
-		_remotesFolder = existing
-	else
-		_remotesFolder = Instance.new("Folder")
-		_remotesFolder.Name = "Remotes"
-		_remotesFolder.Parent = ReplicatedStorage
-	end
+	_remotesFolder = Net.GetRemotesFolder()
 
-	local function getOrCreateRemote(name: string): RemoteEvent
-		local found = _remotesFolder:FindFirstChild(name)
-		if found and found:IsA("RemoteEvent") then
-			return found
-		end
-		local re = Instance.new("RemoteEvent")
-		re.Name = name
-		re.Parent = _remotesFolder
-		return re
-	end
-
-	_ragdollRemote = getOrCreateRemote("VS01_RequestTestRagdoll")
-	_ragdollStateRemote = getOrCreateRemote("VS01_RagdollStateChanged")
-	_resetRemote = getOrCreateRemote("VS01_RequestResetRound")
-	_stateRemote = getOrCreateRemote("VS01_ShipStateChanged")
+	_ragdollRemote = Net.GetEvent(Net.Events.VS01_RequestTestRagdoll)
+	_ragdollStateRemote = Net.GetEvent(Net.Events.VS01_RagdollStateChanged)
+	_resetRemote = Net.GetEvent(Net.Events.VS01_RequestResetRound)
+	_stateRemote = Net.GetEvent(Net.Events.VS01_ShipStateChanged)
 
 	ShipPhysicsRagdollService.SetRagdollRemote(_ragdollStateRemote)
 	HullFloodingService.SetActiveCrewCountProvider(VoyageSessionService.GetActiveCrewCount)

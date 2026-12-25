@@ -15,6 +15,7 @@ local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FishingEconomyService = require(ServerShared:WaitForChild("FishingEconomyService"))
 local LiveOpsConfig = require(Shared:WaitForChild("LiveOpsConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
@@ -1005,21 +1006,10 @@ function FishingService.Init(remotesFolder: Folder)
 	if _actionRemote then
 		return
 	end
-	local function getRemote(name: string): RemoteEvent
-		local ex = remotesFolder:FindFirstChild(name)
-		if ex and ex:IsA("RemoteEvent") then
-			return ex
-		end
-		local r = Instance.new("RemoteEvent")
-		r.Name = name
-		r.Parent = remotesFolder
-		return r
-	end
-
-	local actionEv = getRemote("STS_FishingAction")
+	local actionEv = Net.GetEvent(Net.Events.STS_FishingAction)
 	_actionRemote = actionEv
-	_fxRemote = getRemote("STS_FishingFX")
-	_bagSyncRemote = getRemote("STS_VoyageBagSync")
+	_fxRemote = Net.GetEvent(Net.Events.STS_FishingFX)
+	_bagSyncRemote = Net.GetEvent(Net.Events.STS_VoyageBagSync)
 
 	FishingEconomyService.BindEconomyRemote(remotesFolder, {
 		IsPortOrLobby = function(): boolean

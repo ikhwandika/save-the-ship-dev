@@ -291,6 +291,9 @@ function Line.step(
 	l.tip = tip
 
 	-- ---------- draw ----------
+	if not cam then
+		return tip
+	end
 	local camAt = cam.CFrame.Position
 	local view = cam.ViewportSize.Y
 	-- studs that one pixel covers, one stud away

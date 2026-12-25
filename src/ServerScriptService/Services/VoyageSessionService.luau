@@ -223,6 +223,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	local sectorInfo = SectorConfig.Get(sectorNumber)
 	_currentSector = sectorInfo.Id
 	VoyageSessionService.SetPhase("DOCKED")
+	workspace:SetAttribute("VS01_RoundId", _roundId)
 	workspace:SetAttribute("STS_CurrentSector", _currentSector)
 	workspace:SetAttribute("STS_SectorThemeKey", sectorInfo.ThemeKey)
 	if not preserveBoosts then
@@ -305,6 +306,9 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	local lastBroadcastAt = 0
 
 	ShipPhysicsRagdollService.StartSimulation(trove, function(snap)
+		if #Players:GetPlayers() == 0 then
+			return
+		end
 		local dt = 1 / ShipConfig.SimTickHz
 		local now = os.clock()
 		if not snap.Docked and not castOffLogged then

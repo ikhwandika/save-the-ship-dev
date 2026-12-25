@@ -131,6 +131,13 @@ local function isFriendOrInvited(berth: BerthState, player: Player): boolean
 	if _friendCache[k] ~= nil then
 		return _friendCache[k]
 	end
+	local ok, isFriend = pcall(function()
+		return cap:IsFriendsWithAsync(player.UserId)
+	end)
+	if ok then
+		_friendCache[k] = (isFriend == true)
+		return _friendCache[k]
+	end
 	warmFriendCache(cap, player)
 	return false
 end
@@ -340,40 +347,34 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 
 	-- CRITICAL: Release DataStore session locks BEFORE TeleportAsync to avoid contention!
 	local releasedPlayers: { Player } = {}
-	local releaseFailed = false
+	local failedPlayers: { Player } = {}
 	for _, p in ipairs(activePlayers) do
 		_leaveGraceUntil[p] = os.clock() + 8.0
 		if DataStoreProfileService.ReleaseSession(p) then
 			table.insert(releasedPlayers, p)
 		else
-			releaseFailed = true
-			warn("[VS-10B] Aborting launchCrew: ReleaseSession failed for " .. p.Name)
-			break
+			warn("[VS-10B] launchCrew: ReleaseSession failed for " .. p.Name)
+			table.insert(failedPlayers, p)
 		end
 	end
 
-	if releaseFailed then
-		for _, p in ipairs(releasedPlayers) do
-			if p.Parent then
-				_leaveGraceUntil[p] = 0
-				DataStoreProfileService.ReacquireSession(p)
-			end
+	for _, fp in ipairs(failedPlayers) do
+		_leaveGraceUntil[fp] = 0
+		fp:SetAttribute("STS_Launching", nil)
+		if _queueRemote then
+			_queueRemote:FireClient(fp, { Action = "TeleportStatus", Message = "SAVE LOCK BUSY — PLEASE RETRY!", Done = true })
 		end
-		for _, p in ipairs(activePlayers) do
-			_leaveGraceUntil[p] = 0
-			p:SetAttribute("STS_Launching", nil)
-			if _queueRemote then
-				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "SAVE LOCK BUSY — PLEASE RETRY!", Done = true })
-			end
-			removePlayerFromBerth(p, false)
-		end
+		removePlayerFromBerth(fp, false)
+	end
+
+	if #releasedPlayers == 0 then
 		return
 	end
 
 	local success = false
 	for attempt = 1, PlaceConfig.TeleportMaxRetries do
 		local batch: { Player } = {}
-		for _, p in ipairs(activePlayers) do
+		for _, p in ipairs(releasedPlayers) do
 			if p.Parent then
 				table.insert(batch, p)
 			end
@@ -393,7 +394,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	end
 
 	if not success then
-		for _, p in ipairs(activePlayers) do
+		for _, p in ipairs(releasedPlayers) do
 			p:SetAttribute("STS_Launching", nil)
 			if p.Parent then
 				_leaveGraceUntil[p] = 0
@@ -757,6 +758,9 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 			task.wait(dt)
 			local now = os.clock()
 			for _, player in ipairs(Players:GetPlayers()) do
+				if player:GetAttribute("STS_Launching") == true then
+					continue
+				end
 				local current = _playerBerth[player]
 				if current and current.Id == "Solo" then
 					continue

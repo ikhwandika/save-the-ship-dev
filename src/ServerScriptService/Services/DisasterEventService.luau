@@ -246,7 +246,7 @@ function DisasterEventService.Step(dt: number)
 				end
 			end
 			if _squallRemaining == 1 then
-				if math.random() < 0.55 then
+				if HullFloodingService.GetWaterLevel() < 60 and math.random() < 0.55 then
 					CrisisSystemsService.TriggerCrisis("Fire")
 				else
 					CrisisSystemsService.TriggerCrisis("Electrical")

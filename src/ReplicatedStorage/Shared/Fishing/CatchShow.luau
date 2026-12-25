@@ -21,6 +21,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(script.Parent:WaitForChild("FishingConfig"))
 local Assets = require(script.Parent:WaitForChild("UiAssets"))
 local FishCatalog = require(script.Parent.Parent:WaitForChild("FishCatalog"))
+local UIManager = require(script.Parent.Parent:WaitForChild("UIManager"))
 local Catalog = {
 	color = function(r: string): Color3
 		local m = (FishCatalog.RarityMeta :: any)[r]
@@ -197,6 +198,9 @@ local watching = false
 local inks: { [Instance]: number } = {} -- every word and outline of the line, with how see-through it is at rest
 
 local function covered(kit: Instance?): boolean
+	if UIManager.IsAnyModalOpen() then
+		return true
+	end
 	for _, n in { "Bag", "Settings", "Rods" } do
 		local w = kit and kit:FindFirstChild(n)
 		if w and w:IsA("GuiObject") and w.Visible then
@@ -650,7 +654,12 @@ local function pose()
 		local want = chest.CFrame:VectorToObjectSpace(hrp.CFrame:VectorToWorldSpace(REACH))
 		local upper = turn(now * along.Unit, want, k, give) * now
 		if k > 0 then
-			write(s, sh.j, sh.c0:Inverse() * CFrame.new(sh.c0.Position) * upper * CFrame.new(-sh.c1.Position) * sh.c1)
+			char:SetAttribute("STS_CatchShowActive", true)
+			if char:GetAttribute("STS_SellTossActive") ~= true then
+				write(s, sh.j, sh.c0:Inverse() * CFrame.new(sh.c0.Position) * upper * CFrame.new(-sh.c1.Position) * sh.c1)
+			end
+		elseif char:GetAttribute("STS_CatchShowActive") == true then
+			char:SetAttribute("STS_CatchShowActive", nil)
 		end
 		-- the head: it watches the fish go up, come over and land (as far as a neck turns)
 		local t = clock - s.t0
@@ -674,7 +683,7 @@ local function pose()
 		end
 		s.lastPose = clock
 		-- the forearm, in the upper arm
-		if el and wr and k > 0 then
+		if el and wr and k > 0 and char:GetAttribute("STS_SellTossActive") ~= true then
 			local fore = wr.c0.Position - el.c1.Position
 			if fore.Magnitude > 0.05 then
 				local bend = (el.c0 * animated(s, el.j) * el.c1:Inverse()).Rotation

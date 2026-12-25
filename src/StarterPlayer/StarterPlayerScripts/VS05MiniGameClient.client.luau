@@ -341,9 +341,16 @@ local function applyShockStun(duration: number, stationPart: BasePart?, isElectr
 			track:Stop(0.15)
 		end
 		if os.clock() >= stunnedUntil - 0.05 and hum.Parent then
-			hum.WalkSpeed = savedStunWalk or 16
-			hum.JumpPower = savedStunJumpP or 50
-			hum.JumpHeight = savedStunJumpH or 7.2
+			if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
+				if localPlayer:GetAttribute("VS07_CarryingChest") == true then
+					hum.WalkSpeed = 12.8
+					hum.JumpPower = 42
+				else
+					hum.WalkSpeed = savedStunWalk or 16
+					hum.JumpPower = savedStunJumpP or 50
+					hum.JumpHeight = savedStunJumpH or 7.2
+				end
+			end
 			savedStunWalk = nil
 			savedStunJumpP = nil
 			savedStunJumpH = nil

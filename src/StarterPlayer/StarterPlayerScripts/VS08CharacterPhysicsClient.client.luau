@@ -219,10 +219,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	if not blockedSprint then
+		local floodMode = localPlayer:GetAttribute("STS_FloodMoveMode")
+		local inWaterMove = (floodMode == "SWIM" or floodMode == "WADE")
 		local wantSprint = (pcShiftHeld or mobileSprintOn) and hum.MoveDirection.Magnitude > 0.1
-		local targetWS = if wantSprint then 21.0 else 16.0
-		if math.abs(hum.WalkSpeed - targetWS) > 0.2 then
-			hum.WalkSpeed = targetWS
+		if not inWaterMove then
+			local targetWS = if wantSprint then 21.0 else 16.0
+			if math.abs(hum.WalkSpeed - targetWS) > 0.2 then
+				hum.WalkSpeed = targetWS
+			end
 		end
 		if wantSprint then
 			CameraFOVController.SetLayer("Sprint", 10, 74)

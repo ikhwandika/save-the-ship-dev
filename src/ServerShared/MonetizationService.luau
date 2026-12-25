@@ -64,13 +64,26 @@ local function applyPlayerPerks(player: Player)
 	end
 end
 
+local function ownsGamePassWithRetry(userId: number, passId: number): (boolean, boolean)
+	for attempt = 1, 3 do
+		local ok, res = pcall(function()
+			return MarketplaceService:UserOwnsGamePassAsync(userId, passId)
+		end)
+		if ok then
+			return true, res == true
+		end
+		if attempt < 3 then
+			task.wait(0.4 * attempt)
+		end
+	end
+	return false, false
+end
+
 local function syncGamepassesAndGroup(player: Player)
 	for _, gp in pairs(MonetizationConfig.Gamepasses) do
 		local owns = player:GetAttribute(gp.AttributeName) == true
 		if not owns and gp.Id > 0 then
-			local ok, res = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, gp.Id)
-			end)
+			local ok, res = ownsGamePassWithRetry(player.UserId, gp.Id)
 			if ok and res == true then
 				owns = true
 			end
@@ -206,9 +219,7 @@ function MonetizationService.Init(remotesFolder: Folder)
 		if not wasPurchased then return end
 		local gp = MonetizationConfig.FindGamepassById(passId)
 		if gp then
-			local ownsOk, ownsPass = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
-			end)
+			local ownsOk, ownsPass = ownsGamePassWithRetry(player.UserId, passId)
 			if not ownsOk or not ownsPass then
 				return
 			end

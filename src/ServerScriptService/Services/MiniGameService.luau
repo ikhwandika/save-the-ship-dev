@@ -33,7 +33,7 @@ local _stateRemote: RemoteEvent? = nil
 
 local function isSafeHarborOrDocked(): boolean
 	local ph = workspace:GetAttribute("VS08_VoyagePhase")
-	return ph == "PORT_PITSTOP" or ph == "DOCKED"
+	return ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true
 end
 
 local function sendState(player: Player, payload: { [string]: any })

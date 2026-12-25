@@ -181,9 +181,10 @@ local SoundBank: { [string]: Entry } = {
 		id = 1846987124,
 		length = 4.29,
 		volume = 0.85,
+		playbackSpeed = 0.72,
 		looped = false,
 		group = "SFX",
-		name = "Meme Foghorn Pack",
+		name = "Meme Foghorn Pack (Deep Bass)",
 		creator = "CreatorStore",
 	},
 	["ui_perfect"] = {

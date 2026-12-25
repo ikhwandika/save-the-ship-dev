@@ -82,6 +82,7 @@ local _chestLost = false
 
 local _blastsFired = { false, false, false }
 local _readyPlayers: { [Player]: boolean } = {}
+local _bankingInFlight: { [Player]: boolean } = {}
 local _autoRestartAt = 0
 local _lastShoutAt: { [Player]: number } = {}
 local _lastSkipAt: { [Player]: number } = {}
@@ -151,7 +152,7 @@ end
 
 local function updateLifeboatCounter()
 	if _lifeboatCounterLbl then
-		local total = math.max(1, #Players:GetPlayers())
+		local total = math.max(1, #getActiveCrewPlayers())
 		_lifeboatCounterLbl.Text = string.format("LIFEBOAT • %d / %d ABOARD", countBoarded(), total)
 	end
 end
@@ -352,7 +353,17 @@ local function boardPlayer(player: Player)
 	end
 
 	-- Anti-Grief Auto-Launch: if 100% of active crew are aboard, launch after 1.0s dramatic beat!
-	local totalPlayers = math.max(1, #Players:GetPlayers())
+local function getActiveCrewPlayers(): { Player }
+	local out: { Player } = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Parent and p:GetAttribute("STS_CashOutPending") ~= true and not DataStoreProfileService.IsSessionReleased(p) then
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
+	local totalPlayers = math.max(1, #getActiveCrewPlayers())
 	if _state == "PONR_EVAC" and countBoarded() >= totalPlayers then
 		_ponrTimer = math.min(_ponrTimer, 1.0)
 	end
@@ -475,7 +486,7 @@ local function broadcastReadyState()
 	for p, isR in pairs(_readyPlayers) do
 		if isR and p.Parent == Players then readyCount += 1 end
 	end
-	local total = math.max(1, #Players:GetPlayers())
+	local total = math.max(1, #getActiveCrewPlayers())
 	local timeLeft = math.max(0, math.ceil(_autoRestartAt - os.clock()))
 	_evacRemote:FireAllClients({
 		Action = "ReadyUpdate",
@@ -492,7 +503,7 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 
 	local survived: { Player } = {}
 	if outcome == "HARBOR_ARRIVAL" then
-		survived = Players:GetPlayers()
+		survived = getActiveCrewPlayers()
 	else
 		for p, _ in pairs(_boarded) do
 			if p.Parent == Players then table.insert(survived, p) end
@@ -514,7 +525,9 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 
 	-- Award Coins & XP idempotently via ProcessedRoundTxIds + additive boost stacking + Funnel Step 5
 	local isWin = (outcome == "HARBOR_ARRIVAL")
-	for _, p in ipairs(Players:GetPlayers()) do
+	local activeCrew = getActiveCrewPlayers()
+	for _, p in ipairs(activeCrew) do
+		_bankingInFlight[p] = true
 		task.spawn(function()
 			local coinMult = MonetizationService.GetPlayerCoinMultiplier(p)
 			local xpMult = MonetizationService.GetPlayerXPMultiplier(p)
@@ -523,15 +536,18 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 			local activeDiff = tostring(Workspace:GetAttribute("VS06_Difficulty") or "Normal")
 			local currentSector = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
 			local voyageFish = FishingService.GetVoyageFishForSettlement(p, outcome)
-			local ok = DataStoreProfileService.BankSectorAndAward(p, summary.RoundTxId, {
-				Coins = finalCoins,
-				XP = finalXP,
-				IsWin = isWin,
-				ModeName = activeDiff,
-				VoyageFish = voyageFish,
-				SectorReached = currentSector,
-			})
-			if ok then
+			local callOk, ok = pcall(function()
+				return DataStoreProfileService.BankSectorAndAward(p, summary.RoundTxId, {
+					Coins = finalCoins,
+					XP = finalXP,
+					IsWin = isWin,
+					ModeName = activeDiff,
+					VoyageFish = voyageFish,
+					SectorReached = currentSector,
+				})
+			end)
+			_bankingInFlight[p] = nil
+			if callOk and ok then
 				FishingService.ClearVoyageBag(p)
 			else
 				warn(string.format("[LifeboatPONRService] BankSectorAndAward failed for %s; preserving VoyageBag.", p.Name))
@@ -544,20 +560,25 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 	task.spawn(MatchSessionService.ClearAllSessions)
 
 	-- Co-op auto-start in 12s (Solo waits cleanly for Sail Again click or auto-start)
-	_autoRestartAt = if #Players:GetPlayers() > 1 then (os.clock() + 12.0) else 0
+	_autoRestartAt = if #activeCrew > 1 then (os.clock() + 12.0) else 0
 
 	if _evacRemote then
 		_evacRemote:FireAllClients({
 			Action = "ShowNewspaper",
 			Summary = summary,
-			IsCoop = #Players:GetPlayers() > 1,
+			IsCoop = #activeCrew > 1,
 		})
 	end
+end
+
+function LifeboatPONRService.IsBankingInFlight(player: Player): boolean
+	return _bankingInFlight[player] == true
 end
 
 function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), onStopThreats: () -> ())
 	_onRestartCb = onRestart
 	_onStopThreatsCb = onStopThreats
+	MatchSessionService.SetBankingCheckCallback(LifeboatPONRService.IsBankingInFlight)
 
 	local function getRemote(name: string): RemoteEvent
 		local existing = remotesFolder:FindFirstChild(name)
@@ -612,7 +633,7 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 		local now = os.clock()
 		if (now - (_lastReadyAt[player] or 0)) < 0.5 then return end
 		_lastReadyAt[player] = now
-		local total = math.max(1, #Players:GetPlayers())
+		local total = math.max(1, #getActiveCrewPlayers())
 		if total <= 1 then
 			if _onRestartCb then _onRestartCb() end
 			return

@@ -73,7 +73,7 @@ local function step(dt: number)
 	if sprayStep(timed) then
 		any = true
 	end
-	if not any and conn then
+	if not any and next(springs) == nil and conn then
 		conn:Disconnect()
 		conn = nil
 	end
@@ -179,8 +179,8 @@ local function backdrop(dim: GuiObject, on: boolean)
 	local fade = TweenService:Create(dim, info, { BackgroundTransparency = if on then 1 - Config.UI.Dim else 1 })
 	fade:Play()
 	if not on then
-		fade.Completed:Once(function()
-			if dim.BackgroundTransparency >= 0.99 then
+		fade.Completed:Once(function(playbackState)
+			if playbackState == Enum.PlaybackState.Completed and dim.BackgroundTransparency >= 0.99 then
 				dim.Visible = false
 			end
 		end)
@@ -200,8 +200,8 @@ local function backdrop(dim: GuiObject, on: boolean)
 	local soft = TweenService:Create(b, info, { Size = if on then Config.UI.Blur else 0 })
 	soft:Play()
 	if not on then
-		soft.Completed:Once(function()
-			if b.Size <= 0.01 then
+		soft.Completed:Once(function(playbackState)
+			if playbackState == Enum.PlaybackState.Completed and b.Size <= 0.01 then
 				b.Enabled = false -- a blur of nothing still costs a pass
 			end
 		end)

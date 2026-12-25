@@ -779,12 +779,11 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 	clearToolFromPlayer(player, st)
 	clearHeldFishFromPlayer(player, st)
 
-	player:SetAttribute("VS06_ActiveSlot", "Fish")
-
 	local tool = FishingEconomyService.BuildHeldFishTool(targetRec.Uid, targetRec.SpeciesId, targetRec.WeightKg, targetRec.IsGiant == true)
 	if not tool then
 		return
 	end
+	player:SetAttribute("VS06_ActiveSlot", "Fish")
 	tool.Parent = char
 	st.HeldFishTool = tool
 	st.HeldFishUid = targetRec.Uid
@@ -1080,6 +1079,9 @@ function FishingService.Init(remotesFolder: Folder)
 
 	actionEv.OnServerEvent:Connect(function(player: Player, action: any, arg1: any, arg2: any)
 		if type(action) ~= "string" then
+			return
+		end
+		if DataStoreProfileService.IsSessionReleased(player) then
 			return
 		end
 		local stRate = ensureState(player)

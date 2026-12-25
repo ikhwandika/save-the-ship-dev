@@ -154,9 +154,13 @@ local function pose()
 		local chest = sh and sh.from
 		local mouth = t.m.mouth
 		if done or not (sh and chest and mouth) then
+			if char.Parent then
+				char:SetAttribute("STS_SellTossActive", nil)
+			end
 			throws[char] = nil
 			continue
 		end
+		char:SetAttribute("STS_SellTossActive", true)
 		local k = math.clamp(age / WIND_UP, 0, 1) * (1 - math.clamp((age - t.last) / ARM_DOWN, 0, 1))
 		k = k * k * (3 - 2 * k)
 		local flick = 0

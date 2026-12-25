@@ -97,7 +97,10 @@ function CastCamera.start()
 			return
 		end
 		if localPlayer:GetAttribute("VS02_IsHelmsman") == true or cam.CameraType == Enum.CameraType.Scriptable then
-			_lookOn = nil
+			if _lookOn then
+				cam.CFrame *= _lookOn:Inverse()
+				_lookOn = nil
+			end
 			_lookEased = 0
 			CameraFOVController.ClearOffset("CastCamera")
 			return

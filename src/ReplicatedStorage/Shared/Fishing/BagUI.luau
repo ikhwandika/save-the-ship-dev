@@ -239,7 +239,8 @@ local function canSellNow(): boolean
 	if _isLobby then
 		return true
 	end
-	return Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP"
+	local phase = Workspace:GetAttribute("VS08_VoyagePhase")
+	return phase == "PORT_PITSTOP" or phase == "ARRIVED"
 end
 
 local function activeList(): { BagEntry }

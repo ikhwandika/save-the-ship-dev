@@ -1281,22 +1281,25 @@ function DataStoreProfileService.ErasePlayerData(userId: number): boolean
 	if type(userId) ~= "number" or userId <= 0 then
 		return false
 	end
-	_profiles[userId] = nil
-	_loading[userId] = nil
-	_dirty[userId] = nil
-	_released[userId] = nil
-	_loadSucceeded[userId] = nil
-	_writeBusy[userId] = nil
-	if not _store then
-		return true
-	end
-	local ok, err = pcall(function()
-		(_store :: DataStore):RemoveAsync("u_" .. tostring(userId))
+	return withWriteLock(userId, function()
+		return false
+	end, function()
+		_profiles[userId] = nil
+		_loading[userId] = nil
+		_dirty[userId] = nil
+		_released[userId] = nil
+		_loadSucceeded[userId] = nil
+		if not _store then
+			return true
+		end
+		local ok, err = pcall(function()
+			(_store :: DataStore):RemoveAsync("u_" .. tostring(userId))
+		end)
+		if not ok then
+			warn(string.format("[DataStoreProfileService] ErasePlayerData failed for %d: %s", userId, tostring(err)))
+		end
+		return ok
 	end)
-	if not ok then
-		warn(string.format("[DataStoreProfileService] ErasePlayerData failed for %d: %s", userId, tostring(err)))
-	end
-	return ok
 end
 
 function DataStoreProfileService.Init()
@@ -1360,13 +1363,32 @@ function DataStoreProfileService.Init()
 	end)
 
 	game:BindToClose(function()
+		local drainDeadline = os.clock() + 6.0
+		while os.clock() < drainDeadline do
+			local anyBusy = false
+			for _, busy in pairs(_writeBusy) do
+				if busy then
+					anyBusy = true
+					break
+				end
+			end
+			if not anyBusy then
+				break
+			end
+			task.wait(0.05)
+		end
+
 		local pending = 0
 		for uid in pairs(_profiles) do
 			if not _released[uid] then
 				_released[uid] = true
 				pending += 1
 				task.spawn(function()
-					pcall(saveProfile, uid, true)
+					local callOk, savedOk = pcall(saveProfile, uid, true)
+					if not (callOk and savedOk) then
+						task.wait(0.5)
+						pcall(saveProfile, uid, true)
+					end
 					pending -= 1
 				end)
 			end

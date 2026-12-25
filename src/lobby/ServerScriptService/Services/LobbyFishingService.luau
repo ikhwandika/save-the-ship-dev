@@ -706,6 +706,11 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 						if _fxRemote then
 							_fxRemote:FireClient(player, { Action = "Full", Player = player })
 						end
+					elseif not ok then
+						-- Unsaved catch (PROFILE_NOT_LOADED / TELEPORTING / DUPLICATE_UID): suppress celebration
+						if _fxRemote then
+							_fxRemote:FireClient(player, { Action = "Cancel", Player = player })
+						end
 					elseif _fxRemote then
 						_fxRemote:FireAllClients({
 							Action = "Caught",

@@ -81,6 +81,15 @@ if not (lobbyHudInst and lobbyHudInst:IsA("ScreenGui")) then
 end
 local lobbyHud = lobbyHudInst
 UIManager.RegisterScreenGui(lobbyHud)
+UIManager.OnModalStateChanged(function(isOpen: boolean)
+	if isOpen and charging then
+		charging = false
+		pressedDown = false
+		if fishActRemote then
+			fishActRemote:FireServer("Cancel")
+		end
+	end
+end)
 
 local rodBtn = lobbyHud:WaitForChild("Btn_LobbyRod") :: TextButton
 local bagBtn = lobbyHud:WaitForChild("Btn_LobbyFishBag") :: TextButton
@@ -519,8 +528,20 @@ local function track(tool: Instance)
 end
 
 local _playerConns: { [Player]: { RBXScriptConnection } } = {}
+local _charConns: { [Player]: { RBXScriptConnection } } = {}
+
+local function clearCharConns(p: Player)
+	local cc = _charConns[p]
+	if cc then
+		for _, c in ipairs(cc) do
+			c:Disconnect()
+		end
+		_charConns[p] = nil
+	end
+end
 
 local function cleanupPlayerFishing(p: Player)
+	clearCharConns(p)
 	local conns = _playerConns[p]
 	if conns then
 		for _, c in ipairs(conns) do
@@ -540,18 +561,18 @@ local function cleanupPlayerFishing(p: Player)
 end
 
 local function watchCharacter(p: Player, char: Model)
+	clearCharConns(p)
+	local cc: { RBXScriptConnection } = {}
+	_charConns[p] = cc
 	for _, ch in ipairs(char:GetChildren()) do
 		track(ch)
 	end
-	local conns = _playerConns[p]
-	if conns then
-		table.insert(conns, char.ChildAdded:Connect(track))
-		table.insert(conns, char.ChildRemoved:Connect(function(ch)
-			if rods[ch :: Tool] then
-				untrack(ch)
-			end
-		end))
-	end
+	table.insert(cc, char.ChildAdded:Connect(track))
+	table.insert(cc, char.ChildRemoved:Connect(function(ch)
+		if rods[ch :: Tool] then
+			untrack(ch)
+		end
+	end))
 end
 
 local function bindPlayer(p: Player)
@@ -749,6 +770,18 @@ if fxRemote then
 						end
 					end)
 				end
+			end
+		elseif action == "SecretAnnounce" then
+			local alert = playerGui:FindFirstChild("FishingKit")
+			local msg = string.format("%s caught a SECRET %s (%g kg)!", tostring(payload.PlayerName or "Someone"), tostring(payload.SpeciesName or "Fish"), tonumber(payload.WeightKg) or 0)
+			pcall(function()
+				game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
+					Text = "[SECRET CATCH] " .. msg,
+					Color = Color3.fromRGB(0, 245, 255),
+				})
+			end)
+			if alert then
+				BagUI.note("Full")
 			end
 		elseif action == "Full" and payload.Player == localPlayer then
 			BagUI.note("Full")

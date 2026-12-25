@@ -69,6 +69,12 @@ local function teleportWithRetry(placeId: number, players: { Player }, options: 
 	return false
 end
 
+local _bankingCheckCb: ((Player) -> boolean)? = nil
+
+function MatchSessionService.SetBankingCheckCallback(cb: ((Player) -> boolean)?)
+	_bankingCheckCb = cb
+end
+
 function MatchSessionService.TeleportToLobby(player: Player): boolean
 	if RunService:IsStudio() then
 		warn("[VS-09] Studio bypass: TeleportToLobby requested by " .. player.Name)
@@ -76,6 +82,12 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 			_returnRemote:FireClient(player, { Status = "StudioBypass", Message = "In Studio, Lobby teleport is simulated." })
 		end
 		return true
+	end
+	if _bankingCheckCb then
+		local waitStart = os.clock()
+		while _bankingCheckCb(player) and (os.clock() - waitStart) < 8.0 do
+			task.wait(0.05)
+		end
 	end
 	MatchSessionService.ClearPlayerSession(player)
 	if _returnRemote then

@@ -484,11 +484,12 @@ function RodPose.lean(st: State, char: Model)
 	local seat = st.tool.Grip.Rotation
 	local w = math.clamp(st.s.left.x, 0, 1)
 	local spotT = math.clamp(st.s.spot.x, 0, 1)
+	local leftBlocked = char:GetAttribute("STS_SellTossActive") == true or char:GetAttribute("STS_CatchShowActive") == true
 	local armR, armL = rig.armR, rig.armL
 	if rig.r15 and armR and armL then
 		local hand, elbow, wrist = grasp(armR, st.p, st.dir, rig.shoulderR + ELBOW * rig.scale - st.p, seat, rig.gripR, false)
 		local real = solve(st, armR, hand, elbow, wrist, 1) * rig.gripR * seat:Inverse()
-		if w > 0.01 then
+		if w > 0.01 and not leftBlocked then
 			local knob = st.spool + CFrame.Angles(st.spin, 0, 0):VectorToWorldSpace(st.knob)
 			local spot = real:PointToWorldSpace(st.butt:Lerp(knob, spotT))
 			local guess = rig.shoulderL + ELBOW * Vector3.new(-1, 1, 1) * rig.scale - spot
@@ -506,7 +507,7 @@ function RodPose.lean(st: State, char: Model)
 	local t = rs.C0.Rotation:Inverse() * (rod * seat * R6_GRIP:Inverse()).Rotation * rs.C1.Rotation
 	write(st, rs, t)
 	local base = animated(st, ls)
-	if w > 0.01 then
+	if w > 0.01 and not leftBlocked then
 		local real = rs.C0 * t * rs.C1:Inverse() * R6_GRIP * seat:Inverse()
 		local spot = real:PointToWorldSpace(st.butt:Lerp(st.spool + st.knob, spotT))
 		local d = spot - ls.C0.Position

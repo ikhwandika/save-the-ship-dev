@@ -31,6 +31,7 @@ local HighlightStyle = SignpostingConfig.HighlightStyle
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
+local cachedWorldTemplates: Instance? = playerGui:FindFirstChild("STS_WorldTemplates") or playerGui:WaitForChild("STS_WorldTemplates", 15)
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
 local stateRemote = remotes:WaitForChild("VS01_ShipStateChanged") :: RemoteEvent
 
@@ -255,7 +256,7 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 	beamObj = b
 
 	-- Sleek Frameless World Waypoint Label (cloned from StarterGui.STS_WorldTemplates)
-	local worldTpl = playerGui:WaitForChild("STS_WorldTemplates", 15)
+	local worldTpl = cachedWorldTemplates or playerGui:FindFirstChild("STS_WorldTemplates")
 	local wpTpl = if worldTpl then worldTpl:FindFirstChild("WaypointBillboard") else nil
 	if wpTpl and wpTpl:IsA("BillboardGui") then
 		local wpGui = wpTpl:Clone()
@@ -387,14 +388,16 @@ local function setSingleHighlight(slot: "Wayfind" | "Chest", target: Instance?, 
 	end
 end
 
-local function ensureTagBillboard(part: BasePart, name: string, color: Color3, yOffset: number?): BillboardGui
+local function ensureTagBillboard(part: BasePart, name: string, color: Color3, yOffset: number?): BillboardGui?
 	local existing = part:FindFirstChild(name)
 	if existing and existing:IsA("BillboardGui") then
 		return existing
 	end
-	local worldTpl = playerGui:WaitForChild("STS_WorldTemplates", 15)
+	local worldTpl = cachedWorldTemplates or playerGui:FindFirstChild("STS_WorldTemplates")
 	local tpl = if worldTpl then worldTpl:FindFirstChild("TagBillboard") else nil
-	assert(tpl and tpl:IsA("BillboardGui"), "[SignpostingClient] Missing STS_WorldTemplates.TagBillboard")
+	if not (tpl and tpl:IsA("BillboardGui")) then
+		return nil
+	end
 	local bb = tpl:Clone()
 	bb.Name = name
 	bb.StudsOffset = Vector3.new(0, yOffset or 6.2, 0)
@@ -416,7 +419,7 @@ local function ensureCockpitPanel(helmPart: BasePart)
 	if old then
 		old:Destroy()
 	end
-	local worldTpl = playerGui:WaitForChild("STS_WorldTemplates", 15)
+	local worldTpl = cachedWorldTemplates or playerGui:FindFirstChild("STS_WorldTemplates")
 	local tpl = if worldTpl then worldTpl:FindFirstChild("CockpitStatusPanel") else nil
 	if not (tpl and tpl:IsA("SurfaceGui")) then
 		return
@@ -949,15 +952,17 @@ local function updateSignposting(now: number)
 		end
 
 		heatSign = ensureTagBillboard(cachedEnginePart, "VS08_BoilerHeatSign", Colors.BoilerOverheat, 7.2)
-		local hs = heatSign :: BillboardGui
-		local showHeat = overheating and not ponr and not suppressBillboards
-		if hs.Enabled ~= showHeat then
-			hs.Enabled = showHeat
-		end
-		if showHeat then
-			local l = hs:FindFirstChild("Label") :: TextLabel?
-			if l then
-				l.Text = Localization.T("BB_OVERHEAT", math.floor(boilerHeat + 0.5), (cachedEnginePart.Position - myPos).Magnitude)
+		local hs = heatSign
+		if hs then
+			local showHeat = overheating and not ponr and not suppressBillboards
+			if hs.Enabled ~= showHeat then
+				hs.Enabled = showHeat
+			end
+			if showHeat then
+				local l = hs:FindFirstChild("Label") :: TextLabel?
+				if l then
+					l.Text = Localization.T("BB_OVERHEAT", math.floor(boilerHeat + 0.5), (cachedEnginePart.Position - myPos).Magnitude)
+				end
 			end
 		end
 	end

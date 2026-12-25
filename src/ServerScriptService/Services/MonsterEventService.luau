@@ -301,10 +301,15 @@ function MonsterEventService.Reset()
 		end
 	end
 	table.clear(_crabs)
+	local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+	if mFolder then
+		mFolder:ClearAllChildren()
+	end
 	broadcastBossState(nil)
 	if _alertRemote then
 		_alertRemote:FireAllClients({ Action = "Weather", Mode = "Clear" })
 	end
+	workspace:SetAttribute("VS06_ActiveMonsters", 0)
 	workspace:SetAttribute("VS06_KrakenSpeedFactor", 1.0)
 	workspace:SetAttribute("VS06_KrakenListBias", 0.0)
 	workspace:SetAttribute("VS06_ActiveCrabs", 0)

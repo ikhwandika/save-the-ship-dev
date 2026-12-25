@@ -185,7 +185,11 @@ local function acquireHelm(player: Player)
 	FishingService.ForceCancel(player)
 	local character = player.Character :: Model
 	local humanoid = character:FindFirstChildOfClass("Humanoid") :: Humanoid
-	_saved = { WalkSpeed = humanoid.WalkSpeed, JumpHeight = humanoid.JumpHeight, JumpPower = humanoid.JumpPower }
+	_saved = {
+		WalkSpeed = math.max(16, humanoid.WalkSpeed),
+		JumpHeight = math.max(7.2, humanoid.JumpHeight),
+		JumpPower = math.max(50, humanoid.JumpPower),
+	}
 	humanoid.WalkSpeed = 0
 	humanoid.JumpHeight = 0
 	humanoid.JumpPower = 0
@@ -241,7 +245,7 @@ function NavigationService.Init(remotesFolder: Folder)
 			return
 		end
 		local now = os.clock()
-		if (now - _lastMutinyAt) < 20.0 then
+		if (now - _lastMutinyAt) < 30.0 then
 			return
 		end
 		if _mutinyVotes[voter] then
@@ -256,7 +260,7 @@ function NavigationService.Init(remotesFolder: Folder)
 				_mutinyVotes[p] = nil
 			end
 		end
-		local required = if totalCrew == 2 then 1 else (math.floor(totalCrew / 2) + 1)
+		local required = math.max(1, math.floor((totalCrew - 1) / 2) + 1)
 		if voteCount >= required then
 			local ejected = _helmsman :: Player
 			_lastMutinyAt = now

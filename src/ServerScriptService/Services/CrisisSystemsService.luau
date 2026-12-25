@@ -680,6 +680,10 @@ function CrisisSystemsService.Reset()
 end
 
 function CrisisSystemsService.TriggerCrisis(kind: string): boolean
+	local phase = workspace:GetAttribute("VS08_VoyagePhase")
+	if phase == "PORT_PITSTOP" or phase == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true then
+		return false
+	end
 	if kind == "Engine" then
 		if _engineFailed then
 			return false
@@ -727,7 +731,8 @@ function CrisisSystemsService.SetBoilerVentCallback(cb: (Player) -> ())
 end
 
 function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
-	if workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+	local phase = workspace:GetAttribute("VS08_VoyagePhase")
+	if phase == "PORT_PITSTOP" or phase == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true then
 		if _boilerVentPrompt then
 			_boilerVentPrompt.Enabled = false
 		end

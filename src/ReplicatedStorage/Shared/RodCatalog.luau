@@ -63,7 +63,7 @@ RodCatalog.Rods = {
 	{
 		Id = "DriftwoodRod", Tier = 1, DisplayName = "Driftwood Rod", Price = 0,
 		LuckMult = 1.0, LureSpeed = 0.0, MaxWeightKg = 25, ReelSpeed = 1.00, RequiredSector = 1,
-		VisualModel = "VantaRod", TargetModel = "DriftwoodRod", Bobber = "VantaFloat", BobberSpin = 0,
+		VisualModel = "DriftwoodRod", TargetModel = "DriftwoodRod", Bobber = "VantaFloat", BobberSpin = 0,
 		Hold = 1.1, Butt = 1.1, Knob = Vector3.new(-0.38, -0.3, 0.05), Flex = VANTA_FLEX,
 	},
 	{

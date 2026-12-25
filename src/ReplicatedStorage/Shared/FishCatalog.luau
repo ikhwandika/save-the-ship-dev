@@ -144,6 +144,11 @@ FishCatalog.Species = {
 		Swim = "flat", Color = Color3.fromRGB(124, 130, 84), ActPools = { 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
+		Id = "LanternSnapper", DisplayName = "Lantern Snapper", ModelName = "Lantern Snapper", Rarity = "Rare", Chance = 2.5,
+		WeightMinKg = 2.5, WeightMaxKg = 10.0, BaseValue = 145, Speed = 1.15, Length = 2.4, Back = 0.30,
+		Swim = "fish", Color = Color3.fromRGB(48, 180, 220), ActPools = { 1, 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
+	},
+	{
 		Id = "Koi", DisplayName = "Koi", ModelName = "Koi", Rarity = "Rare", Chance = 2.6,
 		WeightMinKg = 2.0, WeightMaxKg = 7.0, BaseValue = 158, Speed = 1.15, Length = 2.6, Back = 0.25,
 		Swim = "fish", Color = Color3.fromRGB(235, 120, 70), ActPools = { 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,

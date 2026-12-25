@@ -99,6 +99,7 @@ function Controller.Start()
 	local pumpJamUntil = 0.0
 	local pumpDragging = false
 	local pumpDragInput: InputObject? = nil
+	local pumpStickLastAng: number? = nil
 	local pumpLastAng = 0.0
 	local pumpScrollBound = false
 	local pumpCamLocked = false
@@ -201,9 +202,11 @@ function Controller.Start()
 	local elecTimerBgRef = elecMonitorRef:WaitForChild("TimerBg") :: Frame
 	local elecTimerFillRef = elecTimerBgRef:WaitForChild("TimerFill") :: Frame
 	local elecBreakerRowRef = elecStage:WaitForChild("BreakerRow") :: Frame
+	local elecBreakerBtns: { TextButton } = {}
 	local activeNumberKey: ((number) -> ())? = nil
 	for i = 1, MiniGameConfig.Tuning.Electrical.BreakerCount do
 		local btn = elecBreakerRowRef:WaitForChild("Breaker_" .. tostring(i)) :: TextButton
+		table.insert(elecBreakerBtns, btn)
 		btn.Activated:Connect(function()
 			if screenGui.Enabled and activeKind == "Electrical" and activeNumberKey then
 				activeNumberKey(i)
@@ -420,7 +423,12 @@ function Controller.Start()
 				local scaleMult = math.clamp(1 - (progress / 100) * 0.80, 0.20, 1)
 				for _, d in ipairs(activeStationPart:GetDescendants()) do
 					if d:IsA("ParticleEmitter") then
-						d.Rate = math.max(6, math.floor(45 * scaleMult))
+						if d:GetAttribute("VS05_OrigRate") == nil then
+							d:SetAttribute("VS05_OrigRate", d.Rate)
+						end
+						local origRate = d:GetAttribute("VS05_OrigRate")
+						local baseRate = if type(origRate) == "number" then origRate else 45
+						d.Rate = math.max(6, math.floor(baseRate * scaleMult))
 					end
 				end
 			end
@@ -490,6 +498,7 @@ function Controller.Start()
 		activeNailTap = nil
 		pumpDragging = false
 		pumpDragInput = nil
+		pumpStickLastAng = nil
 		setPumpCamLocked(false)
 	end
 
@@ -620,8 +629,20 @@ function Controller.Start()
 		end
 	end
 
-	local function closeOverlay(notifyServer: boolean)
+	local function closeOverlay(notifyServer: boolean, completed: boolean?)
 		local wasOpen = screenGui.Enabled
+		local closingKind = activeKind
+		local closingPart = activeStationPart
+		if not completed and closingKind == "Patch" and closingPart and closingPart.Parent then
+			for _, d in ipairs(closingPart:GetDescendants()) do
+				if d:IsA("ParticleEmitter") then
+					local origRate = d:GetAttribute("VS05_OrigRate")
+					if type(origRate) == "number" then
+						d.Rate = origRate
+					end
+				end
+			end
+		end
 		screenGui.Enabled = false
 		setMiniGameHudActive(false)
 		pumpDragging = false
@@ -637,6 +658,7 @@ function Controller.Start()
 		if wasOpen then
 			setRepairCameraFocus(false)
 			UIManager.NotifyModalClosed("MiniGame")
+			UIManager.ClearModalFocus()
 			if notifyServer then
 				stepRemote:FireServer("Cancel")
 			end
@@ -842,6 +864,7 @@ function Controller.Start()
 
 			generateSequence()
 			activeNumberKey = pressBreaker
+			UIManager.FocusModal(elecBreakerBtns[1])
 
 		elseif kind == "Patch" then
 			-- 3. 6 RANDOM NAILS ON WOOD PLANK (Bound from Studio Edit PatchStage)
@@ -903,6 +926,9 @@ function Controller.Start()
 						n.Glow.Thickness = 2.2
 					end
 				end
+				if screenGui.Enabled and activeKind == "Patch" and nailButtons[nailActiveIdx] then
+					UIManager.FocusModal(nailButtons[nailActiveIdx].Btn)
+				end
 			end
 
 			local function tapNail(idx: number)
@@ -936,6 +962,9 @@ function Controller.Start()
 
 			activeNailTap = tapNail
 			refreshNails()
+			if nailButtons[nailActiveIdx] then
+				UIManager.FocusModal(nailButtons[nailActiveIdx].Btn)
+			end
 
 		elseif kind == "Pump" then
 			-- 4. HYBRID CIRCULAR CRANK (Bound from Studio Edit PumpStage)
@@ -971,6 +1000,25 @@ function Controller.Start()
 		if not screenGui.Enabled or activeKind ~= "Pump" then return end
 		local cfg = MiniGameConfig.Tuning.Pump
 		if os.clock() < pumpJamUntil then return end
+
+		if inp.KeyCode == Enum.KeyCode.Thumbstick1 then
+			local stick = Vector2.new(inp.Position.X, inp.Position.Y)
+			if stick.Magnitude > 0.35 then
+				local ang = math.atan2(-stick.Y, stick.X)
+				if pumpStickLastAng ~= nil then
+					local delta = ang - pumpStickLastAng
+					if delta > math.pi then delta -= 2 * math.pi elseif delta < -math.pi then delta += 2 * math.pi end
+					if math.abs(delta) > 0.02 then
+						pumpWheelAngle = (pumpWheelAngle + math.deg(delta)) % 360
+						pumpRpm = math.min(1.0, pumpRpm + (math.abs(delta) / (math.pi * 0.5)) * cfg.DragRpmGain)
+					end
+				end
+				pumpStickLastAng = ang
+			else
+				pumpStickLastAng = nil
+			end
+			return
+		end
 
 		if pumpDragging and uiPumpWheel and (inp.UserInputType == Enum.UserInputType.MouseMovement or (inp.UserInputType == Enum.UserInputType.Touch and inp == pumpDragInput)) then
 			local c = uiPumpWheel.AbsolutePosition + uiPumpWheel.AbsoluteSize * 0.5
@@ -1009,6 +1057,17 @@ function Controller.Start()
 			local n = numMap[input.KeyCode]
 			if n then
 				activeNumberKey(n)
+				return
+			end
+		end
+		if not processed and input.KeyCode == Enum.KeyCode.ButtonA then
+			if activeKind == "Engine" and activePrimaryAction then
+				activePrimaryAction()
+				return
+			elseif activeKind == "Pump" and os.clock() >= pumpJamUntil then
+				local cfg = MiniGameConfig.Tuning.Pump
+				pumpWheelAngle = (pumpWheelAngle + 45) % 360
+				pumpRpm = math.min(1.0, pumpRpm + cfg.DragRpmGain * 0.55)
 				return
 			end
 		end
@@ -1066,7 +1125,7 @@ function Controller.Start()
 			local s = Sfx.play("repair_done", nil, 0.08)
 			if s then s.PlaybackSpeed = 1.35 end
 			localPlayer:SetAttribute("VS05_ToolPulse", "Complete|" .. activeKind .. "|" .. tostring(os.clock()))
-			closeOverlay(false)
+			closeOverlay(false, true)
 		elseif payload.Action == "Close" then
 			closeOverlay(false)
 		end

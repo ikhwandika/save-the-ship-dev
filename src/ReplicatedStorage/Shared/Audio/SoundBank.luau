@@ -8,6 +8,7 @@ export type Entry = {
 	id: number,
 	length: number,
 	volume: number,
+	playbackSpeed: number?,
 	looped: boolean,
 	group: "SFX" | "Ambience" | "UI",
 	name: string,

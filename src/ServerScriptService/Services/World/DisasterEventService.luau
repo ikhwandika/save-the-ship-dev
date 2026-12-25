@@ -124,6 +124,7 @@ function DisasterEventService.Reset()
 		p:SetAttribute("VS06_Bracing", false)
 	end
 	workspace:SetAttribute("VS06_WaveRollBias", 0)
+	workspace:SetAttribute("VS06_DisasterActive", false)
 end
 
 function DisasterEventService.GetWaveRollBias(): number
@@ -290,6 +291,10 @@ function DisasterEventService.Step(dt: number)
 	local prevRoll = tonumber(workspace:GetAttribute("VS06_WaveRollBias"))
 	if prevRoll == nil or math.abs(prevRoll - _waveRollImpulse) > 0.01 then
 		workspace:SetAttribute("VS06_WaveRollBias", _waveRollImpulse)
+	end
+	local disActive = _waveActive or _lightningActive or (_squallRemaining > 0)
+	if workspace:GetAttribute("VS06_DisasterActive") ~= disActive then
+		workspace:SetAttribute("VS06_DisasterActive", disActive)
 	end
 end
 

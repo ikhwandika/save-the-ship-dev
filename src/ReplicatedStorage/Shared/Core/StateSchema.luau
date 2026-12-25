@@ -85,14 +85,18 @@ local WorkspaceAttr = table.freeze({
 
 	-- Crisis, Hull & Combat
 	ActiveBreachCount = "VS03_ActiveBreachCount",
+	WaterLevel = "VS03_WaterLevel",
 	ForceSlip = "VS03_ForceSlip",
 	PumpBlocked = "VS03_PumpBlocked",
 	PumpBlockReason = "VS03_PumpBlockReason",
+	ActiveFires = "VS04_ActiveFires",
+	EngineFailed = "VS04_EngineFailed",
 	PowerCutByCrab = "VS04_PowerCutByCrab",
 	PowerOutage = "VS04_PowerOutage",
 	ElectrifiedWater = "VS05_ElectrifiedWater",
 	ActiveCrabs = "VS06_ActiveCrabs",
 	ActiveMonsters = "VS06_ActiveMonsters",
+	DisasterActive = "VS06_DisasterActive",
 	BossBountyTotal = "VS06_BossBountyTotal",
 	CrabSabotageWarn = "VS06_CrabSabotageWarn",
 	KrakenListBias = "VS06_KrakenListBias",

@@ -27,10 +27,23 @@ local APART = 0.025
 local _rng = Random.new()
 local _banks: { [string]: Bank } = {}
 
+local function ensureSfxGroup(): SoundGroup
+	local existing = SoundService:FindFirstChild("SFX")
+	if existing and existing:IsA("SoundGroup") then
+		return existing
+	end
+	local sg = Instance.new("SoundGroup")
+	sg.Name = "SFX"
+	sg.Volume = 1.0
+	sg.Parent = SoundService
+	return sg
+end
+
 local function makeVoice(name: string, slot: any, take: Take, anchor: Part?, flat: Instance): Voice
 	local s = Instance.new("Sound")
 	s.Name = name
 	s.SoundId = "rbxassetid://" .. tostring(take.Id)
+	s.SoundGroup = ensureSfxGroup()
 	if take.Start or take.Length then
 		local from = take.Start or 0
 		s.PlaybackRegionsEnabled = true

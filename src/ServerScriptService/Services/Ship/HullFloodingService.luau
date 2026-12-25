@@ -431,6 +431,7 @@ function HullFloodingService.Reset()
 	end
 	Workspace:SetAttribute("VS08_OnboardingPatchDone", false)
 	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
+	Workspace:SetAttribute("VS03_WaterLevel", 0)
 	Workspace:SetAttribute("VS03_PumpBlocked", false)
 	Workspace:SetAttribute("VS03_PumpBlockReason", "")
 	updateWaterVisual()
@@ -446,6 +447,7 @@ function HullFloodingService.PrepareNextSector()
 		setBreachVisual(entry, false)
 	end
 	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
+	Workspace:SetAttribute("VS03_WaterLevel", 0)
 	Workspace:SetAttribute("VS03_PumpBlocked", false)
 	Workspace:SetAttribute("VS03_PumpBlockReason", "")
 	updateWaterVisual()
@@ -559,8 +561,13 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 		end
 	end
 
+	local roundedWater = math.floor(_waterLevel + 0.5)
+	if Workspace:GetAttribute("VS03_WaterLevel") ~= roundedWater then
+		Workspace:SetAttribute("VS03_WaterLevel", roundedWater)
+	end
+
 	return {
-		WaterLevel = math.floor(_waterLevel + 0.5),
+		WaterLevel = roundedWater,
 		ActiveBreaches = activeBreaches,
 		PumpActive = _pumpTimeLeft > 0,
 		PumpTimeLeft = _pumpTimeLeft,

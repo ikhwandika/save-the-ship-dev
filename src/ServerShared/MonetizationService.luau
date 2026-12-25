@@ -33,6 +33,15 @@ local function attachMasterBeltCosmetic(player: Player, char: Model)
 	if tpl and tpl:IsA("Model") and tpl.PrimaryPart and waistPart then
 		local clone = tpl:Clone()
 		clone.Name = "STS_MasterUtilityBelt"
+		for _, desc in ipairs(clone:GetDescendants()) do
+			if desc:IsA("BasePart") then
+				desc.Anchored = false
+				desc.CanCollide = false
+				desc.CanQuery = false
+				desc.CanTouch = false
+				desc.Massless = true
+			end
+		end
 		clone:PivotTo(waistPart.CFrame)
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = waistPart

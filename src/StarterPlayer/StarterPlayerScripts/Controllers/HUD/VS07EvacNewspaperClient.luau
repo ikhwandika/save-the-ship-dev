@@ -343,12 +343,43 @@ function Controller.Start()
 		if d and d:IsA("TextLabel") then d.Text = Localization.TranslateText(detail) end
 	end
 
+	local lastEarnedCoins = 0
+	local lobbyReturnPending = false
+
+	local function refreshNearMissFooter()
+		if not (nearMissFooter and nearMissFill and nearMissLbl) then return end
+		local currentCoins = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
+		local owned: { [string]: boolean } = {}
+		local rawOwned = localPlayer:GetAttribute("STS_OwnedItems")
+		if type(rawOwned) == "string" and rawOwned ~= "" then
+			local okJ, parsed = pcall(function() return HttpService:JSONDecode(rawOwned) end)
+			if okJ and type(parsed) == "table" then owned = parsed end
+		end
+		local nextTarget = ShopCatalog.GetNextUnownedTarget(currentCoins, owned)
+		if nextTarget then
+			nearMissFill.Size = UDim2.fromScale(math.clamp(nextTarget.Progress, 0.04, 1), 1)
+			nearMissLbl.Text = Localization.T("NEWS_NEAR_MISS", lastEarnedCoins, nextTarget.Remaining, nextTarget.Item.DisplayName)
+		else
+			nearMissFill.Size = UDim2.fromScale(1, 1)
+			nearMissLbl.Text = Localization.T("NEWS_ALL_UNLOCKED", lastEarnedCoins)
+		end
+	end
+
+	localPlayer:GetAttributeChangedSignal("STS_Coins"):Connect(function()
+		if backdrop.Visible then refreshNearMissFooter() end
+	end)
+	localPlayer:GetAttributeChangedSignal("STS_OwnedItems"):Connect(function()
+		if backdrop.Visible then refreshNearMissFooter() end
+	end)
+
 	local function showSpinningNewspaper(summary: any, isCoop: boolean)
 		UIManager.NotifyModalOpened("Newspaper")
 		stopCutscene()
 		ProximityPromptService.Enabled = false
 		setLetterbox(false, nil, nil)
 		if skipBtn then skipBtn.Visible = false end
+		lobbyReturnPending = false
+		if lobbyBtn then lobbyBtn.Interactable = true end
 
 		mastMeta.Text = Localization.T("NEWS_EDITION", tonumber(summary.RoundId) or 1)
 		headlineLbl.Text = Localization.TranslateText(tostring(summary.Headline or "VOYAGE COMPLETE!"))
@@ -415,24 +446,8 @@ function Controller.Start()
 		sailLbl.Text = if isCoop then Localization.T("NEWS_SAIL_COOP") else Localization.T("NEWS_SAIL_AGAIN")
 		sailBtn.BackgroundColor3 = Color3.fromRGB(54, 198, 92)
 
-		if nearMissFooter and nearMissFill and nearMissLbl then
-			local earned = tonumber(summary.CoinsEarned) or 0
-			local currentCoins = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
-			local owned: { [string]: boolean } = {}
-			local rawOwned = localPlayer:GetAttribute("STS_OwnedItems")
-			if type(rawOwned) == "string" and rawOwned ~= "" then
-				local okJ, parsed = pcall(function() return HttpService:JSONDecode(rawOwned) end)
-				if okJ and type(parsed) == "table" then owned = parsed end
-			end
-			local nextTarget = ShopCatalog.GetNextUnownedTarget(currentCoins, owned)
-			if nextTarget then
-				nearMissFill.Size = UDim2.fromScale(math.clamp(nextTarget.Progress, 0.04, 1), 1)
-				nearMissLbl.Text = Localization.T("NEWS_NEAR_MISS", earned, nextTarget.Remaining, nextTarget.Item.DisplayName)
-			else
-				nearMissFill.Size = UDim2.fromScale(1, 1)
-				nearMissLbl.Text = Localization.T("NEWS_ALL_UNLOCKED", earned)
-			end
-		end
+		lastEarnedCoins = tonumber(summary.CoinsEarned) or 0
+		refreshNearMissFooter()
 
 		local targetScale = 1.0
 		local okRM, reducedMotion = pcall(function()
@@ -470,15 +485,18 @@ function Controller.Start()
 	end)
 	if lobbyBtn then
 		lobbyBtn.Activated:Connect(function()
+			if lobbyReturnPending then return end
+			lobbyReturnPending = true
 			Sfx.play("ui_click", nil, 0.08)
-			lobbyBtn.Active = false
+			lobbyBtn.Interactable = false
 			if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_TO_LOBBY") end
 			returnLobbyRemote:FireServer()
 		end)
 	end
 	returnLobbyRemote.OnClientEvent:Connect(function(info)
 		if type(info) == "table" and info.Status == "StudioBypass" and lobbyBtn then
-			lobbyBtn.Active = true
+			lobbyReturnPending = false
+			lobbyBtn.Interactable = true
 			if lobbyLbl then lobbyLbl.Text = Localization.T("NEWS_STUDIO_LOBBY") end
 		end
 	end)
@@ -497,7 +515,8 @@ function Controller.Start()
 		local act = payload.Action
 		if act == "Reset" then
 			ponrActive = false; inLifeboat = false; shoutBtn.Visible = false; backdrop.Visible = false
-			if lobbyBtn then lobbyBtn.Active = true end
+			lobbyReturnPending = false
+			if lobbyBtn then lobbyBtn.Interactable = true end
 			UIManager.NotifyModalClosed("Newspaper")
 			UIManager.ClearModalFocus()
 			if not UIManager.IsAnyModalOpen() then ProximityPromptService.Enabled = true end

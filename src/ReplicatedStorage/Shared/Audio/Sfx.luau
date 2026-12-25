@@ -58,6 +58,7 @@ local function template(role: string): Sound?
 	sound.Name = role
 	sound.SoundId = `rbxassetid://{entry.id}`
 	sound.Volume = entry.volume
+	sound.PlaybackSpeed = entry.playbackSpeed or 1
 	sound.Looped = entry.looped
 	local gName = entry.group or "SFX"
 	sound.SoundGroup = _groups[gName] or _groups.SFX
@@ -90,9 +91,12 @@ function Sfx.play(role: string, parent: Instance?, pitchVary: number?): Sound?
 		end
 		local entry = SoundBank[role]
 		local clone = source:Clone()
+		local baseSpeed = entry.playbackSpeed or 1
 		local effectivePitchVary = if pitchVary ~= nil then pitchVary elseif entry.looped then 0 else 0.08
 		if effectivePitchVary > 0 then
-			clone.PlaybackSpeed = 1 + (math.random() * 2 - 1) * effectivePitchVary
+			clone.PlaybackSpeed = baseSpeed * (1 + (math.random() * 2 - 1) * effectivePitchVary)
+		else
+			clone.PlaybackSpeed = baseSpeed
 		end
 		if parent and (parent:IsA("BasePart") or parent:IsA("Attachment")) then
 			clone.RollOffMode = Enum.RollOffMode.InverseTapered

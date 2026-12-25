@@ -21,6 +21,7 @@ function Controller.Start()
 	local ProximityPromptService = game:GetService("ProximityPromptService")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local RunService = game:GetService("RunService")
+	local SoundService = game:GetService("SoundService")
 	local UserInputService = game:GetService("UserInputService")
 	local Workspace = game:GetService("Workspace")
 
@@ -179,9 +180,18 @@ function Controller.Start()
 		end
 
 		if not alarmSound or not alarmSound.Parent then
+			local sfxGroup = SoundService:FindFirstChild("SFX")
+			if not (sfxGroup and sfxGroup:IsA("SoundGroup")) then
+				local sg = Instance.new("SoundGroup")
+				sg.Name = "SFX"
+				sg.Volume = 1.0
+				sg.Parent = SoundService
+				sfxGroup = sg
+			end
 			local s = Instance.new("Sound")
 			s.Name = "VS08_EmergencyAlarm"
 			s.SoundId = "rbxassetid://" .. tostring(entry.id)
+			s.SoundGroup = sfxGroup :: SoundGroup
 			s.Looped = false
 			s.Parent = rootVisuals
 			alarmSound = s

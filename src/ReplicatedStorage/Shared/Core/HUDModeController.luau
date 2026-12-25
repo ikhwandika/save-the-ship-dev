@@ -41,6 +41,18 @@ local function computeCrisis(): boolean
 	if breaches > 0 then
 		return true
 	end
+	if (tonumber(Workspace:GetAttribute(WSAttr.ActiveFires)) or 0) > 0 then
+		return true
+	end
+	if Workspace:GetAttribute(WSAttr.EngineFailed) == true then
+		return true
+	end
+	if (tonumber(Workspace:GetAttribute(WSAttr.WaterLevel)) or 0) >= 70 then
+		return true
+	end
+	if Workspace:GetAttribute(WSAttr.DisasterActive) == true then
+		return true
+	end
 	if Workspace:GetAttribute(WSAttr.PowerOutage) == true then
 		return true
 	end
@@ -160,6 +172,10 @@ function HUDModeController.Init(isLobby: boolean?)
 		WSAttr.PONRActive,
 		WSAttr.VoyagePhase,
 		WSAttr.ActiveBreachCount,
+		WSAttr.ActiveFires,
+		WSAttr.EngineFailed,
+		WSAttr.WaterLevel,
+		WSAttr.DisasterActive,
 		WSAttr.PowerOutage,
 		WSAttr.ElectrifiedWater,
 		WSAttr.ActiveMonsters,

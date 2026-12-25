@@ -575,6 +575,10 @@ function Controller.Start()
 		hornRemote:FireServer()
 	end
 
+	local gamepadSteer = 0
+	local gamepadThrottleUp = false
+	local gamepadThrottleDown = false
+
 	local function bindHelmActions(bind: boolean)
 		if bind and not helmKeysBound then
 			helmKeysBound = true
@@ -585,13 +589,13 @@ function Controller.Start()
 						return Enum.ContextActionResult.Pass
 					end
 					if state == Enum.UserInputState.Begin then
-						if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
+						if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
 							triggerAnchorKey()
 							return Enum.ContextActionResult.Sink
-						elseif input.KeyCode == Enum.KeyCode.C then
+						elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.ButtonY then
 							triggerCamKey()
 							return Enum.ContextActionResult.Sink
-						elseif input.KeyCode == Enum.KeyCode.H then
+						elseif input.KeyCode == Enum.KeyCode.H or input.KeyCode == Enum.KeyCode.ButtonX then
 							triggerHornKey()
 							return Enum.ContextActionResult.Sink
 						end
@@ -603,7 +607,8 @@ function Controller.Start()
 				Enum.ContextActionPriority.High.Value + 500,
 				Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
 				Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right,
-				Enum.KeyCode.F, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.H
+				Enum.KeyCode.F, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.H,
+				Enum.KeyCode.ButtonB, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonX
 			)
 		elseif not bind and helmKeysBound then
 			helmKeysBound = false
@@ -611,16 +616,22 @@ function Controller.Start()
 		end
 	end
 
-	-- Free-Look Peek + Keyboard Fallback Controls (RMB/Touch peek + [F]/[X]/[C]/[H] fallback)
+	-- Free-Look Peek + Keyboard/Gamepad Fallback Controls (RMB/Touch peek + [F]/[X]/[C]/[H] + Gamepad)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then return end
-		if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X then
+		if input.KeyCode == Enum.KeyCode.ButtonR2 then
+			gamepadThrottleUp = true
+			return
+		elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
+			gamepadThrottleDown = true
+			return
+		elseif input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
 			triggerAnchorKey()
 			return
-		elseif input.KeyCode == Enum.KeyCode.C then
+		elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.ButtonY then
 			triggerCamKey()
 			return
-		elseif input.KeyCode == Enum.KeyCode.H then
+		elseif input.KeyCode == Enum.KeyCode.H or input.KeyCode == Enum.KeyCode.ButtonX then
 			triggerHornKey()
 			return
 		end
@@ -632,7 +643,12 @@ function Controller.Start()
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input: InputObject)
-		if not peeking or not isHelmsman() or draggingSlider then return end
+		if not isHelmsman() then return end
+		if input.KeyCode == Enum.KeyCode.Thumbstick1 then
+			gamepadSteer = if math.abs(input.Position.X) >= 0.15 then math.clamp(input.Position.X, -1, 1) else 0
+			return
+		end
+		if not peeking or draggingSlider then return end
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local pos = Vector2.new(input.Position.X, input.Position.Y)
 			if lastPeekPos then
@@ -645,7 +661,13 @@ function Controller.Start()
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.Touch then
+		if input.KeyCode == Enum.KeyCode.ButtonR2 then
+			gamepadThrottleUp = false
+		elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
+			gamepadThrottleDown = false
+		elseif input.KeyCode == Enum.KeyCode.Thumbstick1 then
+			gamepadSteer = 0
+		elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.Touch then
 			peeking = false
 			lastPeekPos = nil
 		end
@@ -809,23 +831,26 @@ function Controller.Start()
 			wasHelmsman = false
 			bindHelmActions(false)
 			keySteer = 0; buttonSteer = 0; keyThrottleDir = 0; draggingSlider = false
+			draggingWheel = false; wheelDragAccum = 0; peeking = false; lastPeekPos = nil
+			gamepadSteer = 0; gamepadThrottleUp = false; gamepadThrottleDown = false
 			if helmTrack and helmTrack.IsPlaying then helmTrack:Stop(0.15) end
 			resetHelmMotors(localPlayer.Character)
 			restoreDefaultCamera()
 		end
 
-		-- 2. Live Keyboard Poll (prevents stuck/missed key events) + Smooth Throttle Glide & Periodic Send
+		-- 2. Live Keyboard/Gamepad Poll (prevents stuck/missed key events) + Smooth Throttle Glide & Periodic Send
 		if holding then
 			if UserInputService:GetFocusedTextBox() == nil then
 				local leftDown = UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left)
 				local rightDown = UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right)
-				local liveSteer = (if rightDown then 1 else 0) - (if leftDown then 1 else 0)
-				if liveSteer ~= keySteer then
+				local kbSteer = (if rightDown then 1 else 0) - (if leftDown then 1 else 0)
+				local liveSteer = if kbSteer ~= 0 then kbSteer else gamepadSteer
+				if math.abs(liveSteer - keySteer) > 0.01 then
 					keySteer = liveSteer
 					sendHelmInput()
 				end
-				local upDown = UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up)
-				local downDown = UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down)
+				local upDown = UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) or gamepadThrottleUp
+				local downDown = UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) or gamepadThrottleDown
 				keyThrottleDir = (if upDown then 1 else 0) - (if downDown then 1 else 0)
 				local fDown = UserInputService:IsKeyDown(Enum.KeyCode.F) or UserInputService:IsKeyDown(Enum.KeyCode.X)
 				if fDown and not prevFDown then

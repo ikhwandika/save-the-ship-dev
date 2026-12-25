@@ -287,6 +287,7 @@ function Controller.Start()
 		refreshWeaponUI()
 	end)
 	localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshWeaponUI)
+	CameraInputController.OnInputModeChanged:Connect(refreshWeaponUI)
 	Localization.OnChanged(refreshWeaponUI)
 	refreshWeaponUI()
 
@@ -416,25 +417,25 @@ function Controller.Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if processed then return end
 		if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
-			if input.KeyCode == Enum.KeyCode.One or input.KeyCode == Enum.KeyCode.Two then
+			if input.KeyCode == Enum.KeyCode.One or input.KeyCode == Enum.KeyCode.Two or input.KeyCode == Enum.KeyCode.ButtonL1 or input.KeyCode == Enum.KeyCode.ButtonR1 then
 				return
 			end
 		end
-		if input.KeyCode == Enum.KeyCode.One then
+		if input.KeyCode == Enum.KeyCode.One or input.KeyCode == Enum.KeyCode.ButtonL1 then
 			toggleSlot("Tool")
-		elseif input.KeyCode == Enum.KeyCode.Two then
+		elseif input.KeyCode == Enum.KeyCode.Two or input.KeyCode == Enum.KeyCode.ButtonR1 then
 			toggleSlot("Weapon")
-		elseif input.KeyCode == Enum.KeyCode.R and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		elseif (input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.ButtonX) and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 			reloadRemote:FireServer()
-		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		elseif (input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2) and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 			fireActiveWeapon()
-		elseif input.UserInputType == Enum.UserInputType.MouseButton2 and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
+		elseif (input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2) and localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then
 			isAdsHeld = true
 		end
 	end)
 
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		if input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2 then
 			isAdsHeld = false
 		end
 	end)

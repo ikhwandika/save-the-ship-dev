@@ -431,9 +431,6 @@ function Controller.Start()
 			end
 			TweenService:Create(clouds, ti, { Cover = baseCover, Density = baseDens, Color = cloudCol }):Play()
 		end
-		if localPlayer:GetAttribute("VS08_LowSettings") == true then
-			rainRate = math.floor(rainRate * 0.35)
-		end
 		rain.Rate = rainRate
 		local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect")
 		if sunRays then
@@ -452,10 +449,6 @@ function Controller.Start()
 		currentWeather = mode
 		applyUnifiedAtmosphere(2.8)
 	end
-
-	localPlayer:GetAttributeChangedSignal("VS08_LowSettings"):Connect(function()
-		applyUnifiedAtmosphere(0.4)
-	end)
 
 	Workspace:GetAttributeChangedSignal("VS04_PowerOutage"):Connect(function()
 		powerOutageActive = Workspace:GetAttribute("VS04_PowerOutage") == true
@@ -717,12 +710,12 @@ function Controller.Start()
 	braceBtn.MouseLeave:Connect(function() setBracing(false) end)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if not processed and waveActive and input.KeyCode == Enum.KeyCode.E then
+		if not processed and waveActive and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonL2 or input.KeyCode == Enum.KeyCode.ButtonY) then
 			setBracing(true)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.E and isBracing then
+		if isBracing and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonL2 or input.KeyCode == Enum.KeyCode.ButtonY) then
 			setBracing(false)
 		end
 	end)
@@ -967,6 +960,7 @@ function Controller.Start()
 	-- =====================================================================
 	-- 5. REMOTE EVENT HANDLER
 	-- =====================================================================
+	local inkFadeToken = 0
 	alertRemote.OnClientEvent:Connect(function(payload)
 		if type(payload) ~= "table" then return end
 		local act = payload.Action
@@ -1110,9 +1104,12 @@ function Controller.Start()
 
 		elseif act == "InkCloud" then
 			local dur = tonumber(payload.Duration) or 5.0
+			inkFadeToken += 1
+			local tok = inkFadeToken
 			inkOverlay.BackgroundColor3 = Color3.fromRGB(10, 12, 18)
 			TweenService:Create(inkOverlay, TweenInfo.new(0.6), { BackgroundTransparency = 0.65 }):Play()
 			task.delay(dur, function()
+				if inkFadeToken ~= tok then return end
 				TweenService:Create(inkOverlay, TweenInfo.new(1.0), { BackgroundTransparency = 1 }):Play()
 			end)
 
@@ -1220,9 +1217,12 @@ function Controller.Start()
 			Sfx.play("wave_crash", nil, 0.05)
 			triggerShake(0.45, 0.9)
 			showTopPill(Localization.T("DIS_OVERBOARD"), dur, Color3.fromRGB(36, 168, 232))
+			inkFadeToken += 1
+			local tok = inkFadeToken
 			inkOverlay.BackgroundColor3 = Color3.fromRGB(18, 126, 196)
 			TweenService:Create(inkOverlay, TweenInfo.new(0.25), { BackgroundTransparency = 0.46 }):Play()
 			task.delay(dur, function()
+				if inkFadeToken ~= tok then return end
 				TweenService:Create(inkOverlay, TweenInfo.new(0.6), { BackgroundTransparency = 1 }):Play()
 			end)
 
@@ -1265,11 +1265,15 @@ function Controller.Start()
 			Sfx.play("wave_crash", nil, 0.04)
 			triggerShake(0.85, 1.85)
 			-- Brief cold abyssal water wash over screen
+			inkFadeToken += 1
+			local tok = inkFadeToken
 			inkOverlay.BackgroundColor3 = Color3.fromRGB(14, 48, 68)
 			TweenService:Create(inkOverlay, TweenInfo.new(0.15), { BackgroundTransparency = 0.48 }):Play()
 			task.delay(0.45, function()
+				if inkFadeToken ~= tok then return end
 				TweenService:Create(inkOverlay, TweenInfo.new(0.9), { BackgroundTransparency = 1 }):Play()
 				task.delay(0.95, function()
+					if inkFadeToken ~= tok then return end
 					inkOverlay.BackgroundColor3 = Color3.fromRGB(6, 10, 16)
 				end)
 			end)

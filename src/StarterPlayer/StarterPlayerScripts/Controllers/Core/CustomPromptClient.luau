@@ -116,6 +116,14 @@ function Controller.Start()
 
 		local keyText = if inputType == Enum.ProximityPromptInputType.Touch or isTouchInput()
 			then "TAP"
+			elseif inputType == Enum.ProximityPromptInputType.Gamepad or CameraInputController.IsGamepadInput() then (
+				if pr.GamepadKeyCode == Enum.KeyCode.ButtonX then "X"
+				elseif pr.GamepadKeyCode == Enum.KeyCode.ButtonA then "A"
+				elseif pr.GamepadKeyCode == Enum.KeyCode.ButtonY then "Y"
+				elseif pr.GamepadKeyCode == Enum.KeyCode.ButtonB then "B"
+				elseif pr.GamepadKeyCode.Name ~= "Unknown" then pr.GamepadKeyCode.Name
+				else "X"
+			)
 			else (pr.KeyboardKeyCode.Name ~= "Unknown" and pr.KeyboardKeyCode.Name or "E")
 		keyLbl.Text = keyText
 		keyLbl.TextSize = if #keyText > 1 then 11 else 18

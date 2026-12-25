@@ -654,6 +654,7 @@ function CrisisSystemsService.Reset()
 		st.Burning = false
 		st.SprayProgress = 0
 		st.BurnAge = 0
+		st.SignLabel.Text = "! FIRE"
 	end
 	_lightingDimmed = false
 	_highWaterCascadeAge = 0.0
@@ -663,6 +664,9 @@ function CrisisSystemsService.Reset()
 	_boilerOverheatWarned = false
 	table.clear(_fireSpreadWarned)
 	workspace:SetAttribute("VS04_PowerOutage", false)
+	workspace:SetAttribute("VS04_PowerCutByCrab", false)
+	workspace:SetAttribute("VS04_ActiveFires", 0)
+	workspace:SetAttribute("VS04_EngineFailed", false)
 	workspace:SetAttribute("VS05_ElectrifiedWater", false)
 	ShipBuilderService.ApplyMaritimeLighting()
 	syncVisuals()
@@ -855,6 +859,7 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 				st.Burning = false
 				st.SprayProgress = 0
 				st.BurnAge = 0
+				st.SignLabel.Text = "! FIRE"
 				_fireSpreadWarned[st.Key] = nil
 				MiniGameService.ClearStation("Fire_" .. st.Key)
 				extinguished = true
@@ -920,6 +925,13 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 			})
 		end
 		syncVisuals()
+	end
+
+	if workspace:GetAttribute("VS04_ActiveFires") ~= fireCount then
+		workspace:SetAttribute("VS04_ActiveFires", fireCount)
+	end
+	if workspace:GetAttribute("VS04_EngineFailed") ~= _engineFailed then
+		workspace:SetAttribute("VS04_EngineFailed", _engineFailed)
 	end
 
 	return {

@@ -558,6 +558,7 @@ end
 
 local function startSoloChallenge(player: Player)
 	removePlayerFromBerth(player, false)
+	player:SetAttribute("STS_InBerth", true)
 	LobbyFishingService.ForceCancel(player)
 	local soloRoom: BerthState = {
 		Id = "Solo",
@@ -852,6 +853,24 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 	end)
 
 	-- 2 Hz ZoneBox Entry/Exit + Solo & Unified Berth Countdowns + 2-min Idle Auto-Unlock
+	local function waitForCrewDisconnect(crew: { Player }, maxWaitSec: number)
+		local elapsed = 0
+		while elapsed < maxWaitSec do
+			local anyStillHere = false
+			for _, p in ipairs(crew) do
+				if p.Parent ~= nil then
+					anyStillHere = true
+					break
+				end
+			end
+			if not anyStillHere then
+				break
+			end
+			task.wait(0.25)
+			elapsed += 0.25
+		end
+	end
+
 	task.spawn(function()
 		local dt = 0.5
 		while true do
@@ -902,7 +921,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 							if not okL then
 								warn("[VS-10B] Solo launchCrew error: " .. tostring(errL))
 							end
-							task.wait(1.0)
+							waitForCrewDisconnect({ player }, 3.5)
 							if _soloRooms[player] == sRoom then
 								removePlayerFromBerth(player, false)
 							end
@@ -948,7 +967,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 								if not okL then
 									warn("[VS-10B] Berth launchCrew error: " .. tostring(errL))
 								end
-								task.wait(1.0)
+								waitForCrewDisconnect(crew, 3.5)
 								berth.Launching = false
 								for _, p in ipairs(crew) do
 									p:SetAttribute("STS_InBerth", nil)

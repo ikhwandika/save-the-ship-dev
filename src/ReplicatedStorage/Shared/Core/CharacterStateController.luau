@@ -61,7 +61,7 @@ local _lastResolved: ResolvedMovement = {
 	JumpPower = DEFAULT_JUMP_POWER,
 	JumpHeight = DEFAULT_JUMP_HEIGHT,
 }
-local _lastAppliedJumpPower = DEFAULT_JUMP_POWER
+local _lastAppliedJumpAllowed = true
 
 local function computeResolved(): ResolvedMovement
 	local ws = DEFAULT_WALK_SPEED
@@ -71,10 +71,12 @@ local function computeResolved(): ResolvedMovement
 	local jp = DEFAULT_JUMP_POWER
 	local jpPrio = -math.huge
 	local jpOrder = -1
+	local jpSet = false
 
 	local jh = DEFAULT_JUMP_HEIGHT
 	local jhPrio = -math.huge
 	local jhOrder = -1
+	local jhSet = false
 
 	for _, layer in pairs(_layers) do
 		if layer.WalkSpeed ~= nil then
@@ -89,6 +91,7 @@ local function computeResolved(): ResolvedMovement
 				jp = layer.JumpPower
 				jpPrio = layer.Priority
 				jpOrder = layer.Order
+				jpSet = true
 			end
 		end
 		if layer.JumpHeight ~= nil then
@@ -96,8 +99,13 @@ local function computeResolved(): ResolvedMovement
 				jh = layer.JumpHeight
 				jhPrio = layer.Priority
 				jhOrder = layer.Order
+				jhSet = true
 			end
 		end
+	end
+
+	if jpSet and (not jhSet or jpPrio > jhPrio) then
+		jh = if jp <= 0 then 0 else (jp * jp) / (2 * math.max(1, workspace.Gravity))
 	end
 
 	return {
@@ -125,10 +133,11 @@ local function applyToHumanoid(hum: Humanoid?)
 		hum.JumpHeight = resolved.JumpHeight
 	end
 
-	if resolved.JumpPower > 0 and _lastAppliedJumpPower <= 0 then
+	local jumpAllowed = if hum.UseJumpPower then resolved.JumpPower > 0 else resolved.JumpHeight > 0
+	if jumpAllowed and not _lastAppliedJumpAllowed then
 		hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 	end
-	_lastAppliedJumpPower = resolved.JumpPower
+	_lastAppliedJumpAllowed = jumpAllowed
 end
 
 local function getActiveHumanoid(): Humanoid?
@@ -182,6 +191,7 @@ local function syncServerAttributes(localPlayer: Player)
 		setLayerInternal(LAYER_CHEST_CARRY, Priority.ChestCarry, {
 			WalkSpeed = 12.8,
 			JumpPower = 42,
+			JumpHeight = 5.0,
 		}, true)
 	else
 		clearLayerInternal(LAYER_CHEST_CARRY)
@@ -201,7 +211,7 @@ end
 local function bindCharacter(character: Model)
 	CharacterStateController.ClearTransientLayers()
 	_currentHumanoid = nil
-	_lastAppliedJumpPower = DEFAULT_JUMP_POWER
+	_lastAppliedJumpAllowed = true
 
 	local hum = character:WaitForChild("Humanoid", 10) :: Humanoid?
 	local localPlayer = Players.LocalPlayer

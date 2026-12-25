@@ -169,7 +169,7 @@ local function spawnDiegeticMarker(cand: SpotCandidate, duration: number)
 	lbl.TextSize = 13
 	lbl.TextColor3 = cand.Color
 	lbl.TextStrokeTransparency = 0.15
-	lbl.Text = string.format("â—† %s (%dm)", cand.Label, math.floor(cand.Dist + 0.5))
+	lbl.Text = string.format("◆ %s (%dm)", cand.Label, math.floor(cand.Dist + 0.5))
 	lbl.Parent = bb
 
 	table.insert(_activeMarkers, ring)

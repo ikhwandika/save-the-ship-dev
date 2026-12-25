@@ -300,6 +300,7 @@ function FishingService.ForceCancel(player: Player)
 		st.EquippedTool:SetAttribute("Progress", 0)
 		st.EquippedTool:SetAttribute("LandOk", false)
 		st.EquippedTool:SetAttribute("BiteRarity", nil)
+		st.EquippedTool:SetAttribute("ChargeT0", nil)
 	end
 	if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
 		clearToolFromPlayer(player, st)
@@ -464,6 +465,7 @@ local function rejectCast(player: Player, reason: string?)
 	local st = _states[player]
 	if st and st.Active == nil and st.EquippedTool then
 		st.EquippedTool:SetAttribute("Phase", "Idle")
+		st.EquippedTool:SetAttribute("ChargeT0", nil)
 	end
 	if _fxRemote then
 		_fxRemote:FireClient(player, {
@@ -525,12 +527,17 @@ local function handleCast(player: Player, power: any, landWorld: any)
 
 	local clampedPower = math.clamp(power, 0, 1)
 	local chargeT0 = if st.EquippedTool then st.EquippedTool:GetAttribute("ChargeT0") else nil
-	if typeof(chargeT0) == "number" then
-		local elapsed = math.max(0, workspace:GetServerTimeNow() - chargeT0)
-		local fillTime = FishingConfig.Cast.FillTime or 1.15
-		local lo, hi = Arc.meterRange(math.max(0, elapsed - 0.30), elapsed + 0.30, fillTime)
-		clampedPower = math.clamp(clampedPower, lo, hi)
+	if typeof(chargeT0) ~= "number" then
+		rejectCast(player, nil)
+		return
 	end
+	if st.EquippedTool then
+		st.EquippedTool:SetAttribute("ChargeT0", nil)
+	end
+	local elapsed = math.max(0, workspace:GetServerTimeNow() - chargeT0)
+	local fillTime = FishingConfig.Cast.FillTime or 1.15
+	local lo, hi = Arc.meterRange(math.max(0, elapsed - 0.30), elapsed + 0.30, fillTime)
+	clampedPower = math.clamp(clampedPower, lo, hi)
 	local castLuck = 1.0
 	for _, rt in ipairs(FishingConfig.Cast.Ratings) do
 		if clampedPower >= rt.Min then

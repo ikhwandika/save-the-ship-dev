@@ -307,6 +307,7 @@ local function applyShockStun(duration: number, stationPart: BasePart?, isElectr
 		savedStunJumpH = hum.JumpHeight
 	end
 	stunnedUntil = os.clock() + duration
+	localPlayer:SetAttribute("VS05_StunnedUntil", stunnedUntil)
 	hum.WalkSpeed = 0
 	hum.JumpPower = 0
 	hum.JumpHeight = 0
@@ -505,6 +506,10 @@ local function setJumpLocked(locked: boolean)
 			hum.JumpPower = 0
 			hum.JumpHeight = 0
 			hum.Jump = false
+		elseif localPlayer:GetAttribute("VS07_CarryingChest") == true then
+			hum.WalkSpeed = 12.8
+			hum.JumpPower = 42
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 		else
 			hum.JumpPower = 50
 			hum.JumpHeight = 7.2

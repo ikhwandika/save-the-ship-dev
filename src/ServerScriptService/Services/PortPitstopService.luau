@@ -241,7 +241,10 @@ function PortPitstopService.ApplySectorBiome(sectorNumber: number)
 	end
 end
 
+local _cashOutInFlight: { [Player]: boolean } = {}
+
 local function executeCashOut(player: Player)
+	_cashOutInFlight[player] = true
 	if _cashOutPendingCb then
 		_cashOutPendingCb(player, true)
 	end
@@ -253,6 +256,7 @@ local function executeCashOut(player: Player)
 	local released = DataStoreProfileService.ReleaseSession(player)
 	if not released then
 		warn(string.format("[PortPitstopService] ReleaseSession returned false for %s; aborting teleport.", player.Name))
+		_cashOutInFlight[player] = nil
 		player:SetAttribute("STS_CashOutPending", false)
 		if _cashOutPendingCb then
 			_cashOutPendingCb(player, false)
@@ -282,6 +286,7 @@ local function executeCashOut(player: Player)
 		end
 	end
 	if not tpOk and player.Parent then
+		_cashOutInFlight[player] = nil
 		DataStoreProfileService.ReacquireSession(player)
 		player:SetAttribute("STS_CashOutPending", false)
 		if _cashOutPendingCb then
@@ -426,6 +431,10 @@ function PortPitstopService.IsPitstopActive(): boolean
 	return _pitstopActive
 end
 
+function PortPitstopService.IsCashOutInFlight(player: Player): boolean
+	return _cashOutInFlight[player] == true
+end
+
 function PortPitstopService.Init(remotesFolder: Folder)
 	if _eventRemote then
 		return
@@ -509,6 +518,7 @@ function PortPitstopService.Init(remotesFolder: Folder)
 		rateMap[player] = nil
 		_decisions[player] = nil
 		_bankingInFlight[player] = nil
+		_cashOutInFlight[player] = nil
 	end)
 
 	PortPitstopService.EnsureBuilt()

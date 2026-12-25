@@ -41,6 +41,9 @@ local newsGui = newsGuiInst
 UIManager.RegisterScreenGui(newsGui)
 local shoutBtn = newsGui:WaitForChild("Btn_ShoutHurry") :: TextButton
 local backdrop = newsGui:WaitForChild("NewspaperBackdrop") :: Frame
+UIManager.RegisterModal("Newspaper", function()
+	backdrop.Visible = false
+end)
 local paper = backdrop:WaitForChild("PaperSheet") :: Frame
 local paperScale = paper:WaitForChild("PaperScale") :: UIScale
 local mastMeta = paper:WaitForChild("Masthead"):WaitForChild("MastMeta") :: TextLabel
@@ -416,6 +419,7 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	local targetScale = 1.0
 
 	paper.Rotation = -360; paperScale.Scale = 0.14; backdrop.Visible = true
+	UIManager.NotifyModalOpened("Newspaper")
 	Sfx.play("wave_crash", nil, 0.05)
 	TweenService:Create(paper, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = -1.8 }):Play()
 	TweenService:Create(paperScale, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
@@ -460,6 +464,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 	local act = payload.Action
 	if act == "Reset" then
 		ponrActive = false; inLifeboat = false; shoutBtn.Visible = false; backdrop.Visible = false
+		UIManager.NotifyModalClosed("Newspaper")
 		if not UIManager.IsAnyModalOpen() then ProximityPromptService.Enabled = true end
 		stopSiren(); clearSinkingVFX(); stopCutscene()
 		if topPill then topPill.Visible = false end

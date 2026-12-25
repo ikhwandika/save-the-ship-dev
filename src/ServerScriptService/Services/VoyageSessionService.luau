@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local Workspace = game:GetService("Workspace")
 
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -240,6 +241,8 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	if not preserveBoosts then
 		HullFloodingService.Reset()
 		PortPitstopService.ResetRunUpgrades()
+	else
+		HullFloodingService.PrepareNextSector()
 	end
 	PortPitstopService.SetGangplankVisible(false)
 	PortPitstopService.ApplySectorBiome(_currentSector)
@@ -271,6 +274,9 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	LifeboatPONRService.AttachVessel(vessel)
 	LifeboatPONRService.Reset(_roundId)
 	ShipPhysicsRagdollService.ResetShipTransform()
+	if preserveBoosts then
+		ShipPhysicsRagdollService.SyncWaterLevel(HullFloodingService.GetWaterLevel())
+	end
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		if _cashOutPending[player] or DataStoreProfileService.IsSessionReleased(player) then
@@ -306,6 +312,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "CastOff", { RoundId = _roundId })
 		end
 		local pctNow = snap.ProgressPct or 0
+		Workspace:SetAttribute("VS02_ProgressPct", pctNow)
 		if pctNow >= 25 and not actMilestones[2] then
 			actMilestones[2] = true
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act2", { RoundId = _roundId })
@@ -316,7 +323,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			actMilestones[4] = true
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act4", { RoundId = _roundId })
 		end
-		if snap.Arrived and _phase ~= "PORT_PITSTOP" and not PortPitstopService.IsPitstopActive() then
+		if snap.Arrived and not PortPitstopService.IsPitstopActive() then
 			VoyageSessionService.SetPhase("PORT_PITSTOP")
 			MonsterEventService.Reset()
 			DisasterEventService.Reset()
@@ -422,9 +429,16 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 end
 
 function VoyageSessionService.StartRound()
-	table.clear(_cashOutPending)
 	for _, p in ipairs(Players:GetPlayers()) do
-		p:SetAttribute("STS_CashOutPending", false)
+		if not PortPitstopService.IsCashOutInFlight(p) then
+			_cashOutPending[p] = nil
+			p:SetAttribute("STS_CashOutPending", false)
+		end
+	end
+	for p in pairs(_cashOutPending) do
+		if not p.Parent or not PortPitstopService.IsCashOutInFlight(p) then
+			_cashOutPending[p] = nil
+		end
 	end
 	startVoyageLoop(1, false)
 end

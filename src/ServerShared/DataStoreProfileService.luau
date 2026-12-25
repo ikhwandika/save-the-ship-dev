@@ -100,6 +100,13 @@ local _released: { [number]: boolean } = {}
 local _loadSucceeded: { [number]: boolean } = {}
 local _writeBusy: { [number]: boolean } = {}
 
+local function getLoadedProfile(uid: number): PlayerProfile?
+	if not _loadSucceeded[uid] then
+		return nil
+	end
+	return _profiles[uid]
+end
+
 local function withWriteLock(uid: number, onTimeout: () -> ...any, fn: () -> ...any): ...any
 	local deadline = os.clock() + 10.0
 	while _writeBusy[uid] and os.clock() < deadline do
@@ -556,8 +563,8 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 		_loadSucceeded[uid] = true
 	end
 
-	if not player.Parent then
-		if _loadSucceeded[uid] then
+	if not player.Parent or _released[uid] then
+		if not _released[uid] and _loadSucceeded[uid] then
 			_profiles[uid] = loaded
 			saveProfile(uid, true)
 			_profiles[uid] = nil
@@ -645,8 +652,8 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 		if _released[uid] then
 			return false, { BankedCount = 0, SkippedDupeCount = 0 }
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
-		if not _loadSucceeded[uid] then
+		local prof = getLoadedProfile(uid)
+		if not prof then
 			return false, { BankedCount = 0, SkippedDupeCount = 0 }
 		end
 
@@ -765,7 +772,10 @@ function DataStoreProfileService.AddLobbyFish(player: Player, rawFish: CaughtFis
 		if _released[uid] then
 			return false, "TELEPORTING", false
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(uid)
+		if not prof then
+			return false, "PROFILE_NOT_LOADED", false
+		end
 		local cap = if player:GetAttribute("GP_VIPCaptain") == true then MAX_FISH_VIP else MAX_FISH_STANDARD
 		if #prof.FishInventory >= cap then
 			return false, "STORAGE_FULL", false
@@ -773,6 +783,11 @@ function DataStoreProfileService.AddLobbyFish(player: Player, rawFish: CaughtFis
 		local rec = cloneFishRecord(rawFish)
 		if not rec then
 			return false, "INVALID_FISH", false
+		end
+		for _, existing in ipairs(prof.FishInventory) do
+			if existing.Uid == rec.Uid then
+				return false, "DUPLICATE_UID", false
+			end
 		end
 		table.insert(prof.FishInventory, rec)
 		prof.Stats.TotalFishCaught += 1
@@ -832,7 +847,10 @@ function DataStoreProfileService.GrantCoins(player: Player, amount: number): num
 		if _released[uid] then
 			return tonumber(player:GetAttribute("STS_Coins")) or 0
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(uid)
+		if not prof then
+			return tonumber(player:GetAttribute("STS_Coins")) or 0
+		end
 		if not isFinite(amount) then
 			return prof.Coins
 		end
@@ -863,7 +881,10 @@ function DataStoreProfileService.SpendCoins(player: Player, amount: number): (bo
 		if _released[uid] then
 			return false, tonumber(player:GetAttribute("STS_Coins")) or 0
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(uid)
+		if not prof then
+			return false, tonumber(player:GetAttribute("STS_Coins")) or 0
+		end
 		if not isFinite(amount) then
 			return false, prof.Coins
 		end
@@ -897,7 +918,10 @@ function DataStoreProfileService.SellFish(player: Player, uid: string): { Ok: bo
 		if _released[userId] then
 			return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(userId)
+		if not prof then
+			return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "PROFILE_NOT_LOADED" }
+		end
 		if type(uid) ~= "string" or uid == "" then
 			return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = prof.Coins, Reason = "INVALID_UID" }
 		end
@@ -946,7 +970,10 @@ function DataStoreProfileService.SellAllFish(player: Player, maxRarityOrder: num
 		if _released[userId] then
 			return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(userId)
+		if not prof then
+			return { Ok = false, SoldCount = 0, CoinsEarned = 0, NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "PROFILE_NOT_LOADED" }
+		end
 		local capOrder: number? = if isFinite(maxRarityOrder) then math.clamp(math.floor(maxRarityOrder :: number), 1, 7) else nil
 		local prevDirty = _dirty[userId]
 		local prevInv = cloneFishInventory(prof.FishInventory)
@@ -997,7 +1024,10 @@ function DataStoreProfileService.ToggleFavorite(player: Player, uid: string): { 
 		if _released[userId] then
 			return { Ok = false, Reason = "SESSION_RELEASED" }
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(userId)
+		if not prof then
+			return { Ok = false, Reason = "PROFILE_NOT_LOADED" }
+		end
 		if type(uid) ~= "string" or uid == "" then
 			return { Ok = false, Reason = "INVALID_UID" }
 		end
@@ -1025,7 +1055,10 @@ function DataStoreProfileService.BuyRod(player: Player, rodId: string): { Ok: bo
 		if _released[userId] then
 			return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(userId)
+		if not prof then
+			return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "PROFILE_NOT_LOADED" }
+		end
 		if type(rodId) ~= "string" or rodId == "" then
 			return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "INVALID_ROD" }
 		end
@@ -1079,7 +1112,10 @@ function DataStoreProfileService.EquipRod(player: Player, rodId: string): { Ok: 
 		if _released[userId] then
 			return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "SESSION_RELEASED" }
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(userId)
+		if not prof then
+			return { Ok = false, EquippedRod = tostring(player:GetAttribute("STS_EquippedRod") or "DriftwoodRod"), NewCoins = tonumber(player:GetAttribute("STS_Coins")) or 0, Reason = "PROFILE_NOT_LOADED" }
+		end
 		if type(rodId) ~= "string" or prof.OwnedRods[rodId] ~= true then
 			return { Ok = false, EquippedRod = prof.EquippedRod, NewCoins = prof.Coins, Reason = "NOT_OWNED" }
 		end
@@ -1105,8 +1141,8 @@ function DataStoreProfileService.ProcessReceiptAtomic(player: Player, receiptId:
 		if _released[uid] then
 			return false, false
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
-		if not _loadSucceeded[uid] then
+		local prof = getLoadedProfile(uid)
+		if not prof then
 			return false, false
 		end
 		if table.find(prof.ProcessedReceipts, receiptId) ~= nil then
@@ -1147,7 +1183,10 @@ function DataStoreProfileService.RedeemCode(player: Player, code: string, reward
 		if _released[uid] then
 			return false, "TELEPORTING"
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(uid)
+		if not prof then
+			return false, "PROFILE_NOT_LOADED"
+		end
 		if prof.RedeemedCodes[code] then
 			return false, "ALREADY_REDEEMED"
 		end
@@ -1192,7 +1231,10 @@ function DataStoreProfileService.BuyOrEquipItem(player: Player, itemId: string):
 		if _released[uid] then
 			return false, "TELEPORTING"
 		end
-		local prof = DataStoreProfileService.GetProfile(player)
+		local prof = getLoadedProfile(uid)
+		if not prof then
+			return false, "PROFILE_NOT_LOADED"
+		end
 		local prevDirty = _dirty[uid]
 		local prevCoins = prof.Coins
 		local wasOwned = prof.OwnedItems[itemId] == true

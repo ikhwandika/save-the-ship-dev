@@ -279,6 +279,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	if #playersList == 0 then return end
 	local rosterIds = {}
 	for _, p in ipairs(playersList) do
+		p:SetAttribute("STS_Launching", true)
 		LobbyFishingService.ForceCancel(p)
 		table.insert(rosterIds, p.UserId)
 		logEvent(p, "VS09_TeleportInitiated")
@@ -297,6 +298,8 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 		warn(string.format("[VS-10B] Studio Bypass: %s Depart launching %d player(s) -> GameplayPlaceId=%d Difficulty=%s MatchId=%s",
 			label, #playersList, PlaceConfig.GameplayPlaceId, difficulty, matchId))
 		for _, p in ipairs(playersList) do
+			p:SetAttribute("STS_Launching", nil)
+			p:SetAttribute("STS_InBerth", nil)
 			if _queueRemote then
 				_queueRemote:FireClient(p, {
 					Action = "TeleportStatus",
@@ -358,6 +361,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 		end
 		for _, p in ipairs(activePlayers) do
 			_leaveGraceUntil[p] = 0
+			p:SetAttribute("STS_Launching", nil)
 			if _queueRemote then
 				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "SAVE LOCK BUSY — PLEASE RETRY!", Done = true })
 			end
@@ -390,6 +394,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 
 	if not success then
 		for _, p in ipairs(activePlayers) do
+			p:SetAttribute("STS_Launching", nil)
 			if p.Parent then
 				_leaveGraceUntil[p] = 0
 				DataStoreProfileService.ReacquireSession(p)
@@ -683,11 +688,13 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		_lastRejoinAt[player] = now
 		local sess = _activeSessions[player.UserId]
 		if not sess then return end
+		player:SetAttribute("STS_Launching", true)
 		LobbyFishingService.ForceCancel(player)
 		local tpOptions = Instance.new("TeleportOptions")
 		;(tpOptions :: any).ReservedServerId = sess.AccessCode
 		tpOptions:SetTeleportData({ MatchId = sess.MatchId })
 		if not DataStoreProfileService.ReleaseSession(player) then
+			player:SetAttribute("STS_Launching", nil)
 			warn("[VS-10B] Aborting Rejoin: ReleaseSession failed for " .. player.Name)
 			return
 		end
@@ -705,6 +712,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 			end
 		end
 		if not okTp and player.Parent then
+			player:SetAttribute("STS_Launching", nil)
 			DataStoreProfileService.ReacquireSession(player)
 			if _queueRemote then
 				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "REJOIN FAILED — PLEASE RETRY!", Done = true })
@@ -715,6 +723,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 	TeleportService.TeleportInitFailed:Connect(function(player: Player, _tpResult, errMsg)
 		warn(string.format("[VS-10B] TeleportInitFailed for %s: %s", player.Name, tostring(errMsg)))
 		_leaveGraceUntil[player] = 0
+		player:SetAttribute("STS_Launching", nil)
 		if player.Parent then
 			DataStoreProfileService.ReacquireSession(player)
 			removePlayerFromBerth(player, false)
@@ -831,6 +840,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 								task.wait(1.0)
 								berth.Launching = false
 								for _, p in ipairs(crew) do
+									p:SetAttribute("STS_InBerth", nil)
 									if _playerBerth[p] == berth then
 										_playerBerth[p] = nil
 										pushRoomStateToPlayer(p, nil)

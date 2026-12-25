@@ -364,6 +364,11 @@ reloadBtn.Activated:Connect(function() reloadRemote:FireServer() end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 	if processed then return end
+	if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+		if input.KeyCode == Enum.KeyCode.One or input.KeyCode == Enum.KeyCode.Two then
+			return
+		end
+	end
 	if input.KeyCode == Enum.KeyCode.One then
 		toggleSlot("Tool")
 	elseif input.KeyCode == Enum.KeyCode.Two then

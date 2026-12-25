@@ -416,18 +416,27 @@ local function track(tool: Instance)
 	end
 
 	table.insert(r.conns, tool.Activated:Connect(function()
+		if not mine(r) then
+			return
+		end
 		if Device.now() ~= "Touch" and not pressedDown then
 			pressedDown = true
 			r.press()
 		end
 	end))
 	table.insert(r.conns, tool.Deactivated:Connect(function()
+		if not mine(r) then
+			return
+		end
 		if Device.now() ~= "Touch" then
 			pressedDown = false
 			r.lift()
 		end
 	end))
 	table.insert(r.conns, tool.Unequipped:Connect(function()
+		if not mine(r) then
+			return
+		end
 		charging, holding, pressedDown = false, false, false
 		actionRemote:FireServer("Stop")
 	end))
@@ -841,14 +850,16 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
 		return
 	end
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or (not processed and input.KeyCode == Enum.KeyCode.ButtonR2) then
 		if not FishingConfig.UI.CastBehind and UIManager.IsAnyModalOpen() then
 			return
 		end
-		local guiHits = playerGui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
-		for _, g in ipairs(guiHits) do
-			if g:IsA("GuiButton") and g.Visible then
-				return
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			local guiHits = playerGui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
+			for _, g in ipairs(guiHits) do
+				if g:IsA("GuiButton") and g.Visible then
+					return
+				end
 			end
 		end
 		if not pressedDown then
@@ -862,7 +873,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 end)
 
 UserInputService.InputEnded:Connect(function(input: InputObject)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
 		if pressedDown then
 			pressedDown = false
 			local r = inHand()

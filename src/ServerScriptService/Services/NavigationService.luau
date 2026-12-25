@@ -115,6 +115,19 @@ local function updatePrompt()
 	end
 end
 
+local function fireAlertBanner(kind: string, text: string, duration: number)
+	local rem = ReplicatedStorage:FindFirstChild("Remotes")
+	local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+	if alertEv and alertEv:IsA("RemoteEvent") then
+		alertEv:FireAllClients({
+			Action = "Banner",
+			Kind = kind,
+			Text = text,
+			Duration = duration,
+		})
+	end
+end
+
 local function releaseHelm()
 	local player = _helmsman
 	_helmsman = nil
@@ -218,19 +231,6 @@ function NavigationService.Init(remotesFolder: Folder)
 	local leaveRemote = ensureRemote("VS08_LeaveHelm")
 	_hornRemote = ensureRemote("VS08_ShipHorn")
 	_mutinyRemote = ensureRemote("VS10_VoteMutiny")
-
-	local function fireAlertBanner(kind: string, text: string, duration: number)
-		local rem = ReplicatedStorage:FindFirstChild("Remotes")
-		local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
-		if alertEv and alertEv:IsA("RemoteEvent") then
-			alertEv:FireAllClients({
-				Action = "Banner",
-				Kind = kind,
-				Text = text,
-				Duration = duration,
-			})
-		end
-	end
 
 	local function castMutinyVote(voter: Player)
 		if not _helmsman or voter == _helmsman or voter.Parent ~= Players then
@@ -1023,7 +1023,6 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			local dockGrade = if isSmooth then "SMOOTH" else "CRASH"
 			_salvageScore += dockBonus
 			workspace:SetAttribute("VS08_DockingGrade", dockGrade)
-			setVoyagePhase("PORT_PITSTOP")
 
 			_z = -RouteCourse.RouteLength
 			_arrived = true
@@ -1045,6 +1044,8 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 	workspace:SetAttribute("VS08_ShipSpeed", _speed)
 
 	local progress = math.clamp(-_z, 0, RouteCourse.RouteLength)
+	local progressPct = math.floor((progress / RouteCourse.RouteLength) * 100 + 0.5)
+	workspace:SetAttribute("VS02_ProgressPct", progressPct)
 	return {
 		X = _x,
 		Z = _z,
@@ -1052,7 +1053,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		Speed = _speed,
 		Throttle = _throttle,
 		Progress = progress,
-		ProgressPct = math.floor((progress / RouteCourse.RouteLength) * 100 + 0.5),
+		ProgressPct = progressPct,
 		Lateral = _x - centerX,
 		CorridorHalf = halfW,
 		Helmsman = if _helmsman then _helmsman.DisplayName else "",

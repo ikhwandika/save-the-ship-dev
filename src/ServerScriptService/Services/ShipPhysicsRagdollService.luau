@@ -151,6 +151,10 @@ function ShipPhysicsRagdollService.ResetShipTransform()
 	end
 end
 
+function ShipPhysicsRagdollService.SyncWaterLevel(level: number)
+	_lastWaterLevel = math.clamp(level, 0, 100)
+end
+
 local function uprightShipCFrame(root: BasePart, localOffset: Vector3): CFrame
 	local worldPos = root.CFrame:PointToWorldSpace(localOffset)
 	local fwd = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
@@ -523,8 +527,9 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 					local belowOcean = hrp.Position.Y < (ShipConfig.OceanY + ShipConfig.OOBKillOffsetY)
 
 					if outOfHullX or outOfHullY or outOfHullZ or belowOcean then
-						-- During PONR Evacuation, players are allowed in the ocean to swim to the Lifeboat!
-						if workspace:GetAttribute("VS07_PONRActive") == true then
+						-- During PONR Evacuation or Port Pitstop, players are allowed outside the hull (ocean / dock)!
+						local voyagePhase = workspace:GetAttribute("VS08_VoyagePhase")
+						if workspace:GetAttribute("VS07_PONRActive") == true or voyagePhase == "PORT_PITSTOP" then
 							continue
 						end
 						local hum = character:FindFirstChildOfClass("Humanoid")

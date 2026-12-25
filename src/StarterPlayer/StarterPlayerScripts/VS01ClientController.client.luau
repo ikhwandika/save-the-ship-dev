@@ -245,7 +245,12 @@ RunService.PreSimulation:Connect(function()
 		if shouldSwim then
 			floodMoveMode = "SWIM"
 			localPlayer:SetAttribute("STS_FloodMoveMode", "SWIM")
-			humanoid.WalkSpeed = 14
+			if localPlayer:GetAttribute("VS07_CarryingChest") ~= true then
+				humanoid.WalkSpeed = 14
+			else
+				humanoid.WalkSpeed = 12.8
+				humanoid.JumpPower = 42
+			end
 			enterSwim(humanoid, hrp)
 			local lv = swimVelocity
 			if lv then
@@ -285,12 +290,22 @@ RunService.PreSimulation:Connect(function()
 			exitSwim(humanoid)
 			floodMoveMode = "WADE"
 			localPlayer:SetAttribute("STS_FloodMoveMode", "WADE")
-			humanoid.WalkSpeed = 14
+			if localPlayer:GetAttribute("VS07_CarryingChest") == true then
+				humanoid.WalkSpeed = 12.8
+				humanoid.JumpPower = 42
+			else
+				humanoid.WalkSpeed = 14
+			end
 		elseif floodMoveMode ~= "DRY" then
 			exitSwim(humanoid)
 			floodMoveMode = "DRY"
 			localPlayer:SetAttribute("STS_FloodMoveMode", "DRY")
-			humanoid.WalkSpeed = 16
+			if localPlayer:GetAttribute("VS07_CarryingChest") == true then
+				humanoid.WalkSpeed = 12.8
+				humanoid.JumpPower = 42
+			else
+				humanoid.WalkSpeed = 16
+			end
 		end
 	end
 

@@ -412,6 +412,21 @@ function HullFloodingService.AttachVessel(vessel: Model)
 	updatePumpVisuals()
 end
 
+function HullFloodingService.PrepareNextSector()
+	_pumpTimeLeft = 0
+	_pumpBlocked = false
+	_pumpBlockReason = ""
+	table.clear(_lastSlipAt)
+	for _, entry in ipairs(_breaches) do
+		setBreachVisual(entry, false)
+	end
+	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
+	Workspace:SetAttribute("VS03_PumpBlocked", false)
+	Workspace:SetAttribute("VS03_PumpBlockReason", "")
+	updateWaterVisual()
+	updatePumpVisuals()
+end
+
 function HullFloodingService.Reset()
 	_waterLevel = 0
 	_lastVisualWaterLevel = -1
@@ -423,6 +438,21 @@ function HullFloodingService.Reset()
 		setBreachVisual(entry, false)
 	end
 	Workspace:SetAttribute("VS08_OnboardingPatchDone", false)
+	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
+	Workspace:SetAttribute("VS03_PumpBlocked", false)
+	Workspace:SetAttribute("VS03_PumpBlockReason", "")
+	updateWaterVisual()
+	updatePumpVisuals()
+end
+
+function HullFloodingService.PrepareNextSector()
+	_pumpTimeLeft = 0
+	_pumpBlocked = false
+	_pumpBlockReason = ""
+	table.clear(_lastSlipAt)
+	for _, entry in ipairs(_breaches) do
+		setBreachVisual(entry, false)
+	end
 	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
 	Workspace:SetAttribute("VS03_PumpBlocked", false)
 	Workspace:SetAttribute("VS03_PumpBlockReason", "")
@@ -460,7 +490,8 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 		Workspace:SetAttribute("VS03_ActiveBreachCount", activeBreaches)
 	end
 
-	if Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+	local voyagePhase = Workspace:GetAttribute("VS08_VoyagePhase")
+	if voyagePhase == "PORT_PITSTOP" or voyagePhase == "DOCKED" then
 		return {
 			WaterLevel = math.floor(_waterLevel + 0.5),
 			ActiveBreaches = activeBreaches,

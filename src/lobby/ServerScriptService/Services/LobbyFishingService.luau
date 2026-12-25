@@ -701,11 +701,6 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 					st.LastCatchAt = now
 					st.SessionToken += 1
 					st.Active = nil
-					if st.EquippedTool then
-						st.EquippedTool:SetAttribute("Phase", "Idle")
-						st.EquippedTool:SetAttribute("Progress", 0)
-						st.EquippedTool:SetAttribute("BiteRarity", nil)
-					end
 					local ok, reason, isNew = DataStoreProfileService.AddLobbyFish(player, record)
 					if not ok and reason == "STORAGE_FULL" then
 						if _fxRemote then
@@ -748,6 +743,11 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 								Rarity = fishDef.Rarity,
 							})
 						end
+					end
+					if st.EquippedTool then
+						st.EquippedTool:SetAttribute("Phase", "Idle")
+						st.EquippedTool:SetAttribute("Progress", 0)
+						st.EquippedTool:SetAttribute("BiteRarity", nil)
 					end
 				else
 					cancelActiveCast(player)

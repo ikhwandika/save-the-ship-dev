@@ -75,6 +75,7 @@ local _chestPrompt: ProximityPrompt? = nil
 local _chestCarrier: Player? = nil
 local _chestVisualCarry: Model? = nil
 local _chestLocalPos = CHEST_SPAWN_LOCAL
+local _lastValidChestLocalPos: Vector3? = nil
 local _chestVelocityLocal = Vector3.zero
 local _chestSecured = false
 local _chestLost = false
@@ -185,6 +186,9 @@ local function dropChestFromCarrier(player: Player, impulseLocal: Vector3?)
 		local lp = root.CFrame:PointToObjectSpace(hrp.Position)
 		_chestLocalPos = Vector3.new(math.clamp(lp.X, -22, 22), ShipConfig.DeckUpperY, math.clamp(lp.Z, -48, 48))
 		_chestVelocityLocal = impulseLocal or Vector3.new(10, 0, 4)
+	elseif _lastValidChestLocalPos then
+		_chestLocalPos = _lastValidChestLocalPos
+		_chestVelocityLocal = impulseLocal or Vector3.zero
 	end
 	if _chestModel then
 		for _, d in ipairs(_chestModel:GetDescendants()) do
@@ -355,8 +359,9 @@ local function boardPlayer(player: Player)
 end
 
 local function spawnLifeboatAndChest()
+	local vessel = _vessel
 	local root = _hullRoot
-	if not root then return end
+	if not (vessel and root) then return end
 	local folder = getActiveFolder()
 	folder:ClearAllChildren()
 
@@ -641,6 +646,9 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 			charRemConns[player]:Disconnect()
 		end
 		charRemConns[player] = player.CharacterRemoving:Connect(function()
+			if _chestCarrier == player then
+				dropChestFromCarrier(player, Vector3.zero)
+			end
 			if _state == "PONR_EVAC" or _state == "LAUNCHING" then
 				if _seatWelds[player] then
 					_seatWelds[player]:Destroy()
@@ -866,12 +874,18 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 		if _chestCarrier then
 			local c = _chestCarrier
 			local hrp = c.Character and c.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if hrp then
+				local lp = root.CFrame:PointToObjectSpace(hrp.Position)
+				_lastValidChestLocalPos = Vector3.new(math.clamp(lp.X, -22, 22), ShipConfig.DeckUpperY, math.clamp(lp.Z, -48, 48))
+			end
 			if ShipPhysicsRagdollService.IsRagdolled(c) then
 				dropChestFromCarrier(c, Vector3.new(12, 0, 5))
-			elseif not hrp or hrp.Position.Y < ShipConfig.OceanY - 1.5 then
+			elseif hrp and hrp.Position.Y < ShipConfig.OceanY - 1.5 then
 				dropChestFromCarrier(c, Vector3.new(25, 0, 0))
 				_chestLost = true
 				if _chestPrompt then _chestPrompt.Enabled = false end
+			elseif not hrp then
+				dropChestFromCarrier(c, Vector3.zero)
 			end
 		elseif _chestModel and not _chestSecured and not _chestLost then
 			-- Slide loose chest downhill along the 28-degree tilted deck!

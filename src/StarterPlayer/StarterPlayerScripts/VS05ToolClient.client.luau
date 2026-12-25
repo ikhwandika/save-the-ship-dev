@@ -270,7 +270,15 @@ stateRemote.OnClientEvent:Connect(function(snap)
 end)
 refreshToolUI()
 
+local function isToolActionBlocked(): boolean
+	return UIManager.IsAnyModalOpen()
+		or tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+		or localPlayer:GetAttribute("VS07_InLifeboat") == true
+		or localPlayer:GetAttribute("VS07_CutsceneActive") == true
+end
+
 actionBtn.MouseButton1Down:Connect(function()
+	if isToolActionBlocked() then return end
 	if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
 		localPlayer:SetAttribute("VS05_Spraying", true)
 	end
@@ -284,6 +292,7 @@ actionBtn.MouseButton1Up:Connect(stopSprayBtn)
 actionBtn.MouseLeave:Connect(stopSprayBtn)
 
 actionBtn.Activated:Connect(function()
+	if isToolActionBlocked() then return end
 	if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
 	local t = localPlayer:GetAttribute("VS05_ActiveTool")
 	if t == "Extinguisher" and (UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch) then
@@ -303,7 +312,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		setModalVisible(false)
 		return
 	end
-	if not processed and canBail and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true and (input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1) then
+	if not processed and canBail and not isToolActionBlocked() and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true and (input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1) then
 		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))
 		bailRemote:FireServer()
 	end

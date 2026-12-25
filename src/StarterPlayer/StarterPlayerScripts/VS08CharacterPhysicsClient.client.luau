@@ -182,10 +182,11 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local isChest = localPlayer:GetAttribute("VS07_CarryingChest") == true
 	local isRag = char:GetAttribute("VS01_Ragdolled") == true
 	local isRepair = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+	local isStunned = os.clock() < (tonumber(localPlayer:GetAttribute("VS05_StunnedUntil")) or 0)
 	local isWeapon = localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon"
 
 	-- 1. Emergency Sprint [LeftShift / Mobile Toggle] (21 st/s + subtle FOV 70->74)
-	local blockedSprint = isHelm or isBoat or isChest or isRag or isRepair
+	local blockedSprint = isHelm or isBoat or isChest or isRag or isRepair or isStunned
 	if blockedSprint and mobileSprintOn then
 		mobileSprintOn = false
 	end

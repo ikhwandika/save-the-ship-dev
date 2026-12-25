@@ -1069,10 +1069,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 		elseif Hooked.showing(h) then
 			Hooked.step(h, nil, land.Y, outDir, Vector3.zero, 0, 1, false, dt, nil)
 		else
-			if h.body or h.leader then
+			if (h.body or h.leader) and (clock - r.phaseAt) >= 0.35 then
 				Hooked.destroy(h)
+				h.tried = false
+			elseif not (h.body or h.leader) then
+				h.tried = false
 			end
-			h.tried = false
 		end
 
 		local bobTarget: Vector3? = nil

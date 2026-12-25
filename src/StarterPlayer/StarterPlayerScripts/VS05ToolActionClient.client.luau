@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 local assetsFolder = ReplicatedStorage:WaitForChild("Assets", 10)
 local ToolsFolder = (if assetsFolder then assetsFolder:FindFirstChild("Tools") else nil) or ReplicatedStorage:FindFirstChild("Tools")
 local AnimsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
@@ -484,7 +485,13 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	if processed then
 		return
 	end
-	if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Tool" or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
+	if (localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool") ~= "Tool"
+		or localPlayer:GetAttribute("VS02_IsHelmsman") == true
+		or UIManager.IsAnyModalOpen()
+		or tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
+		or localPlayer:GetAttribute("VS07_InLifeboat") == true
+		or localPlayer:GetAttribute("VS07_CutsceneActive") == true
+	then
 		return
 	end
 	if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then

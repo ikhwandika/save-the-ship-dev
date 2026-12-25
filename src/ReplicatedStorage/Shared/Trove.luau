@@ -1,11 +1,35 @@
 --!strict
--- Trove: Round-scoped lifecycle cleanup container (connections, instances, threads, callbacks).
+-- Trove: Round-scoped lifecycle cleanup container (connections, instances, threads, callbacks, Signal connections, nested Troves).
 
-export type CleanupItem = RBXScriptConnection | Instance | thread | () -> ()
+export type Disconnectable = {
+	Disconnect: (self: any) -> (),
+}
+
+export type Cleanable = {
+	Clean: (self: any) -> (),
+}
+
+export type Destroyable = {
+	Destroy: (self: any) -> (),
+}
+
+export type ConnectableSignal = {
+	Connect: (self: any, fn: (...any) -> ()) -> Disconnectable,
+}
+
+export type CleanupItem =
+	RBXScriptConnection
+	| Instance
+	| thread
+	| (() -> ())
+	| Disconnectable
+	| Cleanable
+	| Destroyable
 
 export type Trove = {
 	Add: <T>(self: Trove, item: T & CleanupItem) -> T,
-	Connect: (self: Trove, signal: RBXScriptSignal, fn: (...any) -> ()) -> RBXScriptConnection,
+	Connect: (self: Trove, signal: RBXScriptSignal | ConnectableSignal, fn: (...any) -> ()) -> any,
+	ConnectSignal: (self: Trove, signal: ConnectableSignal, fn: (...any) -> ()) -> Disconnectable,
 	AddThread: (self: Trove, fn: (...any) -> (), ...any) -> thread,
 	Clean: (self: Trove) -> (),
 }
@@ -25,7 +49,13 @@ function Trove.Add(self: any, item: CleanupItem): any
 	return item
 end
 
-function Trove.Connect(self: any, signal: RBXScriptSignal, fn: (...any) -> ()): RBXScriptConnection
+function Trove.Connect(self: any, signal: RBXScriptSignal | ConnectableSignal, fn: (...any) -> ()): any
+	local conn = (signal :: any):Connect(fn)
+	table.insert(self._items, conn)
+	return conn
+end
+
+function Trove.ConnectSignal(self: any, signal: ConnectableSignal, fn: (...any) -> ()): Disconnectable
 	local conn = signal:Connect(fn)
 	table.insert(self._items, conn)
 	return conn
@@ -55,6 +85,24 @@ function Trove.Clean(self: any)
 			local ok, err = pcall(item :: () -> ())
 			if not ok then
 				warn("[Trove] Cleanup callback error:", tostring(err))
+			end
+		elseif itemType == "table" then
+			local tbl = item :: { [string]: any }
+			if type(tbl.Disconnect) == "function" then
+				local ok, err = pcall(tbl.Disconnect, tbl)
+				if not ok then
+					warn("[Trove] Disconnect cleanup error:", tostring(err))
+				end
+			elseif type(tbl.Clean) == "function" then
+				local ok, err = pcall(tbl.Clean, tbl)
+				if not ok then
+					warn("[Trove] Clean cleanup error:", tostring(err))
+				end
+			elseif type(tbl.Destroy) == "function" then
+				local ok, err = pcall(tbl.Destroy, tbl)
+				if not ok then
+					warn("[Trove] Destroy cleanup error:", tostring(err))
+				end
 			end
 		end
 	end

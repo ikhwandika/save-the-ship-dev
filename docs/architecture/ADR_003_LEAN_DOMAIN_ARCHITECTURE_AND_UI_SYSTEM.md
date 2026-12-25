@@ -1,0 +1,96 @@
+# ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
+
+**Project:** SAVE THE SHIP!  
+**Status:** `ACCEPTED — IN EXECUTION (AR-1 DONE)`  
+**Date:** 2026-12-26  
+**Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
+**Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
+
+---
+
+## 1. Context & Audit Baseline (`b19356b`)
+
+At baseline `b19356b`, the codebase spans **104 `.luau` files (~43,650 LOC, 103/104 `--!strict`, 0 procedural `ScreenGui`, 0 stray `BindableEvent`, Rojo `7.8.1`)**. While gameplay loops and Studio-First compliance (`R1`–`R3B`) are complete, a pre-staging architectural audit identified six structural debt clusters that must be resolved before Staging Live Playtest:
+
+1. **Multi-Writer `ScreenGui` Chaos:**
+   - `VS02_RouteHUD` is mutated by 5 separate client scripts (`VS02RouteHUD`, `VS02HelmClient`, `SignpostingClient`, `VS08SettingsClient`, `VS08WorldMapClient`).
+   - `VS05_ToolHUD` is mutated by 4 scripts (`VS05ToolClient`, `V22FishingClient`, `VS06WeaponClient`, `VS08CharacterPhysicsClient`).
+   - `VS06_DisasterHUD` (2 writers) and `VS01_DebugHUD` (2 writers).
+2. **Client State & Input Contention:**
+   - `Humanoid.WalkSpeed` / `JumpPower` and `Camera.CameraType` / `MouseBehavior` / `FieldOfView` are overwritten directly by multiple scripts without a single-owner arbiter.
+3. **Server Coupling & Lifecycle Fragmentation:**
+   - `VoyageSessionService` fans out across 22 modules and wires 44 lines of manual `_*Cb` callback setters.
+   - `PlayerAdded` is scattered across 15 files, `PlayerRemoving` across 28 files, and `CharacterAdded` across 11 files; 845 `WaitForChild` calls exist across the codebase, while `Trove.luau` is only used in 3 files.
+4. **Attribute & Remote Sprawl:**
+   - 47 `Workspace` attributes (including 2 dead reads `STS_ShipLuckStorm` and `VS08_Forecast`, plus duplicate phase attributes `VS08_VoyagePhase` and `VS01_Phase`).
+   - 46–47 `Player` attributes (approaching the 64 Server Authority cap), plus 37 client-side `SetAttribute` calls using server prefixes.
+   - 45+ remotes created across 25 locations (22 files) and 49 `SetAttribute` → `FireAllClients` race patterns.
+5. **Cross-Place Fishing Duplication:**
+   - `LobbyFishingService` vs `FishingService` (~62.7% duplicated logic) and `LobbyFishingClient` vs `V22FishingClient` (~64.9% duplicated logic).
+6. **UI/UX, Input & Accessibility Debt:**
+   - 7 permanent/semi-permanent `ScreenGui` layers (target `<= 3–4`), duplicate compass (`HUD_VoyageCompass` + `PubgCompassBar`), and a hardcoded `530px` hotbar in `V22FishingClient` overriding `UITheme.Layout.Hotbar`.
+   - 11+ `.MouseButton1Click` bindings (should be `.Activated`), Gamepad navigation traps (0 `SelectedObject`/`ButtonB` handling in `V24PortShopClient`, `LobbyClient` 6 modals, `VS07EvacNewspaperClient`).
+   - Hardcoded English Port Shop error strings with fragile `string.find` guards; silent `return` on non-captain Lobby berth clicks.
+   - `ReducedMotionEnabled` unchecked in `Fishing/Motion.luau` and `VS07EvacNewspaperClient`; legacy `TouchEnabled and not KeyboardEnabled` device checks in 4 files.
+
+---
+
+## 2. Architectural Decision
+
+Adopt a **Custom Lean Domain Architecture** rolled out incrementally via the **Strangler Fig** pattern across 8 atomic phases (`AR-1` – `AR-8`), built on lightweight internal primitives in `ReplicatedStorage.Shared.Core` (`Signal`, `Loader`, `StateSchema`, `ClientState`, `Net`) + `Shared/Trove`.
+
+### Rejected External Frameworks (Non-Negotiable)
+- **Knit:** Officially archived/unmaintained; adds unnecessary service-locator indirection over Rojo modules.
+- **Flamework / roblox-ts:** Requires a TypeScript toolchain migration incompatible with our pure `--!strict` Luau + Rojo workflow and Strangler Fig incrementalism.
+- **Fusion / React-Lua:** Conflicts with our **Strict Studio-First** rule (`StarterGui` templates authored visually in Studio, zero procedural UI construction).
+- **jecs / ECS:** Over-engineered for a 1–6 player ship-survival & fishing domain where explicit state machines and domain services are simpler and easier to audit.
+
+---
+
+## 3. Visual, Asset & Game Design Locks (Non-Negotiable)
+
+1. **Visual Lock — Option A (*Modern Maritime Glass, Vanta-Led*):**
+   - Unified visual language across Lobby, Gameplay HUD, Port Pitstop, and VantaFishing: dark-navy translucent maritime glass (`DeepSea`) paired with warm brass/gold accents for ship and port surfaces.
+2. **Vanta Authored Assets Lock:**
+   - All Vanta-authored modules and assets (`FishingKit`, `BagUI`, `Theme`, `UiAssets`, `Merchant.luau`, `Talk`, `HeldTag`, `PortProps`) remain authoritative and intact. Never rewrite VantaFishing from scratch or replace authored UI with generic modals.
+3. **Strict Studio-First & Place Isolation:**
+   - **Zero** new procedural `ScreenGui` or UI elements via `Instance.new` in scripts (all UI hierarchy lives in `StarterGui`).
+   - **Zero** procedural 3D world geometry or hardcoded world coordinates in scripts (all world templates live in `Workspace` / `ReplicatedStorage.Assets`).
+   - Strict Rojo place isolation: Gameplay (`default.project.json`, place `86179772544852`, port `34872`) vs Lobby (`lobby.project.json`, place `138030655940625`, port `34873`), with `$ignoreUnknownInstances = false` on all 4 Git-owned leaf folders.
+4. **Game Design Locks (Untouched):**
+   - **1B (Casual Checkpoint per Port):** Auto-bank at `PORT_PITSTOP`; `SAIL DEEPER` risks only the next sector's unbanked haul.
+   - **2A (Lobby Tutorial Pond):** `1.25x` bite-wait, `0.6x` sell value, `0.10x` Uncommon+ weight.
+
+---
+
+## 4. Target Ownership Boundaries
+
+### A. Four Client Arbiters
+1. **`CharacterStateController` (AR-2):** Single-writer priority stack for `Humanoid.WalkSpeed`, `JumpPower`, and `JumpHeight`.
+2. **`CameraInputController` (AR-3):** Single-writer arbiter for `CameraType`, `MouseBehavior`, and `FieldOfView`, plus reactive `PreferredInput` / `ViewportDisplaySize` observer.
+3. **`HUDModeController` (AR-4):** Declarative mode router (`LOBBY | DOCKED | HELM | FISHING | CRISIS | PORT | PONR`) enforcing single-owner `ScreenGui` visibility and layout budgets.
+4. **`ClientState` (AR-1):** Local-only reactive key-value store backed by `Shared/Core/Signal`, replacing client-side `Player:SetAttribute` writes.
+
+### B. Event-Driven Server Domains
+1. **`Shared/Core/Net` (AR-6):** Centralized registry for all 45+ remotes with state-inclusive payloads to eliminate `SetAttribute` → `FireAllClients` race conditions.
+2. **`VoyageStateMachine` (AR-7):** Single authority for `VoyagePhase` transitions emitting typed `PhaseChanged` and `RoundReset` `Signal`s, removing the 44 manual `_*Cb` callbacks and 22-module fan-out from `VoyageSessionService`.
+3. **`PlayerLifecycle` (AR-7):** Single owner for `PlayerAdded`, `PlayerRemoving`, and `CharacterAdded` hooks.
+4. **`Shared/Trove` (AR-1 & AR-7):** Unified cleanup container supporting `RBXScriptConnection`, `Instance`, `thread`, callbacks, `Signal.Connection` (`:Disconnect()`), nested `Trove` (`:Clean()`), and `:Destroy()` objects.
+
+### C. Cross-Place Shared Fishing Core
+- **`ServerShared/FishingEngine.luau` + `Shared/Fishing/FishingClientCore.luau` (AR-8):** Shared server & client engines parameterized by place profile (Gameplay ocean/ship vs Lobby Tutorial Pond `2A`), eliminating ~63–65% code duplication.
+
+---
+
+## 5. Refactor Execution Tracker (`AR-1` – `AR-8`)
+
+| Phase | Scope | Key Deliverables | Status |
+| :--- | :--- | :--- | :--- |
+| **AR-1** | Core Primitives & ADR (Pure Additive) | `Shared/Core/{Signal,Loader,StateSchema,ClientState}.luau`, `Trove.luau` extension, `ADR_003` | `DONE` |
+| **AR-2** | Character Movement Arbiter | `CharacterStateController` (single-writer `WalkSpeed`/`JumpPower`/`JumpHeight` stack) | `PLANNED` |
+| **AR-3** | Camera & Input Arbiter | `CameraInputController` (`CameraType`/`MouseBehavior`/`FOV`, `PreferredInput`/`ViewportDisplaySize`) | `PLANNED` |
+| **AR-4** | HUD Mode Router & Single-Owner UI | `HUDModeController`, single-owner `ScreenGui` cleanup, remove duplicate `PubgCompassBar`, unify `UITheme.Layout` hotbar | `PLANNED` |
+| **AR-5** | UX Clarity, Accessibility & Option A Theme | `.Activated`, Gamepad `SelectedObject`/`ButtonB`, enum Port/Lobby rejection feedback, `ReducedMotionEnabled`, `UITheme` Option A sync | `PLANNED` |
+| **AR-6** | Centralized Net & Deterministic Bootstrap | `Shared/Core/Net.luau`, extract `LobbyShopService`, unify `ClientBootstrap` & `LobbyClientBootstrap` via `Loader` | `PLANNED` |
+| **AR-7** | Server State Machine & Lifecycle | `VoyageStateMachine` (`PhaseChanged`/`RoundReset` Signals), single `PlayerLifecycle`, enforce `Trove` | `PLANNED` |
+| **AR-8** | Cross-Place Fishing Deduplication | `ServerShared/FishingEngine.luau` + `Shared/Fishing/FishingClientCore.luau` | `PLANNED` |

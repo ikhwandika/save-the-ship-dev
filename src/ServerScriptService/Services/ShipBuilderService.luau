@@ -163,14 +163,16 @@ function ShipBuilderService.BuildOceanReference(): Folder
 	local hasMaritimeWorld = mw ~= nil
 	for _, container in ipairs({ gp, mw }) do
 		if container then
-			local cb = container:FindFirstChild("CorridorBounds")
-			if cb then
-				for _, d in ipairs(cb:GetDescendants()) do
-					if d:IsA("BasePart") then
-						d.Transparency = 1
-						d.CanCollide = false
-						d.CanQuery = false
-						d.CanTouch = false
+			for _, subName in ipairs({ "CorridorBounds", "Markers" }) do
+				local sub = container:FindFirstChild(subName)
+				if sub then
+					for _, d in ipairs(sub:GetDescendants()) do
+						if d:IsA("BasePart") then
+							d.Transparency = 1
+							d.CanCollide = false
+							d.CanQuery = false
+							d.CanTouch = false
+						end
 					end
 				end
 			end

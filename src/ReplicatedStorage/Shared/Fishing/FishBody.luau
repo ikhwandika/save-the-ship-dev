@@ -2,7 +2,7 @@
 -- FishBody (V2.2): Real Vanta procedural fish spine/wing/jaw animation (Burst, Twist, Heave, Shiver, Jaw).
 
 local Shared = script.Parent.Parent
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local FishingConfig = require(script.Parent:WaitForChild("FishingConfig"))
 
 local FishBody = {}

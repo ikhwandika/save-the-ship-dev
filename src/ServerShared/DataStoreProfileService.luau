@@ -13,10 +13,10 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
-local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
-local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
-local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
+local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
+local RodCatalog = require(Shared:WaitForChild("Config"):WaitForChild("RodCatalog"))
+local ShopCatalog = require(Shared:WaitForChild("Config"):WaitForChild("ShopCatalog"))
 
 local function isFinite(n: any): boolean
 	return type(n) == "number" and n == n and math.abs(n) < math.huge

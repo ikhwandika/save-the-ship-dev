@@ -16,10 +16,10 @@ local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local FishingEconomyService = require(ServerShared:WaitForChild("FishingEconomyService"))
-local LiveOpsConfig = require(Shared:WaitForChild("LiveOpsConfig"))
-local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
+local LiveOpsConfig = require(Shared:WaitForChild("Config"):WaitForChild("LiveOpsConfig"))
+local RodCatalog = require(Shared:WaitForChild("Config"):WaitForChild("RodCatalog"))
 
 local Arc = require(FishingShared:WaitForChild("Arc"))
 local Bar = require(FishingShared:WaitForChild("Bar"))
@@ -572,7 +572,7 @@ end
 local function bindStations()
 	local stations = Workspace:FindFirstChild("LobbyFishingStations")
 	if not stations then
-		warn("[LobbyFishingService] Missing Workspace.LobbyFishingStations — Studio template required.")
+		warn("[LobbyFishingService] Missing Workspace.LobbyFishingStations â€” Studio template required.")
 		return
 	end
 	bindStationPrompt(stations, "LobbyFishMerchantStand", "VantaSell", function(p)

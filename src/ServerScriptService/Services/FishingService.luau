@@ -14,15 +14,15 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FishingEconomyService = require(ServerShared:WaitForChild("FishingEconomyService"))
-local LiveOpsConfig = require(Shared:WaitForChild("LiveOpsConfig"))
-local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
-local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
-local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
-local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
-local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local LiveOpsConfig = require(Shared:WaitForChild("Config"):WaitForChild("LiveOpsConfig"))
+local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
+local RodCatalog = require(Shared:WaitForChild("Config"):WaitForChild("RodCatalog"))
+local RouteCourse = require(Shared:WaitForChild("Config"):WaitForChild("RouteCourse"))
+local SectorConfig = require(Shared:WaitForChild("Config"):WaitForChild("SectorConfig"))
+local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local Arc = require(FishingShared:WaitForChild("Arc"))
 local Bar = require(FishingShared:WaitForChild("Bar"))
@@ -984,7 +984,7 @@ function FishingService.StepShipZone(shipRoot: BasePart?)
 				alertEv:FireAllClients({
 					Action = "Banner",
 					Kind = "Clear",
-					Text = "FISHING ZONE: " .. zoneName .. " — STOP & PRESS [3] TO FISH!",
+					Text = "FISHING ZONE: " .. zoneName .. " â€” STOP & PRESS [3] TO FISH!",
 					Duration = 3.5,
 				})
 			end

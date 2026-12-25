@@ -4,7 +4,7 @@
 
 local Workspace = game:GetService("Workspace")
 
-local ShipConfig = require(script.Parent.Parent:WaitForChild("ShipConfig"))
+local ShipConfig = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local ShipFrame = {}
 

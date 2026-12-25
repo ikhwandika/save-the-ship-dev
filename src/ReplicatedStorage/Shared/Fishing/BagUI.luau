@@ -16,9 +16,9 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = script.Parent.Parent
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
-local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
-local UIManager = require(Shared:WaitForChild("UIManager"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
+local RodCatalog = require(Shared:WaitForChild("Config"):WaitForChild("RodCatalog"))
+local UIManager = require(Shared:WaitForChild("UI"):WaitForChild("UIManager"))
 
 local Config = require(script.Parent:WaitForChild("FishingConfig"))
 local Assets = require(script.Parent:WaitForChild("UiAssets"))
@@ -425,7 +425,7 @@ local function detail(fresh: boolean)
 	local oddsVal = if def and def.Chance and def.Chance > 0 then math.max(1, math.floor(1 / math.max(def.Chance / 100, 0.0001) + 0.5)) else 1
 
 	fill(d, "Stage.Name", e.n .. (if e.isGiant then " [GIANT]" else ""))
-	label(d, "Stage.Rarity", e.r .. (if e.isVoyage then " • UNSECURED" else ""))
+	label(d, "Stage.Rarity", e.r .. (if e.isVoyage then " â€¢ UNSECURED" else ""))
 	tint(d, "Stage.Rarity", color)
 	local pic = find(d, "Stage.Fish")
 	if pic and pic:IsA("ImageLabel") then
@@ -475,7 +475,7 @@ local function footer()
 	if selling then
 		fill(w, "Header.Count", #_storageFish, _storageCap)
 	else
-		label(w, "Header.Count", string.format("%d / ∞", #_voyageFish))
+		label(w, "Header.Count", string.format("%d / âˆž", #_voyageFish))
 	end
 	visible(foot, "Note", not selling)
 	visible(foot, "NoteSell", selling)
@@ -483,7 +483,7 @@ local function footer()
 		label(foot, "NoteSell", string.format("Storage: %d/%d", #_storageFish, _storageCap))
 		tint(foot, "NoteSell", Color3.fromRGB(176, 208, 228))
 	else
-		label(foot, "Note", string.format("Voyage: %d UNSECURED • Jual di Port Pitstop", #_voyageFish))
+		label(foot, "Note", string.format("Voyage: %d UNSECURED â€¢ Jual di Port Pitstop", #_voyageFish))
 		tint(foot, "Note", Color3.fromRGB(255, 200, 90))
 	end
 	visible(foot, "Cap", selling)
@@ -522,7 +522,7 @@ local function arrange(opened: boolean?, wave: boolean?)
 					Motion.pop(star)
 				end
 			end
-			label(c, "Sub", string.format("%gkg%s", e.w, if e.isVoyage then " • NEW" else ""))
+			label(c, "Sub", string.format("%gkg%s", e.w, if e.isVoyage then " â€¢ NEW" else ""))
 		end
 		if on then
 			table.insert(shown, e.uid)
@@ -569,7 +569,7 @@ local function tile(template: GuiObject, list: Instance, e: BagEntry, order: num
 	local rCol = if rMeta then rMeta.Color else Color3.fromRGB(205, 210, 220)
 	label(c, "Title", e.n)
 	tint(c, "Title", rCol)
-	label(c, "Sub", string.format("%gkg%s", e.w, if e.isVoyage then " • NEW" else ""))
+	label(c, "Sub", string.format("%gkg%s", e.w, if e.isVoyage then " â€¢ NEW" else ""))
 	local pic = c:FindFirstChild("Fish")
 	if pic and pic:IsA("ImageLabel") then
 		pic.Image = Assets.fish(e.n)
@@ -717,7 +717,7 @@ local function rodList(w: GuiObject)
 		c.Name = "RodCard_" .. rod.Id
 		c.LayoutOrder = idx
 		fill(c, "Name", rod.DisplayName)
-		label(c, "Desc", string.format("Tier %d • Max %s kg", rod.Tier, commas(rod.MaxWeightKg)))
+		label(c, "Desc", string.format("Tier %d â€¢ Max %s kg", rod.Tier, commas(rod.MaxWeightKg)))
 		stat(c, "Stat1", string.format("x%g", rod.LuckMult), rod.LuckMult > 1.0)
 		stat(c, "Stat2", string.format("%skg", commas(rod.MaxWeightKg)), rod.MaxWeightKg > 15)
 		stat(c, "Stat3", string.format("x%g", rod.ReelSpeed), rod.ReelSpeed > 1.0)
@@ -1008,8 +1008,8 @@ function BagUI.showCatch(fishData: { SpeciesId: string?, DisplayName: string?, R
 	end
 	visible(cFrame, "New", isNew)
 	local giantTag = if fishData.IsGiant then " [GIANT]" else ""
-	local valPart = if val ~= nil then string.format(" • +%dc", val) else ""
-	label(cFrame, "Line", string.format("%s%s • %g kg%s", dName, giantTag, wKg, valPart))
+	local valPart = if val ~= nil then string.format(" â€¢ +%dc", val) else ""
+	label(cFrame, "Line", string.format("%s%s â€¢ %g kg%s", dName, giantTag, wKg, valPart))
 	tint(cFrame, "Line", rCol)
 
 	cFrame.Visible = true

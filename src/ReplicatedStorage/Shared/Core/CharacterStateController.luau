@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
 local StateSchema = require(Core:WaitForChild("StateSchema"))
-local Trove = require(Shared:WaitForChild("Trove"))
+local Trove = require(Shared:WaitForChild("Core"):WaitForChild("Trove"))
 
 export type MovementModifier = {
 	WalkSpeed: number?,

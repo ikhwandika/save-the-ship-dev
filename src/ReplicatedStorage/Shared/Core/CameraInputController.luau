@@ -11,7 +11,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
 local Signal = require(Core:WaitForChild("Signal"))
-local Trove = require(Shared:WaitForChild("Trove"))
+local Trove = require(Shared:WaitForChild("Core"):WaitForChild("Trove"))
 
 export type InputMode = "Touch" | "Gamepad" | "KeyboardMouse"
 export type DisplaySize = "Compact" | "Regular" | "Large"

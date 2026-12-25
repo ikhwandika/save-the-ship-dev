@@ -20,8 +20,8 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(script.Parent:WaitForChild("FishingConfig"))
 local Assets = require(script.Parent:WaitForChild("UiAssets"))
-local FishCatalog = require(script.Parent.Parent:WaitForChild("FishCatalog"))
-local UIManager = require(script.Parent.Parent:WaitForChild("UIManager"))
+local FishCatalog = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("FishCatalog"))
+local UIManager = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("UIManager"))
 local Catalog = {
 	color = function(r: string): Color3
 		local m = (FishCatalog.RarityMeta :: any)[r]

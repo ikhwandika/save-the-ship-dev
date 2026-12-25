@@ -6,7 +6,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local Core = script.Parent:WaitForChild("Core")
+local Core = script.Parent.Parent:WaitForChild("Core")
 local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 
 local UIManager = {}

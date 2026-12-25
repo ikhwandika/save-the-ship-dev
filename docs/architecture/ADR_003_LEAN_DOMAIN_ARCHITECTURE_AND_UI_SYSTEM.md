@@ -1,7 +1,7 @@
 # ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
 
 **Project:** SAVE THE SHIP!  
-**Status:** `ACCEPTED — IN EXECUTION (AR-6A DONE)`  
+**Status:** `ACCEPTED — IN EXECUTION (AR-6B DONE)`  
 **Date:** 2026-12-26  
 **Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
 **Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
@@ -100,6 +100,6 @@ To keep Rojo sync clean and avoid premature file churn during AR-1..AR-5, physic
 | **AR-4** | HUD Mode Router & Single-Owner UI | `HUDModeController`, single-owner `ScreenGui` cleanup, remove duplicate `PubgCompassBar`, unify `UITheme.Layout` hotbar | `DONE` |
 | **AR-5** | UX Clarity, Accessibility & Option A Theme | `.Activated`, Gamepad `SelectedObject`/`ButtonB`, enum Port/Lobby rejection feedback, `ReducedMotionEnabled`, `UITheme` Option A sync | `DONE` |
 | **AR-6A** | Centralized Net & Lobby Shop Service | `Shared/Core/Net.luau` (all 45 remotes), extract `LobbyShopService` from `LobbyBootstrap` | `DONE` |
-| **AR-6B** | Client Bootstrap (`Loader`) & Explorer Reorg | `ClientBootstrap`/`LobbyClientBootstrap` via `Loader`, Explorer Folder Reorg `Shared/{Config,UI,Audio,World}` & `Controllers/{Core,HUD,Ship,Fishing,Combat}` | `PLANNED` |
+| **AR-6B** | Client Bootstrap (`Loader`) & Explorer Reorg | `ClientBootstrap`/`LobbyClientBootstrap` via `Loader`, Explorer Folder Reorg `Shared/{Config,UI,Audio,World}` & `Controllers/{Core,HUD,Ship,Fishing,Combat}` | `DONE` |
 | **AR-7** | Server State Machine & Lifecycle | `VoyageStateMachine` (`PhaseChanged`/`RoundReset` Signals), single `PlayerLifecycle`, enforce `Trove` | `PLANNED` |
 | **AR-8** | Cross-Place Fishing Deduplication | `ServerShared/FishingEngine.luau` + `Shared/Fishing/FishingClientCore.luau` | `PLANNED` |

@@ -11,9 +11,9 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
-local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
-local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
-local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
+local MonetizationConfig = require(Shared:WaitForChild("Config"):WaitForChild("MonetizationConfig"))
+local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
 
 local ServerShared = script.Parent
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))

@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Sfx = require(Shared:WaitForChild("Sfx"))
+local Sfx = require(Shared:WaitForChild("Audio"):WaitForChild("Sfx"))
 
 local UIButtonFX = {}
 

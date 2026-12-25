@@ -23,7 +23,7 @@ local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local LobbyFishingService = require(script.Parent:WaitForChild("LobbyFishingService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
-local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
 
 local DockMatchmakingService = {}
 
@@ -177,14 +177,14 @@ local function updateBoardVisual(berth: BerthState)
 
 	local count = #berth.Players
 	if count == 0 then
-		berth.StatusLabel.Text = string.format("BERTH %d • PUBLIC 0/%d\nWALK IN TO BOARD", berth.DisplayIndex, berth.MaxPlayers)
+		berth.StatusLabel.Text = string.format("BERTH %d â€¢ PUBLIC 0/%d\nWALK IN TO BOARD", berth.DisplayIndex, berth.MaxPlayers)
 	elseif berth.Locked then
-		berth.StatusLabel.Text = string.format("BERTH %d • 🔒 LOCKED %d/%d\nINVITE ONLY • %s", berth.DisplayIndex, count, berth.MaxPlayers, string.upper(berth.Difficulty))
+		berth.StatusLabel.Text = string.format("BERTH %d â€¢ ðŸ”’ LOCKED %d/%d\nINVITE ONLY â€¢ %s", berth.DisplayIndex, count, berth.MaxPlayers, string.upper(berth.Difficulty))
 	elseif count < 2 then
-		berth.StatusLabel.Text = string.format("BERTH %d • PUBLIC %d/%d\nWAITING FOR CREW...", berth.DisplayIndex, count, berth.MaxPlayers)
+		berth.StatusLabel.Text = string.format("BERTH %d â€¢ PUBLIC %d/%d\nWAITING FOR CREW...", berth.DisplayIndex, count, berth.MaxPlayers)
 	else
 		berth.StatusLabel.Text = string.format(
-			"BERTH %d • PUBLIC %d/%d • %s\nDEPARTING IN %ds",
+			"BERTH %d â€¢ PUBLIC %d/%d â€¢ %s\nDEPARTING IN %ds",
 			berth.DisplayIndex,
 			count,
 			berth.MaxPlayers,
@@ -311,7 +311,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 			if _queueRemote then
 				_queueRemote:FireClient(p, {
 					Action = "TeleportStatus",
-					Message = string.format("STUDIO BYPASS OK (%s • %s) -> Place %d", label, difficulty, PlaceConfig.GameplayPlaceId),
+					Message = string.format("STUDIO BYPASS OK (%s â€¢ %s) -> Place %d", label, difficulty, PlaceConfig.GameplayPlaceId),
 					Done = true,
 				})
 			end
@@ -363,7 +363,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 		_leaveGraceUntil[fp] = 0
 		fp:SetAttribute("STS_Launching", nil)
 		if _queueRemote then
-			_queueRemote:FireClient(fp, { Action = "TeleportStatus", Message = "SAVE LOCK BUSY — PLEASE RETRY!", Done = true })
+			_queueRemote:FireClient(fp, { Action = "TeleportStatus", Message = "SAVE LOCK BUSY â€” PLEASE RETRY!", Done = true })
 		end
 		removePlayerFromBerth(fp, false)
 	end
@@ -403,7 +403,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 			end
 			logEvent(p, "VS09_TeleportFailed")
 			if _queueRemote then
-				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "BOARDING FAILED — PLEASE RETRY!", Done = true })
+				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "BOARDING FAILED â€” PLEASE RETRY!", Done = true })
 			end
 			removePlayerFromBerth(p, false)
 		end
@@ -419,7 +419,7 @@ local function enterBerth(player: Player, berth: BerthState)
 		if _queueRemote then
 			_queueRemote:FireClient(player, {
 				Action = "TeleportStatus",
-				Message = "BERTH LOCKED — INVITE ONLY!",
+				Message = "BERTH LOCKED â€” INVITE ONLY!",
 				Done = true,
 			})
 		end
@@ -708,7 +708,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 			player:SetAttribute("STS_Launching", nil)
 			DataStoreProfileService.ReacquireSession(player)
 			if _queueRemote then
-				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "REJOIN FAILED — PLEASE RETRY!", Done = true })
+				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "REJOIN FAILED â€” PLEASE RETRY!", Done = true })
 			end
 		end
 	end)
@@ -722,7 +722,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 			removePlayerFromBerth(player, false)
 			if _queueRemote then
 				_queueRemote:FireClient(player, { Action = "RoomState", Active = false })
-				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "BOARDING FAILED — PLEASE RETRY!", Done = true })
+				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "BOARDING FAILED â€” PLEASE RETRY!", Done = true })
 			end
 		end
 	end)

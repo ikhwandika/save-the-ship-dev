@@ -10,7 +10,7 @@ local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(script.Parent:WaitForChild("DataStoreProfileService"))
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local FishLook = require(FishingShared:WaitForChild("FishLook"))
 
 export type EconomyOpts = {

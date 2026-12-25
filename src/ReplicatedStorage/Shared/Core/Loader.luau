@@ -69,11 +69,11 @@ function Loader.Bootstrap(entries: { ModuleEntry }, context: any?): { [string]: 
 		local status = _statuses[entry.Name]
 		local startFn = entry.Module.Start
 		if type(startFn) == "function" then
+			status.started = true
 			task.spawn(function()
 				local ok, err = pcall(startFn, context)
-				if ok then
-					status.started = true
-				else
+				if not ok then
+					status.started = false
 					status.failed = true
 					status.errorMessage = tostring(err)
 					warn(string.format("[Loader][Start] %s: %s", entry.Name, tostring(err)))

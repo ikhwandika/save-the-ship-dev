@@ -4,7 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = script.Parent.Parent
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 
 local FishLook = {}
 

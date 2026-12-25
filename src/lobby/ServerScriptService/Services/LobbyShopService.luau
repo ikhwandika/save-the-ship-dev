@@ -11,8 +11,8 @@ local Core = Shared:WaitForChild("Core")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local Net = require(Core:WaitForChild("Net"))
-local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
-local Trove = require(Shared:WaitForChild("Trove"))
+local ShopCatalog = require(Shared:WaitForChild("Config"):WaitForChild("ShopCatalog"))
+local Trove = require(Shared:WaitForChild("Core"):WaitForChild("Trove"))
 
 local LobbyShopService = {}
 

@@ -9,10 +9,10 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
-local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
-local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
-local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
-local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
+local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
+local SectorConfig = require(Shared:WaitForChild("Config"):WaitForChild("SectorConfig"))
+local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
 local DisasterEventService = require(script.Parent:WaitForChild("DisasterEventService"))
@@ -25,9 +25,9 @@ export type VoyageForecast = "SQUALL WATCH" | "CRAB MIGRATION" | "ABYSSAL HUNT"
 
 local FORECASTS: { VoyageForecast } = { "SQUALL WATCH", "CRAB MIGRATION", "ABYSSAL HUNT" }
 local FORECAST_HINTS: { [string]: string } = {
-	["SQUALL WATCH"] = "FORECAST: SQUALL WATCH — EXPECT HEAVY LIGHTNING & WAVES!",
-	["CRAB MIGRATION"] = "FORECAST: CRAB MIGRATION — KEEP FLINTLOCK [2] READY!",
-	["ABYSSAL HUNT"] = "FORECAST: ABYSSAL HUNT — THE KRAKEN PROWLS EARLY!",
+	["SQUALL WATCH"] = "FORECAST: SQUALL WATCH â€” EXPECT HEAVY LIGHTNING & WAVES!",
+	["CRAB MIGRATION"] = "FORECAST: CRAB MIGRATION â€” KEEP FLINTLOCK [2] READY!",
+	["ABYSSAL HUNT"] = "FORECAST: ABYSSAL HUNT â€” THE KRAKEN PROWLS EARLY!",
 }
 
 local _preset: DifficultyConfig.DifficultyPreset = DifficultyConfig.GetPreset("Normal")
@@ -220,13 +220,13 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		Workspace:SetAttribute("STS_StormStage", 2)
 		Workspace:SetAttribute("STS_StormName", "SQUALL")
 		Workspace:SetAttribute("VS08_SuperstormWarnStage", 1)
-		fireBanner("Lightning", "SQUALL RISING! +25% FISHING LUCK — WATCH THE HULL!", 4.5)
+		fireBanner("Lightning", "SQUALL RISING! +25% FISHING LUCK â€” WATCH THE HULL!", 4.5)
 	elseif _stormStage < 3 and (progressPct >= 68 or _roundElapsed >= abyssalTime) then
 		_stormStage = 3
 		Workspace:SetAttribute("STS_StormStage", 3)
 		Workspace:SetAttribute("STS_StormName", "ABYSSAL_STORM")
 		Workspace:SetAttribute("VS08_SuperstormWarnStage", 2)
-		fireBanner("Kraken", "ABYSSAL STORM! 2x MYTHIC & SECRET ODDS — SURVIVE THE WAVES!", 5.0)
+		fireBanner("Kraken", "ABYSSAL STORM! 2x MYTHIC & SECRET ODDS â€” SURVIVE THE WAVES!", 5.0)
 	end
 
 	local anyCrisisActive = majorActive or (activeThreats > 0)
@@ -259,7 +259,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	-- ACT 1 (DEPARTURE BAY: 0-24%) — Shifted to 24% so crew can reach Fishing Zone 1 (~22%) before first crisis
+	-- ACT 1 (DEPARTURE BAY: 0-24%) â€” Shifted to 24% so crew can reach Fishing Zone 1 (~22%) before first crisis
 	if progressPct >= 24 and not _onboardingDone and activeThreats < maxThreats and not majorActive then
 		_onboardingDone = true
 		if _forecast == "CRAB MIGRATION" then
@@ -270,7 +270,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	-- ACT 2 (SHIPWRECK STRAIT: 24-42%) — 1st Major Chaos Beat (shifted 19% -> 30% for cleaner pacing)
+	-- ACT 2 (SHIPWRECK STRAIT: 24-42%) â€” 1st Major Chaos Beat (shifted 19% -> 30% for cleaner pacing)
 	if progressPct >= 30 and not _act2ChaosDone and activeThreats < maxThreats and not krakenActive then
 		_act2ChaosDone = true
 		local crabChance = if _forecast == "CRAB MIGRATION" then 0.85 elseif _forecast == "SQUALL WATCH" then 0.25 else 0.55
@@ -282,7 +282,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	-- ACT 3 (SEA-STACK FORK / ABYSSAL: 35-68% randomized window per round) — Abyssal Kraken Boss
+	-- ACT 3 (SEA-STACK FORK / ABYSSAL: 35-68% randomized window per round) â€” Abyssal Kraken Boss
 	local krakenTriggerPct = _krakenTriggerPct
 	if progressPct >= krakenTriggerPct and not _act3KrakenDone and activeThreats < maxThreats then
 		_act3KrakenDone = true
@@ -309,7 +309,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		end
 	end
 
-	-- ACT 4 (LIGHTHOUSE HARBOR SPRINT: 79-100%) — Final climactic wave (forecast-weighted)
+	-- ACT 4 (LIGHTHOUSE HARBOR SPRINT: 79-100%) â€” Final climactic wave (forecast-weighted)
 	if progressPct >= 84 and not _act4SprintDone and activeThreats < maxThreats then
 		if (not krakenActive) or _preset.AllowWaveDuringKraken then
 			_act4SprintDone = true

@@ -27,10 +27,10 @@ local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"
 local FishingService = require(script.Parent:WaitForChild("FishingService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
 local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
-local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
-local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
-local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
-local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
+local RouteCourse = require(Shared:WaitForChild("Config"):WaitForChild("RouteCourse"))
+local SectorConfig = require(Shared:WaitForChild("Config"):WaitForChild("SectorConfig"))
+local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local PORT_COUNTDOWN_SEC = 45
 
@@ -139,7 +139,7 @@ end
 function PortPitstopService.EnsureBuilt()
 	local dock = findDockModel()
 	if not dock then
-		warn("[PortPitstopService] Missing Workspace.MaritimeWorld.PortPitstopDock (tag 'STS_PortDock') — Studio template required.")
+		warn("[PortPitstopService] Missing Workspace.MaritimeWorld.PortPitstopDock (tag 'STS_PortDock') â€” Studio template required.")
 		return
 	end
 	_dockModel = dock

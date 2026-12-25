@@ -15,10 +15,10 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
-local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
-local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
@@ -164,7 +164,7 @@ end
 local function updateLifeboatCounter()
 	if _lifeboatCounterLbl then
 		local total = math.max(1, #getActiveCrewPlayers())
-		_lifeboatCounterLbl.Text = string.format("LIFEBOAT • %d / %d ABOARD", countBoarded(), total)
+		_lifeboatCounterLbl.Text = string.format("LIFEBOAT â€¢ %d / %d ABOARD", countBoarded(), total)
 	end
 end
 
@@ -413,7 +413,7 @@ local function spawnLifeboatAndChest()
 			local pr = Instance.new("ProximityPrompt")
 			pr.Name = "BoardLifeboatPrompt"
 			pr.ActionText = "BOARD LIFEBOAT"
-			pr.ObjectText = "Board Lifeboat — Saves your #1 most valuable fish!"
+			pr.ObjectText = "Board Lifeboat â€” Saves your #1 most valuable fish!"
 			pr.KeyboardKeyCode = Enum.KeyCode.E
 			pr.HoldDuration = 0
 			pr.MaxActivationDistance = 16
@@ -430,7 +430,7 @@ local function spawnLifeboatAndChest()
 				UDim2.fromOffset(220, 44),
 				Vector3.new(0, 7.5, 0),
 				260,
-				"LIFEBOAT • 0 / 1 ABOARD",
+				"LIFEBOAT â€¢ 0 / 1 ABOARD",
 				20,
 				Color3.fromRGB(255, 206, 56)
 			)

@@ -6,8 +6,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
-local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local RouteCourse = require(Shared:WaitForChild("Config"):WaitForChild("RouteCourse"))
+local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local ShipBuilderService = {}
 
@@ -224,7 +224,7 @@ function ShipBuilderService.BuildOceanReference(): Folder
 					d:SetAttribute("VS08_SeaMineId", mine.Id)
 					d.CanQuery = true
 				elseif d:IsA("TextLabel") and (d.Name == "Label" or (d.Parent and d.Parent.Name == "MineTag")) then
-					d.Text = string.format("MINE • SHOOT [2] (+%d)", mine.BonusPoints)
+					d.Text = string.format("MINE â€¢ SHOOT [2] (+%d)", mine.BonusPoints)
 				end
 			end
 			mc:PivotTo(CFrame.new(mine.X, ShipConfig.OceanY - 1.2, mine.Z))

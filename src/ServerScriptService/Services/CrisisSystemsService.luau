@@ -8,13 +8,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
-local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
-local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
-local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
+local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
+local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
 
-local SoundBank = require(Shared:WaitForChild("SoundBank"))
+local SoundBank = require(Shared:WaitForChild("Audio"):WaitForChild("SoundBank"))
 
 local CrisisSystemsService = {}
 
@@ -804,7 +804,7 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 				alertEv:FireAllClients({
 					Action = "Banner",
 					Kind = "Lightning",
-					Text = "BREAKER SHORTING IN 3s — PUMP BILGE NOW!",
+					Text = "BREAKER SHORTING IN 3s â€” PUMP BILGE NOW!",
 					Duration = 2.8,
 				})
 			end

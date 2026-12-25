@@ -10,10 +10,10 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local Core = script.Parent:WaitForChild("Core")
+local Core = script.Parent.Parent:WaitForChild("Core")
 local CameraInputController = require(Core:WaitForChild("CameraInputController"))
-local RouteCourse = require(script.Parent:WaitForChild("RouteCourse"))
-local ShipConfig = require(script.Parent:WaitForChild("ShipConfig"))
+local RouteCourse = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("RouteCourse"))
+local ShipConfig = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 export type SpotterOpts = {
 	Origin: Vector3,
@@ -169,7 +169,7 @@ local function spawnDiegeticMarker(cand: SpotCandidate, duration: number)
 	lbl.TextSize = 13
 	lbl.TextColor3 = cand.Color
 	lbl.TextStrokeTransparency = 0.15
-	lbl.Text = string.format("◆ %s (%dm)", cand.Label, math.floor(cand.Dist + 0.5))
+	lbl.Text = string.format("â—† %s (%dm)", cand.Label, math.floor(cand.Dist + 0.5))
 	lbl.Parent = bb
 
 	table.insert(_activeMarkers, ring)

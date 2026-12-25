@@ -8,8 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
-local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
-local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
+local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
+local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))

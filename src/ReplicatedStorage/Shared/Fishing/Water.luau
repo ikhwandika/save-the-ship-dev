@@ -1,7 +1,7 @@
 --!strict
 -- Water (V2.2): Analytical OceanY=0 sea level (0 raycasts to OceanTiles; immune to CanQuery=false & StreamingEnabled).
 
-local ShipConfig = require(script.Parent.Parent:WaitForChild("ShipConfig"))
+local ShipConfig = require(script.Parent.Parent:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local Water = {}
 

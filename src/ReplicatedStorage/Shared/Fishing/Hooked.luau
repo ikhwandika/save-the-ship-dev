@@ -3,7 +3,7 @@
 -- and Leviathan Monster handoff) with deltaShipHorizCF advection.
 
 local Shared = script.Parent.Parent
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local FishBody = require(script.Parent:WaitForChild("FishBody"))
 local FishLook = require(script.Parent:WaitForChild("FishLook"))
 local FishingConfig = require(script.Parent:WaitForChild("FishingConfig"))

@@ -15,7 +15,7 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
-local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
 local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
 
 local MatchSessionService = {}

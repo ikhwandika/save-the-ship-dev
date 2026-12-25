@@ -5,7 +5,7 @@
 local RunService = game:GetService("RunService")
 
 local Shared = script.Parent.Parent
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local Config = require(script.Parent:WaitForChild("FishingConfig"))
 local FishLook = require(script.Parent:WaitForChild("FishLook"))
 local Merchant = require(script.Parent:WaitForChild("Merchant"))

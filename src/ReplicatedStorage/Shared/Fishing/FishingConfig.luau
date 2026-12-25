@@ -4,10 +4,10 @@
 -- Registers "Secret" (Order = 7) across Rarities, Fury, Clicks, SFX, and Server-Wide Announcements.
 
 local Shared = script.Parent.Parent
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
-local RodCatalog = require(Shared:WaitForChild("RodCatalog"))
-local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
-local LiveOpsConfig = require(Shared:WaitForChild("LiveOpsConfig"))
+local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
+local RodCatalog = require(Shared:WaitForChild("Config"):WaitForChild("RodCatalog"))
+local SectorConfig = require(Shared:WaitForChild("Config"):WaitForChild("SectorConfig"))
+local LiveOpsConfig = require(Shared:WaitForChild("Config"):WaitForChild("LiveOpsConfig"))
 
 local FishingConfig = {}
 

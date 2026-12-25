@@ -9,10 +9,10 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
 local ClientState = require(Core:WaitForChild("ClientState"))
-local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
 local Signal = require(Core:WaitForChild("Signal"))
 local StateSchema = require(Core:WaitForChild("StateSchema"))
-local Trove = require(Shared:WaitForChild("Trove"))
+local Trove = require(Shared:WaitForChild("Core"):WaitForChild("Trove"))
 
 export type HUDMode = StateSchema.HUDMode
 

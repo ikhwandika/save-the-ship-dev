@@ -17,7 +17,6 @@ type PlayerStats = {
 	Repairs: number,
 	Ragdolls: number,
 	HelmSeconds: number,
-	SalvageCollected: number,
 	FishValueTotal: number,
 	FishCaughtCount: number,
 	ChestSaved: boolean,
@@ -39,7 +38,6 @@ local function ensure(player: Player): PlayerStats
 			Repairs = 0,
 			Ragdolls = 0,
 			HelmSeconds = 0,
-			SalvageCollected = 0,
 			FishValueTotal = 0,
 			FishCaughtCount = 0,
 			ChestSaved = false,
@@ -83,10 +81,6 @@ function RoundAwardTracker.RecordHelmTime(player: Player, dt: number)
 	end
 end
 
-function RoundAwardTracker.RecordSalvage(player: Player, count: number?)
-	ensure(player).SalvageCollected += math.max(1, math.floor(count or 1))
-end
-
 function RoundAwardTracker.RecordFishCatch(player: Player, valueCoins: number)
 	local st = ensure(player)
 	st.FishCaughtCount += 1
@@ -103,7 +97,7 @@ function RoundAwardTracker.RecordChestSaved(player: Player)
 	_chestSaverName = player.DisplayName
 end
 
-local function pickTop(field: "MonsterHits" | "Repairs" | "Ragdolls" | "HelmSeconds" | "SalvageCollected" | "FishValueTotal"): (string, number, PlayerStats?)
+local function pickTop(field: "MonsterHits" | "Repairs" | "Ragdolls" | "HelmSeconds" | "FishValueTotal"): (string, number, PlayerStats?)
 	local bestName = "—"
 	local bestVal = 0
 	local bestStats: PlayerStats? = nil
@@ -143,7 +137,6 @@ export type NewspaperSummary = {
 		HumanRagdoll: { Winner: string, Detail: string },
 		GreedyPirate: { Winner: string, Detail: string },
 		IronHelmsman: { Winner: string, Detail: string },
-		ReefMagnet: { Winner: string, Detail: string },
 		MasterAngler: { Winner: string, Detail: string },
 	},
 }

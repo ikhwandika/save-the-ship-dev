@@ -1,6 +1,6 @@
 --!strict
--- RouteCourse: Deterministic 4,800-stud curved voyage course with S-Curve, Safe/Risky Island Fork,
--- reefs/island obstacles, floating salvage crates, and Final Harbor Sprint (GDI-L2-Q02, L1-Q08).
+-- RouteCourse: Deterministic 6,800-stud curved voyage course with S-Curve, Safe/Risky Island Fork,
+-- reefs/island obstacles, sea mines, supply barrels, and Final Harbor Sprint (GDI-L2-Q02, L1-Q08).
 
 export type ReefDef = {
 	Id: string,
@@ -11,28 +11,11 @@ export type ReefDef = {
 	Kind: "Island" | "Reef",
 }
 
-export type SalvageDef = {
-	Id: string,
-	X: number,
-	Z: number,
-	Points: number,
-}
-
 export type SeaMineDef = {
 	Id: string,
 	X: number,
 	Z: number,
 	Radius: number,
-	BonusPoints: number,
-}
-
-export type BlockadeDef = {
-	Id: string,
-	X: number,
-	Z: number,
-	Radius: number,
-	HP: number,
-	SectorMin: number,
 	BonusPoints: number,
 }
 
@@ -278,23 +261,6 @@ RouteCourse.Reefs = {
 	{ Id = "Reef_Sprint2", X = 55, Z = -4350 + ACT4_SHIFT_Z, Radius = 16, Height = 12, Kind = "Reef" },
 	{ Id = "Reef_Sprint3", X = 0, Z = -4600 + ACT4_SHIFT_Z, Radius = 15, Height = 12, Kind = "Reef" },
 } :: { ReefDef }
-
-RouteCourse.SalvageCrates = {
-	{ Id = "Salvage_Bay1", X = 18, Z = -480, Points = 75 },
-	{ Id = "Salvage_SC1", X = 135, Z = -1120, Points = 100 },
-	{ Id = "Salvage_SC2", X = -125, Z = -1680, Points = 100 },
-	{ Id = "Salvage_Risky1", X = -125, Z = -2320, Points = 150 },
-	{ Id = "Salvage_Risky2", X = -100, Z = -2700, Points = 150 },
-	{ Id = "Salvage_Risky3", X = -115, Z = -3100, Points = 150 },
-	{ Id = "Salvage_Risky4", X = -120, Z = -3480, Points = 150 },
-	{ Id = "Salvage_Safe1", X = 210, Z = -2950, Points = 100 },
-	{ Id = "Salvage_Ab1", X = 95, Z = -4280, Points = 150 },
-	{ Id = "Salvage_Ab2", X = -10, Z = -4800, Points = 175 },
-	{ Id = "Salvage_Ab3", X = -95, Z = -5360, Points = 200 },
-	{ Id = "Salvage_Ab4", X = 48,  Z = -5120, Points = 200 },
-	{ Id = "Salvage_Ab5", X = -64, Z = -5620, Points = 225 },
-	{ Id = "Salvage_Sprint1", X = 0, Z = -4220 + ACT4_SHIFT_Z, Points = 100 },
-} :: { SalvageDef }
 
 -- Shootable Naval Sea Mines across Zone 1-4 (steer around OR shoot with [2] for +50!)
 RouteCourse.SeaMines = {
@@ -560,69 +526,6 @@ function RouteCourse.GetActiveSupplyBarrels(): { SeaMineDef }
 		end
 	end
 	return if #out > 0 then out else RouteCourse.SupplyBarrels
-end
-
-function RouteCourse.GetActiveSalvageCrates(): { SalvageDef }
-	local items = readMarkersFolder("SalvageCrates")
-	if not items then
-		return RouteCourse.SalvageCrates
-	end
-	local out: { SalvageDef } = {}
-	for i, inst in ipairs(items) do
-		local pos = getMarkerPosition(inst)
-		if pos then
-			table.insert(out, {
-				Id = inst.Name ~= "" and inst.Name or ("MarkerSalvage_" .. tostring(i)),
-				X = pos.X,
-				Z = pos.Z,
-				Points = tonumber(inst:GetAttribute("Points")) or 125,
-			})
-		end
-	end
-	return if #out > 0 then out else RouteCourse.SalvageCrates
-end
-
-RouteCourse.Blockades = {
-	-- Act 2 S-Curve (-800 .. -2000)
-	{ Id = "Blockade_SC1", X = -58, Z = -1260, Radius = 16, HP = 1, SectorMin = 1, BonusPoints = 80 },
-	{ Id = "Blockade_SC2", X = 42, Z = -1680, Radius = 16, HP = 2, SectorMin = 1, BonusPoints = 90 },
-	-- Act 3 RISKY Fork (-2000 .. -3800)
-	{ Id = "Blockade_Risky1", X = -105, Z = -2550, Radius = 17, HP = 1, SectorMin = 1, BonusPoints = 100 },
-	{ Id = "Blockade_Risky2", X = -112, Z = -3180, Radius = 18, HP = 2, SectorMin = 1, BonusPoints = 120 },
-	-- Act 4 Abyssal Reach (-3800 .. -5800)
-	{ Id = "Blockade_Abyss1", X = 64, Z = -4350, Radius = 17, HP = 2, SectorMin = 2, BonusPoints = 140 },
-} :: { BlockadeDef }
-
-function RouteCourse.GetActiveBlockades(sectorNumber: number?): { BlockadeDef }
-	local sec = sectorNumber or 1
-	local items = readMarkersFolder("BlockadeSpawns")
-	local source: { BlockadeDef } = {}
-	if items then
-		for i, inst in ipairs(items) do
-			local pos = getMarkerPosition(inst)
-			if pos then
-				table.insert(source, {
-					Id = if inst.Name ~= "" then inst.Name else ("MarkerBlockade_" .. tostring(i)),
-					X = pos.X,
-					Z = pos.Z,
-					Radius = tonumber(inst:GetAttribute("Radius")) or 16,
-					HP = math.max(1, math.floor(tonumber(inst:GetAttribute("HP")) or 1)),
-					SectorMin = math.max(1, math.floor(tonumber(inst:GetAttribute("SectorMin")) or 1)),
-					BonusPoints = tonumber(inst:GetAttribute("BonusPoints")) or 80,
-				})
-			end
-		end
-	end
-	if #source == 0 then
-		source = RouteCourse.Blockades
-	end
-	local out: { BlockadeDef } = {}
-	for _, b in ipairs(source) do
-		if b.SectorMin <= sec then
-			table.insert(out, b)
-		end
-	end
-	return out
 end
 
 return table.freeze(RouteCourse)

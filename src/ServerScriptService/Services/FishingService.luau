@@ -743,23 +743,6 @@ function FishingService.EquipHeldFish(player: Player, uid: string)
 	st.HeldFishUid = targetRec.Uid
 end
 
-local function isSternInHotspotOrRisky(shipHorizCF: CFrame): boolean
-	local _, _, _, _, laneName = RouteCourse.GetBounds(shipHorizCF.Position.Z, shipHorizCF.Position.X)
-	if laneName == "RISKY" then
-		return true
-	end
-	local sternPos = shipHorizCF:PointToWorldSpace(Vector3.new(0, 0, 42))
-	for _, hs in ipairs(_hotspots) do
-		local r = hs.Radius + 12
-		local dx = sternPos.X - hs.WorldPos.X
-		local dz = sternPos.Z - hs.WorldPos.Z
-		if (dx * dx + dz * dz) <= r * r then
-			return true
-		end
-	end
-	return false
-end
-
 local function clearHotspots()
 	table.clear(_hotspots)
 	if _hotspotFolder then

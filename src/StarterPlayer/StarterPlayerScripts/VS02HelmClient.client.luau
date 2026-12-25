@@ -15,8 +15,6 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
-local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
-local FlareSpotter = require(Shared:WaitForChild("FlareSpotter"))
 local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
@@ -652,7 +650,6 @@ end)
 local lastMinimapAt = 0
 local cachedMmOcRef: Instance? = nil
 local cachedMmMinesFolder: Instance? = nil
-local cachedMmSalvageFolder: Instance? = nil
 local cachedMmBarrelsFolder: Instance? = nil
 local cachedMmMonstersFolder: Instance? = nil
 
@@ -946,15 +943,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 				if inScope then
 					hIdx += 1
 					local dot = radarHazardDots[hIdx]
-					local isBlockade = (o :: any).Kind == "Blockade" or string.sub(tostring(o.Id or ""), 1, 8) == "Blockade"
-					if isBlockade then
-						dot.Size = UDim2.fromOffset(10, 10)
-						dot.BackgroundColor3 = Color3.fromRGB(255, 204, 48)
-					else
-						local px = math.clamp(math.floor(o.Radius * 0.35), 7, 16)
-						dot.Size = UDim2.fromOffset(px, px)
-						dot.BackgroundColor3 = Color3.fromRGB(168, 148, 122)
-					end
+					local px = math.clamp(math.floor(o.Radius * 0.35), 7, 16)
+					dot.Size = UDim2.fromOffset(px, px)
+					dot.BackgroundColor3 = Color3.fromRGB(168, 148, 122)
 					dot.Position = UDim2.fromScale(ux, uy)
 					dot.Visible = true
 				end

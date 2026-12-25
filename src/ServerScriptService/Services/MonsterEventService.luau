@@ -88,6 +88,9 @@ type CrabEntry = {
 
 local _vessel: Model? = nil
 local _hullRoot: BasePart? = nil
+local _cachedElecPanel: BasePart? = nil
+local _cachedElecPanelVessel: Instance? = nil
+local _warnedMissingElecPanel = false
 local _alertRemote: RemoteEvent? = nil
 local _boss: KrakenBossState? = nil
 local _crabs: { CrabEntry } = {}
@@ -269,9 +272,15 @@ end
 function MonsterEventService.AttachVessel(vessel: Model)
 	_vessel = vessel
 	_hullRoot = vessel.PrimaryPart
+	_cachedElecPanel = nil
+	_cachedElecPanelVessel = nil
+	_warnedMissingElecPanel = false
 end
 
 function MonsterEventService.Reset()
+	_cachedElecPanel = nil
+	_cachedElecPanelVessel = nil
+	_warnedMissingElecPanel = false
 	if _boss then
 		if _boss.HeadModel.Parent then
 			_boss.HeadModel:Destroy()
@@ -980,12 +989,21 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 	local BRIDGE_STAIR_BOT = Vector3.new(6.8, UPPER_DECK_LOCAL_Y, -33.4)
 	local BRIDGE_STAIR_TOP = Vector3.new(6.8, BRIDGE_Y, -20.2)
 	local vesselRef = _vessel or root.Parent
-	local elecPanel = if vesselRef then (vesselRef:FindFirstChild("Col_ElectricalPanel", true) or vesselRef:FindFirstChild("Station_Electrical", true)) else nil
+	if vesselRef and (_cachedElecPanelVessel ~= vesselRef or not (_cachedElecPanel and _cachedElecPanel.Parent)) then
+		_cachedElecPanelVessel = vesselRef
+		local found = vesselRef:FindFirstChild("Col_ElectricalPanel", true) or vesselRef:FindFirstChild("Station_Electrical", true)
+		_cachedElecPanel = if found and found:IsA("BasePart") then found else nil
+		_warnedMissingElecPanel = false
+	end
+	local elecPanel = if _cachedElecPanel and _cachedElecPanel.Parent then _cachedElecPanel else nil
 	local ELEC_PANEL_LOCAL: Vector3
-	if elecPanel and elecPanel:IsA("BasePart") then
+	if elecPanel then
 		ELEC_PANEL_LOCAL = root.CFrame:PointToObjectSpace(elecPanel.Position)
 	else
-		warn("[MonsterEventService] Missing Col_ElectricalPanel/Station_Electrical in vessel; using deck fallback.")
+		if not _warnedMissingElecPanel then
+			_warnedMissingElecPanel = true
+			warn("[MonsterEventService] Missing Col_ElectricalPanel/Station_Electrical in vessel; using deck fallback.")
+		end
 		ELEC_PANEL_LOCAL = Vector3.new(0, LOWER_Y, 8.0)
 	end
 

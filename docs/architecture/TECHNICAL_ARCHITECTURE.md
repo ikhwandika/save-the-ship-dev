@@ -113,3 +113,17 @@ Each domain is isolated into a single-responsibility service/controller (no mono
 
 - **Onboarding Funnel (`LogOnboardingFunnelStepEvent`):** `1:LobbyJoin` → `2:DockBoard` → `3:GameplayArrive` → `4:FirstMiniGameComplete` → `5:FirstVoyageComplete`.
 - **Custom Gameplay & Perf Events:** `VoyageOutcome` (Win/Evac/Lost, crewSize, durationSec, rating), `PlayerEarlyQuit` (minuteMark, activeCrises), `CrisisSpawned` / `CrisisResolved`, `DeviceTierDetected` (PC vs MobileLow), *(Post-VS)* `EconomyFlow` & `MonetizationConversion`.
+
+---
+
+## 7. Studio-First Asset & UI Binding Contract (Post-R3)
+
+1. **Zero Procedural UI (`R2`):** Client scripts under `src/StarterPlayer/` and `src/lobby/StarterPlayer/` NEVER construct `ScreenGui`, `Frame`, `TextLabel`, `TextButton`, `ImageLabel`, `ScrollingFrame`, `BillboardGui`, or `SurfaceGui` via `Instance.new`. All UI lives as authored templates in `StarterGui` (`STS_PortHUD`, `STS_LobbyFishingHUD`, `STS_WorldTemplates`, `VS05_ToolHUD`, `VS09_LobbyHUD`, etc.); scripts only bind, `:Clone()` templates, and mutate text/color/visibility.
+2. **Zero Procedural Ship / World 3D Geometry (`R3A` + `R3B`):**
+   - `ShipBuilderService.BuildVessel()` clones `ReplicatedStorage.Assets.Vehicles.SS_Mayday` (containing `Anchors`, `StormLights`, `BraceRailGlows`, `EmergencyLights`, `EscapeChevrons`, `Colliders`, `BreachPoints`, `FloodWaterVolumes`).
+   - `ShipBuilderService.BuildOceanReference()` clones world gameplay props from `ReplicatedStorage.Assets.MapKit.*`.
+   - `CosmeticEquipService`, `HullFloodingService`, `MonsterEventService`, and `LifeboatPONRService` clone from `ReplicatedStorage.Assets.{Cosmetics, ShipProps, WorldUI}` and read studio-editable `Anchors/*` & `Seat_1..6`.
+3. **Workspace Isolation (`Gameplay` vs `MaritimeWorld`):**
+   - All script-dependent world objects in Gameplay live under **`Workspace.Gameplay`** (`PortPitstopDock`, `Markers`, `CorridorBounds`, `LightingPresets`, `Origin`), and Lobby stations live under **`Workspace.LobbyFishingStations`**.
+   - `Workspace.MaritimeWorld` is 100% pure visual map art and can be deleted or rebuilt without breaking gameplay scripts.
+4. **Placeholder Swap Contract:** Exact dimensions, paths, and non-negotiable binding names/tags/attributes for manual Studio swaps are maintained in [`docs/registers/ASSET_PLACEHOLDER_MAP.md`](../registers/ASSET_PLACEHOLDER_MAP.md).

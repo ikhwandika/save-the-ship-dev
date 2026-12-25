@@ -11,9 +11,9 @@ local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
-local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
-local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
-local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
+local CrisisSystemsService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("CrisisSystemsService"))
+local HullFloodingService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("HullFloodingService"))
+local ShipPhysicsRagdollService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ShipPhysicsRagdollService"))
 
 local DisasterEventService = {}
 

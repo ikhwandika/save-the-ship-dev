@@ -10,6 +10,7 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
@@ -18,33 +19,31 @@ local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfi
 local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
 local Trove = require(Shared:WaitForChild("Core"):WaitForChild("Trove"))
 
-local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
-local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
-local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
-local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
-local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
-local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
-local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
-local QuickCalloutService = require(script.Parent:WaitForChild("QuickCalloutService"))
-local WeaponCombatService = require(script.Parent:WaitForChild("WeaponCombatService"))
-local MonsterEventService = require(script.Parent:WaitForChild("MonsterEventService"))
-local DisasterEventService = require(script.Parent:WaitForChild("DisasterEventService"))
-local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
-local PortPitstopService = require(script.Parent:WaitForChild("PortPitstopService"))
-local LifeboatPONRService = require(script.Parent:WaitForChild("LifeboatPONRService"))
-local TelemetryService = require(script.Parent:WaitForChild("TelemetryService"))
-local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
-local FishingService = require(script.Parent:WaitForChild("FishingService"))
+local ShipBuilderService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ShipBuilderService"))
+local ShipPhysicsRagdollService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ShipPhysicsRagdollService"))
+local NavigationService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("NavigationService"))
+local HullFloodingService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("HullFloodingService"))
+local CrisisSystemsService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("CrisisSystemsService"))
+local ToolRoleService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ToolRoleService"))
+local MiniGameService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("MiniGameService"))
+local QuickCalloutService = require(script.Parent.Parent:WaitForChild("Social"):WaitForChild("QuickCalloutService"))
+local WeaponCombatService = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("WeaponCombatService"))
+local MonsterEventService = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("MonsterEventService"))
+local DisasterEventService = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("DisasterEventService"))
+local PacingDirectorService = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("PacingDirectorService"))
+local PortPitstopService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("PortPitstopService"))
+local LifeboatPONRService = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("LifeboatPONRService"))
+local TelemetryService = require(script.Parent.Parent:WaitForChild("Social"):WaitForChild("TelemetryService"))
+local MatchSessionService = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("MatchSessionService"))
+local VoyageStateMachine = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("VoyageStateMachine"))
+local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
 
 local VoyageSessionService = {}
 
 local _roundTrove: any = nil
-local _roundId = 0
 local _currentSector = 1
-local _phase = "WAITING"
 local _lastRemoteAt: { [Player]: number } = {}
 local _playerSlots: { [Player]: number } = {}
-local _cashOutPending: { [Player]: boolean } = {}
 local _nextSlot = 1
 
 local _remotesFolder: Folder
@@ -76,7 +75,6 @@ local function ensureRemotes()
 	DisasterEventService.Init(_remotesFolder)
 	MatchSessionService.Init(_remotesFolder)
 	FishingService.Init(_remotesFolder)
-	FishingService.SetZoneTensionCallback(PacingDirectorService.AddZoneTension)
 	PacingDirectorService.Init(_remotesFolder, function()
 		LifeboatPONRService.TriggerPONR()
 	end)
@@ -101,22 +99,24 @@ local function ensureRemotes()
 
 		return MonsterEventService.ApplyShotDamage(shooter, targetPart, hitPos, dmg, knockback)
 	end)
-	NavigationService.SetCastOffCallback(function()
-		if _phase == "DOCKED" then
-			VoyageSessionService.SetPhase("VOYAGE")
+	VoyageStateMachine.CastOffRequested:Connect(function()
+		if VoyageStateMachine.GetPhase() == "DOCKED" then
+			VoyageStateMachine.SetPhase("VOYAGE")
 		end
 		PacingDirectorService.OnCastOff()
 	end)
-	CrisisSystemsService.SetBoilerVentCallback(function(player: Player)
+	VoyageStateMachine.BoilerVented:Connect(function(player: Player)
 		NavigationService.VentBoilerHeat(player)
 	end)
-	LifeboatPONRService.Init(_remotesFolder, function()
+	VoyageStateMachine.RoundResetRequested:Connect(function()
 		VoyageSessionService.ResetRound()
-	end, function()
+	end)
+	VoyageStateMachine.StopThreatsRequested:Connect(function()
 		NavigationService.ForceReleaseHelm()
 		MonsterEventService.Reset()
 		DisasterEventService.Reset()
 	end)
+	LifeboatPONRService.Init(_remotesFolder)
 end
 
 local function isRateLimited(player: Player): boolean
@@ -187,7 +187,7 @@ local function bindPlayer(player: Player)
 		_playerSlots[player] = _nextSlot
 		_nextSlot += 1
 	end
-	TelemetryService.LogEvent(player, "RoundJoined", { RoundId = _roundId })
+	TelemetryService.LogEvent(player, "RoundJoined", { RoundId = VoyageStateMachine.GetRoundId() })
 	player.CharacterAdded:Connect(function(char)
 		placeCharacterOnDeck(player, char)
 	end)
@@ -202,11 +202,10 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 		_roundTrove = nil
 	end
 
-	_roundId += 1
+	local roundId = VoyageStateMachine.IncrementRoundId()
 	local sectorInfo = SectorConfig.Get(sectorNumber)
 	_currentSector = sectorInfo.Id
-	VoyageSessionService.SetPhase("DOCKED")
-	workspace:SetAttribute("VS01_RoundId", _roundId)
+	VoyageStateMachine.SetPhase("DOCKED")
 	workspace:SetAttribute("STS_CurrentSector", _currentSector)
 	workspace:SetAttribute("STS_SectorThemeKey", sectorInfo.ThemeKey)
 	if not preserveBoosts then
@@ -244,7 +243,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	FishingService.ResetForVoyage(_currentSector)
 	-- Anchor all live players BEFORE destroying the lifeboat/resetting ship so nobody drops into ocean void!
 	for _, player in ipairs(Players:GetPlayers()) do
-		if _cashOutPending[player] or DataStoreProfileService.IsSessionReleased(player) then
+		if VoyageStateMachine.IsCashOutPending(player) or DataStoreProfileService.IsSessionReleased(player) then
 			continue
 		end
 		OnboardingFunnel.LogStep(player, 3, "GameplayLoadedAndStarted")
@@ -256,14 +255,14 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	end
 
 	LifeboatPONRService.AttachVessel(vessel)
-	LifeboatPONRService.Reset(_roundId)
+	LifeboatPONRService.Reset(roundId)
 	ShipPhysicsRagdollService.ResetShipTransform()
 	if preserveBoosts then
 		ShipPhysicsRagdollService.SyncWaterLevel(HullFloodingService.GetWaterLevel())
 	end
 
 	for _, player in ipairs(Players:GetPlayers()) do
-		if _cashOutPending[player] or DataStoreProfileService.IsSessionReleased(player) then
+		if VoyageStateMachine.IsCashOutPending(player) or DataStoreProfileService.IsSessionReleased(player) then
 			continue
 		end
 		ShipPhysicsRagdollService.RecoverRagdoll(player)
@@ -296,22 +295,22 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 		local now = os.clock()
 		if not snap.Docked and not castOffLogged then
 			castOffLogged = true
-			TelemetryService.LogCrewEvent(Players:GetPlayers(), "CastOff", { RoundId = _roundId })
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "CastOff", { RoundId = roundId })
 		end
 		local pctNow = snap.ProgressPct or 0
 		Workspace:SetAttribute("VS02_ProgressPct", pctNow)
 		if pctNow >= 25 and not actMilestones[2] then
 			actMilestones[2] = true
-			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act2", { RoundId = _roundId })
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act2", { RoundId = roundId })
 		elseif pctNow >= 55 and not actMilestones[3] then
 			actMilestones[3] = true
-			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act3", { RoundId = _roundId })
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act3", { RoundId = roundId })
 		elseif pctNow >= 85 and not actMilestones[4] then
 			actMilestones[4] = true
-			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act4", { RoundId = _roundId })
+			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act4", { RoundId = roundId })
 		end
 		if snap.Arrived and not PortPitstopService.IsPitstopActive() then
-			VoyageSessionService.SetPhase("PORT_PITSTOP")
+			VoyageStateMachine.SetPhase("PORT_PITSTOP")
 			MonsterEventService.Reset()
 			DisasterEventService.Reset()
 			PortPitstopService.EnterPortPitstop(
@@ -328,16 +327,17 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			outcomeLogged = true
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "RoundOutcome", { Outcome = "PONR", WaterLevel = snap.WaterLevel or 0 })
 		end
-		if _phase ~= "PORT_PITSTOP" then
+		local phaseNow = VoyageStateMachine.GetPhase()
+		if phaseNow ~= "PORT_PITSTOP" then
 			LifeboatPONRService.Step(dt, snap.WaterLevel or 0, snap.SalvageScore or 0, false)
 		end
-		if not LifeboatPONRService.IsActive() and _phase ~= "PORT_PITSTOP" then
+		if not LifeboatPONRService.IsActive() and phaseNow ~= "PORT_PITSTOP" then
 			-- Always step Monsters & Disasters even while Docked so [DEV] / early spawns never freeze!
 			MonsterEventService.Step(dt, PacingDirectorService.GetPreset())
 			DisasterEventService.Step(dt)
 		end
 		if not LifeboatPONRService.IsActive() and not snap.Docked then
-			if _phase == "VOYAGE" and not snap.Arrived then
+			if phaseNow == "VOYAGE" and not snap.Arrived then
 				local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 				local shipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 				FishingService.StepShipZone(shipRoot)
@@ -366,10 +366,11 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 				}
 			)
 		end
+		local phaseForPayload = VoyageStateMachine.GetPhase()
 		local payload = {
-			RoundId = _roundId,
+			RoundId = roundId,
 			Sector = _currentSector,
-			Phase = _phase,
+			Phase = phaseForPayload,
 			DistanceZ = snap.DistanceZ,
 			Speed = snap.Speed,
 			RollDeg = snap.RollDeg,
@@ -400,7 +401,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 		-- Dirty-check + 0.5s keepalive to avoid redundant full-table FireAllClients churn when idle
 		local sig = string.format(
 			"%d|%s|%.1f|%.1f|%.1f|%.1f|%d|%.1f|%.2f|%s|%d|%d|%d|%s|%.1f|%d|%s|%s|%s|%s|%d|%s",
-			_roundId, _phase, snap.DistanceZ or 0, snap.Speed or 0, snap.RollDeg or 0, snap.PitchDeg or 0,
+			roundId, phaseForPayload, snap.DistanceZ or 0, snap.Speed or 0, snap.RollDeg or 0, snap.PitchDeg or 0,
 			snap.OOBRecoveries or 0, snap.HeadingDeg or 0, snap.Throttle or 0, tostring(snap.Helmsman or ""),
 			snap.ProgressPct or 0, snap.SalvageCount or 0, snap.ReefHits or 0, tostring(snap.Arrived == true),
 			snap.WaterLevel or 0, snap.ActiveBreaches or 0, tostring(snap.PumpActive == true),
@@ -416,17 +417,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 end
 
 function VoyageSessionService.StartRound()
-	for _, p in ipairs(Players:GetPlayers()) do
-		if not PortPitstopService.IsCashOutInFlight(p) then
-			_cashOutPending[p] = nil
-			p:SetAttribute("STS_CashOutPending", false)
-		end
-	end
-	for p in pairs(_cashOutPending) do
-		if not p.Parent or not PortPitstopService.IsCashOutInFlight(p) then
-			_cashOutPending[p] = nil
-		end
-	end
+	VoyageStateMachine.ClearCashOutPending(PortPitstopService.IsCashOutInFlight)
 	startVoyageLoop(1, false)
 end
 
@@ -435,12 +426,12 @@ function VoyageSessionService.AdvanceSector(nextSector: number)
 end
 
 function VoyageSessionService.ResetRound()
-	_phase = "RESETTING"
+	VoyageStateMachine.SetPhase("RESETTING")
 	VoyageSessionService.StartRound()
 end
 
 function VoyageSessionService.GetRoundId(): number
-	return _roundId
+	return VoyageStateMachine.GetRoundId()
 end
 
 function VoyageSessionService.GetCurrentSector(): number
@@ -448,39 +439,24 @@ function VoyageSessionService.GetCurrentSector(): number
 end
 
 function VoyageSessionService.MarkCashOutPending(player: Player, pending: boolean)
-	if pending then
-		_cashOutPending[player] = true
-	else
-		_cashOutPending[player] = nil
-	end
+	VoyageStateMachine.SetCashOutPending(player, pending)
 end
 
 function VoyageSessionService.GetActiveCrewCount(): number
-	local count = 0
-	for _, p in ipairs(Players:GetPlayers()) do
-		if not _cashOutPending[p] and not DataStoreProfileService.IsSessionReleased(p) then
-			count += 1
-		end
-	end
-	return count
+	return VoyageStateMachine.GetActiveCrewCount()
 end
 
 function VoyageSessionService.SetPhase(phase: string)
-	_phase = phase
-	workspace:SetAttribute("VS08_VoyagePhase", phase)
-	workspace:SetAttribute("VS01_Phase", phase)
+	VoyageStateMachine.SetPhase(phase :: any)
 end
 
 function VoyageSessionService.GetPhase(): string
-	return _phase
+	return VoyageStateMachine.GetPhase()
 end
 
 function VoyageSessionService.Init()
 	ensureRemotes()
-	PortPitstopService.Init(ReplicatedStorage:WaitForChild("Remotes") :: Folder)
-	PortPitstopService.SetCrewCallbacks(VoyageSessionService.MarkCashOutPending, VoyageSessionService.GetActiveCrewCount)
-	PortPitstopService.SetPhaseCallback(VoyageSessionService.SetPhase)
-	NavigationService.SetPhaseCallback(VoyageSessionService.SetPhase)
+	PortPitstopService.Init(Net.GetRemotesFolder())
 	PortPitstopService.EnsureBuilt()
 
 	local vessel = ShipBuilderService.EnsureBuilt()
@@ -490,20 +466,15 @@ function VoyageSessionService.Init()
 	CrisisSystemsService.AttachVessel(vessel)
 	ToolRoleService.AttachVessel(vessel)
 
-	Players.PlayerAdded:Connect(bindPlayer)
-	Players.PlayerRemoving:Connect(function(player: Player)
+	PlayerLifecycle.OnPlayerAdded(bindPlayer)
+	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		_lastRemoteAt[player] = nil
 		_playerSlots[player] = nil
-		_cashOutPending[player] = nil
 		ShipPhysicsRagdollService.ClearPlayerState(player)
 	end)
 
-	for _, player in ipairs(Players:GetPlayers()) do
-		bindPlayer(player)
-	end
-
 	_ragdollRemote.OnServerEvent:Connect(function(player: Player)
-		if not FeatureFlags.IsDevAuthorized(player) or _phase ~= "VOYAGE" or isRateLimited(player) then
+		if not FeatureFlags.IsDevAuthorized(player) or VoyageStateMachine.GetPhase() ~= "VOYAGE" or isRateLimited(player) then
 			return
 		end
 		ShipPhysicsRagdollService.TriggerRagdoll(player, 1.8, Vector3.new(10, 14, -6))

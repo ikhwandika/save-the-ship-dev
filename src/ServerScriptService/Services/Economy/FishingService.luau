@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FishingEconomyService = require(ServerShared:WaitForChild("FishingEconomyService"))
@@ -30,7 +31,7 @@ local FishLook = require(FishingShared:WaitForChild("FishLook"))
 local FishingConfig = require(FishingShared:WaitForChild("FishingConfig"))
 local ShipFrame = require(FishingShared:WaitForChild("ShipFrame"))
 
-local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
+local RoundAwardTracker = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("RoundAwardTracker"))
 
 local FishingService = {}
 
@@ -92,11 +93,6 @@ local _currentSector = 1
 local _rng = Random.new()
 local _shipInZone = false
 local _shipZoneName = ""
-local _zoneTensionCb: ((number) -> ())? = nil
-
-function FishingService.SetZoneTensionCallback(cb: ((number) -> ())?)
-	_zoneTensionCb = cb
-end
 
 local function syncBagAttributesAndClient(player: Player, st: PlayerFishingState)
 	if not player.Parent then
@@ -390,9 +386,6 @@ local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLu
 		totalLuck *= 1.25
 	elseif stormStage >= 3 then
 		totalLuck *= 1.50
-	end
-	if Workspace:GetAttribute("STS_ShipLuckStorm") == true then
-		totalLuck *= 1.5
 	end
 
 	local weights: { number } = {}
@@ -984,7 +977,7 @@ function FishingService.StepShipZone(shipRoot: BasePart?)
 				alertEv:FireAllClients({
 					Action = "Banner",
 					Kind = "Clear",
-					Text = "FISHING ZONE: " .. zoneName .. " â€” STOP & PRESS [3] TO FISH!",
+					Text = "FISHING ZONE: " .. zoneName .. " Ã¢â‚¬â€ STOP & PRESS [3] TO FISH!",
 					Duration = 3.5,
 				})
 			end
@@ -1203,11 +1196,8 @@ function FishingService.Init(remotesFolder: Folder)
 		end)
 	end
 
-	Players.PlayerAdded:Connect(bindPlayer)
-	for _, p in ipairs(Players:GetPlayers()) do
-		bindPlayer(p)
-	end
-	Players.PlayerRemoving:Connect(function(player: Player)
+	PlayerLifecycle.OnPlayerAdded(bindPlayer)
+	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		FishingService.ForceCancel(player)
 		_states[player] = nil
 	end)

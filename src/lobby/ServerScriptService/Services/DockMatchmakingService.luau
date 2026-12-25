@@ -21,6 +21,7 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local LobbyFishingService = require(script.Parent:WaitForChild("LobbyFishingService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
@@ -727,13 +728,10 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 		end
 	end)
 
-	Players.PlayerAdded:Connect(function(p: Player)
+	PlayerLifecycle.OnPlayerAdded(function(p: Player)
 		task.spawn(checkReconnectSession, p)
 	end)
-	for _, p in ipairs(Players:GetPlayers()) do
-		task.spawn(checkReconnectSession, p)
-	end
-	Players.PlayerRemoving:Connect(function(p: Player)
+	PlayerLifecycle.OnPlayerRemoving(function(p: Player)
 		_activeSessions[p.UserId] = nil
 		_pendingInvites[p.UserId] = nil
 		_lastInviteAt[p] = nil

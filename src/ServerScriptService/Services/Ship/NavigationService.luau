@@ -15,11 +15,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local RouteCourse = require(Shared:WaitForChild("Config"):WaitForChild("RouteCourse"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
-local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
-local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
-local FishingService = require(script.Parent:WaitForChild("FishingService"))
+local VoyageStateMachine = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("VoyageStateMachine"))
+local CrisisSystemsService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("CrisisSystemsService"))
+local HullFloodingService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("HullFloodingService"))
+local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
 
 local NavigationService = {}
 
@@ -72,15 +74,9 @@ local _lastMutinyAt = -100
 local _mutinyVotes: { [Player]: boolean } = {}
 local _helmLockoutUntil: { [Player]: number } = {}
 local _castMutinyVoteFn: ((Player) -> ())? = nil
-local _phaseCb: ((string) -> ())? = nil
 
 local function setVoyagePhase(phase: string)
-	if _phaseCb then
-		_phaseCb(phase)
-	else
-		workspace:SetAttribute("VS08_VoyagePhase", phase)
-		workspace:SetAttribute("VS01_Phase", phase)
-	end
+	VoyageStateMachine.SetPhase(phase :: any)
 end
 
 local _driftPhase = 0
@@ -94,7 +90,6 @@ local _collectedBarrels: { [string]: boolean } = {}
 local _docked = true
 local _dockElapsed = 0
 local _anchorDropped = false
-local _castOffCb: (() -> ())? = nil
 local _lastVentAt = -100
 local _arrived = false
 
@@ -140,7 +135,7 @@ local function releaseHelm()
 			_anchorDropped = true
 			workspace:SetAttribute("VS08_AnchorDropped", true)
 			if Workspace:GetAttribute("STS_ShipInFishingZone") == true then
-				fireAlertBanner("Clear", "ANCHORED IN FISHING ZONE â€” PRESS [3] TO FISH!", 3.2)
+				fireAlertBanner("Clear", "ANCHORED IN FISHING ZONE Ã¢â‚¬â€ PRESS [3] TO FISH!", 3.2)
 			end
 		end
 	end
@@ -258,7 +253,7 @@ function NavigationService.Init(_remotesFolder: Folder?)
 			releaseHelm()
 			fireAlertBanner("Warning", string.format("MUTINY! %s EJECTED FROM HELM!", string.upper(ejected.DisplayName)), 3.2)
 		else
-			fireAlertBanner("Warning", string.format("VOTE MUTINY (%d/%d) â€” PRESS [G] AT HELM!", voteCount, required), 2.5)
+			fireAlertBanner("Warning", string.format("VOTE MUTINY (%d/%d) Ã¢â‚¬â€ PRESS [G] AT HELM!", voteCount, required), 2.5)
 		end
 	end
 
@@ -310,7 +305,7 @@ function NavigationService.Init(_remotesFolder: Folder?)
 			_throttle = 0
 			workspace:SetAttribute("VS08_AnchorDropped", true)
 			if notify then
-				fireAlertBanner("Clear", "ANCHOR DROPPED! SHIP STOPPED â€” FIX CRISIS & RAISE THROTTLE!", 2.6)
+				fireAlertBanner("Clear", "ANCHOR DROPPED! SHIP STOPPED Ã¢â‚¬â€ FIX CRISIS & RAISE THROTTLE!", 2.6)
 			end
 		end
 		releaseHelm()
@@ -339,7 +334,7 @@ function NavigationService.Init(_remotesFolder: Folder?)
 		end)
 	end
 
-	Players.PlayerRemoving:Connect(function(player: Player)
+	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		_lastInputAt[player] = nil
 		_lastHornAt[player] = nil
 		_lastLeaveAt[player] = nil
@@ -509,14 +504,6 @@ function NavigationService.GetSpeed(): number
 	return _speed
 end
 
-function NavigationService.SetCastOffCallback(cb: () -> ())
-	_castOffCb = cb
-end
-
-function NavigationService.SetPhaseCallback(cb: (string) -> ())
-	_phaseCb = cb
-end
-
 function NavigationService.IsDocked(): boolean
 	return _docked
 end
@@ -535,9 +522,7 @@ function NavigationService.TriggerCastOff()
 			CastOff = true,
 		})
 	end
-	if _castOffCb then
-		_castOffCb()
-	end
+	VoyageStateMachine.CastOffRequested:Fire()
 end
 
 function NavigationService.VentBoilerHeat(player: Player?): boolean
@@ -608,7 +593,7 @@ function NavigationService.CollectSupplyBarrel(barrelId: string, shotByPlayer: b
 			Action = "Banner",
 			Kind = "Clear",
 			Text = string.format(
-				"%s SUPPLY BARREL! +%d GOLD â€¢ -10%% WATER!",
+				"%s SUPPLY BARREL! +%d GOLD Ã¢â‚¬Â¢ -10%% WATER!",
 				if shotByPlayer and shooter then shooter.DisplayName else "CREW",
 				def.BonusPoints
 			),
@@ -707,7 +692,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			alertEv:FireAllClients({
 				Action = "Banner",
 				Kind = "Warning",
-				Text = "HELM RELEASED (AFK 18s) â€” TAKE THE WHEEL [E]!",
+				Text = "HELM RELEASED (AFK 18s) Ã¢â‚¬â€ TAKE THE WHEEL [E]!",
 				Duration = 2.8,
 			})
 		end

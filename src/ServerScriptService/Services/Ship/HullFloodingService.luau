@@ -14,8 +14,8 @@ local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("Feature
 local SectorConfig = require(Shared:WaitForChild("Config"):WaitForChild("SectorConfig"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 local SoundBank = require(Shared:WaitForChild("Audio"):WaitForChild("SoundBank"))
-local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
-local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
+local MiniGameService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("MiniGameService"))
+local ToolRoleService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ToolRoleService"))
 
 local HullFloodingService = {}
 local _activeCrewCountProvider: (() -> number)? = nil

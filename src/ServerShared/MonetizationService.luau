@@ -191,7 +191,7 @@ function MonetizationService.Init(remotesFolder: Folder)
 			end
 		elseif payload.Action == "PromptProduct" and type(payload.ProductKey) == "string" then
 			if payload.ProductKey == "ShipWide2xBoost" then
-				local phase = tostring(workspace:GetAttribute("VS01_Phase") or "")
+				local phase = tostring(workspace:GetAttribute("VS08_VoyagePhase") or "")
 				if phase ~= "DOCKED" then
 					re:FireClient(player, { Action = "Notice", Message = "Ship-Wide Boost is only available while DOCKED." })
 					return

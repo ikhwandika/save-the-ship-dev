@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
+local PlayerLifecycle = require(script.Parent:WaitForChild("PlayerLifecycle"))
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local RodCatalog = require(Shared:WaitForChild("Config"):WaitForChild("RodCatalog"))
@@ -1314,14 +1315,11 @@ function DataStoreProfileService.Init()
 		end
 	end
 
-	Players.PlayerAdded:Connect(function(p: Player)
+	PlayerLifecycle.OnPlayerAdded(function(p: Player)
 		task.spawn(DataStoreProfileService.LoadProfile, p)
 	end)
-	for _, p in ipairs(Players:GetPlayers()) do
-		task.spawn(DataStoreProfileService.LoadProfile, p)
-	end
 
-	Players.PlayerRemoving:Connect(function(p: Player)
+	PlayerLifecycle.OnPlayerRemoving(function(p: Player)
 		local uid = p.UserId
 		DataStoreProfileService.ReleaseSession(p)
 		_profiles[uid] = nil

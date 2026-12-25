@@ -7,12 +7,15 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ServerShared = game:GetService("ServerScriptService"):WaitForChild("SharedServices")
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
+local VoyageStateMachine = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("VoyageStateMachine"))
 local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
-local ShipBuilderService = require(script.Parent:WaitForChild("ShipBuilderService"))
-local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
+local ShipBuilderService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ShipBuilderService"))
+local MiniGameService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("MiniGameService"))
 
 local SoundBank = require(Shared:WaitForChild("Audio"):WaitForChild("SoundBank"))
 
@@ -70,7 +73,6 @@ local _lastSprayAt: { [Player]: number } = {}
 
 local _enginePrompt: ProximityPrompt? = nil
 local _boilerVentPrompt: ProximityPrompt? = nil
-local _boilerVentCb: ((Player) -> ())? = nil
 local _boilerOverheatWarned = false
 local _highWaterFinalWarned = false
 local _electrifiedWarned = false
@@ -282,7 +284,7 @@ function CrisisSystemsService.Init(_remotesFolder: Folder?)
 		end
 	end)
 
-	Players.PlayerRemoving:Connect(function(player: Player)
+	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		_lastTestAt[player] = nil
 		_lastSprayAt[player] = nil
 	end)
@@ -360,9 +362,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 		ventPrompt.Enabled = false
 		ventPrompt.Parent = enginePart
 		ventPrompt.Triggered:Connect(function(player: Player)
-			if _boilerVentCb then
-				_boilerVentCb(player)
-			end
+			VoyageStateMachine.BoilerVented:Fire(player)
 		end)
 		_boilerVentPrompt = ventPrompt
 
@@ -713,10 +713,6 @@ function CrisisSystemsService.TriggerCrisis(kind: string): boolean
 	return false
 end
 
-function CrisisSystemsService.SetBoilerVentCallback(cb: (Player) -> ())
-	_boilerVentCb = cb
-end
-
 function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 	local phase = workspace:GetAttribute("VS08_VoyagePhase")
 	if phase == "PORT_PITSTOP" or phase == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true then
@@ -804,7 +800,7 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 				alertEv:FireAllClients({
 					Action = "Banner",
 					Kind = "Lightning",
-					Text = "BREAKER SHORTING IN 3s â€” PUMP BILGE NOW!",
+					Text = "BREAKER SHORTING IN 3s Ã¢â‚¬â€ PUMP BILGE NOW!",
 					Duration = 2.8,
 				})
 			end

@@ -15,15 +15,17 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
-local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
-local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
-local ShipPhysicsRagdollService = require(script.Parent:WaitForChild("ShipPhysicsRagdollService"))
-local FishingService = require(script.Parent:WaitForChild("FishingService"))
+local MatchSessionService = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("MatchSessionService"))
+local VoyageStateMachine = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("VoyageStateMachine"))
+local RoundAwardTracker = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("RoundAwardTracker"))
+local ShipPhysicsRagdollService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ShipPhysicsRagdollService"))
+local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
 
 local LifeboatPONRService = {}
 
@@ -44,8 +46,6 @@ local _hullRoot: BasePart? = nil
 local _evacRemote: RemoteEvent? = nil
 local _shoutRemote: RemoteEvent? = nil
 local _readyRemote: RemoteEvent? = nil
-local _onRestartCb: (() -> ())? = nil
-local _onStopThreatsCb: (() -> ())? = nil
 
 local _state: "IDLE" | "PONR_EVAC" | "LAUNCHING" | "SETTLED" = "IDLE"
 local _roundId = 0
@@ -164,7 +164,7 @@ end
 local function updateLifeboatCounter()
 	if _lifeboatCounterLbl then
 		local total = math.max(1, #getActiveCrewPlayers())
-		_lifeboatCounterLbl.Text = string.format("LIFEBOAT â€¢ %d / %d ABOARD", countBoarded(), total)
+		_lifeboatCounterLbl.Text = string.format("LIFEBOAT Ã¢â‚¬Â¢ %d / %d ABOARD", countBoarded(), total)
 	end
 end
 
@@ -413,7 +413,7 @@ local function spawnLifeboatAndChest()
 			local pr = Instance.new("ProximityPrompt")
 			pr.Name = "BoardLifeboatPrompt"
 			pr.ActionText = "BOARD LIFEBOAT"
-			pr.ObjectText = "Board Lifeboat â€” Saves your #1 most valuable fish!"
+			pr.ObjectText = "Board Lifeboat Ã¢â‚¬â€ Saves your #1 most valuable fish!"
 			pr.KeyboardKeyCode = Enum.KeyCode.E
 			pr.HoldDuration = 0
 			pr.MaxActivationDistance = 16
@@ -430,7 +430,7 @@ local function spawnLifeboatAndChest()
 				UDim2.fromOffset(220, 44),
 				Vector3.new(0, 7.5, 0),
 				260,
-				"LIFEBOAT â€¢ 0 / 1 ABOARD",
+				"LIFEBOAT Ã¢â‚¬Â¢ 0 / 1 ABOARD",
 				20,
 				Color3.fromRGB(255, 206, 56)
 			)
@@ -576,9 +576,7 @@ function LifeboatPONRService.IsBankingInFlight(player: Player): boolean
 	return _bankingInFlight[player] == true
 end
 
-function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), onStopThreats: () -> ())
-	_onRestartCb = onRestart
-	_onStopThreatsCb = onStopThreats
+function LifeboatPONRService.Init(_remotesFolder: Folder?)
 	MatchSessionService.SetBankingCheckCallback(LifeboatPONRService.IsBankingInFlight)
 
 	_evacRemote = Net.GetEvent(Net.Events.VS07_EvacNewspaper)
@@ -627,7 +625,7 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 		_lastReadyAt[player] = now
 		local total = math.max(1, #getActiveCrewPlayers())
 		if total <= 1 then
-			if _onRestartCb then _onRestartCb() end
+			VoyageStateMachine.RoundResetRequested:Fire()
 			return
 		end
 		_readyPlayers[player] = true
@@ -636,8 +634,8 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 			if r and p.Parent == Players then readyCount += 1 end
 		end
 		broadcastReadyState()
-		if readyCount >= total and _onRestartCb then
-			_onRestartCb()
+		if readyCount >= total then
+			VoyageStateMachine.RoundResetRequested:Fire()
 		end
 	end)
 
@@ -653,38 +651,24 @@ function LifeboatPONRService.Init(remotesFolder: Folder, onRestart: () -> (), on
 		end
 	end)
 
-	local charRemConns: { [Player]: RBXScriptConnection } = {}
-	local function hookLifeboatChar(player: Player)
-		if charRemConns[player] then
-			charRemConns[player]:Disconnect()
+	PlayerLifecycle.OnCharacterRemoving(function(player: Player)
+		if _chestCarrier == player then
+			dropChestFromCarrier(player, Vector3.zero)
 		end
-		charRemConns[player] = player.CharacterRemoving:Connect(function()
-			if _chestCarrier == player then
-				dropChestFromCarrier(player, Vector3.zero)
+		if _state == "PONR_EVAC" or _state == "LAUNCHING" then
+			if _seatWelds[player] then
+				_seatWelds[player]:Destroy()
+				_seatWelds[player] = nil
 			end
-			if _state == "PONR_EVAC" or _state == "LAUNCHING" then
-				if _seatWelds[player] then
-					_seatWelds[player]:Destroy()
-					_seatWelds[player] = nil
-				end
-				if _boarded[player] then
-					_boarded[player] = nil
-					updateLifeboatCounter()
-				end
+			if _boarded[player] then
+				_boarded[player] = nil
+				updateLifeboatCounter()
 			end
-		end)
-	end
-	Players.PlayerAdded:Connect(hookLifeboatChar)
-	for _, p in ipairs(Players:GetPlayers()) do
-		hookLifeboatChar(p)
-	end
+		end
+	end)
 
 	-- Clean up carrier/seated/ready state on disconnect (zero leaks!)
-	Players.PlayerRemoving:Connect(function(player: Player)
-		if charRemConns[player] then
-			charRemConns[player]:Disconnect()
-			charRemConns[player] = nil
-		end
+	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		if _chestCarrier == player then
 			dropChestFromCarrier(player, Vector3.zero)
 		end
@@ -778,7 +762,7 @@ function LifeboatPONRService.TriggerPONR(): boolean
 	for _, p in ipairs(Players:GetPlayers()) do
 		FishingService.ForceCancel(p)
 	end
-	if _onStopThreatsCb then _onStopThreatsCb() end
+	VoyageStateMachine.StopThreatsRequested:Fire()
 
 	spawnLifeboatAndChest()
 	if _evacRemote then
@@ -799,7 +783,7 @@ function LifeboatPONRService.TriggerHarborArrival(): boolean
 	_pendingWinOutcome = true
 	_launchElapsed = 0
 	_launchTargetDuration = 7.0
-	if _onStopThreatsCb then _onStopThreatsCb() end
+	VoyageStateMachine.StopThreatsRequested:Fire()
 	if _evacRemote then
 		_evacRemote:FireAllClients({
 			Action = "HarborWinCinematic",
@@ -1011,10 +995,12 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 				_lastBroadcastCountdown = secLeft
 				broadcastReadyState()
 			end
-			if os.clock() >= _autoRestartAt and _onRestartCb then
+			if os.clock() >= _autoRestartAt then
 				_autoRestartAt = 0
 				_lastBroadcastCountdown = -1
-				task.defer(_onRestartCb)
+				task.defer(function()
+					VoyageStateMachine.RoundResetRequested:Fire()
+				end)
 			end
 		end
 	end

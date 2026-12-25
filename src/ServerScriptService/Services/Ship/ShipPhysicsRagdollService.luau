@@ -8,12 +8,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
-local NavigationService = require(script.Parent:WaitForChild("NavigationService"))
-local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
-local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
-local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
-local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
-local FishingService = require(script.Parent:WaitForChild("FishingService"))
+local NavigationService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("NavigationService"))
+local HullFloodingService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("HullFloodingService"))
+local CrisisSystemsService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("CrisisSystemsService"))
+local RoundAwardTracker = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("RoundAwardTracker"))
+local ToolRoleService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ToolRoleService"))
+local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
 
 local ShipPhysicsRagdollService = {}
 
@@ -416,7 +416,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			local alpha = math.clamp(dt * 3.0, 0, 1)
 			_currentListDeg += (flood.ListBias * 7.5 - _currentListDeg) * alpha
-			-- Weighty Banking Heel (Â±7.5 deg at FULL/OVERDRIVE speed!)
+			-- Weighty Banking Heel (Ã‚Â±7.5 deg at FULL/OVERDRIVE speed!)
 			local targetHeel = nav.SteerInput * 7.5 * math.clamp(math.abs(nav.Speed) / 15, 0, 1.25)
 			_currentHeelDeg += (targetHeel - _currentHeelDeg) * alpha
 
@@ -582,7 +582,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 								Duration = 2.5,
 								DroppedTool = droppedTool,
 								Text = if droppedTool
-									then "MAN OVERBOARD! TOOL DROPPED â€” PULLING ABOARD (2.5s)..."
+									then "MAN OVERBOARD! TOOL DROPPED Ã¢â‚¬â€ PULLING ABOARD (2.5s)..."
 									else "MAN OVERBOARD! PULLING ABOARD (2.5s)...",
 							})
 						end

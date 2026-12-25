@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
 
 local Net = require(Core:WaitForChild("Net"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local CosmeticEquipService = require(ServerShared:WaitForChild("CosmeticEquipService"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
@@ -23,17 +24,15 @@ local LobbyShopService = require(Services:WaitForChild("LobbyShopService"))
 
 local remotes = Net.GetRemotesFolder()
 
+PlayerLifecycle.Init()
 DataStoreProfileService.Init()
 CosmeticEquipService.Init()
 MonetizationService.Init(remotes)
 LobbyShopService.Init()
 
-Players.PlayerAdded:Connect(function(player: Player)
+PlayerLifecycle.OnPlayerAdded(function(player: Player)
 	OnboardingFunnel.LogStep(player, 1, "LobbyLoaded")
 end)
-for _, p in ipairs(Players:GetPlayers()) do
-	OnboardingFunnel.LogStep(p, 1, "LobbyLoaded")
-end
 
 DockMatchmakingService.Init(remotes, nil)
 GroupAndCodeService.Init(remotes)

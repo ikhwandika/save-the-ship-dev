@@ -1406,7 +1406,7 @@ function Controller.Start()
 				if cachedDepStatus then
 					local phaseAttr = tostring(Workspace:GetAttribute("VS08_VoyagePhase") or "DOCKED")
 					local isDocked = (phaseAttr == "DOCKED")
-					local forecast = Localization.T(tostring(Workspace:GetAttribute("VS08_VoyageForecast") or Workspace:GetAttribute("VS08_Forecast") or "CLEAR SEAS"))
+					local forecast = Localization.T(tostring(Workspace:GetAttribute("VS08_VoyageForecast") or "CLEAR SEAS"))
 					if isDocked then
 						cachedDepStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
 						cachedDepStatus.Text = if Localization.GetLang() == "id"

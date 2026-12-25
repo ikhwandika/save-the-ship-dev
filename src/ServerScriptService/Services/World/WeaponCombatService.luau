@@ -11,7 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local WeaponRegistry = require(Shared:WaitForChild("Config"):WaitForChild("WeaponRegistry"))
-local FishingService = require(script.Parent:WaitForChild("FishingService"))
+local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
 
 local WeaponCombatService = {}
 

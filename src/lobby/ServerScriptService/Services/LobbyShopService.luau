@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local Net = require(Core:WaitForChild("Net"))
 local ShopCatalog = require(Shared:WaitForChild("Config"):WaitForChild("ShopCatalog"))
 local Trove = require(Shared:WaitForChild("Core"):WaitForChild("Trove"))
@@ -70,9 +71,9 @@ function LobbyShopService.Init()
 		end
 	end)
 
-	_trove:Connect(Players.PlayerRemoving, function(player: Player)
+	_trove:Add(PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		_shopCooldown[player] = nil
-	end)
+	end))
 end
 
 return LobbyShopService

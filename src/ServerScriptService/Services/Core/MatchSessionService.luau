@@ -15,8 +15,9 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
-local PacingDirectorService = require(script.Parent:WaitForChild("PacingDirectorService"))
+local PacingDirectorService = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("PacingDirectorService"))
 
 local MatchSessionService = {}
 
@@ -287,11 +288,8 @@ function MatchSessionService.Init(remotesFolder: Folder)
 		MatchSessionService.TeleportToLobby(player)
 	end)
 
-	Players.PlayerAdded:Connect(validateJoiner)
-	for _, p in ipairs(Players:GetPlayers()) do
-		task.spawn(validateJoiner, p)
-	end
-	Players.PlayerRemoving:Connect(function(p: Player)
+	PlayerLifecycle.OnPlayerAdded(validateJoiner)
+	PlayerLifecycle.OnPlayerRemoving(function(p: Player)
 		_returnCooldown[p] = nil
 	end)
 

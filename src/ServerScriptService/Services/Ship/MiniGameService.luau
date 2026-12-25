@@ -8,9 +8,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local MiniGameConfig = require(Shared:WaitForChild("Config"):WaitForChild("MiniGameConfig"))
-local ToolRoleService = require(script.Parent:WaitForChild("ToolRoleService"))
-local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
-local FishingService = require(script.Parent:WaitForChild("FishingService"))
+local ToolRoleService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ToolRoleService"))
+local RoundAwardTracker = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("RoundAwardTracker"))
+local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
 
 local MiniGameService = {}
 

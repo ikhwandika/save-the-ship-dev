@@ -22,11 +22,13 @@ local Net = require(Core:WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local StateSchema = require(Core:WaitForChild("StateSchema"))
-local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
-local FishingService = require(script.Parent:WaitForChild("FishingService"))
-local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
-local MatchSessionService = require(script.Parent:WaitForChild("MatchSessionService"))
+local VoyageStateMachine = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("VoyageStateMachine"))
+local RoundAwardTracker = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("RoundAwardTracker"))
+local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
+local HullFloodingService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("HullFloodingService"))
+local MatchSessionService = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("MatchSessionService"))
 local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
 local RouteCourse = require(Shared:WaitForChild("Config"):WaitForChild("RouteCourse"))
 local SectorConfig = require(Shared:WaitForChild("Config"):WaitForChild("SectorConfig"))
@@ -47,23 +49,11 @@ local _pitstopActive = false
 local _pitstopToken = 0
 local _decisions: { [Player]: "SAIL_DEEPER" | "CASH_OUT" } = {}
 local _bankingInFlight: { [Player]: boolean } = {}
-local _cashOutPendingCb: ((Player, boolean) -> ())? = nil
-local _activeCrewCb: (() -> number)? = nil
-local _phaseCb: ((string) -> ())? = nil
-
-function PortPitstopService.SetPhaseCallback(cb: (string) -> ())
-	_phaseCb = cb
-end
 
 local UPGRADES = {
 	HullRepair = { Id = "HullRepair", Name = "Hull Repair (+40% HP)", Cost = 120 },
 	ReinforcedHull = { Id = "ReinforcedHull", Name = "Reinforced Hull (+25% MaxHP)", Cost = 220 },
 }
-
-function PortPitstopService.SetCrewCallbacks(markCashOutCb: (Player, boolean) -> (), activeCrewCb: () -> number)
-	_cashOutPendingCb = markCashOutCb
-	_activeCrewCb = activeCrewCb
-end
 
 function PortPitstopService.SetGangplankVisible(visible: boolean)
 	if _gangplank and _gangplank.Parent then
@@ -139,7 +129,7 @@ end
 function PortPitstopService.EnsureBuilt()
 	local dock = findDockModel()
 	if not dock then
-		warn("[PortPitstopService] Missing Workspace.MaritimeWorld.PortPitstopDock (tag 'STS_PortDock') â€” Studio template required.")
+		warn("[PortPitstopService] Missing Workspace.MaritimeWorld.PortPitstopDock (tag 'STS_PortDock') Ã¢â‚¬â€ Studio template required.")
 		return
 	end
 	_dockModel = dock
@@ -248,9 +238,7 @@ local _cashOutInFlight: { [Player]: boolean } = {}
 
 local function executeCashOut(player: Player)
 	_cashOutInFlight[player] = true
-	if _cashOutPendingCb then
-		_cashOutPendingCb(player, true)
-	end
+	VoyageStateMachine.SetCashOutPending(player, true)
 	player:SetAttribute("STS_CashOutPending", true)
 	local waitStart = os.clock()
 	while _bankingInFlight[player] and (os.clock() - waitStart) < 8.0 do
@@ -261,9 +249,7 @@ local function executeCashOut(player: Player)
 		warn(string.format("[PortPitstopService] ReleaseSession returned false for %s; aborting teleport.", player.Name))
 		_cashOutInFlight[player] = nil
 		player:SetAttribute("STS_CashOutPending", false)
-		if _cashOutPendingCb then
-			_cashOutPendingCb(player, false)
-		end
+		VoyageStateMachine.SetCashOutPending(player, false)
 		return
 	end
 	MatchSessionService.ClearPlayerSession(player)
@@ -292,9 +278,7 @@ local function executeCashOut(player: Player)
 		_cashOutInFlight[player] = nil
 		DataStoreProfileService.ReacquireSession(player)
 		player:SetAttribute("STS_CashOutPending", false)
-		if _cashOutPendingCb then
-			_cashOutPendingCb(player, false)
-		end
+		VoyageStateMachine.SetCashOutPending(player, false)
 	end
 end
 
@@ -314,12 +298,7 @@ function PortPitstopService.EnterPortPitstop(
 
 	PortPitstopService.EnsureBuilt()
 	PortPitstopService.SetGangplankVisible(true)
-	if _phaseCb then
-		_phaseCb("PORT_PITSTOP")
-	else
-		Workspace:SetAttribute("VS08_VoyagePhase", "PORT_PITSTOP")
-		Workspace:SetAttribute("VS01_Phase", "PORT_PITSTOP")
-	end
+	VoyageStateMachine.SetPhase("PORT_PITSTOP")
 
 	local roundTxId = string.format("sector_%d_%s", sectorNumber, HttpService:GenerateGUID(false))
 	local survived: { Player } = {}
@@ -421,7 +400,7 @@ function PortPitstopService.EnterPortPitstop(
 		end
 
 		PortPitstopService.SetGangplankVisible(false)
-		local remaining = if _activeCrewCb then _activeCrewCb() else sailors
+		local remaining = VoyageStateMachine.GetActiveCrewCount()
 		if canSailDeeper and sailors >= 1 and remaining >= 1 then
 			onAdvanceSector(sectorNumber + 1)
 		else
@@ -517,7 +496,7 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 		return { Ok = false, Reason = "UNKNOWN_ACTION" }
 	end
 
-	Players.PlayerRemoving:Connect(function(player: Player)
+	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		rateMap[player] = nil
 		_decisions[player] = nil
 		_bankingInFlight[player] = nil

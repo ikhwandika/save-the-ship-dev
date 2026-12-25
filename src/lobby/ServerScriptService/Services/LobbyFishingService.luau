@@ -16,6 +16,7 @@ local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 local FishingEconomyService = require(ServerShared:WaitForChild("FishingEconomyService"))
 local LiveOpsConfig = require(Shared:WaitForChild("Config"):WaitForChild("LiveOpsConfig"))
@@ -759,17 +760,10 @@ function LobbyFishingService.Init(remotesFolder: Folder?)
 		end
 	end)
 
-	Players.PlayerAdded:Connect(function(player)
-		player.CharacterRemoving:Connect(function()
-			LobbyFishingService.ForceCancel(player)
-		end)
+	PlayerLifecycle.OnCharacterRemoving(function(player: Player)
+		LobbyFishingService.ForceCancel(player)
 	end)
-	for _, p in ipairs(Players:GetPlayers()) do
-		p.CharacterRemoving:Connect(function()
-			LobbyFishingService.ForceCancel(p)
-		end)
-	end
-	Players.PlayerRemoving:Connect(function(player)
+	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
 		LobbyFishingService.ForceCancel(player)
 		_states[player] = nil
 	end)

@@ -173,16 +173,10 @@ local function clearCarryVisual()
 end
 
 local function restorePlayerSpeed(player: Player)
-	local char = player.Character
-	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-	if hum then
-		hum.WalkSpeed = 16
-		hum.JumpPower = 50
-	end
 	player:SetAttribute("VS07_CarryingChest", false)
 end
 
-local function dropChestFromCarrier(player: Player, impulseLocal: Vector3?)
+local function dropChestFromCarrier(player: Player, impulseLocal: Vector3?, lostOverboard: boolean?)
 	if _chestCarrier ~= player then return end
 	_chestCarrier = nil
 	clearCarryVisual()
@@ -199,16 +193,25 @@ local function dropChestFromCarrier(player: Player, impulseLocal: Vector3?)
 		_chestLocalPos = _lastValidChestLocalPos
 		_chestVelocityLocal = impulseLocal or Vector3.zero
 	end
-	if _chestModel then
-		for _, d in ipairs(_chestModel:GetDescendants()) do
-			if d:IsA("BasePart") and d.Name ~= "PivotRoot" then d.Transparency = 0 end
+	if lostOverboard then
+		_chestLost = true
+		if _chestPrompt then _chestPrompt.Enabled = false end
+		if _chestModel then
+			_chestModel:Destroy()
+			_chestModel = nil
 		end
+	else
+		if _chestModel then
+			for _, d in ipairs(_chestModel:GetDescendants()) do
+				if d:IsA("BasePart") and d.Name ~= "PivotRoot" then d.Transparency = 0 end
+			end
+		end
+		if _chestPrompt then _chestPrompt.Enabled = true end
 	end
-	if _chestPrompt then _chestPrompt.Enabled = true end
 	if _evacRemote then
 		_evacRemote:FireAllClients({
 			Action = "ChestEvent",
-			Text = player.DisplayName .. " DROPPED THE GOLDEN CHEST!",
+			Text = player.DisplayName .. (if lostOverboard then " LOST THE GOLDEN CHEST OVERBOARD!" else " DROPPED THE GOLDEN CHEST!"),
 		})
 	end
 end
@@ -217,13 +220,11 @@ local function attachChestToCarrier(player: Player)
 	local char = player.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 	local torso = if char then (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")) :: BasePart? else nil
-	if not (char and hum and torso) then return end
+	if not (char and hum and hum.Health > 0 and torso) then return end
 
 	_chestCarrier = player
 	FishingService.ForceCancel(player)
 	player:SetAttribute("VS07_CarryingChest", true)
-	hum.WalkSpeed = 12.8 -- -20% heavy carry speed!
-	hum.JumpPower = 42
 
 	-- Hide deck chest while carried
 	if _chestModel then
@@ -459,7 +460,11 @@ local function spawnLifeboatAndChest()
 			pr.Parent = rp
 			pr.Triggered:Connect(function(p: Player)
 				if _state == "PONR_EVAC" and not _chestCarrier and not _chestSecured and not _chestLost and not _boarded[p] then
-					attachChestToCarrier(p)
+					local ch = p.Character
+					local hm = if ch then ch:FindFirstChildOfClass("Humanoid") else nil
+					if ch and hm and hm.Health > 0 and ch:GetAttribute("VS01_Ragdolled") ~= true then
+						attachChestToCarrier(p)
+					end
 				end
 			end)
 			_chestPrompt = pr
@@ -523,6 +528,7 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 
 	-- Award Coins & XP idempotently via ProcessedRoundTxIds + additive boost stacking + Funnel Step 5
 	local isWin = (outcome == "HARBOR_ARRIVAL")
+	local txRoundId = _roundId
 	local activeCrew = getActiveCrewPlayers()
 	for _, p in ipairs(activeCrew) do
 		_bankingInFlight[p] = true
@@ -545,9 +551,9 @@ local function settleRound(outcome: "HARBOR_ARRIVAL" | "PARTIAL_SAVE" | "SHIP_LO
 				})
 			end)
 			_bankingInFlight[p] = nil
-			if callOk and ok then
+			if callOk and ok and _roundId == txRoundId then
 				FishingService.ClearVoyageBag(p)
-			else
+			elseif not (callOk and ok) then
 				warn(string.format("[LifeboatPONRService] BankSectorAndAward failed for %s; preserving VoyageBag.", p.Name))
 			end
 			OnboardingFunnel.LogStep(p, 5, "Round1Completed")
@@ -571,6 +577,17 @@ end
 
 function LifeboatPONRService.IsBankingInFlight(player: Player): boolean
 	return _bankingInFlight[player] == true
+end
+
+function LifeboatPONRService.GetLifeboatPosition(): Vector3?
+	return if _lifeboat and _lifeboat.PrimaryPart then _lifeboat.PrimaryPart.Position else nil
+end
+
+function LifeboatPONRService.DrainBanking(maxWaitSec: number?)
+	local deadline = os.clock() + (maxWaitSec or 6.0)
+	while next(_bankingInFlight) ~= nil and os.clock() < deadline do
+		task.wait(0.05)
+	end
 end
 
 function LifeboatPONRService.Init(_remotesFolder: Folder?)
@@ -893,9 +910,7 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 			if ShipPhysicsRagdollService.IsRagdolled(c) then
 				dropChestFromCarrier(c, Vector3.new(12, 0, 5))
 			elseif hrp and hrp.Position.Y < ShipConfig.OceanY - 1.5 then
-				dropChestFromCarrier(c, Vector3.new(25, 0, 0))
-				_chestLost = true
-				if _chestPrompt then _chestPrompt.Enabled = false end
+				dropChestFromCarrier(c, Vector3.new(25, 0, 0), true)
 			elseif not hrp then
 				dropChestFromCarrier(c, Vector3.zero)
 			end

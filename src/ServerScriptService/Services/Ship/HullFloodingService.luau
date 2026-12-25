@@ -447,7 +447,7 @@ function HullFloodingService.PrepareNextSector()
 		setBreachVisual(entry, false)
 	end
 	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
-	Workspace:SetAttribute("VS03_WaterLevel", 0)
+	Workspace:SetAttribute("VS03_WaterLevel", math.floor(_waterLevel + 0.5))
 	Workspace:SetAttribute("VS03_PumpBlocked", false)
 	Workspace:SetAttribute("VS03_PumpBlockReason", "")
 	updateWaterVisual()

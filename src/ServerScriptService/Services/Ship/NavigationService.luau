@@ -463,6 +463,19 @@ function NavigationService.AttachVessel(vessel: Model)
 	end
 end
 
+function NavigationService.FreezeForPONR()
+	releaseHelm()
+	_speed = 0
+	_throttle = 0
+	_steer = 0
+	_smoothSteer = 0
+	_anchorDropped = true
+	workspace:SetAttribute("VS08_AnchorDropped", true)
+	workspace:SetAttribute("VS08_ThrottleFrac", 0)
+	workspace:SetAttribute("VS08_SmoothSteer", 0)
+	workspace:SetAttribute("VS08_ShipSpeed", 0)
+end
+
 function NavigationService.Reset(sectorNumber: number?)
 	releaseHelm()
 	_x = 0
@@ -537,6 +550,16 @@ function NavigationService.TriggerCastOff()
 end
 
 function NavigationService.VentBoilerHeat(player: Player?): boolean
+	if Workspace:GetAttribute("VS07_PONRActive") == true then
+		return false
+	end
+	if player then
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if not (char and hum and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true) then
+			return false
+		end
+	end
 	local now = os.clock()
 	if _boilerHeat < 25 or (now - _lastVentAt) < 6.0 then
 		return false
@@ -575,6 +598,9 @@ local function hideBarrelVisual(barrelId: string)
 end
 
 function NavigationService.CollectSupplyBarrel(barrelId: string, shotByPlayer: boolean, shooter: Player?): boolean
+	if _docked or _arrived or Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+		return false
+	end
 	if _collectedBarrels[barrelId] then
 		return false
 	end
@@ -632,6 +658,9 @@ local function hideMineVisual(mineId: string)
 end
 
 function NavigationService.DetonateSeaMine(mineId: string, shotByPlayer: boolean, shooter: Player?): boolean
+	if _docked or _arrived or Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+		return false
+	end
 	if _detonatedMines[mineId] then
 		return false
 	end
@@ -676,6 +705,38 @@ function NavigationService.DetonateSeaMine(mineId: string, shotByPlayer: boolean
 end
 
 function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: number?): NavState
+	if Workspace:GetAttribute("VS07_PONRActive") == true then
+		if _helmsman then
+			releaseHelm()
+		end
+		_speed = 0
+		_throttle = 0
+		_steer = 0
+		_smoothSteer = 0
+		local cX, _, _, hW, lName = RouteCourse.GetBounds(_z, _x)
+		local prog = math.clamp(-_z, 0, RouteCourse.RouteLength)
+		return {
+			X = _x,
+			Z = _z,
+			Yaw = _yaw,
+			Speed = 0,
+			Throttle = 0,
+			Progress = prog,
+			ProgressPct = math.floor((prog / RouteCourse.RouteLength) * 100 + 0.5),
+			Lateral = _x - cX,
+			CorridorHalf = hW,
+			Helmsman = "",
+			LaneName = lName,
+			SalvageCount = _salvageCount,
+			SalvageScore = _salvageScore,
+			ReefHits = _reefHits,
+			JustHitReef = false,
+			ReefHitSide = 0,
+			SteerInput = 0,
+			Docked = _docked,
+			Arrived = false,
+		}
+	end
 	if _helmsman and _helmsman.Parent == Players and not _docked and not _arrived then
 		RoundAwardTracker.RecordHelmTime(_helmsman, dt)
 	end

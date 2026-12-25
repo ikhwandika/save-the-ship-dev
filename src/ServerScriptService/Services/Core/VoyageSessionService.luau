@@ -112,9 +112,11 @@ local function ensureRemotes()
 		VoyageSessionService.ResetRound()
 	end)
 	VoyageStateMachine.StopThreatsRequested:Connect(function()
-		NavigationService.ForceReleaseHelm()
+		NavigationService.FreezeForPONR()
 		MonsterEventService.Reset()
 		DisasterEventService.Reset()
+		CrisisSystemsService.Reset()
+		MiniGameService.Reset()
 	end)
 	LifeboatPONRService.Init(_remotesFolder)
 end
@@ -143,11 +145,16 @@ local function placeCharacterOnDeck(player: Player, character: Model)
 		if not hrp.Parent or player.Character ~= character then
 			return
 		end
-		-- If PONR / Sinking is active, never teleport respawning player onto sunken hull
+		-- If PONR / Sinking is active, spawn unanchored near the lifeboat/surface so player can still swim & board!
 		if LifeboatPONRService.IsActive() then
-			hrp.Anchored = true
-			character:PivotTo(CFrame.new(hrp.Position.X, ShipConfig.OceanY + 2.0, hrp.Position.Z))
+			local lbPos = LifeboatPONRService.GetLifeboatPosition()
+			local spawnPos = if lbPos
+				then Vector3.new(lbPos.X, ShipConfig.OceanY + 2.0, lbPos.Z)
+				else Vector3.new(hrp.Position.X, ShipConfig.OceanY + 2.0, hrp.Position.Z)
+			hrp.Anchored = false
+			character:PivotTo(CFrame.new(spawnPos))
 			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.zero
 			return
 		end
 		character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 4.0)
@@ -321,7 +328,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			actMilestones[4] = true
 			TelemetryService.LogCrewEvent(Players:GetPlayers(), "Act4", { RoundId = roundId })
 		end
-		if snap.Arrived and not PortPitstopService.IsPitstopActive() then
+		if snap.Arrived and not PortPitstopService.IsPitstopActive() and not LifeboatPONRService.IsActive() then
 			VoyageStateMachine.SetPhase("PORT_PITSTOP")
 			MonsterEventService.Reset()
 			DisasterEventService.Reset()
@@ -432,6 +439,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 end
 
 function VoyageSessionService.StartRound()
+	LifeboatPONRService.DrainBanking(6.0)
 	VoyageStateMachine.ClearCashOutPending(PortPitstopService.IsCashOutInFlight)
 	startVoyageLoop(1, false)
 end

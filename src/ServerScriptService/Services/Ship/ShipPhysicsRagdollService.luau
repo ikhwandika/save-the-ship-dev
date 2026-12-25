@@ -61,8 +61,12 @@ function ShipPhysicsRagdollService.SetRagdollRemote(remote: RemoteEvent)
 	_ragdollRemote = remote
 end
 
-function ShipPhysicsRagdollService.ClearPlayerState(player: Player)
-	_ragdollTokens[player] = nil
+function ShipPhysicsRagdollService.ClearPlayerState(player: Player, isRemoving: boolean?)
+	if isRemoving then
+		_ragdollTokens[player] = nil
+	else
+		_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
+	end
 	_ragdollActive[player] = nil
 	_overboardRescue[player] = nil
 	_overboardRescueTokens[player] = nil
@@ -256,6 +260,7 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 	local nextToken = (_ragdollTokens[player] or 0) + 1
 	_ragdollTokens[player] = nextToken
 	_ragdollActive[player] = true
+	local origChar = character
 
 	if character:GetAttribute("VS01_Ragdolled") == true then
 		if _ragdollRemote then
@@ -267,7 +272,7 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 			hrp:ApplyImpulse(impulse * hrp.AssemblyMass)
 		end
 		task.delay(clampedDur, function()
-			if _ragdollTokens[player] == nextToken then
+			if _ragdollTokens[player] == nextToken and player.Character == origChar then
 				ShipPhysicsRagdollService.RecoverRagdoll(player)
 			end
 		end)
@@ -328,7 +333,7 @@ function ShipPhysicsRagdollService.TriggerRagdoll(player: Player, durationSec: n
 	end
 
 	task.delay(clampedDur, function()
-		if _ragdollTokens[player] == nextToken then
+		if _ragdollTokens[player] == nextToken and player.Character == origChar then
 			ShipPhysicsRagdollService.RecoverRagdoll(player)
 		end
 	end)
@@ -350,13 +355,25 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			local dt = task.wait(tickInterval)
 			_simTime += dt
 
-			local crisis = CrisisSystemsService.Step(dt, _lastWaterLevel)
-			local pumpBlocked = (not crisis.PowerOnline) or crisis.FireAtPump
-			local blockReason = if crisis.FireAtPump
-				then "Bilge Pump (On Fire!)"
-				elseif not crisis.PowerOnline then "Bilge Pump (No Power)"
-				else ""
-			HullFloodingService.SetPumpBlocked(pumpBlocked, blockReason)
+			local ponrActive = workspace:GetAttribute("VS07_PONRActive") == true
+			local crisis = if ponrActive
+				then {
+					EngineFailed = false,
+					ElectricalFailed = false,
+					ActiveFires = 0,
+					FireAtPump = false,
+					PowerOnline = true,
+					EngineFactor = 0,
+				}
+				else CrisisSystemsService.Step(dt, _lastWaterLevel)
+			if not ponrActive then
+				local pumpBlocked = (not crisis.PowerOnline) or crisis.FireAtPump
+				local blockReason = if crisis.FireAtPump
+					then "Bilge Pump (On Fire!)"
+					elseif not crisis.PowerOnline then "Bilge Pump (No Power)"
+					else ""
+				HullFloodingService.SetPumpBlocked(pumpBlocked, blockReason)
+			end
 
 			local nav = NavigationService.Step(dt, _lastWaterLevel, crisis.EngineFactor)
 			_distanceZ = nav.Progress
@@ -364,7 +381,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				oceanPlane.CFrame = CFrame.new(nav.X, ShipConfig.OceanY - 0.5, nav.Z)
 			end
 
-			if nav.JustHitReef then
+			if (not ponrActive) and nav.JustHitReef then
 				HullFloodingService.SpawnBreach()
 				_joltPitchDeg = 6.5
 				_joltRollDeg = (if nav.ReefHitSide ~= 0 then nav.ReefHitSide else 1) * 8.5
@@ -385,9 +402,18 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 				end
 			end
 
-			local flood = HullFloodingService.Step(dt, getHullRoot(), function(player: Player)
-				ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(4, 9, 4))
-			end)
+			local flood = if ponrActive
+				then {
+					WaterLevel = _lastWaterLevel,
+					ActiveBreaches = 0,
+					PumpActive = false,
+					PumpTimeLeft = 0,
+					FloodCritical = _lastWaterLevel >= 75,
+					ListBias = 0,
+				}
+				else HullFloodingService.Step(dt, getHullRoot(), function(player: Player)
+					ShipPhysicsRagdollService.TriggerRagdoll(player, ShipConfig.RagdollMinDuration, Vector3.new(4, 9, 4))
+				end)
 			_lastWaterLevel = flood.WaterLevel
 
 			-- 10x Dynamic Ship Physics: Compound Zone Waves + Storm Swell + Weighty Banking Heel + Throttle Bow-Pitch
@@ -637,7 +663,7 @@ function ShipPhysicsRagdollService.GetSnapshot(): ShipStateSnapshot
 end
 
 Players.PlayerRemoving:Connect(function(player: Player)
-	ShipPhysicsRagdollService.ClearPlayerState(player)
+	ShipPhysicsRagdollService.ClearPlayerState(player, true)
 end)
 
 return ShipPhysicsRagdollService

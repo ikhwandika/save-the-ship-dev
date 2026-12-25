@@ -51,7 +51,10 @@ local function handlePlayerAdded(player: Player)
 	end
 end
 
+local _removingPlayers: { [Player]: boolean } = {}
+
 local function handlePlayerRemoving(player: Player)
+	_removingPlayers[player] = true
 	_playerRemovingSig:Fire(player)
 	_boundPlayers[player] = nil
 	local pTrove = _playerTroves[player]
@@ -59,6 +62,7 @@ local function handlePlayerRemoving(player: Player)
 		_playerTroves[player] = nil
 		pTrove:Clean()
 	end
+	_removingPlayers[player] = nil
 end
 
 function PlayerLifecycle.Init()
@@ -131,6 +135,9 @@ end
 function PlayerLifecycle.GetPlayerTrove(player: Player): Trove.Trove
 	if not _initialized then
 		PlayerLifecycle.Init()
+	end
+	if _removingPlayers[player] or player.Parent == nil then
+		return Trove.new()
 	end
 	return ensurePlayerTrove(player)
 end

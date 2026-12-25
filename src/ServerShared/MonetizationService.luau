@@ -24,6 +24,7 @@ local MonetizationService = {}
 local _initialized = false
 local _monetRemote: RemoteEvent? = nil
 local _promptCooldown: { [Player]: number } = {}
+local _shipBoostPurchaseInFlight = false
 
 local function attachMasterBeltCosmetic(player: Player, char: Model)
 	if player:GetAttribute("GP_MasterToolbelt") ~= true then return end
@@ -98,6 +99,9 @@ local function syncGamepassesAndGroup(player: Player)
 				owns = true
 			end
 		end
+		if player:GetAttribute(gp.AttributeName) == true then
+			owns = true
+		end
 		player:SetAttribute(gp.AttributeName, owns)
 	end
 
@@ -109,6 +113,9 @@ local function syncGamepassesAndGroup(player: Player)
 		if ok and res == true then
 			inGroup = true
 		end
+	end
+	if player:GetAttribute("STS_GroupMember") == true then
+		inGroup = true
 	end
 	player:SetAttribute("STS_GroupMember", inGroup)
 	if not player.Parent then
@@ -165,20 +172,27 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 
 	if prod.Key == "ShipWide2xBoost" then
 		local phase = workspace:GetAttribute("VS08_VoyagePhase")
-		if phase ~= "DOCKED" or workspace:GetAttribute("STS_ShipWide2xBoost") == true then
-			warn(string.format("[MonetizationService] Deferring ShipWide2xBoost receipt for %s (phase=%s, active=%s)", player.Name, tostring(phase), tostring(workspace:GetAttribute("STS_ShipWide2xBoost"))))
+		if phase ~= "DOCKED" or workspace:GetAttribute("STS_ShipWide2xBoost") == true or _shipBoostPurchaseInFlight then
+			warn(string.format("[MonetizationService] Deferring ShipWide2xBoost receipt for %s (phase=%s, active=%s, inFlight=%s)", player.Name, tostring(phase), tostring(workspace:GetAttribute("STS_ShipWide2xBoost")), tostring(_shipBoostPurchaseInFlight)))
 			return Enum.ProductPurchaseDecision.NotProcessedYet
 		end
+		_shipBoostPurchaseInFlight = true
+		local coinGrant = prod.CoinGrant or 0
+		local callOk, savedOk, alreadyProcessed = pcall(DataStoreProfileService.ProcessReceiptAtomic, player, receiptId, coinGrant)
+		if callOk and savedOk and not alreadyProcessed then
+			MonetizationService.ActivateShipWideBoost(player.DisplayName)
+		end
+		_shipBoostPurchaseInFlight = false
+		if not (callOk and savedOk) then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+		return Enum.ProductPurchaseDecision.PurchaseGranted
 	end
 
 	local coinGrant = prod.CoinGrant or 0
 	local savedOk, alreadyProcessed = DataStoreProfileService.ProcessReceiptAtomic(player, receiptId, coinGrant)
 	if not savedOk then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-
-	if not alreadyProcessed and prod.Key == "ShipWide2xBoost" then
-		MonetizationService.ActivateShipWideBoost(player.DisplayName)
 	end
 
 	return Enum.ProductPurchaseDecision.PurchaseGranted

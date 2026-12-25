@@ -104,8 +104,10 @@ local function computeResolved(): ResolvedMovement
 		end
 	end
 
-	if jpSet and (not jhSet or jpPrio > jhPrio) then
+	if jpSet and (not jhSet or jpPrio > jhPrio or (jpPrio == jhPrio and jpOrder > jhOrder)) then
 		jh = if jp <= 0 then 0 else (jp * jp) / (2 * math.max(1, workspace.Gravity))
+	elseif jhSet and (not jpSet or jhPrio > jpPrio or (jhPrio == jpPrio and jhOrder > jpOrder)) then
+		jp = if jh <= 0 then 0 else math.sqrt(2 * math.max(1, workspace.Gravity) * jh)
 	end
 
 	return {

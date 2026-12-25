@@ -43,7 +43,7 @@ local PlaceConfig = {
 
 	MatchStoreName = "STS_VS09_Matches_v1",
 	ActiveSessionStoreName = "STS_VS09_Sessions_v1",
-	MatchTTLSeconds = 900, -- 15 min
+	MatchTTLSeconds = 1200, -- 20 min (aligned with SessionTTLSeconds)
 	SessionTTLSeconds = 1200, -- 20 min reconnect grace
 
 	MaxPartySize = 6,

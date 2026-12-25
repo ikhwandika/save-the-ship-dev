@@ -141,8 +141,8 @@ local function warmFriendCache(cap: Player, other: Player)
 		local ok, isFriend = pcall(function()
 			return cap:IsFriendsWithAsync(other.UserId)
 		end)
-		if cap.Parent and other.Parent then
-			_friendCache[k] = (ok and isFriend == true)
+		if ok and cap.Parent and other.Parent then
+			_friendCache[k] = (isFriend == true)
 		end
 		_friendPending[k] = nil
 	end)
@@ -337,6 +337,7 @@ local function removePlayerFromBerth(player: Player, stepOut: boolean?)
 	else
 		if berth.Captain == player then
 			berth.Captain = berth.Players[1]
+			table.clear(berth.InvitedUserIds)
 			clearPendingInvitesForBerth(berth.Id)
 		end
 		if #berth.Players < 2 or (berth.Locked and #berth.Players < berth.MaxPlayers) then
@@ -712,6 +713,14 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 				if not player.Parent or berth.Id == "Solo" or berth.Launching or berth.Captain ~= player or _playerBerth[player] ~= berth or berth.Locked then
 					return
 				end
+				if canLock then
+					for _, m in ipairs(berth.Players) do
+						if m ~= player and not isFriendOrInvitedCached(berth, m) then
+							canLock = false
+							break
+						end
+					end
+				end
 				if not canLock then
 					_queueRemote:FireClient(player, {
 						Action = "TeleportStatus",
@@ -737,6 +746,8 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 				berth.MaxPlayers = clamped
 				if #berth.Players >= berth.MaxPlayers then
 					berth.CountdownLeft = math.min(if berth.CountdownLeft > 0 then berth.CountdownLeft else PlaceConfig.PartyFullCountdownSec, PlaceConfig.PartyFullCountdownSec)
+				elseif #berth.Players < berth.MaxPlayers then
+					berth.CountdownLeft = 0
 				end
 				pushRoomState(berth)
 			end
@@ -779,11 +790,24 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 				enterBerth(player, berth)
 			end
 		elseif act == "DeclineInvite" then
+			local bId = _pendingInvites[player.UserId]
 			_pendingInvites[player.UserId] = nil
+			if bId and _berthById[bId] then
+				_berthById[bId].InvitedUserIds[player.UserId] = nil
+			end
 		end
 	end)
 
-	_rejoinRemote.OnServerEvent:Connect(function(player: Player)
+	_rejoinRemote.OnServerEvent:Connect(function(player: Player, payload: any)
+		if type(payload) == "table" and payload.Action == "CheckRejoin" then
+			local sess = _activeSessions[player.UserId]
+			if sess then
+				_rejoinRemote:FireClient(player, { Action = "OfferRejoin", MatchId = sess.MatchId })
+			else
+				task.spawn(checkReconnectSession, player)
+			end
+			return
+		end
 		if isPlayerLaunching(player) then return end
 		local now = os.clock()
 		if now - (_lastRejoinAt[player] or 0) < 3.0 then return end
@@ -799,6 +823,9 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 		if not DataStoreProfileService.ReleaseSession(player) then
 			player:SetAttribute("STS_Launching", nil)
 			warn("[VS-10B] Aborting Rejoin: ReleaseSession failed for " .. player.Name)
+			if _queueRemote then
+				_queueRemote:FireClient(player, { Action = "TeleportStatus", Message = "SAVE LOCK BUSY — PLEASE RETRY!", Done = true })
+			end
 			return
 		end
 		local okTp = false

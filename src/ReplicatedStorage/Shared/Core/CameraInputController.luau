@@ -203,8 +203,9 @@ local function stepFOV(dt: number)
 	if not cam then
 		return
 	end
-	-- Do not fight Scriptable cameras unless Helm or Cutscene explicitly registered an FOV layer
-	if cam.CameraType ~= Enum.CameraType.Custom and _fovLayers["Helm"] == nil and _fovLayers["Cutscene"] == nil then
+	-- Do not fight Scriptable cameras unless Helm, Cutscene, or MiniGame explicitly registered an FOV layer
+	if cam.CameraType ~= Enum.CameraType.Custom and _fovLayers["Helm"] == nil and _fovLayers["Cutscene"] == nil and _fovLayers["MiniGame"] == nil then
+		_currentFov = 0
 		return
 	end
 	local goal = CameraInputController.GetTargetFOV()

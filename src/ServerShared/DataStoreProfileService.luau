@@ -234,7 +234,8 @@ local function sanitizeProfile(raw: any): PlayerProfile
 		end
 	end
 	d.EquippedHat = if type(raw.EquippedHat) == "string" then raw.EquippedHat else nil
-	d.EquippedWeapon = if type(raw.EquippedWeapon) == "string" then raw.EquippedWeapon else "FlintlockPistol"
+	local reqWep = if type(raw.EquippedWeapon) == "string" then raw.EquippedWeapon else "FlintlockPistol"
+	d.EquippedWeapon = if reqWep == "FlintlockPistol" or d.OwnedItems[reqWep] then reqWep else "FlintlockPistol"
 	d.EquippedHorn = if type(raw.EquippedHorn) == "string" then raw.EquippedHorn else nil
 	if type(raw.OwnedRods) == "table" then
 		for k, v in pairs(raw.OwnedRods) do
@@ -424,6 +425,9 @@ local function canUseDataStore(): boolean
 end
 
 local function saveProfile(userId: number, releaseLock: boolean): boolean
+	if not releaseLock and _released[userId] then
+		return false
+	end
 	local prof = _profiles[userId]
 	if not prof then
 		return false
@@ -507,8 +511,7 @@ end
 
 function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 	local uid = player.UserId
-	_released[uid] = nil
-	if _profiles[uid] then
+	if _profiles[uid] and not _released[uid] then
 		syncAttributes(player, _profiles[uid])
 		return _profiles[uid]
 	end
@@ -516,15 +519,19 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 	-- Coalesce concurrent LoadProfile calls for the same player
 	if _loading[uid] then
 		local waitStart = os.clock()
-		while _loading[uid] and (os.clock() - waitStart) < 8.0 do
+		while _loading[uid] and (os.clock() - waitStart) < 20.0 do
 			task.wait(0.05)
 		end
 		if _profiles[uid] then
 			syncAttributes(player, _profiles[uid])
 			return _profiles[uid]
 		end
+		if _loading[uid] then
+			return defaultProfile()
+		end
 	end
 
+	_released[uid] = nil
 	_loading[uid] = true
 	_loadSucceeded[uid] = false
 	local loaded = defaultProfile()
@@ -574,6 +581,9 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 					continue
 				end
 				warn(string.format("[DataStoreProfileService] Load failed for %d (using memory fallback): %s", uid, tostring(res)))
+				if not RunService:IsStudio() and player.Parent then
+					player:Kick("Failed to load your save data. Please rejoin in a moment.")
+				end
 			end
 			break
 		end
@@ -752,6 +762,22 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 						existingUids[rec.Uid] = true
 						table.insert(prof.FishInventory, rec)
 						bankedCount += 1
+						prof.Stats.TotalFishCaught += 1
+						local entry = prof.FishBestiary[rec.SpeciesId]
+						if not entry then
+							prof.FishBestiary[rec.SpeciesId] = {
+								CaughtCount = 1,
+								BestWeightKg = rec.WeightKg,
+								FirstCaughtAt = nowUnix,
+							}
+						else
+							entry.CaughtCount += 1
+							if rec.WeightKg > entry.BestWeightKg then
+								entry.BestWeightKg = rec.WeightKg
+							end
+						end
+					else
+						prof.Coins += math.max(0, math.floor(rec.SellValue or 0))
 						prof.Stats.TotalFishCaught += 1
 						local entry = prof.FishBestiary[rec.SpeciesId]
 						if not entry then
@@ -1326,7 +1352,7 @@ function DataStoreProfileService.ErasePlayerData(userId: number): boolean
 		_profiles[userId] = nil
 		_loading[userId] = nil
 		_dirty[userId] = nil
-		_released[userId] = nil
+		_released[userId] = true
 		_loadSucceeded[userId] = nil
 		_lastLockRefreshAt[userId] = nil
 		-- Also purge ActiveSessionStoreName MemoryStore entry (RTBF completeness)
@@ -1402,6 +1428,12 @@ function DataStoreProfileService.Init()
 			_loadSucceeded[uid] = nil
 			_lastLockRefreshAt[uid] = nil
 		end)
+		-- Guaranteed fallback cleanup even if withWriteLock timed out
+		_profiles[uid] = nil
+		_dirty[uid] = nil
+		_released[uid] = nil
+		_loadSucceeded[uid] = nil
+		_lastLockRefreshAt[uid] = nil
 	end)
 
 	-- Staggered autosave & session-lock heartbeat loop every 60s
@@ -1460,10 +1492,18 @@ function DataStoreProfileService.Init()
 				_released[uid] = true
 				pending += 1
 				task.spawn(function()
-					local callOk, savedOk = pcall(saveProfile, uid, true)
-					if not (callOk and savedOk) then
-						task.wait(0.5)
-						pcall(saveProfile, uid, true)
+					local lockWait = os.clock() + 4.0
+					while _writeBusy[uid] and os.clock() < lockWait do
+						task.wait(0.05)
+					end
+					if not _writeBusy[uid] then
+						_writeBusy[uid] = true
+						local callOk, savedOk = pcall(saveProfile, uid, true)
+						if not (callOk and savedOk) then
+							task.wait(0.5)
+							pcall(saveProfile, uid, true)
+						end
+						_writeBusy[uid] = nil
 					end
 					pending -= 1
 				end)

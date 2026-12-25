@@ -23,6 +23,7 @@ function Controller.Start()
 	local Workspace = game:GetService("Workspace")
 
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
+	local CameraInputController = require(Shared:WaitForChild("Core"):WaitForChild("CameraInputController"))
 	local Localization = require(Shared:WaitForChild("UI"):WaitForChild("Localization"))
 	local MonetizationConfig = require(Shared:WaitForChild("Config"):WaitForChild("MonetizationConfig"))
 	local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
@@ -182,7 +183,11 @@ function Controller.Start()
 		end
 	end
 	roomPanel:GetPropertyChangedSignal("Visible"):Connect(syncLobbyFishingHudVisibility)
-	UIManager.OnModalStateChanged(function()
+	UIManager.OnModalStateChanged(function(isOpen: boolean)
+		if not isOpen then
+			roomPanel.Visible = _roomPanelWanted
+			invToast.Visible = _inviteToastWanted
+		end
 		syncLobbyFishingHudVisibility()
 	end)
 
@@ -200,15 +205,18 @@ function Controller.Start()
 	end
 
 	local function openModal(id: string, frame: Frame)
-		if not UIManager.IsAnyModalOpen() then
-			_roomPanelWanted = roomPanel.Visible
-			_inviteToastWanted = invToast.Visible
-		end
-		roomPanel.Visible = false
-		invToast.Visible = false
+		local wasOpen = UIManager.IsAnyModalOpen()
+		local prevRoom = if not wasOpen then roomPanel.Visible else _roomPanelWanted
+		local prevInv = if not wasOpen then invToast.Visible else _inviteToastWanted
 		if not UIManager.NotifyModalOpened(id) then
 			return
 		end
+		if not wasOpen then
+			_roomPanelWanted = prevRoom
+			_inviteToastWanted = prevInv
+		end
+		roomPanel.Visible = false
+		invToast.Visible = false
 		popShow(frame, frame:FindFirstChildOfClass("UIScale"))
 		UIManager.FocusModal(findPrimarySelectable(frame))
 	end
@@ -290,6 +298,7 @@ function Controller.Start()
 					actBtn.BackgroundColor3 = GREEN_COLOR
 					actBtn.TextColor3 = Color3.new(1, 1, 1)
 					actBtn.Active = false
+					actBtn.Interactable = false
 				else
 					actBtn.Text = string.format("%d R$", gp.PriceRobux)
 					actBtn.BackgroundColor3 = GOLD_COLOR
@@ -321,6 +330,9 @@ function Controller.Start()
 			actBtn.Activated:Connect(function()
 				monetRemote:FireServer({ Action = "PromptProduct", ProductKey = "StarterCoinPack" })
 			end)
+			if shopModal.Visible and CameraInputController.IsGamepadInput() and (GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(shopModal)) then
+				UIManager.FocusModal(findPrimarySelectable(shopModal))
+			end
 			return
 		end
 		local coins = tonumber(localPlayer:GetAttribute("STS_Coins")) or 0
@@ -373,6 +385,9 @@ function Controller.Start()
 				end)
 			end
 		end
+		if shopModal.Visible and CameraInputController.IsGamepadInput() and (GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(shopModal)) then
+			UIManager.FocusModal(findPrimarySelectable(shopModal))
+		end
 	end
 
 	local function applyLobbyLocalization()
@@ -412,6 +427,7 @@ function Controller.Start()
 		end)
 	end
 
+	local lastInviteClickAt = 0
 	local function rebuildInviteList()
 		for _, c in ipairs(invScroll:GetChildren()) do
 			if c:IsA("Frame") and not string.find(c.Name, "^RowTemplate_") then c:Destroy() end
@@ -434,6 +450,12 @@ function Controller.Start()
 				btn.Text = "INVITE"
 				btn.BackgroundColor3 = GREEN_COLOR
 				btn.Activated:Connect(function()
+					local now = os.clock()
+					if (now - lastInviteClickAt) < 2.0 then
+						showToast("WAIT 2s BEFORE NEXT INVITE", 1.5)
+						return
+					end
+					lastInviteClickAt = now
 					btn.Text = "SENT!"
 					btn.BackgroundColor3 = Color3.fromRGB(80, 102, 132)
 					partyRemote:FireServer({ Action = "InvitePlayer", TargetUserId = p.UserId })
@@ -701,6 +723,7 @@ function Controller.Start()
 			rejoinBanner.Visible = true
 		end
 	end)
+	rejoinRemote:FireServer({ Action = "CheckRejoin" })
 
 	codeRemote.OnClientEvent:Connect(function(payload)
 		if type(payload) ~= "table" then return end

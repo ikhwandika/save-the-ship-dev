@@ -24,6 +24,7 @@ local MatchSessionService = {}
 
 local _initialized = false
 local _matchId: string? = nil
+local _allSessionsCleared = false
 local _resolvingMatch = false
 local _rosterLocked = false
 local _expectedRosterCount = 0
@@ -105,6 +106,11 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 		end
 		return true
 	end
+	if VoyageStateMachine.IsCashOutPending(player) or player:GetAttribute("STS_CashOutPending") == true then
+		return false
+	end
+	VoyageStateMachine.SetCashOutPending(player, true)
+	player:SetAttribute("STS_CashOutPending", true)
 	if #_bankingCheckCbs > 0 then
 		local waitStart = os.clock()
 		while isAnyBankingInFlight(player) and (os.clock() - waitStart) < 8.0 do
@@ -117,6 +123,8 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 	-- CRITICAL: Release DataStore session lock BEFORE TeleportAsync!
 	if not DataStoreProfileService.ReleaseSession(player) then
 		warn("[VS-09] Aborting TeleportToLobby: ReleaseSession failed for " .. player.Name)
+		VoyageStateMachine.SetCashOutPending(player, false)
+		player:SetAttribute("STS_CashOutPending", false)
 		if _returnRemote then
 			_returnRemote:FireClient(player, { Status = "SaveFailed", Message = "Could not finalize save before returning. Please try again." })
 		end
@@ -127,6 +135,8 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 		MatchSessionService.ClearPlayerSession(player)
 	elseif player.Parent then
 		DataStoreProfileService.ReacquireSession(player)
+		VoyageStateMachine.SetCashOutPending(player, false)
+		player:SetAttribute("STS_CashOutPending", false)
 	end
 	return okTp
 end
@@ -174,11 +184,22 @@ local function validateJoinerInner(player: Player): boolean
 		_resolvingMatch = true
 		local matchMap = getMatchMap()
 		if matchMap then
-			local ok, record = pcall(function()
-				return matchMap:GetAsync(incomingMatchId)
-			end)
+			local ok = false
+			local record: any = nil
+			for attempt = 1, 3 do
+				ok, record = pcall(function()
+					return matchMap:GetAsync(incomingMatchId)
+				end)
+				if ok and type(record) == "table" then
+					break
+				end
+				if attempt < 3 then
+					task.wait(0.5 * attempt)
+				end
+			end
 			if ok and type(record) == "table" then
 				_matchId = incomingMatchId
+				_allSessionsCleared = false
 				_rosterLocked = true
 				table.clear(_allowedRoster)
 				_expectedRosterCount = 0
@@ -305,6 +326,7 @@ function MatchSessionService.ClearPlayerSession(playerOrUserId: Player | number)
 end
 
 function MatchSessionService.ClearAllSessions()
+	_allSessionsCleared = true
 	if RunService:IsStudio() then
 		table.clear(_registeredSessionIds)
 		return
@@ -364,7 +386,7 @@ function MatchSessionService.Init(remotesFolder: Folder)
 		if player.Parent then
 			DataStoreProfileService.ReacquireSession(player)
 			player:SetAttribute("STS_CashOutPending", false)
-			if _matchId and _cachedReservedServerId then
+			if (not _allSessionsCleared) and _matchId and _cachedReservedServerId then
 				task.spawn(registerActiveSession, player.UserId, _matchId, _cachedReservedServerId)
 			end
 		end

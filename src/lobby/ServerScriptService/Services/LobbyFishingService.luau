@@ -305,30 +305,29 @@ end
 
 local function buildLobbyFishRecord(fish: FishCatalog.FishDef, rodMaxWeightKg: number): DataStoreProfileService.CaughtFishRecord
 	local mods = LiveOpsConfig.GetActiveModifiers()
-	local isGiant = _rng:NextNumber() < FishingConfig.Giant.Chance
-	local minW, maxW = fish.Weight[1], fish.Weight[2]
-	local weightKg = _rng:NextNumber(minW, maxW)
-	if isGiant then
-		weightKg *= _rng:NextNumber(FishingConfig.Giant.Scale[1], FishingConfig.Giant.Scale[2])
+	local mutationId: string? = nil
+	local isGiant = false
+
+	if FishCatalog.CanRodHoldSpecies(rodMaxWeightKg, fish) and _rng:NextNumber() < 0.04 then
+		mutationId = "Giant"
+		isGiant = true
+	elseif _rng:NextNumber() < (0.08 + mods.MutationBonus) then
+		local mutChoices = { "Glowing", "Stormborn", "Abyssal" }
+		mutationId = mutChoices[_rng:NextInteger(1, #mutChoices)]
 	end
-	if weightKg > rodMaxWeightKg then
-		if isGiant then
-			weightKg = math.max(minW, math.min(weightKg, rodMaxWeightKg * 1.15))
-		else
-			weightKg = math.min(weightKg, rodMaxWeightKg)
-		end
-	end
-	weightKg = math.floor(weightKg * 10 + 0.5) / 10
-	local midW = math.max((minW + maxW) * 0.5, 0.1)
-	local weightRatio = math.clamp(weightKg / midW, 0.75, if isGiant then 2.6 else 1.5)
-	local valueCoins = math.max(5, math.floor(fish.BaseValue * weightRatio * mods.SellMult + 0.5))
+
+	local baseWeight = _rng:NextNumber(fish.WeightMinKg, fish.WeightMaxKg)
+	local mutDef = if mutationId then FishCatalog.Mutations[mutationId] else nil
+	local mult = if mutDef then _rng:NextNumber(mutDef.WeightMultRange[1], mutDef.WeightMultRange[2]) else 1.0
+	local weightKg = math.floor(baseWeight * mult * 100 + 0.5) / 100
+	local valueCoins = math.max(5, FishCatalog.ComputeValue(fish, weightKg, mutationId, 1.0))
 
 	return {
 		Uid = HttpService:GenerateGUID(false),
 		SpeciesId = fish.Id,
 		WeightKg = weightKg,
 		IsGiant = isGiant,
-		Mutation = nil,
+		Mutation = mutationId,
 		ValueCoins = valueCoins,
 		EventTag = mods.ActiveEventId,
 	}
@@ -365,7 +364,7 @@ local function handleCast(player: Player, power: any, landWorld: any)
 		rejectCast(player)
 		return
 	end
-	if (landWorld - hrp.Position).Magnitude > (FishingConfig.Cast.MaxRange + 18) then
+	if (landWorld - hrp.Position).Magnitude > (FishingConfig.Cast.MaxDistance + 18) then
 		rejectCast(player)
 		return
 	end
@@ -379,7 +378,11 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	local castPower = math.clamp(power, 0, 1)
 	local castLuck = 1 + castPower * 0.20
 
-	local landT = math.clamp(Arc.flightTime(hrp.Position, landWorld, FishingConfig.Cast.ArcHeight), 0.15, 2.5)
+	local castOrigin = hrp.Position + Vector3.new(0, 1.5, 0)
+	local castVel = Arc.launchAt(castOrigin, landWorld, FishingConfig.Cast)
+	local g = FishingConfig.Cast.Gravity
+	local disc = castVel.Y * castVel.Y - 2 * g * (landWorld.Y - castOrigin.Y)
+	local landT = math.clamp(if disc > 0 then (castVel.Y + math.sqrt(disc)) / g else 0.45, 0.25, 1.4)
 	local biteWait = _rng:NextNumber(math.max(1.2, FishingConfig.Bite.WaitMin * 0.75), math.max(2.5, FishingConfig.Bite.WaitMax * 0.7))
 
 	st.Active = {
@@ -401,6 +404,13 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	st.EquippedTool:SetAttribute("Power", castPower)
 	st.EquippedTool:SetAttribute("LandOk", true)
 	st.EquippedTool:SetAttribute("Aim", landWorld)
+	st.EquippedTool:SetAttribute("LandLocal", landWorld)
+	st.EquippedTool:SetAttribute("CastT0", Workspace:GetServerTimeNow())
+	st.EquippedTool:SetAttribute("LandT", landT)
+	st.EquippedTool:SetAttribute("CastOriginLocal", castOrigin)
+	st.EquippedTool:SetAttribute("CastVelLocal", castVel)
+	st.EquippedTool:SetAttribute("Progress", 0)
+	st.EquippedTool:SetAttribute("BiteRarity", nil)
 
 	if _fxRemote then
 		_fxRemote:FireAllClients({
@@ -412,6 +422,18 @@ local function handleCast(player: Player, power: any, landWorld: any)
 			FromPos = hrp.Position,
 		})
 	end
+
+	task.delay(landT, function()
+		if not player.Parent or st.SessionToken ~= myToken or not st.Active then
+			return
+		end
+		if st.Active.Phase == "Cast" then
+			st.Active.Phase = "Wait"
+			if st.EquippedTool then
+				st.EquippedTool:SetAttribute("Phase", "Wait")
+			end
+		end
+	end)
 
 	task.delay(landT + biteWait, function()
 		if not player.Parent or st.SessionToken ~= myToken or not st.Active or not st.EquippedTool then
@@ -468,7 +490,7 @@ local function handleCast(player: Player, power: any, landWorld: any)
 						break
 					end
 					local fury = FishingConfig.GetFury(active.FishRarity)
-					local slip = Bar.slipPerSec(active.FishSpeed, fury) * dtTick
+					local slip = (FishingConfig.Tap.Drain or 0.03) * fury * dtTick
 					active.Progress = math.clamp(active.Progress - slip, 0, 1)
 					if st.EquippedTool then
 						st.EquippedTool:SetAttribute("Progress", active.Progress)
@@ -659,11 +681,17 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 							SpeciesId = fishDef.Id,
 							Rarity = fishDef.Rarity,
 							Fish = {
+								SpeciesId = fishDef.Id,
+								DisplayName = fishDef.DisplayName,
 								Name = fishDef.DisplayName,
 								Id = fishDef.Id,
 								Rarity = fishDef.Rarity,
+								WeightKg = record.WeightKg,
 								Weight = record.WeightKg,
+								ValueCoins = record.ValueCoins,
 								Value = record.ValueCoins,
+								IsGiant = record.IsGiant == true,
+								IsNew = isNew == true,
 								New = isNew == true,
 								Odds = oddsNum,
 							},

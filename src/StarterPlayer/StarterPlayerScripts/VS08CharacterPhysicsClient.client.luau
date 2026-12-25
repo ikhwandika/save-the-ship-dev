@@ -12,8 +12,13 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CharacterStateController = require(Core:WaitForChild("CharacterStateController"))
+local ClientState = require(Core:WaitForChild("ClientState"))
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+
+CharacterStateController.Init()
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -182,7 +187,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	local isChest = localPlayer:GetAttribute("VS07_CarryingChest") == true
 	local isRag = char:GetAttribute("VS01_Ragdolled") == true
 	local isRepair = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
-	local isStunned = os.clock() < (tonumber(localPlayer:GetAttribute("VS05_StunnedUntil")) or 0)
+	local isStunned = os.clock() < (tonumber(ClientState.Get("StunnedUntil")) or 0)
 	local isWeapon = localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon"
 
 	-- 1. Emergency Sprint [LeftShift / Mobile Toggle] (21 st/s + subtle FOV 70->74)
@@ -219,14 +224,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 	end
 	if not blockedSprint then
-		local floodMode = localPlayer:GetAttribute("STS_FloodMoveMode")
+		local floodMode = ClientState.Get("FloodMoveMode")
 		local inWaterMove = (floodMode == "SWIM" or floodMode == "WADE")
 		local wantSprint = (pcShiftHeld or mobileSprintOn) and hum.MoveDirection.Magnitude > 0.1
-		if not inWaterMove then
-			local targetWS = if wantSprint then 21.0 else 16.0
-			if math.abs(hum.WalkSpeed - targetWS) > 0.2 then
-				hum.WalkSpeed = targetWS
-			end
+		if not inWaterMove and wantSprint then
+			CharacterStateController.SetLayer("Sprint", CharacterStateController.Priority.Sprint, {
+				WalkSpeed = 21.0,
+			})
+		else
+			CharacterStateController.ClearLayer("Sprint")
 		end
 		if wantSprint then
 			CameraFOVController.SetLayer("Sprint", 10, 74)
@@ -234,6 +240,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			CameraFOVController.ClearLayer("Sprint")
 		end
 	else
+		CharacterStateController.ClearLayer("Sprint")
 		CameraFOVController.ClearLayer("Sprint")
 	end
 

@@ -15,6 +15,9 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CharacterStateController = require(Core:WaitForChild("CharacterStateController"))
+local ClientState = require(Core:WaitForChild("ClientState"))
 local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local MiniGameConfig = require(Shared:WaitForChild("MiniGameConfig"))
@@ -22,6 +25,8 @@ local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+
+CharacterStateController.Init()
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -41,9 +46,6 @@ local walkAwayAccum = 0
 
 -- Stun state (Engine & Electrical Miss = 1.2s shock stun!)
 local stunnedUntil = 0
-local savedStunWalk: number? = nil
-local savedStunJumpP: number? = nil
-local savedStunJumpH: number? = nil
 
 -- Game-Feel state (Free-Look 360 stays enabled!)
 local trauma = 0
@@ -301,16 +303,13 @@ local function applyShockStun(duration: number, stationPart: BasePart?, isElectr
 	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 	if not (char and hum and hrp) then return end
 
-	if os.clock() >= stunnedUntil then
-		savedStunWalk = hum.WalkSpeed
-		savedStunJumpP = hum.JumpPower
-		savedStunJumpH = hum.JumpHeight
-	end
 	stunnedUntil = os.clock() + duration
-	localPlayer:SetAttribute("VS05_StunnedUntil", stunnedUntil)
-	hum.WalkSpeed = 0
-	hum.JumpPower = 0
-	hum.JumpHeight = 0
+	ClientState.Set("StunnedUntil", stunnedUntil)
+	CharacterStateController.SetLayer("ShockStun", CharacterStateController.Priority.ShockStun, {
+		WalkSpeed = 0,
+		JumpPower = 0,
+		JumpHeight = 0,
+	})
 
 	-- Visual shock recoil: pushback on Engine blast, mini-jolt jump on Electrical zap!
 	if isElectric then
@@ -340,20 +339,8 @@ local function applyShockStun(duration: number, stationPart: BasePart?, isElectr
 		if track and track.IsPlaying then
 			track:Stop(0.15)
 		end
-		if os.clock() >= stunnedUntil - 0.05 and hum.Parent then
-			if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
-				if localPlayer:GetAttribute("VS07_CarryingChest") == true then
-					hum.WalkSpeed = 12.8
-					hum.JumpPower = 42
-				else
-					hum.WalkSpeed = savedStunWalk or 16
-					hum.JumpPower = savedStunJumpP or 50
-					hum.JumpHeight = savedStunJumpH or 7.2
-				end
-			end
-			savedStunWalk = nil
-			savedStunJumpP = nil
-			savedStunJumpH = nil
+		if os.clock() >= stunnedUntil - 0.05 then
+			CharacterStateController.ClearLayer("ShockStun")
 		end
 	end)
 end
@@ -508,20 +495,16 @@ local jumpSinkBound = false
 local function setJumpLocked(locked: boolean)
 	local char = localPlayer.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-	if hum and os.clock() >= stunnedUntil then
-		if locked then
-			hum.JumpPower = 0
-			hum.JumpHeight = 0
+	if locked then
+		CharacterStateController.SetLayer("MinigameJumpLock", CharacterStateController.Priority.MinigameJumpLock, {
+			JumpPower = 0,
+			JumpHeight = 0,
+		})
+		if hum then
 			hum.Jump = false
-		elseif localPlayer:GetAttribute("VS07_CarryingChest") == true then
-			hum.WalkSpeed = 12.8
-			hum.JumpPower = 42
-			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
-		else
-			hum.JumpPower = 50
-			hum.JumpHeight = 7.2
-			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
 		end
+	else
+		CharacterStateController.ClearLayer("MinigameJumpLock")
 	end
 
 	-- Only show bottom-right mobile button for Engine Skill Check!

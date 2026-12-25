@@ -9,12 +9,17 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CharacterStateController = require(Core:WaitForChild("CharacterStateController"))
+local ClientState = require(Core:WaitForChild("ClientState"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
+
+CharacterStateController.Init()
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -108,6 +113,8 @@ end
 local function clearCharacter()
 	exitSwim(currentHumanoid)
 	floodMoveMode = "DRY"
+	ClientState.Set("FloodMoveMode", "DRY")
+	CharacterStateController.ClearLayer("FloodMove")
 	generation += 1
 	for _, conn in ipairs(charConnections) do
 		conn:Disconnect()
@@ -164,6 +171,8 @@ ragdollStateRemote.OnClientEvent:Connect(function(payload)
 		Sfx.play("ragdoll_bonk", nil, 0.08)
 		exitSwim(humanoid, true)
 		floodMoveMode = "DRY"
+		ClientState.Set("FloodMoveMode", "DRY")
+		CharacterStateController.ClearLayer("FloodMove")
 		lastShipCF = nil
 		humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, false)
 		humanoid.AutoRotate = false
@@ -244,13 +253,10 @@ RunService.PreSimulation:Connect(function()
 
 		if shouldSwim then
 			floodMoveMode = "SWIM"
-			localPlayer:SetAttribute("STS_FloodMoveMode", "SWIM")
-			if localPlayer:GetAttribute("VS07_CarryingChest") ~= true then
-				humanoid.WalkSpeed = 14
-			else
-				humanoid.WalkSpeed = 12.8
-				humanoid.JumpPower = 42
-			end
+			ClientState.Set("FloodMoveMode", "SWIM")
+			CharacterStateController.SetLayer("FloodMove", CharacterStateController.Priority.FloodMove, {
+				WalkSpeed = 14,
+			})
 			enterSwim(humanoid, hrp)
 			local lv = swimVelocity
 			if lv then
@@ -289,23 +295,15 @@ RunService.PreSimulation:Connect(function()
 		elseif inLowerHull and currentWaterLevel >= 12 and submergeDepth >= 1.2 then
 			exitSwim(humanoid)
 			floodMoveMode = "WADE"
-			localPlayer:SetAttribute("STS_FloodMoveMode", "WADE")
-			if localPlayer:GetAttribute("VS07_CarryingChest") == true then
-				humanoid.WalkSpeed = 12.8
-				humanoid.JumpPower = 42
-			else
-				humanoid.WalkSpeed = 14
-			end
+			ClientState.Set("FloodMoveMode", "WADE")
+			CharacterStateController.SetLayer("FloodMove", CharacterStateController.Priority.FloodMove, {
+				WalkSpeed = 14,
+			})
 		elseif floodMoveMode ~= "DRY" then
 			exitSwim(humanoid)
 			floodMoveMode = "DRY"
-			localPlayer:SetAttribute("STS_FloodMoveMode", "DRY")
-			if localPlayer:GetAttribute("VS07_CarryingChest") == true then
-				humanoid.WalkSpeed = 12.8
-				humanoid.JumpPower = 42
-			else
-				humanoid.WalkSpeed = 16
-			end
+			ClientState.Set("FloodMoveMode", "DRY")
+			CharacterStateController.ClearLayer("FloodMove")
 		end
 	end
 

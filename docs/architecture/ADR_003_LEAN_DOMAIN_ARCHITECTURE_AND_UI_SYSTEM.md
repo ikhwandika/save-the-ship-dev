@@ -1,7 +1,7 @@
 # ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
 
 **Project:** SAVE THE SHIP!  
-**Status:** `ACCEPTED — IN EXECUTION (AR-1 DONE)`  
+**Status:** `ACCEPTED — IN EXECUTION (AR-2 DONE)`  
 **Date:** 2026-12-26  
 **Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
 **Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
@@ -87,7 +87,7 @@ Adopt a **Custom Lean Domain Architecture** rolled out incrementally via the **S
 | Phase | Scope | Key Deliverables | Status |
 | :--- | :--- | :--- | :--- |
 | **AR-1** | Core Primitives & ADR (Pure Additive) | `Shared/Core/{Signal,Loader,StateSchema,ClientState}.luau`, `Trove.luau` extension, `ADR_003` | `DONE` |
-| **AR-2** | Character Movement Arbiter | `CharacterStateController` (single-writer `WalkSpeed`/`JumpPower`/`JumpHeight` stack) | `PLANNED` |
+| **AR-2** | Character Movement Arbiter | `CharacterStateController` (single-writer `WalkSpeed`/`JumpPower`/`JumpHeight` stack) | `DONE` |
 | **AR-3** | Camera & Input Arbiter | `CameraInputController` (`CameraType`/`MouseBehavior`/`FOV`, `PreferredInput`/`ViewportDisplaySize`) | `PLANNED` |
 | **AR-4** | HUD Mode Router & Single-Owner UI | `HUDModeController`, single-owner `ScreenGui` cleanup, remove duplicate `PubgCompassBar`, unify `UITheme.Layout` hotbar | `PLANNED` |
 | **AR-5** | UX Clarity, Accessibility & Option A Theme | `.Activated`, Gamepad `SelectedObject`/`ButtonB`, enum Port/Lobby rejection feedback, `ReducedMotionEnabled`, `UITheme` Option A sync | `PLANNED` |

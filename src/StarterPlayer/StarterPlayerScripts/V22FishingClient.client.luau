@@ -17,6 +17,8 @@ pcall(function()
 end)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local ClientState = require(Core:WaitForChild("ClientState"))
 local FishingShared = Shared:WaitForChild("Fishing")
 
 local FishCatalog = require(Shared:WaitForChild("FishCatalog"))
@@ -915,8 +917,8 @@ localPlayer:GetAttributeChangedSignal("VS06_Bracing"):Connect(function()
 	end
 end)
 
-localPlayer:GetAttributeChangedSignal("STS_FloodMoveMode"):Connect(function()
-	if localPlayer:GetAttribute("STS_FloodMoveMode") == "SWIM" then
+ClientState.OnChanged("FloodMoveMode", function(mode: any)
+	if mode == "SWIM" then
 		charging, holding, pressedDown = false, false, false
 		actionRemote:FireServer("Cancel")
 	end

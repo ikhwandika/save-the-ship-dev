@@ -1124,7 +1124,7 @@ local function updateSignposting(now: number)
 			objText = Localization.T("OBJ_HARBOR_AHEAD")
 		elseif phase == "VOYAGE" then
 			objText = if isHelmsman
-				then "Steer ship • [SPC] Cannon • [Q] Flare • Stern Trawl active"
+				then "Steer ship • Watch for Sea Mines & Leaks"
 				else "Press [3] to Fish • Repair leaks • Defend deck"
 		end
 	end

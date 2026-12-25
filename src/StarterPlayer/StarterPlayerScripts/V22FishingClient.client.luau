@@ -586,8 +586,6 @@ local rodSlotBtn: TextButton? = nil
 local rodSlotStroke: UIStroke? = nil
 local mobileCastBtn: TextButton? = nil
 local mobileCastLbl: TextLabel? = nil
-local trawlToast: TextLabel? = nil
-local _trawlToastToken = 0
 local storeFishBtn: TextButton? = nil
 
 local function isDockedPhase(): boolean
@@ -708,15 +706,6 @@ local function buildOrBindHUD()
 	local existingCast = toolGui:WaitForChild("MobileCastButton") :: TextButton
 	mobileCastBtn = existingCast
 	mobileCastLbl = existingCast:WaitForChild("Label") :: TextLabel
-
-	local toast = toolGui:WaitForChild("TrawlToast") :: TextLabel
-	toast.Visible = false
-	trawlToast = toast
-	UIManager.OnModalStateChanged(function(isOpen: boolean)
-		if isOpen and trawlToast then
-			trawlToast.Visible = false
-		end
-	end)
 
 	local sBtn = toolGui:WaitForChild("StoreHeldFishButton") :: TextButton
 	sBtn.Visible = localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish"
@@ -903,153 +892,6 @@ localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(function()
 	end
 end)
 
--- Diegetic Stern Trawl Net Assembly (twin cylindrical floats, spreader bar, net body, 2 tow Beams, wake Trail & rarity burst)
-local trawlRig: Model? = nil
-local trawlFloatL: Part? = nil
-local trawlFloatR: Part? = nil
-local trawlSpreader: Part? = nil
-local trawlNetBody: Part? = nil
-local trawlBurst: ParticleEmitter? = nil
-local trawlWakeL: Trail? = nil
-local trawlWakeR: Trail? = nil
-local trawlRopeHolder: Part? = nil
-local trawlShipAttL: Attachment? = nil
-local trawlShipAttR: Attachment? = nil
-
-local function ensureSternTrawlVisuals(shipRoot: BasePart, shipHorizCF: CFrame)
-	local speed = math.abs(tonumber(Workspace:GetAttribute("VS08_ShipSpeed")) or 0)
-	local sway = math.sin(os.clock() * 2.2) * (if speed > 4 then 0.35 else 0.12)
-	local bob = math.sin(os.clock() * 3.1) * 0.12
-	if trawlRig and trawlRig.Parent and trawlFloatL and trawlFloatR and trawlSpreader and trawlNetBody then
-		local lookFwd = shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.2, 20))
-		local fLPos = shipHorizCF:PointToWorldSpace(Vector3.new(-3.8 + sway, Water.seaLevel() + 0.2 + bob, 44))
-		local fRPos = shipHorizCF:PointToWorldSpace(Vector3.new(3.8 + sway, Water.seaLevel() + 0.2 - bob, 44))
-		local midPos = shipHorizCF:PointToWorldSpace(Vector3.new(sway, Water.seaLevel() + 0.28, 44))
-		local netPos = shipHorizCF:PointToWorldSpace(Vector3.new(sway * 1.15, Water.seaLevel() - 0.15, 47.6))
-		trawlFloatL.CFrame = CFrame.lookAt(fLPos, lookFwd) * CFrame.Angles(0, math.pi * 0.5, 0)
-		trawlFloatR.CFrame = CFrame.lookAt(fRPos, lookFwd) * CFrame.Angles(0, math.pi * 0.5, 0)
-		trawlSpreader.CFrame = CFrame.lookAt(midPos, lookFwd)
-		trawlNetBody.CFrame = CFrame.lookAt(netPos, midPos)
-		if trawlShipAttL and trawlShipAttR then
-			trawlShipAttL.WorldPosition = shipRoot.CFrame:PointToWorldSpace(Vector3.new(-8, 14, 34))
-			trawlShipAttR.WorldPosition = shipRoot.CFrame:PointToWorldSpace(Vector3.new(8, 14, 34))
-		end
-		local wakeOn = speed > 4
-		if trawlWakeL then trawlWakeL.Enabled = wakeOn end
-		if trawlWakeR then trawlWakeR.Enabled = wakeOn end
-		return
-	end
-
-	local rig = Instance.new("Model")
-	rig.Name = "SternTrawlRig"
-	rig.Parent = fxFolder
-	trawlRig = rig
-
-	local holder = Instance.new("Part")
-	holder.Name = "SternTrawlAnchors"
-	holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch, holder.CastShadow = true, false, false, false, false
-	holder.Transparency = 1
-	holder.Size = Vector3.one * 0.2
-	holder.CFrame = CFrame.identity
-	holder.Parent = rig
-	local aL = Instance.new("Attachment", holder)
-	local aR = Instance.new("Attachment", holder)
-	trawlRopeHolder = holder
-	trawlShipAttL = aL
-	trawlShipAttR = aR
-
-	local function makeFloat(name: string, xOff: number): (Part, Attachment, Trail)
-		local fl = Instance.new("Part")
-		fl.Name = name
-		fl.Shape = Enum.PartType.Cylinder
-		fl.Size = Vector3.new(3.4, 1.1, 1.1)
-		fl.Color = Color3.fromRGB(238, 128, 34)
-		fl.Material = Enum.Material.SmoothPlastic
-		fl.Anchored, fl.CanCollide, fl.CanQuery, fl.CanTouch, fl.CastShadow = true, false, false, false, false
-		fl.CFrame = CFrame.new(shipHorizCF:PointToWorldSpace(Vector3.new(xOff, Water.seaLevel() + 0.2, 44)))
-		fl.Parent = rig
-
-		local towAtt = Instance.new("Attachment", fl)
-		towAtt.Position = Vector3.new(-1.4, 0.2, 0)
-		local w0 = Instance.new("Attachment", fl)
-		w0.Position = Vector3.new(1.6, 0, -0.45)
-		local w1 = Instance.new("Attachment", fl)
-		w1.Position = Vector3.new(1.6, 0, 0.45)
-
-		local wake = Instance.new("Trail")
-		wake.Attachment0 = w0
-		wake.Attachment1 = w1
-		wake.Lifetime = 1.3
-		wake.MinLength = 0.2
-		wake.Color = ColorSequence.new(Color3.fromRGB(235, 248, 255))
-		wake.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
-		wake.Enabled = false
-		wake.Parent = fl
-		return fl, towAtt, wake
-	end
-
-	local flL, attL, wkL = makeFloat("FloatL", -3.8)
-	local flR, attR, wkR = makeFloat("FloatR", 3.8)
-	trawlFloatL = flL
-	trawlFloatR = flR
-	trawlWakeL = wkL
-	trawlWakeR = wkR
-
-	local spreader = Instance.new("Part")
-	spreader.Name = "Spreader"
-	spreader.Size = Vector3.new(7.8, 0.35, 0.45)
-	spreader.Color = Color3.fromRGB(148, 102, 58)
-	spreader.Material = Enum.Material.WoodPlanks
-	spreader.Anchored, spreader.CanCollide, spreader.CanQuery, spreader.CanTouch, spreader.CastShadow = true, false, false, false, false
-	spreader.CFrame = CFrame.new(shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() + 0.28, 44)))
-	spreader.Parent = rig
-	trawlSpreader = spreader
-
-	local netBody = Instance.new("Part")
-	netBody.Name = "NetBody"
-	netBody.Size = Vector3.new(6.8, 1.4, 6.2)
-	netBody.Color = Color3.fromRGB(48, 86, 72)
-	netBody.Material = Enum.Material.Fabric
-	netBody.Transparency = 0.28
-	netBody.Anchored, netBody.CanCollide, netBody.CanQuery, netBody.CanTouch, netBody.CastShadow = true, false, false, false, false
-	netBody.CFrame = CFrame.new(shipHorizCF:PointToWorldSpace(Vector3.new(0, Water.seaLevel() - 0.15, 47.6)))
-	netBody.Parent = rig
-	trawlNetBody = netBody
-
-	local pe = Instance.new("ParticleEmitter")
-	pe.Rate = 0
-	pe.Speed = NumberRange.new(12, 20)
-	pe.SpreadAngle = Vector2.new(65, 65)
-	pe.Lifetime = NumberRange.new(0.45, 0.85)
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 0) })
-	pe.Parent = netBody
-	trawlBurst = pe
-
-	for _, pair in ipairs({ { aL, attL }, { aR, attR } }) do
-		local beam = Instance.new("Beam")
-		beam.Attachment0 = pair[1]
-		beam.Attachment1 = pair[2]
-		beam.Width0 = 0.16
-		beam.Width1 = 0.16
-		beam.FaceCamera = true
-		beam.Color = ColorSequence.new(Color3.fromRGB(204, 182, 138))
-		beam.Segments = 6
-		beam.CurveSize0 = -4
-		beam.CurveSize1 = 2
-		beam.Parent = holder
-	end
-end
-
-local function triggerTrawlVisualBurst(rarity: string)
-	if trawlBurst and trawlNetBody then
-		local meta = (FishCatalog.RarityMeta :: any)[rarity]
-		local col = if meta then meta.Color else Color3.fromRGB(110, 235, 160)
-		trawlBurst.Color = ColorSequence.new(col)
-		trawlBurst:Emit(16)
-		Sfx.play("Cast", trawlNetBody.Position)
-	end
-end
-
 bagSyncRemote.OnClientEvent:Connect(function(payload: any)
 	if type(payload) ~= "table" then
 		return
@@ -1148,32 +990,6 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 		showLostMsg("The Fish Got Away!")
 	elseif action == "SellToss" and typeof(payload.Player) == "Instance" and payload.Player:IsA("Player") then
 		SellToss.play(payload.Player, payload.Fish)
-	elseif action == "TrawlCatch" and trawlToast then
-		_trawlToastToken += 1
-		local tok = _trawlToastToken
-		local rarity = tostring(payload.Rarity or "Common")
-		local meta = (FishCatalog.RarityMeta :: any)[rarity]
-		trawlToast.TextColor3 = if meta then meta.Color else UITheme.Colors.GoldTrim
-		local suffix = if payload.Boosted then " (+50% LUCK)" else ""
-		trawlToast.Text = string.format("STERN TRAWL CAUGHT: %s (%.1f kg)%s", tostring(payload.DisplayName or "Fish"), tonumber(payload.WeightKg) or 0, suffix)
-		trawlToast.Visible = true
-		triggerTrawlVisualBurst(rarity)
-		task.delay(3.2, function()
-			if _trawlToastToken == tok and trawlToast then
-				trawlToast.Visible = false
-			end
-		end)
-	elseif action == "TrawlCrewAssist" and trawlToast then
-		_trawlToastToken += 1
-		local tok = _trawlToastToken
-		trawlToast.TextColor3 = UITheme.Colors.GlossGreen
-		trawlToast.Text = string.format("HELM TRAWL ASSIST: +%d COINS", tonumber(payload.Coins) or 15)
-		trawlToast.Visible = true
-		task.delay(3.0, function()
-			if _trawlToastToken == tok and trawlToast then
-				trawlToast.Visible = false
-			end
-		end)
 	elseif action == "Cancel" and payload.Player == localPlayer then
 		charging, holding, pressedDown = false, false, false
 		if type(payload.Reason) == "string" then
@@ -1234,11 +1050,6 @@ CollectionService:GetInstanceRemovedSignal("VantaFishHeld"):Connect(function(ins
 end)
 
 RunService.RenderStepped:Connect(function(dt: number)
-	local shipRoot = ShipFrame.GetShipRoot()
-	local shipHorizCF = ShipFrame.GetShipHorizCF(shipRoot)
-	if shipRoot then
-		ensureSternTrawlVisuals(shipRoot, shipHorizCF)
-	end
 	for tool, entry in pairs(heldFishRigs) do
 		if not tool.Parent or not entry.handle.Parent then
 			heldFishRigs[tool] = nil

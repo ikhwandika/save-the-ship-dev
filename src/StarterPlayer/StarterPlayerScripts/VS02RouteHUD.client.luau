@@ -38,8 +38,8 @@ local shipMed = track:WaitForChild("ShipMedallion") :: Frame
 local leftCol = screenGui:WaitForChild("HUD_LeftStatusIcons") :: Frame
 local waterRow = leftCol:WaitForChild("WaterBadge") :: Frame
 local waterVal = waterRow:WaitForChild("ValueLabel") :: TextLabel
-local salvRow = leftCol:WaitForChild("SalvageBadge") :: Frame
-local salvVal = salvRow:WaitForChild("ValueLabel") :: TextLabel
+local salvRow = leftCol:FindFirstChild("SalvageBadge") :: Frame?
+if salvRow then salvRow.Visible = false end
 local fireRow = leftCol:WaitForChild("FireAlertBadge") :: Frame
 local fireVal = fireRow:WaitForChild("ValueLabel") :: TextLabel
 local leakRow = leftCol:WaitForChild("LeakAlertBadge") :: Frame
@@ -97,7 +97,6 @@ local function renderShipStatus()
 	if not snap then return end
 	local pct = math.clamp(snap.ProgressPct or 0, 0, 100)
 	local lane = Localization.TranslateText(tostring(snap.LaneName or "BAY"))
-	local salvageCount = snap.SalvageCount or 0
 	local salvageScore = snap.SalvageScore or 0
 
 	if snap.Phase == "DOCKED" then
@@ -124,7 +123,7 @@ local function renderShipStatus()
 			then Localization.T("SMOOTH_BERTH")
 			elseif dockGrade == "CRASH" then Localization.T("CRASH_DOCKED")
 			else Localization.T("HARBOR_REACHED")
-		arrivalLbl.Text = Localization.T("SALVAGE_SUMMARY", gradeTag, salvageCount, salvageScore)
+		arrivalLbl.Text = string.format("%s  •  +%d Coins", gradeTag, salvageScore)
 	else
 		arrivalBanner.Visible = false
 	end
@@ -143,8 +142,6 @@ local function renderShipStatus()
 		waterVal.Text = Localization.T("WATER_OK", water)
 	end
 	waterVal.TextColor3 = if critical then UITheme.Colors.GlossRed else UITheme.Colors.White
-
-	salvVal.Text = Localization.T("LOOT_COUNT", salvageCount)
 
 	local fires = snap.ActiveFires or 0
 	fireRow.Visible = fires > 0

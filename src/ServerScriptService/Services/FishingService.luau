@@ -87,9 +87,6 @@ local _actionRemote: RemoteEvent? = nil
 local _fxRemote: RemoteEvent? = nil
 local _bagSyncRemote: RemoteEvent? = nil
 local _currentSector = 1
-local _bestTrawlProgressZ = 0
-local _nextTrawlThresholdZ = FishingConfig.Bag.SternTrawlIntervalStuds
-local _lastTrawlAttrAt = 0
 local _rng = Random.new()
 
 local function syncBagAttributesAndClient(player: Player, st: PlayerFishingState)
@@ -356,7 +353,7 @@ local function checkHotspot(worldPos: Vector3): (boolean, number)
 	return false, 1.0
 end
 
-local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLuck: number, hotspotLuck: number, isTrawl: boolean?): FishCatalog.FishDef
+local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLuck: number, hotspotLuck: number): FishCatalog.FishDef
 	local progressPct = tonumber(Workspace:GetAttribute("VS02_ProgressPct")) or 0
 	local actIdx = getActFromProgress(progressPct)
 	local pool = FishCatalog.GetByPool(actIdx, _currentSector)
@@ -373,20 +370,9 @@ local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLu
 	local weights: { number } = {}
 	local totalWeight = 0
 	for i, fish in ipairs(pool) do
-		if isTrawl and fish.Rarity == "Secret" then
-			weights[i] = 0
-			continue
-		end
 		local order = FishCatalog.RarityOrder[fish.Rarity] or 1
 		local luckBoost = if order >= 3 then (1 + (totalLuck - 1) * (0.35 * (order - 2))) else 1.0
 		local w = math.max(0.01, fish.Chance * luckBoost)
-		if isTrawl then
-			if fish.Rarity == "Mythic" then
-				w *= 0.35
-			elseif fish.Rarity == "Legendary" then
-				w *= 0.65
-			end
-		end
 		weights[i] = w
 		totalWeight += w
 	end
@@ -774,91 +760,6 @@ local function isSternInHotspotOrRisky(shipHorizCF: CFrame): boolean
 	return false
 end
 
--- Captain's Stern Trawl Net: monotonic -Z progress every 700 studs while Helmsman holds Helm
-function FishingService.StepSternTrawl(shipHorizCF: CFrame)
-	local progressZ = -shipHorizCF.Position.Z
-	if progressZ <= _bestTrawlProgressZ then
-		return
-	end
-	_bestTrawlProgressZ = progressZ
-
-	local interval = FishingConfig.Bag.SternTrawlIntervalStuds
-	local inBonus = isSternInHotspotOrRisky(shipHorizCF)
-	local now = os.clock()
-	if now - _lastTrawlAttrAt >= 0.25 or _bestTrawlProgressZ >= _nextTrawlThresholdZ then
-		_lastTrawlAttrAt = now
-		local pct = math.clamp(math.floor(((_bestTrawlProgressZ % interval) / interval) * 100 + 0.5), 0, 100)
-		Workspace:SetAttribute("STS_TrawlProgressPct", pct)
-		Workspace:SetAttribute("STS_TrawlLuckBoost", inBonus)
-	end
-
-	if _bestTrawlProgressZ < _nextTrawlThresholdZ then
-		return
-	end
-
-	local helmsman: Player? = nil
-	for _, player in ipairs(Players:GetPlayers()) do
-		if player:GetAttribute("VS02_IsHelmsman") == true
-			and player:GetAttribute("VS07_InLifeboat") ~= true
-			and not DataStoreProfileService.IsSessionReleased(player)
-		then
-			helmsman = player
-			break
-		end
-	end
-
-	while _bestTrawlProgressZ >= _nextTrawlThresholdZ do
-		_nextTrawlThresholdZ += interval
-		if not helmsman then
-			continue
-		end
-		local st = ensureState(helmsman)
-		local prof = DataStoreProfileService.GetProfile(helmsman)
-		local rodDef = RodCatalog.Get(prof.EquippedRod)
-		local sectorDef = SectorConfig.Get(_currentSector)
-		local hotspotLuck = if inBonus then 1.5 else 1.0
-		if Workspace:GetAttribute("STS_RunUpgrade_TrawlLuck") == true then
-			hotspotLuck *= 1.25
-		end
-		local fishDef = rollFishSpecies(helmsman, rodDef, 1.0, hotspotLuck, true)
-		local record = buildFishRecord(fishDef, _currentSector, rodDef.MaxWeightKg)
-		addToVoyageBag(helmsman, st, record)
-
-		if _fxRemote then
-			_fxRemote:FireClient(helmsman, {
-				Action = "TrawlCatch",
-				Record = record,
-				DisplayName = fishDef.DisplayName,
-				Rarity = fishDef.Rarity,
-				WeightKg = record.WeightKg,
-				SectorName = sectorDef.Name,
-				Boosted = inBonus,
-			})
-		end
-
-		local nonHelmsmen: { Player } = {}
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p ~= helmsman
-				and p:GetAttribute("VS07_InLifeboat") ~= true
-				and not DataStoreProfileService.IsSessionReleased(p)
-			then
-				table.insert(nonHelmsmen, p)
-			end
-		end
-		if #nonHelmsmen >= 1 then
-			for _, p in ipairs(nonHelmsmen) do
-				DataStoreProfileService.AddCoinsBuffered(p, 15)
-				if _fxRemote then
-					_fxRemote:FireClient(p, {
-						Action = "TrawlCrewAssist",
-						Coins = 15,
-					})
-				end
-			end
-		end
-	end
-end
-
 local function clearHotspots()
 	table.clear(_hotspots)
 	if _hotspotFolder then
@@ -999,11 +900,6 @@ function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
 end
 
 function FishingService.ResetForVoyage(sectorNumber: number?)
-	_bestTrawlProgressZ = 0
-	_nextTrawlThresholdZ = FishingConfig.Bag.SternTrawlIntervalStuds
-	_lastTrawlAttrAt = 0
-	Workspace:SetAttribute("STS_TrawlProgressPct", 0)
-	Workspace:SetAttribute("STS_TrawlLuckBoost", false)
 	for _, p in ipairs(Players:GetPlayers()) do
 		FishingService.ForceCancel(p)
 		if (sectorNumber or 1) <= 1 then

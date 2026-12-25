@@ -39,26 +39,6 @@ function ShipBuilderService.ApplyMaritimeLighting()
 	-- Studio Lighting is preserved as the authoritative Act 1 baseline (Step 3 Hybrid LightingPresets).
 end
 
-function ShipBuilderService.ResetSalvageVisuals()
-	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
-	local crates = if ocean then ocean:FindFirstChild("SalvageCrates") else nil
-	if not crates then
-		return
-	end
-	for _, crate in ipairs(crates:GetChildren()) do
-		if crate:IsA("BasePart") then
-			crate.Transparency = 0
-			for _, desc in ipairs(crate:GetDescendants()) do
-				if desc:IsA("BasePart") then
-					desc.Transparency = 0.25
-				elseif desc:IsA("BillboardGui") then
-					desc.Enabled = true
-				end
-			end
-		end
-	end
-end
-
 function ShipBuilderService.ResetSeaMines()
 	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
 	local mines = if ocean then ocean:FindFirstChild("SeaMines") else nil
@@ -278,32 +258,6 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		warn("[ShipBuilderService] Missing template ReplicatedStorage.Assets.MapKit.SupplyBarrel")
 	end
 
-	-- Floating Salvage Crates
-	local cratesFolder = Instance.new("Folder")
-	cratesFolder.Name = "SalvageCrates"
-	cratesFolder.Parent = folder
-	local crateTpl = getMapKitAsset("SalvageCrate")
-	if crateTpl and crateTpl:IsA("BasePart") then
-		for _, crate in ipairs(RouteCourse.GetActiveSalvageCrates()) do
-			local box = crateTpl:Clone()
-			box.Name = crate.Id
-			box.CFrame = CFrame.new(crate.X, ShipConfig.OceanY + 3.2, crate.Z) * CFrame.Angles(0, math.rad(25), 0)
-			local ring = box:FindFirstChild("Ring")
-			if ring and ring:IsA("BasePart") then
-				ring.Name = crate.Id .. "_Ring"
-				ring.CFrame = CFrame.new(crate.X, ShipConfig.OceanY + 0.2, crate.Z)
-			end
-			for _, d in ipairs(box:GetDescendants()) do
-				if d:IsA("TextLabel") then
-					d.Text = string.format("+%d", crate.Points)
-				end
-			end
-			box.Parent = cratesFolder
-		end
-	else
-		warn("[ShipBuilderService] Missing template ReplicatedStorage.Assets.MapKit.SalvageCrate")
-	end
-
 	if not hasMaritimeWorld then
 		local gateTpl = getMapKitAsset("ArrivalGate")
 		if gateTpl and gateTpl:IsA("Model") then
@@ -360,7 +314,7 @@ end
 
 function ShipBuilderService.EnsureBuilt(): Model
 	local oc = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
-	if not oc or not oc:FindFirstChild("Reefs") or not oc:FindFirstChild("SeaMines") or not oc:FindFirstChild("SalvageCrates") then
+	if not oc or not oc:FindFirstChild("Reefs") or not oc:FindFirstChild("SeaMines") then
 		ShipBuilderService.BuildOceanReference()
 	end
 	local existing = Workspace:FindFirstChild(ShipConfig.VesselName)

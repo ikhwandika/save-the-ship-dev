@@ -347,9 +347,6 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	if aw.IronHelmsman and aw.IronHelmsman.Winner ~= "—" then
 		table.insert(extraAwards, string.format("HELMSMAN: %s", aw.IronHelmsman.Winner))
 	end
-	if aw.ReefMagnet and aw.ReefMagnet.Winner ~= "—" then
-		table.insert(extraAwards, string.format("SALVAGER: %s", aw.ReefMagnet.Winner))
-	end
 	if #extraAwards > 0 then
 		statsText.Text = statsText.Text .. "\n" .. table.concat(extraAwards, " • ")
 	end

@@ -30,7 +30,7 @@ type SpotCandidate = {
 	Z: number,
 	Radius: number,
 	Dist: number,
-	Kind: "Blockade" | "Mine" | "Obstacle" | "Hotspot",
+	Kind: "Mine" | "Obstacle" | "Hotspot",
 	Color: Color3,
 	Label: string,
 }
@@ -65,11 +65,7 @@ end
 local function findVisualAdornee(id: string, kind: string): Instance?
 	local ocRef = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
 	if ocRef then
-		if kind == "Blockade" then
-			local f = ocRef:FindFirstChild("DestructibleBlockades")
-			local m = if f then f:FindFirstChild(id) else nil
-			if m then return m end
-		elseif kind == "Mine" then
+		if kind == "Mine" then
 			local f = ocRef:FindFirstChild("SeaMines")
 			local m = if f then f:FindFirstChild(id) else nil
 			if m then return m end
@@ -247,7 +243,7 @@ function FlareSpotter.Trigger(opts: SpotterOpts)
 	spawnFlareSkyVisual(origin, fwdX, fwdZ, duration)
 
 	local candidates: { SpotCandidate } = {}
-	local function consider(id: string, x: number, z: number, radius: number, kind: "Blockade" | "Mine" | "Obstacle" | "Hotspot", color: Color3, label: string)
+	local function consider(id: string, x: number, z: number, radius: number, kind: "Mine" | "Obstacle" | "Hotspot", color: Color3, label: string)
 		local dx = x - origin.X
 		local dz = z - origin.Z
 		local dist = math.sqrt(dx * dx + dz * dz)
@@ -274,12 +270,7 @@ function FlareSpotter.Trigger(opts: SpotterOpts)
 
 	local worldCircles = RouteCourse.GetWorldObstacles()
 	for _, obs in ipairs(worldCircles) do
-		local isBlockade = (obs :: any).Kind == "Blockade" or string.sub(obs.Id, 1, 8) == "Blockade"
-		if isBlockade then
-			consider(obs.Id, obs.X, obs.Z, obs.Radius, "Blockade", Color3.fromRGB(255, 138, 42), "BLOCKADE")
-		else
-			consider(obs.Id, obs.X, obs.Z, obs.Radius, "Obstacle", Color3.fromRGB(255, 204, 72), "REEF")
-		end
+		consider(obs.Id, obs.X, obs.Z, obs.Radius, "Obstacle", Color3.fromRGB(255, 204, 72), "REEF")
 	end
 
 	local ocRef = Workspace:FindFirstChild(ShipConfig.OceanFolderName)

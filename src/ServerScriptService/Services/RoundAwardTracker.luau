@@ -236,7 +236,6 @@ function RoundAwardTracker.BuildSummary(
 	local mpName, mpVal = pickTop("Repairs")
 	local hrName, hrVal = pickTop("Ragdolls")
 	local ihName, ihVal = pickTop("HelmSeconds")
-	local rmName, rmVal = pickTop("SalvageCollected")
 	local maName, maVal, maStats = pickTop("FishValueTotal")
 
 	local photoPlayer = survivedPlayers[1] or allPlayers[1]
@@ -281,10 +280,6 @@ function RoundAwardTracker.BuildSummary(
 			IronHelmsman = {
 				Winner = ihName,
 				Detail = if ihVal >= 1 then string.format("%.0fs at the wheel", ihVal) else "Untouched helm",
-			},
-			ReefMagnet = {
-				Winner = rmName,
-				Detail = if rmVal > 0 then string.format("%d salvage crates hauled", rmVal) else "No salvage hauled",
 			},
 			MasterAngler = {
 				Winner = maName,

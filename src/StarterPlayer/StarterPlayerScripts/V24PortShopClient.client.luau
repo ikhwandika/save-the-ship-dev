@@ -54,7 +54,6 @@ end)
 local UPGRADE_DEFS = {
 	{ Id = "HullRepair", Name = "Hull Repair (+40% HP)", Desc = "Drains 40% floodwater immediately", Cost = 120, Attr = "" },
 	{ Id = "ReinforcedHull", Name = "Reinforced Hull (+25% MaxHP)", Desc = "Reduces breach inflow by 25% for this run", Cost = 220, Attr = "STS_RunUpgrade_ReinforcedHull" },
-	{ Id = "TrawlLuckCharm", Name = "Trawl Luck Charm (+25% Luck)", Desc = "Boosts Stern Trawl luck by +25% for this run", Cost = 180, Attr = "STS_RunUpgrade_TrawlLuck" },
 }
 
 local function refreshUpgrades()

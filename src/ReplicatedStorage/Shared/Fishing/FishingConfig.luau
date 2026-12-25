@@ -284,7 +284,6 @@ FishingConfig.Bag = {
 	Size = 300,
 	StandardCap = 15,
 	VIPCap = 25,
-	SternTrawlIntervalStuds = 700,
 	HeldTag = true,
 }
 

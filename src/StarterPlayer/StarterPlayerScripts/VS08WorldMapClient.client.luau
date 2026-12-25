@@ -419,7 +419,6 @@ end)
 -- 6. Render Loop (only active while WorldMap is open!)
 local cachedOcRef: Instance? = nil
 local cachedMines: Instance? = nil
-local cachedSalvage: Instance? = nil
 local cachedBarrels: Instance? = nil
 local cachedMonsters: Instance? = nil
 
@@ -524,16 +523,14 @@ RunService.RenderStepped:Connect(function()
 		routeDots[i].Visible = false
 	end
 
-	-- Dynamic Objects (Mines, Monsters, Salvage, Barrels)
+	-- Dynamic Objects (Mines, Monsters, Barrels)
 	if not cachedOcRef or not cachedOcRef.Parent then
 		cachedOcRef = Workspace:FindFirstChild("OceanReference")
 		cachedMines = nil
-		cachedSalvage = nil
 		cachedBarrels = nil
 	end
 	if cachedOcRef then
 		if not cachedMines or not cachedMines.Parent then cachedMines = cachedOcRef:FindFirstChild("SeaMines") end
-		if not cachedSalvage or not cachedSalvage.Parent then cachedSalvage = cachedOcRef:FindFirstChild("SalvageCrates") end
 		if not cachedBarrels or not cachedBarrels.Parent then cachedBarrels = cachedOcRef:FindFirstChild("SupplyBarrels") end
 	end
 	if not cachedMonsters or not cachedMonsters.Parent then
@@ -577,19 +574,6 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	local lIdx = 0
-	for _, c in ipairs(RouteCourse.SalvageCrates) do
-		if lIdx >= #lootDots then break end
-		if isVisualActive(cachedSalvage, c.Id) then
-			local ux, uy, vis = toScreen(c.X, c.Z)
-			if vis then
-				lIdx += 1
-				local d = lootDots[lIdx]
-				d.BackgroundColor3 = UITheme.Layout.Minimap.LootDotColor
-				d.Position = UDim2.fromScale(ux, uy)
-				d.Visible = true
-			end
-		end
-	end
 	for _, b in ipairs(RouteCourse.SupplyBarrels) do
 		if lIdx >= #lootDots then break end
 		if isVisualActive(cachedBarrels, b.Id) then

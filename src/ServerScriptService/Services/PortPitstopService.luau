@@ -55,7 +55,6 @@ end
 local UPGRADES = {
 	HullRepair = { Id = "HullRepair", Name = "Hull Repair (+40% HP)", Cost = 120 },
 	ReinforcedHull = { Id = "ReinforcedHull", Name = "Reinforced Hull (+25% MaxHP)", Cost = 220 },
-	TrawlLuckCharm = { Id = "TrawlLuckCharm", Name = "Trawl Luck Charm (+25% Luck)", Cost = 180 },
 }
 
 function PortPitstopService.SetCrewCallbacks(markCashOutCb: (Player, boolean) -> (), activeCrewCb: () -> number)
@@ -73,7 +72,6 @@ end
 
 function PortPitstopService.ResetRunUpgrades()
 	Workspace:SetAttribute("STS_RunUpgrade_ReinforcedHull", false)
-	Workspace:SetAttribute("STS_RunUpgrade_TrawlLuck", false)
 end
 
 local function findDockModel(): Instance?
@@ -476,9 +474,6 @@ function PortPitstopService.Init(remotesFolder: Folder)
 			if upg.Id == "ReinforcedHull" and Workspace:GetAttribute("STS_RunUpgrade_ReinforcedHull") == true then
 				return { Ok = false, Reason = "ALREADY_ACTIVE" }
 			end
-			if upg.Id == "TrawlLuckCharm" and Workspace:GetAttribute("STS_RunUpgrade_TrawlLuck") == true then
-				return { Ok = false, Reason = "ALREADY_ACTIVE" }
-			end
 			local ok, newCoins = DataStoreProfileService.SpendCoins(player, upg.Cost)
 			if not ok then
 				return { Ok = false, Reason = "INSUFFICIENT_COINS", NewCoins = newCoins }
@@ -487,8 +482,6 @@ function PortPitstopService.Init(remotesFolder: Folder)
 				HullFloodingService.DrainAmount(40)
 			elseif upg.Id == "ReinforcedHull" then
 				Workspace:SetAttribute("STS_RunUpgrade_ReinforcedHull", true)
-			elseif upg.Id == "TrawlLuckCharm" then
-				Workspace:SetAttribute("STS_RunUpgrade_TrawlLuck", true)
 			end
 			return { Ok = true, UpgradeId = upg.Id, NewCoins = newCoins }
 		elseif action == "ChooseDecision" then

@@ -58,13 +58,8 @@ local _prompt: ProximityPrompt? = nil
 local _mutinyPrompt: ProximityPrompt? = nil
 local _hornRemote: RemoteEvent? = nil
 local _mutinyRemote: RemoteEvent? = nil
-local _bowCannonRemote: RemoteEvent? = nil
-local _bridgeFlareRemote: RemoteEvent? = nil
 local _lastHornAt: { [Player]: number } = {}
 local _lastLeaveAt: { [Player]: number } = {}
-local _lastBowCannonAt = -100
-local _lastBridgeFlareAt = -100
-local _activeBlockades: { [string]: { Def: RouteCourse.BlockadeDef, HP: number, Destroyed: boolean } } = {}
 local _saved: { WalkSpeed: number, JumpHeight: number, JumpPower: number }? = nil
 local _lastInputAt: { [Player]: number } = {}
 local _lastMeaningfulInputAt = 0
@@ -93,7 +88,6 @@ local _lastReefHitAt = -100
 local _reefCooldowns: { [string]: number } = {}
 local _salvageCount = 0
 local _salvageScore = 0
-local _collectedSalvage: { [string]: boolean } = {}
 local _detonatedMines: { [string]: boolean } = {}
 local _collectedBarrels: { [string]: boolean } = {}
 local _docked = true
@@ -198,154 +192,9 @@ local function onPromptTriggered(player: Player)
 	end
 end
 
-local function hideSalvageVisual(crateId: string)
-	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
-	local crates = if ocean then ocean:FindFirstChild("SalvageCrates") else nil
-	local part = if crates then crates:FindFirstChild(crateId) else nil
-	if part and part:IsA("BasePart") then
-		part.Transparency = 1
-		for _, desc in ipairs(part:GetDescendants()) do
-			if desc:IsA("BasePart") then
-				desc.Transparency = 1
-			elseif desc:IsA("BillboardGui") then
-				desc.Enabled = false
-			end
-		end
-	end
-end
-
 local function publishWorldObstacles()
 	local wc, wb = RouteCourse.GetWorldObstacles(true)
-	local combined = table.clone(wc)
-	for id, entry in pairs(_activeBlockades) do
-		if not entry.Destroyed then
-			table.insert(combined, {
-				Id = id,
-				X = entry.Def.X,
-				Z = entry.Def.Z,
-				Radius = entry.Def.Radius,
-				Kind = "Blockade",
-			} :: any)
-		end
-	end
-	ReplicatedStorage:SetAttribute("VS08_WorldObstaclesJson", HttpService:JSONEncode({ C = combined, B = wb }))
-end
-
-local function updateBlockadeVisual(blockadeId: string, hp: number, maxHp: number, destroyed: boolean)
-	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
-	local folder = if ocean then ocean:FindFirstChild("DestructibleBlockades") else nil
-	local model = if folder then folder:FindFirstChild(blockadeId) else nil
-	if not model then
-		return
-	end
-	local beam = if model:IsA("Model")
-		then (model.PrimaryPart or model:FindFirstChild("Base") or model:FindFirstChild("TimberBeam"))
-		else nil
-	local emitter = if beam then (beam:FindFirstChild("SplinterEmitter") or beam:FindFirstChildWhichIsA("ParticleEmitter")) else nil
-	if not destroyed and hp < maxHp then
-		if beam and beam:IsA("BasePart") then
-			beam.CFrame = beam.CFrame * CFrame.Angles(0, 0, math.rad(6))
-			beam.Color = Color3.fromRGB(70, 44, 24)
-		end
-		if emitter and emitter:IsA("ParticleEmitter") then
-			emitter:Emit(18)
-		end
-	elseif destroyed and emitter and emitter:IsA("ParticleEmitter") then
-		emitter:Emit(28)
-	end
-	for _, desc in ipairs(model:GetDescendants()) do
-		if desc:IsA("BasePart") then
-			if destroyed then
-				desc.Transparency = 1
-				desc.CanQuery = false
-			end
-		elseif desc:IsA("BillboardGui") then
-			desc.Enabled = not destroyed
-			local lbl = desc:FindFirstChild("HPLabel")
-			if lbl and lbl:IsA("TextLabel") then
-				lbl.Text = string.format("BLOCKADE %d/%d", math.max(0, hp), maxHp)
-			end
-		end
-	end
-end
-
-function NavigationService.ResetBlockades(sectorNumber: number?)
-	table.clear(_activeBlockades)
-	local ocean = Workspace:FindFirstChild(ShipConfig.OceanFolderName)
-	if not ocean then
-		ocean = Instance.new("Folder")
-		ocean.Name = ShipConfig.OceanFolderName
-		ocean.Parent = Workspace
-	end
-	local oldFolder = ocean:FindFirstChild("DestructibleBlockades")
-	if oldFolder then
-		oldFolder:Destroy()
-	end
-	local folder = Instance.new("Folder")
-	folder.Name = "DestructibleBlockades"
-	folder.Parent = ocean
-
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local mapKit = if assets then assets:FindFirstChild("MapKit") else nil
-	local tpl = if mapKit then mapKit:FindFirstChild("DestructibleBlockade") else nil
-	if not (tpl and tpl:IsA("Model")) then
-		warn("[NavigationService] Missing template ReplicatedStorage.Assets.MapKit.DestructibleBlockade")
-		publishWorldObstacles()
-		return
-	end
-
-	local defs = RouteCourse.GetActiveBlockades(sectorNumber)
-	for _, def in ipairs(defs) do
-		_activeBlockades[def.Id] = { Def = def, HP = def.HP, Destroyed = false }
-
-		local model = tpl:Clone()
-		model.Name = def.Id
-		model:SetAttribute("VS08_BlockadeId", def.Id)
-		for _, desc in ipairs(model:GetDescendants()) do
-			if desc:IsA("BasePart") then
-				desc:SetAttribute("VS08_BlockadeId", def.Id)
-			elseif desc:IsA("TextLabel") and desc.Name == "HPLabel" then
-				desc.Text = string.format("BLOCKADE %d/%d", def.HP, def.HP)
-			end
-		end
-		model:PivotTo(CFrame.new(def.X, ShipConfig.OceanY + 3.2, def.Z))
-		model.Parent = folder
-	end
-
-	publishWorldObstacles()
-end
-
-function NavigationService.DamageBlockade(blockadeId: string, damage: number, shooter: Player?): boolean
-	local entry = _activeBlockades[blockadeId]
-	if not entry or entry.Destroyed then
-		return false
-	end
-	entry.HP = math.max(0, entry.HP - math.max(1, damage))
-	local pos = Vector3.new(entry.Def.X, ShipConfig.OceanY + 4, entry.Def.Z)
-	local rem = ReplicatedStorage:FindFirstChild("Remotes")
-	local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
-
-	if entry.HP <= 0 then
-		entry.Destroyed = true
-		updateBlockadeVisual(blockadeId, 0, entry.Def.HP, true)
-		_salvageScore += entry.Def.BonusPoints
-		publishWorldObstacles()
-		if alertEv and alertEv:IsA("RemoteEvent") then
-			alertEv:FireAllClients({ Action = "SeaMineBlast", Pos = pos, Safe = true })
-			alertEv:FireAllClients({
-				Action = "Banner",
-				Kind = "Clear",
-				Text = string.format("%s SHATTERED BLOCKADE! (+%d GOLD)", if shooter then shooter.DisplayName else "CAPTAIN", entry.Def.BonusPoints),
-				Duration = 2.6,
-			})
-		end
-	else
-		updateBlockadeVisual(blockadeId, entry.HP, entry.Def.HP, false)
-		if alertEv and alertEv:IsA("RemoteEvent") then
-			alertEv:FireAllClients({ Action = "SupplyBarrelBurst", Pos = pos })
-		end
-	end
-	return true
+	ReplicatedStorage:SetAttribute("VS08_WorldObstaclesJson", HttpService:JSONEncode({ C = wc, B = wb }))
 end
 
 function NavigationService.Init(remotesFolder: Folder)
@@ -366,8 +215,6 @@ function NavigationService.Init(remotesFolder: Folder)
 	local leaveRemote = ensureRemote("VS08_LeaveHelm")
 	_hornRemote = ensureRemote("VS08_ShipHorn")
 	_mutinyRemote = ensureRemote("VS10_VoteMutiny")
-	_bowCannonRemote = ensureRemote("VS08_FireBowCannon")
-	_bridgeFlareRemote = ensureRemote("VS08_FireBridgeFlare")
 
 	local function fireAlertBanner(kind: string, text: string, duration: number)
 		local rem = ReplicatedStorage:FindFirstChild("Remotes")
@@ -492,134 +339,6 @@ function NavigationService.Init(remotesFolder: Folder)
 				local role = if player:GetAttribute("STS_EquippedHorn") == "MemeFoghornPack" then "meme_foghorn" else "ship_horn"
 				_hornRemote:FireAllClients({ Sender = player.DisplayName, HornRole = role })
 			end
-		end)
-	end
-
-	if _bowCannonRemote then
-		_bowCannonRemote.OnServerEvent:Connect(function(player: Player)
-			if player ~= _helmsman or _arrived or _docked or workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
-				return
-			end
-			local now = os.clock()
-			if (now - _lastBowCannonAt) < 3.0 then
-				return
-			end
-			_lastBowCannonAt = now
-			_lastMeaningfulInputAt = now
-			workspace:SetAttribute("VS08_BowCannonReadyAt", workspace:GetServerTimeNow() + 3.0)
-
-			local fwdX = -math.sin(_yaw)
-			local fwdZ = -math.cos(_yaw)
-			local bowX = _x + fwdX * 48
-			local bowZ = _z + fwdZ * 48
-			local bowOrigin = Vector3.new(bowX, ShipConfig.OceanY + 18, bowZ)
-			local maxRange = 200
-			local minCos = math.cos(math.rad(15))
-
-			local function pickClosestInCone(candidates: { { Id: string, X: number, Z: number } }): ({ Id: string, X: number, Z: number }?, number)
-				local best: { Id: string, X: number, Z: number }? = nil
-				local bestDist = maxRange + 1
-				for _, c in ipairs(candidates) do
-					local dx = c.X - bowX
-					local dz = c.Z - bowZ
-					local dist = math.sqrt(dx * dx + dz * dz)
-					if dist >= 4 and dist <= maxRange then
-						local dot = (dx / dist) * fwdX + (dz / dist) * fwdZ
-						if dot >= minCos and dist < bestDist then
-							bestDist = dist
-							best = c
-						end
-					end
-				end
-				return best, bestDist
-			end
-
-			-- Strict Priority: Blockade > SeaMine > SupplyBarrel
-			local blockadeCands = {}
-			for id, entry in pairs(_activeBlockades) do
-				if not entry.Destroyed then
-					table.insert(blockadeCands, { Id = id, X = entry.Def.X, Z = entry.Def.Z })
-				end
-			end
-			local targetPos = Vector3.new(bowX + fwdX * maxRange, ShipConfig.OceanY + 3, bowZ + fwdZ * maxRange)
-			local hitKind = "Miss"
-			local targetId: string? = nil
-
-			local hitBlockade = pickClosestInCone(blockadeCands)
-			if hitBlockade then
-				hitKind = "Blockade"
-				targetId = hitBlockade.Id
-				targetPos = Vector3.new(hitBlockade.X, ShipConfig.OceanY + 4, hitBlockade.Z)
-				NavigationService.DamageBlockade(hitBlockade.Id, 1, player)
-			else
-				local mineCands = {}
-				for _, m in ipairs(RouteCourse.GetActiveSeaMines()) do
-					if not _detonatedMines[m.Id] then
-						table.insert(mineCands, { Id = m.Id, X = m.X, Z = m.Z })
-					end
-				end
-				local hitMine = pickClosestInCone(mineCands)
-				if hitMine then
-					hitKind = "SeaMine"
-					targetId = hitMine.Id
-					targetPos = Vector3.new(hitMine.X, ShipConfig.OceanY + 2, hitMine.Z)
-					NavigationService.DetonateSeaMine(hitMine.Id, true, player)
-				else
-					local barrelCands = {}
-					for _, b in ipairs(RouteCourse.GetActiveSupplyBarrels()) do
-						if not _collectedBarrels[b.Id] then
-							table.insert(barrelCands, { Id = b.Id, X = b.X, Z = b.Z })
-						end
-					end
-					local hitBarrel = pickClosestInCone(barrelCands)
-					if hitBarrel then
-						hitKind = "SupplyBarrel"
-						targetId = hitBarrel.Id
-						targetPos = Vector3.new(hitBarrel.X, ShipConfig.OceanY + 2, hitBarrel.Z)
-						NavigationService.CollectSupplyBarrel(hitBarrel.Id, true, player)
-					end
-				end
-			end
-
-			local rc = _bowCannonRemote :: RemoteEvent
-			rc:FireAllClients({
-				Shooter = player,
-				Origin = bowOrigin,
-				TargetPos = targetPos,
-				HitKind = hitKind,
-				TargetId = targetId,
-			})
-		end)
-	end
-
-	if _bridgeFlareRemote then
-		_bridgeFlareRemote.OnServerEvent:Connect(function(player: Player)
-			if player ~= _helmsman or _arrived or _docked or workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
-				return
-			end
-			local now = os.clock()
-			if (now - _lastBridgeFlareAt) < 45.0 then
-				return
-			end
-			_lastBridgeFlareAt = now
-			_lastMeaningfulInputAt = now
-			workspace:SetAttribute("VS08_BridgeFlareReadyAt", workspace:GetServerTimeNow() + 45.0)
-
-			local fwdX = -math.sin(_yaw)
-			local fwdZ = -math.cos(_yaw)
-			local bowOrigin = Vector3.new(_x + fwdX * 42, ShipConfig.OceanY + 22, _z + fwdZ * 42)
-			local rf = _bridgeFlareRemote :: RemoteEvent
-			rf:FireAllClients({
-				Shooter = player,
-				Origin = bowOrigin,
-				FwdX = fwdX,
-				FwdZ = fwdZ,
-				ConeDeg = 20,
-				Range = 160,
-				Duration = 6,
-				MaxHighlights = 4,
-				RevealHotspots = false,
-			})
 		end)
 	end
 
@@ -757,15 +476,12 @@ function NavigationService.Reset(sectorNumber: number?)
 	table.clear(_reefCooldowns)
 	_salvageCount = 0
 	_salvageScore = 0
-	table.clear(_collectedSalvage)
 	table.clear(_detonatedMines)
 	table.clear(_collectedBarrels)
 	_docked = true
 	_dockElapsed = 0
 	_anchorDropped = false
 	_lastVentAt = -100
-	_lastBowCannonAt = -100
-	_lastBridgeFlareAt = -100
 	_arrived = false
 	_lastMeaningfulInputAt = 0
 	_lastSteerSent = 0
@@ -783,9 +499,6 @@ function NavigationService.Reset(sectorNumber: number?)
 	workspace:SetAttribute("VS08_SmoothSteer", 0)
 	workspace:SetAttribute("VS08_ShipSpeed", _speed)
 	workspace:SetAttribute("VS08_ReefWarnDir", 0)
-	workspace:SetAttribute("VS08_BowCannonReadyAt", 0)
-	workspace:SetAttribute("VS08_BridgeFlareReadyAt", 0)
-	NavigationService.ResetBlockades(sectorNumber)
 end
 
 -- Server-only QA helper for testing Fork / Reef / Salvage / Arrival in Play Solo.
@@ -1236,30 +949,6 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			end
 		end
 
-		-- Destructible Blockades hull collision
-		if not hitAnyReef then
-			for id, entry in pairs(_activeBlockades) do
-				if not entry.Destroyed and math.abs(entry.Def.Z - _z) < 120 then
-					for _, circle in ipairs(hullCircles) do
-						local cx = _x + fwdX * circle.Offset
-						local cz = _z + fwdZ * circle.Offset
-						local dx = cx - entry.Def.X
-						local dz = cz - entry.Def.Z
-						local minDist = circle.Radius + entry.Def.Radius
-						local distSq = dx * dx + dz * dz
-						if distSq < minDist * minDist then
-							local dist = math.sqrt(distSq)
-							local nx, nz = if dist > 0.01 then dx / dist else 1, if dist > 0.01 then dz / dist else 0
-							applyObstacleImpact(id, nx, nz, (minDist - dist) + 3.5)
-							hitAnyReef = true
-							break
-						end
-					end
-					if hitAnyReef then break end
-				end
-			end
-		end
-
 		-- Shootable Naval Sea Mines hull collision
 		for _, mine in ipairs(RouteCourse.GetActiveSeaMines()) do
 			if not _detonatedMines[mine.Id] then
@@ -1285,20 +974,6 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 				local hitR = barrel.Radius + 28
 				if (dx * dx + dz * dz) <= hitR * hitR then
 					NavigationService.CollectSupplyBarrel(barrel.Id, false, nil)
-				end
-			end
-		end
-
-		-- Floating Salvage pickup
-		for _, crate in ipairs(RouteCourse.GetActiveSalvageCrates()) do
-			if not _collectedSalvage[crate.Id] then
-				local dx = _x - crate.X
-				local dz = _z - crate.Z
-				if (dx * dx + dz * dz) <= ShipConfig.SalvagePickupRadius * ShipConfig.SalvagePickupRadius then
-					_collectedSalvage[crate.Id] = true
-					_salvageCount += 1
-					_salvageScore += crate.Points
-					hideSalvageVisual(crate.Id)
 				end
 			end
 		end
@@ -1333,11 +1008,6 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		for _, mine in ipairs(RouteCourse.GetActiveSeaMines()) do
 			if not _detonatedMines[mine.Id] then
 				scanCircle(mine.X, mine.Z, mine.Radius + 4)
-			end
-		end
-		for _, entry in pairs(_activeBlockades) do
-			if not entry.Destroyed then
-				scanCircle(entry.Def.X, entry.Def.Z, entry.Def.Radius + 4)
 			end
 		end
 		workspace:SetAttribute("VS08_ReefWarnDir", reefWarnDir)

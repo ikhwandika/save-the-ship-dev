@@ -230,7 +230,6 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	_roundTrove = trove
 
 	local vessel = ShipBuilderService.EnsureBuilt()
-	ShipBuilderService.ResetSalvageVisuals()
 	ShipBuilderService.ResetSeaMines()
 	ShipBuilderService.ResetSupplyBarrels()
 	ShipPhysicsRagdollService.AttachVessel(vessel)
@@ -341,9 +340,6 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			-- Always step Monsters & Disasters even while Docked so [DEV] / early spawns never freeze!
 			MonsterEventService.Step(dt, PacingDirectorService.GetPreset())
 			DisasterEventService.Step(dt)
-		end
-		if not LifeboatPONRService.IsActive() and not snap.Docked and not snap.Arrived and vessel.PrimaryPart then
-			FishingService.StepSternTrawl(ShipFrame.GetShipHorizCF(vessel.PrimaryPart))
 		end
 		if not LifeboatPONRService.IsActive() and not snap.Docked then
 			PacingDirectorService.Step(

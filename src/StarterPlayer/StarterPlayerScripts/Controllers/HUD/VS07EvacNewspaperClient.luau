@@ -26,6 +26,7 @@ function Controller.Start()
 
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
 	local Core = Shared:WaitForChild("Core")
+	local AssetRegistry = require(Core:WaitForChild("AssetRegistry"))
 	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 	local Localization = require(Shared:WaitForChild("UI"):WaitForChild("Localization"))
@@ -511,7 +512,7 @@ function Controller.Start()
 			local char = localPlayer.Character
 			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 			local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
-			local obj = if animsFolder then animsFolder:FindFirstChild("Anim_Brace_Hold") else nil
+			local obj = AssetRegistry.GetAnimation("Anim_Brace_Hold", "Character")
 			if anim and obj and obj:IsA("Animation") then
 				local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
 				if ok and tr then tr.Looped = true; tr.Priority = Enum.AnimationPriority.Action2; tr:Play(0.15); seatedTrack = tr end

@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AssetRegistry = require(Shared:WaitForChild("Core"):WaitForChild("AssetRegistry"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local MonetizationConfig = require(Shared:WaitForChild("Config"):WaitForChild("MonetizationConfig"))
@@ -27,8 +28,7 @@ local _promptCooldown: { [Player]: number } = {}
 local function attachMasterBeltCosmetic(player: Player, char: Model)
 	if player:GetAttribute("GP_MasterToolbelt") ~= true then return end
 	if char:FindFirstChild("STS_MasterUtilityBelt") then return end
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local tpl = assets and assets:FindFirstChild("MasterUtilityBelt", true)
+	local tpl = AssetRegistry.GetAsset("MasterUtilityBelt", "Cosmetics")
 	local waistPart = (char:FindFirstChild("LowerTorso") or char:FindFirstChild("Torso")) :: BasePart?
 	if tpl and tpl:IsA("Model") and tpl.PrimaryPart and waistPart then
 		local clone = tpl:Clone()

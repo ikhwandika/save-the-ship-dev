@@ -20,15 +20,14 @@ function Controller.Start()
 
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
 	local Core = Shared:WaitForChild("Core")
+	local AssetRegistry = require(Core:WaitForChild("AssetRegistry"))
 	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local Localization = require(Shared:WaitForChild("UI"):WaitForChild("Localization"))
 	local Sfx = require(Shared:WaitForChild("Audio"):WaitForChild("Sfx"))
 	local UIManager = require(Shared:WaitForChild("UI"):WaitForChild("UIManager"))
-	local assetsFolder = ReplicatedStorage:WaitForChild("Assets", 10)
-	local ToolsFolder = (if assetsFolder then assetsFolder:FindFirstChild("Tools") else nil) or ReplicatedStorage:FindFirstChild("Tools")
-	local AnimsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
-	if not ToolsFolder or not AnimsFolder then
-		warn("[VS05ToolActionClient] Missing Assets.Tools or Animations folder in ReplicatedStorage.")
+	local ToolsFolder = AssetRegistry.GetFolder("Assets", "Tools") or ReplicatedStorage:FindFirstChild("Tools")
+	if not ToolsFolder then
+		warn("[VS05ToolActionClient] Missing Assets.Tools folder in ReplicatedStorage.")
 	end
 
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -112,10 +111,7 @@ function Controller.Start()
 		if cachedTracks[animName] then
 			return cachedTracks[animName]
 		end
-		if not AnimsFolder then
-			return nil
-		end
-		local animObj = AnimsFolder:FindFirstChild(animName)
+		local animObj = AssetRegistry.GetAnimation(animName, "Tools")
 		if not (animObj and animObj:IsA("Animation")) then
 			return nil
 		end

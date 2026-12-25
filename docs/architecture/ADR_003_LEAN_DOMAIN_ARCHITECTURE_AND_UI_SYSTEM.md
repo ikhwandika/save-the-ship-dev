@@ -1,7 +1,7 @@
 # ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
 
 **Project:** SAVE THE SHIP!  
-**Status:** `ACCEPTED — IN EXECUTION (AR-8 DONE)`  
+**Status:** `ACCEPTED — COMPLETE (AR-1..AR-9 DONE)`  
 **Date:** 2026-12-26  
 **Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
 **Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
@@ -103,4 +103,18 @@ To keep Rojo sync clean and avoid premature file churn during AR-1..AR-5, physic
 | **AR-6B** | Client Bootstrap (`Loader`) & Explorer Reorg | `ClientBootstrap`/`LobbyClientBootstrap` via `Loader`, Explorer Folder Reorg `Shared/{Config,UI,Audio,World}` & `Controllers/{Core,HUD,Ship,Fishing,Combat}` | `DONE` |
 | **AR-7** | Server State Machine & Lifecycle | `VoyageStateMachine` (`PhaseChanged`/`RoundReset` Signals), single `PlayerLifecycle`, enforce `Trove`, `Services/` 5-folder reorg | `DONE` |
 | **AR-8** | Cross-Place Fishing Deduplication | `ServerShared/FishingEngine.luau` + `Shared/Fishing/FishingClientCore.luau` | `DONE` |
-| **AR-9** | Studio Asset & Workspace Explorer Hygiene | Clean up Studio `Workspace`, `ReplicatedStorage.Assets`, and `StarterGui` Explorer hierarchy before V2.6 | `PLANNED` |
+| **AR-9** | Studio Asset & Workspace Explorer Hygiene | `Shared/Core/AssetRegistry.luau`, Studio `Assets`/`Animations`/`VFX`/`Workspace` Explorer hygiene across Gameplay & Lobby | `DONE` |
+
+---
+
+## 6. Final Studio Asset & Workspace Explorer Tree (AR-9)
+
+### Gameplay Place (`SaveTheShip_Permainan`, `86179772544852`)
+- **`ReplicatedStorage/Assets/`** (0 loose items): `Cosmetics/`, `Fishing/` *(Vanta authored: Bobbers, Fish, FishMerchant, PortProps, Rods)*, `MapKit/`, `Monsters/` *(AbyssalBarnacleCrab, AbyssalKrakenFull, AbyssalRogueWave)*, `Props/` *(CaptainsGoldenChest)*, `Ships/` *(SS_Mayday, SharedLifeboat, BridgeShipWheel, EngineTelegraph, PatchPlank, PumpStatusLight)*, `Tools/`, `Weapons/`, `WorldUI/`
+- **`ReplicatedStorage/Animations/`** (0 loose items): `Character/` *(Anim_Brace_Hold)*, `Tools/` *(Anim_Bucket_Toss, Anim_Extinguisher_Spray, Anim_Hammer_Swing, Anim_Helm_Steer, Anim_Pistol_Aim, Anim_Pistol_Fire, Anim_Wrench_Crank)*
+- **`ReplicatedStorage/VFX/`**: `Emit.luau`, `Combat/KrakenDeckSlam`
+- **`Workspace/`** (0 stray parts): `Camera`, `Terrain`, `Gameplay/`, `MaritimeWorld/`, `OceanReference/`
+
+### Lobby Place (`Selamatkan Kapal`, `138030655940625`)
+- **`ReplicatedStorage/Assets/`** (0 loose items): `Cosmetics/`, `Fishing/` *(Vanta authored)*
+- **`Workspace/`** (0 stray parts): `Camera`, `Terrain`, `LobbyWorld/` *(Baseplate, SpawnLocation)*, `LobbyBerths/`, `LobbyFishingStations/`, `LobbyStands/`

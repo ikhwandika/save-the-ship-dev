@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AssetRegistry = require(Shared:WaitForChild("Core"):WaitForChild("AssetRegistry"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
@@ -104,9 +105,7 @@ local function getAnchorLocalCFrame(vessel: Model, root: BasePart, anchorName: s
 end
 
 local function cloneEvacTag(parent: BasePart, name: string, size: UDim2, offset: Vector3, maxDist: number, text: string, textSize: number, color: Color3): TextLabel?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local worldUI = assets and assets:FindFirstChild("WorldUI")
-	local tpl = worldUI and worldUI:FindFirstChild("EvacTag")
+	local tpl = AssetRegistry.GetAsset("EvacTag", "WorldUI")
 	if not (tpl and tpl:IsA("BillboardGui")) then
 		warn("[LifeboatPONRService] Missing template ReplicatedStorage.Assets.WorldUI.EvacTag")
 		return nil
@@ -127,9 +126,7 @@ local function cloneEvacTag(parent: BasePart, name: string, size: UDim2, offset:
 end
 
 local function getVS07Asset(name: string): Model?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local vs07 = assets and assets:FindFirstChild("VS07")
-	local m = vs07 and vs07:FindFirstChild(name)
+	local m = AssetRegistry.GetAsset(name)
 	if m and m:IsA("Model") then return m end
 	return nil
 end

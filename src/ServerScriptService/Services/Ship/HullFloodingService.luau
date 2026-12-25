@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AssetRegistry = require(Shared:WaitForChild("Core"):WaitForChild("AssetRegistry"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
@@ -278,9 +279,7 @@ function HullFloodingService.AttachVessel(vessel: Model)
 				jet.Enabled = false
 				jet.Parent = child
 
-				local assets = ReplicatedStorage:FindFirstChild("Assets")
-				local shipProps = if assets then assets:FindFirstChild("ShipProps") else nil
-				local plankTpl = if shipProps then shipProps:FindFirstChild("PatchPlank") else nil
+				local plankTpl = AssetRegistry.GetAsset("PatchPlank", "Ships")
 				local plank: BasePart? = nil
 				if plankTpl and plankTpl:IsA("BasePart") then
 					local pClone = plankTpl:Clone()
@@ -381,9 +380,7 @@ function HullFloodingService.AttachVessel(vessel: Model)
 		end)
 		_pumpPrompt = prompt
 
-		local assets = ReplicatedStorage:FindFirstChild("Assets")
-		local shipProps = if assets then assets:FindFirstChild("ShipProps") else nil
-		local lightTpl = if shipProps then shipProps:FindFirstChild("PumpStatusLight") else nil
+		local lightTpl = AssetRegistry.GetAsset("PumpStatusLight", "Ships")
 		if lightTpl and lightTpl:IsA("BasePart") then
 			local light = lightTpl:Clone()
 			light.Name = "PumpStatusLight"

@@ -22,6 +22,7 @@ function Controller.Start()
 
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
 	local Core = Shared:WaitForChild("Core")
+	local AssetRegistry = require(Core:WaitForChild("AssetRegistry"))
 	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local FlareSpotter = require(Shared:WaitForChild("World"):WaitForChild("FlareSpotter"))
 	local Localization = require(Shared:WaitForChild("UI"):WaitForChild("Localization"))
@@ -38,9 +39,7 @@ function Controller.Start()
 	local fireRemote = remotes:WaitForChild("VS06_WeaponFire") :: RemoteEvent
 	local reloadRemote = remotes:WaitForChild("VS06_WeaponReload") :: RemoteEvent
 	local fxRemote = remotes:WaitForChild("VS06_WeaponFX") :: RemoteEvent
-	local assetsFolder = ReplicatedStorage:WaitForChild("Assets", 10)
-	local weaponsFolder = (if assetsFolder then assetsFolder:FindFirstChild("Weapons") else nil) or ReplicatedStorage:FindFirstChild("Tools")
-	local animsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
+	local weaponsFolder = AssetRegistry.GetFolder("Assets", "Weapons") or ReplicatedStorage:FindFirstChild("Tools")
 
 	local cachedAnimator: Animator? = nil
 	local cachedTracks: { [string]: AnimationTrack } = {}
@@ -57,8 +56,7 @@ function Controller.Start()
 		if cachedTracks[animName] then
 			return cachedTracks[animName]
 		end
-		if not animsFolder then return nil end
-		local obj = animsFolder:FindFirstChild(animName)
+		local obj = AssetRegistry.GetAnimation(animName, "Tools")
 		if not (obj and obj:IsA("Animation")) then return nil end
 		local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
 		if ok and tr then

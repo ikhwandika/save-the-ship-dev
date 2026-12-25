@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = script.Parent.Parent
+local AssetRegistry = require(Shared:WaitForChild("Core"):WaitForChild("AssetRegistry"))
 local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
 
 local FishLook = {}
@@ -19,8 +20,7 @@ local function fix(root: BasePart, p: BasePart)
 end
 
 function FishLook.getAssetsFolder(): Instance?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	return assets and assets:FindFirstChild("Fishing")
+	return AssetRegistry.GetFolder("Assets", "Fishing")
 end
 
 function FishLook.length(weight: number, idOrName: string?): number

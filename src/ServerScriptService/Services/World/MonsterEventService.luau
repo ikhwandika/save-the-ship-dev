@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AssetRegistry = require(Shared:WaitForChild("Core"):WaitForChild("AssetRegistry"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
@@ -109,9 +110,7 @@ local function getMonsterFolder(): Folder
 end
 
 local function getVS06Asset(name: string): Model?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local vs06 = assets and assets:FindFirstChild("VS06")
-	local m = vs06 and vs06:FindFirstChild(name)
+	local m = AssetRegistry.GetAsset(name, "Monsters")
 	if m and m:IsA("Model") then
 		return m
 	end
@@ -133,8 +132,7 @@ local function playKrakenAnim(b: KrakenBossState, clipName: string, looped: bool
 		end
 		local animObj = b.HeadModel:FindFirstChild(clipName, true)
 		if not (animObj and animObj:IsA("Animation")) then
-			local animsFolder = ReplicatedStorage:FindFirstChild("Animations")
-			animObj = animsFolder and animsFolder:FindFirstChild(clipName)
+			animObj = AssetRegistry.GetAnimation(clipName, "Monsters")
 		end
 		if not (animObj and animObj:IsA("Animation")) then
 			return
@@ -176,9 +174,7 @@ local function tagModelMonsterId(model: Model, id: string)
 end
 
 local function makeCrabBillboard(parent: BasePart, title: string): TextLabel?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local worldUI = assets and assets:FindFirstChild("WorldUI")
-	local tpl = worldUI and worldUI:FindFirstChild("MonsterTag")
+	local tpl = AssetRegistry.GetAsset("MonsterTag", "WorldUI")
 	if not (tpl and tpl:IsA("BillboardGui")) then
 		warn("[MonsterEventService] Missing template ReplicatedStorage.Assets.WorldUI.MonsterTag")
 		return nil

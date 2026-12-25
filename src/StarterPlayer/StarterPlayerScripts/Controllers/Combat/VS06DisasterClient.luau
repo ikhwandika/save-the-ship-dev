@@ -25,6 +25,7 @@ function Controller.Start()
 
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
 	local Core = Shared:WaitForChild("Core")
+	local AssetRegistry = require(Core:WaitForChild("AssetRegistry"))
 	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local HUDModeController = require(Core:WaitForChild("HUDModeController"))
 	local Localization = require(Shared:WaitForChild("UI"):WaitForChild("Localization"))
@@ -32,9 +33,8 @@ function Controller.Start()
 	local Sfx = require(Shared:WaitForChild("Audio"):WaitForChild("Sfx"))
 	local UIManager = require(Shared:WaitForChild("UI"):WaitForChild("UIManager"))
 	local UITheme = require(Shared:WaitForChild("UI"):WaitForChild("UITheme"))
-	local vfxFolder = ReplicatedStorage:FindFirstChild("VFX")
-	local emitModule = vfxFolder and vfxFolder:FindFirstChild("Emit")
-	local krakenSlamEffect = vfxFolder and vfxFolder:FindFirstChild("KrakenDeckSlam")
+	local emitModule = AssetRegistry.GetVFX("Emit")
+	local krakenSlamEffect = AssetRegistry.GetVFX("KrakenDeckSlam", "Combat")
 	local Emit = if emitModule and emitModule:IsA("ModuleScript") then require(emitModule) else nil
 
 	local localPlayer = Players.LocalPlayer
@@ -573,7 +573,7 @@ function Controller.Start()
 			braceTrack = nil
 		end
 		if braceTrack then return braceTrack end
-		local obj = if animsFolder then animsFolder:FindFirstChild("Anim_Brace_Hold") else nil
+		local obj = AssetRegistry.GetAnimation("Anim_Brace_Hold", "Character")
 		if not (obj and obj:IsA("Animation")) then return nil end
 		local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
 		if ok and tr then
@@ -854,9 +854,7 @@ function Controller.Start()
 		if waveModel and waveModel.Parent then
 			waveModel:Destroy()
 		end
-		local assets = ReplicatedStorage:FindFirstChild("Assets")
-		local vs06 = assets and assets:FindFirstChild("VS06")
-		local tpl = vs06 and vs06:FindFirstChild("AbyssalRogueWave")
+		local tpl = AssetRegistry.GetAsset("AbyssalRogueWave", "Monsters")
 		if not (tpl and tpl:IsA("Model")) then return end
 		local clone = tpl:Clone()
 		clone.Name = "VS06_ActiveRogueWave"

@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AssetRegistry = require(Shared:WaitForChild("Core"):WaitForChild("AssetRegistry"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
@@ -399,9 +400,7 @@ function NavigationService.AttachVessel(vessel: Model)
 
 	-- Mount Sculpted Blender BridgeShipWheel & EngineTelegraph directly on Bridge Console (welded to HullRoot!)
 	local root = vessel.PrimaryPart
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local vs08 = assets and assets:FindFirstChild("VS08")
-	if root and vs08 then
+	if root then
 		local oldProps = vessel:FindFirstChild("VS08_BridgeProps")
 		if oldProps then oldProps:Destroy() end
 		local pFolder = Instance.new("Folder")
@@ -409,7 +408,7 @@ function NavigationService.AttachVessel(vessel: Model)
 		pFolder.Parent = vessel
 
 		local function mountProp(tplName: string, offsetCF: CFrame, motorPartName: string)
-			local tpl = vs08:FindFirstChild(tplName)
+			local tpl = AssetRegistry.GetAsset(tplName, "Ships")
 			if not (tpl and tpl:IsA("Model")) then return end
 			local clone = tpl:Clone()
 			clone.Name = tplName

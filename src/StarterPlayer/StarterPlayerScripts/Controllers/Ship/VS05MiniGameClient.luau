@@ -25,6 +25,7 @@ function Controller.Start()
 
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
 	local Core = Shared:WaitForChild("Core")
+	local AssetRegistry = require(Core:WaitForChild("AssetRegistry"))
 	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local CharacterStateController = require(Core:WaitForChild("CharacterStateController"))
 	local ClientState = require(Core:WaitForChild("ClientState"))
@@ -326,8 +327,7 @@ function Controller.Start()
 		end
 
 		-- Play brief flinch/brace pose while stunned
-		local anims = ReplicatedStorage:FindFirstChild("Animations")
-		local flinch = anims and anims:FindFirstChild("Anim_Brace_Hold")
+		local flinch = AssetRegistry.GetAnimation("Anim_Brace_Hold", "Character")
 		local animator = hum:FindFirstChildOfClass("Animator")
 		local track: AnimationTrack? = nil
 		if animator and flinch and flinch:IsA("Animation") then

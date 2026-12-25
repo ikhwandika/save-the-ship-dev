@@ -25,6 +25,7 @@ function Controller.Start()
 
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
 	local Core = Shared:WaitForChild("Core")
+	local AssetRegistry = require(Core:WaitForChild("AssetRegistry"))
 	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local HUDModeController = require(Core:WaitForChild("HUDModeController"))
 	local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
@@ -757,11 +758,10 @@ function Controller.Start()
 			local char = localPlayer.Character
 			local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 			local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
-			local steerObj = if animsFolder then animsFolder:FindFirstChild("Anim_Helm_Steer") else nil
-			local obj = if (steerObj and steerObj:IsA("Animation") and steerObj.AnimationId ~= "" and steerObj.AnimationId ~= "rbxassetid://0")
+			local steerObj = AssetRegistry.GetAnimation("Anim_Helm_Steer", "Tools")
+			local obj = if (steerObj and steerObj.AnimationId ~= "" and steerObj.AnimationId ~= "rbxassetid://0")
 				then steerObj
-				elseif animsFolder then animsFolder:FindFirstChild("Anim_Brace_Hold")
-				else nil
+				else AssetRegistry.GetAnimation("Anim_Brace_Hold", "Character")
 			if anim and obj and obj:IsA("Animation") then
 				local ok, tr = pcall(function() return anim:LoadAnimation(obj) end)
 				if ok and tr then tr.Looped = true; tr.Priority = Enum.AnimationPriority.Action; tr:Play(0.15); helmTrack = tr end

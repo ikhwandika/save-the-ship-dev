@@ -6,15 +6,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AssetRegistry = require(Shared:WaitForChild("Core"):WaitForChild("AssetRegistry"))
 local RouteCourse = require(Shared:WaitForChild("Config"):WaitForChild("RouteCourse"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 
 local ShipBuilderService = {}
 
 local function getAssetsSubfolder(subName: string): Folder?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local sub = if assets then assets:FindFirstChild(subName) else nil
-	return if sub and sub:IsA("Folder") then sub else nil
+	return AssetRegistry.GetFolder("Assets", subName)
 end
 
 local function getMapKitAsset(name: string): Instance?
@@ -287,9 +286,8 @@ function ShipBuilderService.BuildVessel(): Model
 		defaultSpawn:Destroy()
 	end
 
-	local vehicles = getAssetsSubfolder("Vehicles")
-	local tpl = if vehicles then vehicles:FindFirstChild("SS_Mayday") else nil
-	assert(tpl and tpl:IsA("Model"), "[ShipBuilderService] Missing template ReplicatedStorage.Assets.Vehicles.SS_Mayday")
+	local tpl = AssetRegistry.GetAsset("SS_Mayday", "Ships")
+	assert(tpl and tpl:IsA("Model"), "[ShipBuilderService] Missing template SS_Mayday in ReplicatedStorage.Assets")
 
 	local model = tpl:Clone()
 	model.Name = ShipConfig.VesselName

@@ -7,14 +7,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local AssetRegistry = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Core"):WaitForChild("AssetRegistry"))
+
 local CosmeticEquipService = {}
 
 local _initialized = false
 
 local function getCosmeticsFolder(): Folder?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local cosm = if assets then assets:FindFirstChild("Cosmetics") else nil
-	return if cosm and cosm:IsA("Folder") then cosm else nil
+	return AssetRegistry.GetFolder("Assets", "Cosmetics")
 end
 
 local function clearHat(char: Model)

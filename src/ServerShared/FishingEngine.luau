@@ -18,6 +18,7 @@ local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProf
 local FishingEconomyService = require(ServerShared:WaitForChild("FishingEconomyService"))
 local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 
+local AssetRegistry = require(Core:WaitForChild("AssetRegistry"))
 local Net = require(Core:WaitForChild("Net"))
 local FishCatalog = require(Config:WaitForChild("FishCatalog"))
 local LiveOpsConfig = require(Config:WaitForChild("LiveOpsConfig"))
@@ -106,9 +107,7 @@ export type EngineInstance = {
 local FishingEngine = {}
 
 local function getRodAssetsFolder(): Instance?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local fishing = if assets then assets:FindFirstChild("Fishing") else nil
-	return if fishing then fishing:FindFirstChild("Rods") else nil
+	return AssetRegistry.GetFolder("Assets", "Rods")
 end
 
 local function boneLocal(handlePart: BasePart, boneName: string): CFrame?

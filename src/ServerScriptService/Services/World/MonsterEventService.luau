@@ -536,7 +536,7 @@ function MonsterEventService.SpawnKraken(preset: DifficultyConfig.DifficultyPres
 		attachWaterSplash(head.PrimaryPart, 26)
 	end
 
-	-- Stage Head beside the OPEN BOW DECK (Z = -26, X = Ã‚Â±35, Y = +8.5) so it TOWERS over the +13.5 main deck
+	-- Stage Head beside the OPEN BOW DECK (Z = -26, X = ±35, Y = +8.5) so it TOWERS over the +13.5 main deck
 	-- with glowing crimson eyes at local Y ~ +18.5 (staring straight over the railing at the player!)
 	local headBase = CFrame.new(side * 35, 8.5, -26) * CFrame.Angles(0, faceInwardYaw, 0)
 	head:PivotTo(root.CFrame * headBase * CFrame.new(0, -24, 0))

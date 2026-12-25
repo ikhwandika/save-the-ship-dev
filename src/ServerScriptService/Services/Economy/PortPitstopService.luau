@@ -129,7 +129,7 @@ end
 function PortPitstopService.EnsureBuilt()
 	local dock = findDockModel()
 	if not dock then
-		warn("[PortPitstopService] Missing Workspace.MaritimeWorld.PortPitstopDock (tag 'STS_PortDock') Ã¢â‚¬â€ Studio template required.")
+		warn("[PortPitstopService] Missing Workspace.MaritimeWorld.PortPitstopDock (tag 'STS_PortDock') — Studio template required.")
 		return
 	end
 	_dockModel = dock

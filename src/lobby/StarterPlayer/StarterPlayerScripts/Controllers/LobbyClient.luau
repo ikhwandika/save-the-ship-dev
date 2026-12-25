@@ -657,7 +657,7 @@ function Controller.Start()
 			local lines = {}
 			if type(payload.Members) == "table" then
 				for _, m in ipairs(payload.Members) do
-					table.insert(lines, string.format("%s %s", if m.IsCaptain then "Ã¢Ëœâ€¦ [CAPTAIN]" else "•", tostring(m.DisplayName)))
+					table.insert(lines, string.format("%s %s", if m.IsCaptain then "★ [CAPTAIN]" else "•", tostring(m.DisplayName)))
 				end
 			end
 			membersLbl.Text = table.concat(lines, "   ")

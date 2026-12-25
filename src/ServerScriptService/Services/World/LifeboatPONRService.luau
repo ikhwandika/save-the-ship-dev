@@ -161,7 +161,7 @@ end
 local function updateLifeboatCounter()
 	if _lifeboatCounterLbl then
 		local total = math.max(1, #getActiveCrewPlayers())
-		_lifeboatCounterLbl.Text = string.format("LIFEBOAT Ã¢â‚¬Â¢ %d / %d ABOARD", countBoarded(), total)
+		_lifeboatCounterLbl.Text = string.format("LIFEBOAT • %d / %d ABOARD", countBoarded(), total)
 	end
 end
 
@@ -410,7 +410,7 @@ local function spawnLifeboatAndChest()
 			local pr = Instance.new("ProximityPrompt")
 			pr.Name = "BoardLifeboatPrompt"
 			pr.ActionText = "BOARD LIFEBOAT"
-			pr.ObjectText = "Board Lifeboat Ã¢â‚¬â€ Saves your #1 most valuable fish!"
+			pr.ObjectText = "Board Lifeboat — Saves your #1 most valuable fish!"
 			pr.KeyboardKeyCode = Enum.KeyCode.E
 			pr.HoldDuration = 0
 			pr.MaxActivationDistance = 16
@@ -427,7 +427,7 @@ local function spawnLifeboatAndChest()
 				UDim2.fromOffset(220, 44),
 				Vector3.new(0, 7.5, 0),
 				260,
-				"LIFEBOAT Ã¢â‚¬Â¢ 0 / 1 ABOARD",
+				"LIFEBOAT • 0 / 1 ABOARD",
 				20,
 				Color3.fromRGB(255, 206, 56)
 			)

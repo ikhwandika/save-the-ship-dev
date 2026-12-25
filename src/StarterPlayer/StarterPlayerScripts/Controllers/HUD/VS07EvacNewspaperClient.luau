@@ -354,14 +354,14 @@ function Controller.Start()
 		) .. string.format("\nFISH CAUGHT: %d", tonumber(summary.TotalFishCaught) or 0)
 		local aw = summary.Awards or {}
 		local extraAwards = {}
-		if aw.MasterAngler and aw.MasterAngler.Winner ~= "Ã¢â‚¬â€" then
+		if aw.MasterAngler and aw.MasterAngler.Winner ~= "—" then
 			table.insert(extraAwards, string.format("ANGLER: %s (%s)", aw.MasterAngler.Winner, aw.MasterAngler.Detail))
 		end
-		if aw.IronHelmsman and aw.IronHelmsman.Winner ~= "Ã¢â‚¬â€" then
+		if aw.IronHelmsman and aw.IronHelmsman.Winner ~= "—" then
 			table.insert(extraAwards, string.format("HELMSMAN: %s", aw.IronHelmsman.Winner))
 		end
 		if #extraAwards > 0 then
-			statsText.Text = statsText.Text .. "\n" .. table.concat(extraAwards, " Ã¢â‚¬Â¢ ")
+			statsText.Text = statsText.Text .. "\n" .. table.concat(extraAwards, " • ")
 		end
 		local awTitle = paper:FindFirstChild("TextLabel")
 		if awTitle and awTitle:IsA("TextLabel") then awTitle.Text = Localization.T("NEWS_AWARDS_HDR") end
@@ -393,7 +393,7 @@ function Controller.Start()
 		end)
 
 		local stars = math.clamp(math.floor(tonumber(summary.Stars) or 0), 0, 3)
-		local starIcons = string.rep("Ã¢Ëœâ€¦", stars) .. string.rep("Ã¢Ëœâ€ ", 3 - stars)
+		local starIcons = string.rep("★", stars) .. string.rep("☆", 3 - stars)
 		local starSub = Localization.TranslateText(tostring(summary.StarLabel or (if stars == 3 then "PERFECT VOYAGE!" elseif stars == 2 then "LOW DAMAGE!" elseif stars == 1 then "SURVIVED!" else "LOST CONTACT")))
 		stampLbl.Text = string.format("%s\n%s", starIcons, starSub)
 		local sColors = {

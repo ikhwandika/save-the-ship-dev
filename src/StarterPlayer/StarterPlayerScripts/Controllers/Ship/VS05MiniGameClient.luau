@@ -1,10 +1,10 @@
 --!strict
 -- VS05MiniGameClient: Frameless Repair Mini-Games per Owner /grill-me spec:
---   Ã¢â‚¬Â¢ NO close button (walk away > 0.28s to cancel & flee Crabs/Waves instantly)
---   Ã¢â‚¬Â¢ Engine     -> 220x220 Violence District Skill Check (15-18s), Miss = 1.2s shock stun + exit prompt
---   Ã¢â‚¬Â¢ Electrical -> Asymmetric Monitor (3-step code) + 4 Neutral Breakers (1-4), Miss = 1.2s stun + exit prompt
---   Ã¢â‚¬Â¢ Patch      -> 6 random nails on wood plank, click/tap each 2x (NO Space shortcut!)
---   Ã¢â‚¬Â¢ Pump       -> Hybrid Circular Crank (touch/mouse drag + Scroll Wheel + alternating Q/E)
+--   • NO close button (walk away > 0.28s to cancel & flee Crabs/Waves instantly)
+--   • Engine     -> 220x220 Violence District Skill Check (15-18s), Miss = 1.2s shock stun + exit prompt
+--   • Electrical -> Asymmetric Monitor (3-step code) + 4 Neutral Breakers (1-4), Miss = 1.2s stun + exit prompt
+--   • Patch      -> 6 random nails on wood plank, click/tap each 2x (NO Space shortcut!)
+--   • Pump       -> Hybrid Circular Crank (touch/mouse drag + Scroll Wheel + alternating Q/E)
 
 local Controller = {}
 local _started = false
@@ -146,7 +146,7 @@ function Controller.Start()
 		return CameraInputController.IsTouchInput()
 	end
 
-	-- === CLEAN FRAMELESS HUD (Bound from StarterGui.VS05_MiniGameHUD Ã¢â‚¬â€ Walk Away to Cancel!) ===
+	-- === CLEAN FRAMELESS HUD (Bound from StarterGui.VS05_MiniGameHUD — Walk Away to Cancel!) ===
 	local rootGui = screenGui:WaitForChild("FramelessRepairRoot") :: Frame
 	rootGui.Visible = true
 
@@ -385,7 +385,7 @@ function Controller.Start()
 		local comboTxt = if comboStreak >= 2 then string.format(" x%d!", comboStreak) else ""
 		local tip = Localization.TranslateText(MODE_TIPS[activeKind] or "")
 		local kindLabel = if Localization.GetLang() == "id" then "PERBAIKI" else string.upper(activeKind)
-		titleLabel.Text = string.format("%s %d%%%s Ã¢â‚¬Â¢ %s", kindLabel, math.floor(progress + 0.5), comboTxt, tip)
+		titleLabel.Text = string.format("%s %d%%%s • %s", kindLabel, math.floor(progress + 0.5), comboTxt, tip)
 		cancelHint.Text = Localization.T("MG_WALK_CANCEL")
 	end
 

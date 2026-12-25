@@ -2,7 +2,7 @@
 -- VS08WorldMapClient (/roblox-ui): Open-World Interactive Sea Chart modal.
 -- Opens by clicking/tapping NauticalRadar (minimap) or pressing [M].
 -- Features: North-up full-voyage ViewportFrame (0..RouteLength), drag pan, zoom (+/- & wheel),
--- Center-on-Ship button, live rotated Ship Ã¢â€“Â², Route & Fork preview, Zone labels, Mines/Loot/Kraken.
+-- Center-on-Ship button, live rotated Ship ▲, Route & Fork preview, Zone labels, Mines/Loot/Kraken.
 
 local Controller = {}
 local _started = false
@@ -361,7 +361,7 @@ function Controller.Start()
 
 		local function refreshMapBadgeText()
 			local isTouch = CameraInputController.IsTouchInput()
-			badgeLbl.Text = if isTouch then "Ã°Å¸â€”Âº MAP" else "[M] MAP"
+			badgeLbl.Text = if isTouch then "🗺 MAP" else "[M] MAP"
 		end
 		refreshMapBadgeText()
 		CameraInputController.OnInputModeChanged:Connect(refreshMapBadgeText)

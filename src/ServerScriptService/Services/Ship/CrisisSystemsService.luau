@@ -808,7 +808,7 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 				alertEv:FireAllClients({
 					Action = "Banner",
 					Kind = "Lightning",
-					Text = "BREAKER SHORTING IN 3s Ã¢â‚¬â€ PUMP BILGE NOW!",
+					Text = "BREAKER SHORTING IN 3s — PUMP BILGE NOW!",
 					Duration = 2.8,
 				})
 			end

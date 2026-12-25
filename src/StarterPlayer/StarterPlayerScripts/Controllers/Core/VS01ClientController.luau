@@ -365,7 +365,7 @@ function Controller.Start()
 		currentWaterLevel = snap.WaterLevel or 0
 		if statusLabel then
 			statusLabel.Text = string.format(
-				"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1fÃ‚Â° | Pitch: %.1fÃ‚Â°\nOOB Recoveries: %d",
+				"VS-01 | Round #%d (%s)\nDist: %.1f st | Spd: %.0f | Carry: %s\nRoll: %.1f° | Pitch: %.1f°\nOOB Recoveries: %d",
 				snap.RoundId or 0,
 				tostring(snap.Phase or "?"),
 				snap.DistanceZ or 0,

@@ -893,7 +893,7 @@ function Controller.Start()
 				radarShipDot.Position = UDim2.fromScale(sxU, syU)
 			end
 
-			-- Update rotating North ("N") and Harbor ("Ã¢Å¡â€œ") rim markers
+			-- Update rotating North ("N") and Harbor ("⚓") rim markers
 			if radarNorthLbl then
 				local nx = (0) * rightFlat.X + (-1) * rightFlat.Z
 				local nz = -((0) * fwdFlat.X + (-1) * fwdFlat.Z)
@@ -992,7 +992,7 @@ function Controller.Start()
 					end
 				end
 			end
-			-- 2. Active Sea Mines (bright red dots Ã¢â‚¬â€ hides detonated mines!)
+			-- 2. Active Sea Mines (bright red dots — hides detonated mines!)
 			for _, m in ipairs(RouteCourse.SeaMines) do
 				if math.abs(m.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots and isVisualActive(minesFolder, m.Id) then
 					local ux, uy, inScope = toMinimap(m.X, m.Z)
@@ -1095,7 +1095,7 @@ function Controller.Start()
 			leverArm.Size = UDim2.fromOffset(8, math.floor(armH + 0.5))
 		end
 		local zName, zCol = getThrottleZone(throttleFrac)
-		throttleBadge.Text = string.format("%s Ã¢â‚¬Â¢ %d%%", zName, math.floor(throttleFrac * 100 + 0.5))
+		throttleBadge.Text = string.format("%s • %d%%", zName, math.floor(throttleFrac * 100 + 0.5))
 		throttleBadge.TextColor3 = zCol
 		if knobGrad then
 			local botCol = zCol:Lerp(Color3.new(0, 0, 0), 0.35)

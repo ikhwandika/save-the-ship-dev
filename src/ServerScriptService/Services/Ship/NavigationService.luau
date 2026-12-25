@@ -136,7 +136,7 @@ local function releaseHelm()
 			_anchorDropped = true
 			workspace:SetAttribute("VS08_AnchorDropped", true)
 			if Workspace:GetAttribute("STS_ShipInFishingZone") == true then
-				fireAlertBanner("Clear", "ANCHORED IN FISHING ZONE Ã¢â‚¬â€ PRESS [3] TO FISH!", 3.2)
+				fireAlertBanner("Clear", "ANCHORED IN FISHING ZONE — PRESS [3] TO FISH!", 3.2)
 			end
 		end
 	end
@@ -265,7 +265,7 @@ function NavigationService.Init(_remotesFolder: Folder?)
 			releaseHelm()
 			fireAlertBanner("Warning", string.format("MUTINY! %s EJECTED FROM HELM!", string.upper(ejected.DisplayName)), 3.2)
 		else
-			fireAlertBanner("Warning", string.format("VOTE MUTINY (%d/%d) Ã¢â‚¬â€ PRESS [G] AT HELM!", voteCount, required), 2.5)
+			fireAlertBanner("Warning", string.format("VOTE MUTINY (%d/%d) — PRESS [G] AT HELM!", voteCount, required), 2.5)
 		end
 	end
 
@@ -317,7 +317,7 @@ function NavigationService.Init(_remotesFolder: Folder?)
 			_throttle = 0
 			workspace:SetAttribute("VS08_AnchorDropped", true)
 			if notify then
-				fireAlertBanner("Clear", "ANCHOR DROPPED! SHIP STOPPED Ã¢â‚¬â€ FIX CRISIS & RAISE THROTTLE!", 2.6)
+				fireAlertBanner("Clear", "ANCHOR DROPPED! SHIP STOPPED — FIX CRISIS & RAISE THROTTLE!", 2.6)
 			end
 		end
 		releaseHelm()
@@ -603,7 +603,7 @@ function NavigationService.CollectSupplyBarrel(barrelId: string, shotByPlayer: b
 			Action = "Banner",
 			Kind = "Clear",
 			Text = string.format(
-				"%s SUPPLY BARREL! +%d GOLD Ã¢â‚¬Â¢ -10%% WATER!",
+				"%s SUPPLY BARREL! +%d GOLD • -10%% WATER!",
 				if shotByPlayer and shooter then shooter.DisplayName else "CREW",
 				def.BonusPoints
 			),
@@ -702,7 +702,7 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 			alertEv:FireAllClients({
 				Action = "Banner",
 				Kind = "Warning",
-				Text = "HELM RELEASED (AFK 18s) Ã¢â‚¬â€ TAKE THE WHEEL [E]!",
+				Text = "HELM RELEASED (AFK 18s) — TAKE THE WHEEL [E]!",
 				Duration = 2.8,
 			})
 		end

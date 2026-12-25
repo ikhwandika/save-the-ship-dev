@@ -215,7 +215,7 @@ function Controller.Start()
 		return e
 	end
 
-	-- UNIFIED ATMOSPHERE CONTROLLER (Phase B Ã¢â‚¬â€ Zero Lighting Conflict, Zero Sudden Night Jump!)
+	-- UNIFIED ATMOSPHERE CONTROLLER (Phase B — Zero Lighting Conflict, Zero Sudden Night Jump!)
 	-- Priority Stack: Layer 1 Base Biome (RouteCourse.BiomeProfiles 1..5) -> Layer 2 Weather/Kraken Abyssal Eclipse -> Layer 3 Power Outage.
 	-- ClockTime ONLY flows smoothly across zones (wraps forward through midnight from Night -> Dawn!); Kraken/Storm thickens clouds & activates Floodlights.
 	local BIOME_PROFILES = RouteCourse.BiomeProfiles
@@ -318,7 +318,7 @@ function Controller.Start()
 		local floodOn = b.Floodlights == true
 
 		local isLowGfx = localPlayer:GetAttribute("VS08_LowSettings") == true
-		-- Layer 2: Weather / Boss Overlay (NO ClockTime jump Ã¢â‚¬â€ thickens clouds & activates Floodlights!)
+		-- Layer 2: Weather / Boss Overlay (NO ClockTime jump — thickens clouds & activates Floodlights!)
 		if mode == "Storm" then
 			floodOn = true
 			bright *= 0.86
@@ -355,7 +355,7 @@ function Controller.Start()
 			rainRate = if isLowGfx then 40 else 120
 		end
 
-		-- Layer 3: Local Crisis (Power Outage) Ã¢â‚¬â€ dims interior ShipLights & pauses floodlights, restores immediately when fixed!
+		-- Layer 3: Local Crisis (Power Outage) — dims interior ShipLights & pauses floodlights, restores immediately when fixed!
 		if powerOutageActive then
 			bright = math.max(0.75, bright - 0.25)
 			amb = amb:Lerp(Color3.fromRGB(38, 48, 66), 0.45)
@@ -1414,13 +1414,13 @@ function Controller.Start()
 					if isDocked then
 						cachedDepStatus.TextColor3 = Color3.fromRGB(108, 236, 255)
 						cachedDepStatus.Text = if Localization.GetLang() == "id"
-							then string.format("CUACA: %s  Ã¢â‚¬Â¢  PEGANG KEMUDI [E] & DORONG GAS [W]!", string.upper(forecast))
-							else string.format("FORECAST: %s  Ã¢â‚¬Â¢  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
+							then string.format("CUACA: %s  •  PEGANG KEMUDI [E] & DORONG GAS [W]!", string.upper(forecast))
+							else string.format("FORECAST: %s  •  BOARD BRIDGE [E] & PUSH THROTTLE [W]!", string.upper(forecast))
 					else
 						cachedDepStatus.TextColor3 = Color3.fromRGB(96, 248, 152)
 						cachedDepStatus.Text = if Localization.GetLang() == "id"
-							then string.format("BERLAYAR!  CUACA: %s  Ã¢â‚¬Â¢  HATI-HATI DI LAUT, KAPTEN!", string.upper(forecast))
-							else string.format("CAST OFF!  FORECAST: %s  Ã¢â‚¬Â¢  FAIR WINDS, CAPTAIN!", string.upper(forecast))
+							then string.format("BERLAYAR!  CUACA: %s  •  HATI-HATI DI LAUT, KAPTEN!", string.upper(forecast))
+							else string.format("CAST OFF!  FORECAST: %s  •  FAIR WINDS, CAPTAIN!", string.upper(forecast))
 					end
 				end
 			end

@@ -102,7 +102,7 @@ function Controller.Start()
 			end
 		end
 		local sec = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
-		upgSub.Text = string.format("Your Coins: %d Ã¢â‚¬Â¢ Sector %d Ã¢â‚¬Â¢ Active until Cash Out / Sink", _coins, sec)
+		upgSub.Text = string.format("Your Coins: %d • Sector %d • Active until Cash Out / Sink", _coins, sec)
 		for idx, u in ipairs(UPGRADE_DEFS) do
 			local active = u.Attr ~= "" and Workspace:GetAttribute(u.Attr) == true
 			local cost = u.Cost * sec

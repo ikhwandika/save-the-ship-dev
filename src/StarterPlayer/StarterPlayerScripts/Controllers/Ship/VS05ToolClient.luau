@@ -1,6 +1,6 @@
 --!strict
 -- VS05ToolClient (CR-07): Thin controller binding directly to physical StarterGui.VS05_ToolHUD
--- (Chunky Stud Style ActiveToolBar + ToolRackModal Ã¢â‚¬â€ zero Instance.new("ScreenGui") in script).
+-- (Chunky Stud Style ActiveToolBar + ToolRackModal — zero Instance.new("ScreenGui") in script).
 
 local Controller = {}
 local _started = false

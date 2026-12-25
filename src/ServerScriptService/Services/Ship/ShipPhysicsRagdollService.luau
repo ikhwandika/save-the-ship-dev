@@ -416,7 +416,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 
 			local alpha = math.clamp(dt * 3.0, 0, 1)
 			_currentListDeg += (flood.ListBias * 7.5 - _currentListDeg) * alpha
-			-- Weighty Banking Heel (Ã‚Â±7.5 deg at FULL/OVERDRIVE speed!)
+			-- Weighty Banking Heel (±7.5 deg at FULL/OVERDRIVE speed!)
 			local targetHeel = nav.SteerInput * 7.5 * math.clamp(math.abs(nav.Speed) / 15, 0, 1.25)
 			_currentHeelDeg += (targetHeel - _currentHeelDeg) * alpha
 
@@ -582,7 +582,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 								Duration = 2.5,
 								DroppedTool = droppedTool,
 								Text = if droppedTool
-									then "MAN OVERBOARD! TOOL DROPPED Ã¢â‚¬â€ PULLING ABOARD (2.5s)..."
+									then "MAN OVERBOARD! TOOL DROPPED — PULLING ABOARD (2.5s)..."
 									else "MAN OVERBOARD! PULLING ABOARD (2.5s)...",
 							})
 						end

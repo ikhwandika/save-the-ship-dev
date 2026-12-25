@@ -1,7 +1,7 @@
 # ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
 
 **Project:** SAVE THE SHIP!  
-**Status:** `ACCEPTED — COMPLETE (AR-1..AR-9 & PS-1 DONE)`  
+**Status:** `ACCEPTED — COMPLETE (AR-1..AR-9 & PS-1/PS-1B DONE)`  
 **Date:** 2026-12-26  
 **Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
 **Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
@@ -105,6 +105,7 @@ To keep Rojo sync clean and avoid premature file churn during AR-1..AR-5, physic
 | **AR-8** | Cross-Place Fishing Deduplication | `ServerShared/FishingEngine.luau` + `Shared/Fishing/FishingClientCore.luau` | `DONE` |
 | **AR-9** | Studio Asset & Workspace Explorer Hygiene | `Shared/Core/AssetRegistry.luau`, Studio `Assets`/`Animations`/`VFX`/`Workspace` Explorer hygiene across Gameplay & Lobby | `DONE` |
 | **PS-1** | Pre-Staging Hardening & 2026 API Modernization | 16 High + 24 Medium security/lifecycle/perf/fishing fixes + 4 2026 API modernizations (`PreferredInput`, `ViewportDisplaySize`, `UIManager.FocusModal`, 1-arg `Instance.new`) | `DONE` |
+| **PS-1B** | UTF-8 Mojibake Sweep & `PortPitstopDock` Fallback | Full `src/**/*.luau` double-encoded UTF-8 mojibake sweep (0 hits remaining) + `FishingEconomyService` `PortPitstopDock` fallback (`Gameplay` → `MaritimeWorld` → `STS_PortDock` tag) | `DONE` |
 
 ---
 

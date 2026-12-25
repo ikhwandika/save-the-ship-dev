@@ -1205,7 +1205,7 @@ function Controller.Start()
 				if l and requiredTool then
 					local tName = Localization.T("TOOL_" .. string.upper(requiredTool))
 					local verb = if Localization.GetLang() == "id" then "AMBIL" else "GRAB"
-					l.Text = string.format("%s %s Ã¢â‚¬Â¢ %.0fm", verb, tName, (nearestRack.Position - myPos).Magnitude)
+					l.Text = string.format("%s %s • %.0fm", verb, tName, (nearestRack.Position - myPos).Magnitude)
 				end
 			end
 		end

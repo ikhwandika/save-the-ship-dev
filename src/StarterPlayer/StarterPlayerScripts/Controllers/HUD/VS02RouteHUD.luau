@@ -1,6 +1,6 @@
 --!strict
 -- VS02RouteHUD (CR-07): Thin controller binding directly to physical StarterGui.VS02_RouteHUD
--- (Chunky Stud Style Ã¢â‚¬â€ zero Instance.new("ScreenGui") in script).
+-- (Chunky Stud Style — zero Instance.new("ScreenGui") in script).
 
 local Controller = {}
 local _started = false
@@ -120,7 +120,7 @@ function Controller.Start()
 		if snap.Phase == "DOCKED" then
 			zoneLabel.Text = Localization.T("DOCKED_READY")
 		else
-			zoneLabel.Text = string.format("%s  Ã¢â‚¬Â¢  %d%%", lane, pct)
+			zoneLabel.Text = string.format("%s  •  %d%%", lane, pct)
 		end
 		barFill.Size = UDim2.fromScale(1, pct / 100)
 		shipMed.Position = UDim2.new(0.5, 0, 1 - (pct / 100), 0)
@@ -141,7 +141,7 @@ function Controller.Start()
 				then Localization.T("SMOOTH_BERTH")
 				elseif dockGrade == "CRASH" then Localization.T("CRASH_DOCKED")
 				else Localization.T("HARBOR_REACHED")
-			arrivalLbl.Text = string.format("%s  Ã¢â‚¬Â¢  +%d Coins", gradeTag, salvageScore)
+			arrivalLbl.Text = string.format("%s  •  +%d Coins", gradeTag, salvageScore)
 		else
 			arrivalBanner.Visible = false
 		end

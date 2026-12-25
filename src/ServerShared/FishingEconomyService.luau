@@ -2,6 +2,7 @@
 -- FishingEconomyService (R1): Shared Server-Authoritative Port/Lobby Economy & HeldFish Builder.
 -- Eliminates duplicate STS_PortEconomyAction & HeldFish_* builder logic between Gameplay & Lobby.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -105,7 +106,15 @@ local function isNearEconomyStation(player: Player, isRodShop: boolean): boolean
 	end
 
 	local gameplay = Workspace:FindFirstChild("Gameplay")
-	local portDock = if gameplay then gameplay:FindFirstChild("PortPitstopDock") else nil
+	local portDock: Instance? = if gameplay then gameplay:FindFirstChild("PortPitstopDock") else nil
+	if not portDock then
+		local mw = Workspace:FindFirstChild("MaritimeWorld")
+		portDock = if mw then mw:FindFirstChild("PortPitstopDock") else nil
+	end
+	if not portDock then
+		local tagged = CollectionService:GetTagged("STS_PortDock")
+		portDock = tagged[1]
+	end
 	if portDock then
 		local foundAny = false
 		for _, desc in ipairs(portDock:GetDescendants()) do

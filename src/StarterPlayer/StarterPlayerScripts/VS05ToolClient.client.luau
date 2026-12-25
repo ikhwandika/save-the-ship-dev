@@ -9,6 +9,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -183,7 +185,7 @@ local function refreshToolUI()
 		oldDrop:Destroy()
 	end
 
-	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch or (playerGui:FindFirstChild("TouchGui") ~= nil)
+	local isTouch = CameraInputController.IsTouchInput()
 	local isToolSlot = (localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool") == "Tool"
 	if (not isToolSlot or name ~= "Extinguisher") and localPlayer:GetAttribute("VS05_Spraying") == true then
 		localPlayer:SetAttribute("VS05_Spraying", false)
@@ -246,7 +248,7 @@ localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshToolUI)
 localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(refreshToolUI)
 Localization.OnChanged(refreshToolUI)
-UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshToolUI)
+CameraInputController.OnInputModeChanged:Connect(refreshToolUI)
 playerGui.ChildAdded:Connect(function(ch)
 	if ch.Name == "TouchGui" then
 		refreshToolUI()
@@ -295,7 +297,7 @@ actionBtn.Activated:Connect(function()
 	if isToolActionBlocked() then return end
 	if localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon" then return end
 	local t = localPlayer:GetAttribute("VS05_ActiveTool")
-	if t == "Extinguisher" and (UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch) then
+	if t == "Extinguisher" and CameraInputController.IsTouchInput() then
 		localPlayer:SetAttribute("VS05_Spraying", not (localPlayer:GetAttribute("VS05_Spraying") == true))
 	elseif canBail then
 		localPlayer:SetAttribute("VS05_ToolPulse", "Bucket|" .. tostring(os.clock()))

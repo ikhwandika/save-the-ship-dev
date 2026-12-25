@@ -16,9 +16,9 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local CharacterStateController = require(Core:WaitForChild("CharacterStateController"))
 local ClientState = require(Core:WaitForChild("ClientState"))
-local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local MiniGameConfig = require(Shared:WaitForChild("MiniGameConfig"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -92,7 +92,6 @@ local pumpDragInput: InputObject? = nil
 local pumpLastAng = 0.0
 local pumpScrollBound = false
 local pumpCamLocked = false
-local pumpSavedCamType: Enum.CameraType? = nil
 local pumpCamOffset: Vector3? = nil
 local pumpCamRot: CFrame? = nil
 local savedCamMinZoom: number? = nil
@@ -109,16 +108,12 @@ local function setPumpCamLocked(locked: boolean)
 		local char = localPlayer.Character
 		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 		pumpCamLocked = true
-		pumpSavedCamType = cam.CameraType
 		pumpCamRot = cam.CFrame.Rotation
 		pumpCamOffset = if hrp then (cam.CFrame.Position - hrp.Position) else nil
-		cam.CameraType = Enum.CameraType.Scriptable
+		CameraInputController.SetCameraTypeLayer("PumpMinigame", CameraInputController.Priority.PumpMinigame, Enum.CameraType.Scriptable)
 	elseif not locked and pumpCamLocked then
 		pumpCamLocked = false
-		if cam and localPlayer:GetAttribute("VS07_CutsceneActive") ~= true and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
-			cam.CameraType = pumpSavedCamType or Enum.CameraType.Custom
-		end
-		pumpSavedCamType = nil
+		CameraInputController.ClearCameraTypeLayer("PumpMinigame")
 		pumpCamOffset = nil
 		pumpCamRot = nil
 	end
@@ -138,7 +133,7 @@ UIManager.RegisterScreenGui(screenGui)
 local flashFrame = screenGui:WaitForChild("HazardFlash") :: Frame
 
 local function isMobileTouch(): boolean
-	return UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	return CameraInputController.IsTouchInput()
 end
 
 -- === CLEAN FRAMELESS HUD (Bound from StarterGui.VS05_MiniGameHUD — Walk Away to Cancel!) ===
@@ -533,13 +528,13 @@ end
 
 local function setRepairCameraFocus(active: boolean)
 	if localPlayer:GetAttribute("VS07_CutsceneActive") == true or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
-		CameraFOVController.ClearLayer("MiniGame")
+		CameraInputController.ClearFOVLayer("MiniGame")
 		return
 	end
 	if active then
-		CameraFOVController.SetLayer("MiniGame", 35, 64)
+		CameraInputController.SetFOVLayer("MiniGame", 35, 64)
 	else
-		CameraFOVController.ClearLayer("MiniGame")
+		CameraInputController.ClearFOVLayer("MiniGame")
 	end
 end
 

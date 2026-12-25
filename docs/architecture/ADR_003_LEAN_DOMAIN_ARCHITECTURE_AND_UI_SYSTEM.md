@@ -1,7 +1,7 @@
 # ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
 
 **Project:** SAVE THE SHIP!  
-**Status:** `ACCEPTED — IN EXECUTION (AR-2 DONE)`  
+**Status:** `ACCEPTED — IN EXECUTION (AR-3 DONE)`  
 **Date:** 2026-12-26  
 **Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
 **Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
@@ -80,6 +80,14 @@ Adopt a **Custom Lean Domain Architecture** rolled out incrementally via the **S
 ### C. Cross-Place Shared Fishing Core
 - **`ServerShared/FishingEngine.luau` + `Shared/Fishing/FishingClientCore.luau` (AR-8):** Shared server & client engines parameterized by place profile (Gameplay ocean/ship vs Lobby Tutorial Pond `2A`), eliminating ~63–65% code duplication.
 
+### D. Locked Explorer Folder Map (Executed in AR-6 & AR-7)
+To keep Rojo sync clean and avoid premature file churn during AR-1..AR-5, physical folder reorganization is locked to two atomic waves:
+- **AR-6 (Shared & Client):**
+  - `ReplicatedStorage/Shared/{Core, Config, UI, Audio, World, Fishing}`
+  - `StarterPlayerScripts/Controllers/{Core, HUD, Ship, Fishing, Combat}`
+- **AR-7 (Server):**
+  - `ServerScriptService/Services/{Core, Ship, World, Economy, Social}`
+
 ---
 
 ## 5. Refactor Execution Tracker (`AR-1` – `AR-8`)
@@ -88,7 +96,7 @@ Adopt a **Custom Lean Domain Architecture** rolled out incrementally via the **S
 | :--- | :--- | :--- | :--- |
 | **AR-1** | Core Primitives & ADR (Pure Additive) | `Shared/Core/{Signal,Loader,StateSchema,ClientState}.luau`, `Trove.luau` extension, `ADR_003` | `DONE` |
 | **AR-2** | Character Movement Arbiter | `CharacterStateController` (single-writer `WalkSpeed`/`JumpPower`/`JumpHeight` stack) | `DONE` |
-| **AR-3** | Camera & Input Arbiter | `CameraInputController` (`CameraType`/`MouseBehavior`/`FOV`, `PreferredInput`/`ViewportDisplaySize`) | `PLANNED` |
+| **AR-3** | Camera & Input Arbiter | `CameraInputController` (`CameraType`/`MouseBehavior`/`FOV`, `PreferredInput`/`ViewportDisplaySize`) | `DONE` |
 | **AR-4** | HUD Mode Router & Single-Owner UI | `HUDModeController`, single-owner `ScreenGui` cleanup, remove duplicate `PubgCompassBar`, unify `UITheme.Layout` hotbar | `PLANNED` |
 | **AR-5** | UX Clarity, Accessibility & Option A Theme | `.Activated`, Gamepad `SelectedObject`/`ButtonB`, enum Port/Lobby rejection feedback, `ReducedMotionEnabled`, `UITheme` Option A sync | `PLANNED` |
 | **AR-6** | Centralized Net & Deterministic Bootstrap | `Shared/Core/Net.luau`, extract `LobbyShopService`, unify `ClientBootstrap` & `LobbyClientBootstrap` via `Loader` | `PLANNED` |

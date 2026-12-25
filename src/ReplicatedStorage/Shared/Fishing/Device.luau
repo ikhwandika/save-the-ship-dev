@@ -1,12 +1,24 @@
 --!strict
--- Device (V2.2): Tracks active input device ("Touch", "Pad", "Mouse").
+-- Device (V2.2): Tracks active input device ("Touch", "Pad", "Mouse"), backed by CameraInputController.
 
-local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
+
+local Shared = script.Parent.Parent
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 
 local Device = {}
 
-local current = "Mouse"
+local function mapInputMode(mode: CameraInputController.InputMode): string
+	if mode == "Touch" then
+		return "Touch"
+	elseif mode == "Gamepad" then
+		return "Pad"
+	end
+	return "Mouse"
+end
+
+local current = mapInputMode(CameraInputController.GetInputMode())
 
 function Device.padKey(code: Enum.KeyCode): boolean
 	local n = code.Name
@@ -23,7 +35,7 @@ local function of(input: InputObject): string?
 		if Device.padKey(input.KeyCode) then
 			return "Pad"
 		end
-		return if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then nil else "Mouse"
+		return if CameraInputController.IsTouchInput() and not UserInputService.MouseEnabled then nil else "Mouse"
 	elseif t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.MouseButton2 then
 		return if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then "Touch" else "Mouse"
 	end
@@ -55,16 +67,9 @@ function Device.read(input: InputObject): string
 end
 
 do
-	local first = UserInputService:GetLastInputType()
-	if first == Enum.UserInputType.Touch or (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled) then
-		current = "Touch"
-	elseif
-		string.sub(first.Name, 1, 7) == "Gamepad"
-		or GuiService:IsTenFootInterface()
-		or (UserInputService.GamepadEnabled and not UserInputService.KeyboardEnabled)
-	then
-		current = "Pad"
-	end
+	CameraInputController.OnInputModeChanged:Connect(function(newMode)
+		set(mapInputMode(newMode))
+	end)
 	UserInputService.InputBegan:Connect(function(input)
 		set(of(input))
 	end)

@@ -12,7 +12,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local FlareSpotter = require(Shared:WaitForChild("FlareSpotter"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -213,7 +214,7 @@ local function refreshWeaponUI()
 	ammoLbl.TextColor3 = if reloading then UITheme.Colors.GlossGold elseif ammo == 0 then UITheme.Colors.GlossRed else UITheme.Colors.White
 
 	local isWeapon = (slot == "Weapon")
-	local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local isTouch = CameraInputController.IsTouchInput()
 	local inMiniGame = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 	weaponZone.Visible = isWeapon and isTouch and not inMiniGame
 	if isWeapon and isTouch and not inMiniGame and weaponZone:GetAttribute("CustomLayout") ~= true then
@@ -496,14 +497,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 		or (tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "")
 	local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon") and not isBlocked
 	aimCrosshair.Visible = isWeapon
-	local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	local isTouch = CameraInputController.IsTouchInput()
 	local shouldLockMouse = isWeapon and not isTouch and UserInputService.MouseEnabled and not UIManager.IsAnyModalOpen() and UserInputService:GetFocusedTextBox() == nil
 	if shouldLockMouse then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+		CameraInputController.SetMouseBehaviorLayer("WeaponAim", CameraInputController.Priority.WeaponAim, Enum.MouseBehavior.LockCenter)
 		UserInputService.MouseIconEnabled = false
 		mouseLockedByWeapon = true
 	elseif mouseLockedByWeapon then
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		CameraInputController.ClearMouseBehaviorLayer("WeaponAim")
 		UserInputService.MouseIconEnabled = true
 		mouseLockedByWeapon = false
 	end
@@ -537,9 +538,9 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	if isWeapon then
 		local targetFov = if isAdsHeld then 52 else 62
-		CameraFOVController.SetLayer("Weapon", 40, targetFov)
+		CameraInputController.SetFOVLayer("Weapon", 40, targetFov)
 	else
-		CameraFOVController.ClearLayer("Weapon")
+		CameraInputController.ClearFOVLayer("Weapon")
 	end
 
 	-- Face avatar smoothly toward camera aim & tint crosshair GOLD when Soft Aim-Assist locks a monster/mine/barrel

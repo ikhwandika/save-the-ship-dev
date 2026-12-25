@@ -15,6 +15,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -1406,7 +1408,7 @@ RunService.RenderStepped:Connect(function()
 	end
 
 	if braceBtn and braceBtn.Visible then
-		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local isTouch = CameraInputController.IsTouchInput()
 		if isTouch then
 			if not cachedJumpBtn or not cachedJumpBtn.Parent then
 				local tg = playerGui:FindFirstChild("TouchGui")

@@ -13,6 +13,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
@@ -88,7 +90,7 @@ end
 local shakeLevels = { 1.0, 0.5, 0.0 }
 local shakeIdx = 1
 local reduceFlashing = false
-local lowSettings = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local lowSettings = CameraInputController.IsTouchInput() or CameraInputController.GetDisplaySize() == "Compact"
 local sfxLevels = { 1.0, 0.5, 0.0 }
 local sfxIdx = 1
 

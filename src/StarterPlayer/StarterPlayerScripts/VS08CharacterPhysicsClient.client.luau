@@ -13,9 +13,9 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local CharacterStateController = require(Core:WaitForChild("CharacterStateController"))
 local ClientState = require(Core:WaitForChild("ClientState"))
-local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 CharacterStateController.Init()
@@ -197,7 +197,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	local shipRoot = getShipRoot()
 	if sprintBtn then
-		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch or (playerGui:FindFirstChild("TouchGui") ~= nil)
+		local isTouch = CameraInputController.IsTouchInput()
 		local showBtn = isTouch and not blockedSprint
 		sprintBtn.Visible = showBtn
 		if showBtn then
@@ -235,13 +235,13 @@ RunService.RenderStepped:Connect(function(dt: number)
 			CharacterStateController.ClearLayer("Sprint")
 		end
 		if wantSprint then
-			CameraFOVController.SetLayer("Sprint", 10, 74)
+			CameraInputController.SetFOVLayer("Sprint", 10, 74)
 		else
-			CameraFOVController.ClearLayer("Sprint")
+			CameraInputController.ClearFOVLayer("Sprint")
 		end
 	else
 		CharacterStateController.ClearLayer("Sprint")
-		CameraFOVController.ClearLayer("Sprint")
+		CameraInputController.ClearFOVLayer("Sprint")
 	end
 
 	-- 2. Dynamic Sea-Legs Balance Lean (strictly Motor6D.Transform using cachedRootJoint; gated off when Slot == "Rod")

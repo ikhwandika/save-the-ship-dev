@@ -14,6 +14,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -316,8 +318,7 @@ local function setMapOpen(open: boolean)
 			modalScale.Scale = 0.86
 			TweenService:Create(modalScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 		end
-		local pref = UserInputService.PreferredInput
-		if pref == Enum.PreferredInput.Gamepad or pref == Enum.PreferredInput.MicroGamepad then
+		if CameraInputController.IsGamepadInput() then
 			task.spawn(function()
 				RunService.PreRender:Wait()
 				if isOpen then GuiService.SelectedObject = closeBtn end
@@ -350,11 +351,11 @@ if radarFrame then
 	local badgeLbl = badge:WaitForChild("Label") :: TextLabel
 
 	local function refreshMapBadgeText()
-		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		local isTouch = CameraInputController.IsTouchInput()
 		badgeLbl.Text = if isTouch then "🗺 MAP" else "[M] MAP"
 	end
 	refreshMapBadgeText()
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshMapBadgeText)
+	CameraInputController.OnInputModeChanged:Connect(refreshMapBadgeText)
 
 	trigger.Activated:Connect(function()
 		setMapOpen(not isOpen)

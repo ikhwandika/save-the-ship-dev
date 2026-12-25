@@ -15,7 +15,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
@@ -506,15 +507,16 @@ local function restoreDefaultCamera()
 	peekPitch = 0
 	lastPeekPos = nil
 	camLocalInit = false
+	CameraInputController.ClearCameraTypeLayer("Helm")
+	CameraInputController.ClearMouseBehaviorLayer("Helm")
+	CameraInputController.ClearFOVLayer("Helm")
 	local cam = Workspace.CurrentCamera
 	if cam and not isCutsceneActive() then
-		cam.CameraType = Enum.CameraType.Custom
 		local char = localPlayer.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 		if hum then
 			cam.CameraSubject = hum
 		end
-		CameraFOVController.ClearLayer("Helm")
 	end
 end
 
@@ -730,7 +732,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	if holding and not wasHelmsman then
 		wasHelmsman = true
 		bindHelmActions(true)
-		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		CameraInputController.SetMouseBehaviorLayer("Helm", CameraInputController.Priority.MouseBehavior.Helm, Enum.MouseBehavior.Default)
 		UserInputService.MouseIconEnabled = true
 		throttleFrac = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
 		updateViewButtonLabel()
@@ -1157,7 +1159,7 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 	if not (cam and root) then return end
 
-	cam.CameraType = Enum.CameraType.Scriptable
+	CameraInputController.SetCameraTypeLayer("Helm", CameraInputController.Priority.CameraType.Helm, Enum.CameraType.Scriptable)
 	setAvatarGhosted(camViewMode == "BridgeCockpit")
 
 	local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
@@ -1216,7 +1218,7 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local worldLook = camFrame:PointToWorldSpace(curLocalLook)
 	local baseCF = CFrame.lookAt(worldPos, worldLook)
 	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
-	CameraFOVController.SetLayer("Helm", 30, targetFov)
+	CameraInputController.SetFOVLayer("Helm", 30, targetFov)
 end)
 
 RunService.PreSimulation:Connect(function()

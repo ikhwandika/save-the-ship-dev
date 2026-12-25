@@ -1,11 +1,12 @@
 --!strict
--- CastCamera (V2.2): Routes all fishing FOV offsets through CameraFOVController (no direct FieldOfView overwrites).
+-- CastCamera (V2.2): Routes all fishing FOV offsets through CameraInputController (no direct FieldOfView overwrites).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Shared = script.Parent.Parent
-local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 
 local localPlayer = Players.LocalPlayer
 
@@ -70,7 +71,7 @@ function CastCamera.reset()
 	_chargeEased = 0
 	_lookAt = nil
 	table.clear(_startedPulses)
-	CameraFOVController.ClearOffset("CastCamera")
+	CameraInputController.ClearFOVOffset("CastCamera")
 end
 
 function CastCamera.start()
@@ -102,7 +103,7 @@ function CastCamera.start()
 				_lookOn = nil
 			end
 			_lookEased = 0
-			CameraFOVController.ClearOffset("CastCamera")
+			CameraInputController.ClearFOVOffset("CastCamera")
 			return
 		end
 		local now = os.clock()
@@ -116,7 +117,7 @@ function CastCamera.start()
 				total += c
 			end
 		end
-		CameraFOVController.SetOffset("CastCamera", total)
+		CameraInputController.SetFOVOffset("CastCamera", total)
 
 		local want = 0
 		if _lookAt and now - _lookSet < 0.2 then

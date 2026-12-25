@@ -11,6 +11,8 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
@@ -24,7 +26,7 @@ local function isInMiniGame(): boolean
 end
 
 local function isTouchInput(): boolean
-	return UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	return CameraInputController.IsTouchInput()
 end
 
 local function enforceCustomStyle(pr: ProximityPrompt)

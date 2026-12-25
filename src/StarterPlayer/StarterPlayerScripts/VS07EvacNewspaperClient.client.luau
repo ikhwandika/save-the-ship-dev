@@ -15,7 +15,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local CameraFOVController = require(Shared:WaitForChild("CameraFOVController"))
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -106,7 +107,6 @@ local camMode: CutsceneMode = "None"
 local camStartAt = 0
 local camDuration = 0
 local camLifeboat: Model? = nil
-local savedCamType: Enum.CameraType = Enum.CameraType.Custom
 local cutsceneEventsFired: { [string]: boolean } = {}
 
 local animsFolder = ReplicatedStorage:WaitForChild("Animations", 10)
@@ -264,7 +264,7 @@ local function startCutscene(mode: CutsceneMode, duration: number, lb: Model?)
 	camLifeboat = lb
 	table.clear(cutsceneEventsFired)
 	localPlayer:SetAttribute("VS07_CutsceneActive", true)
-	cam.CameraType = Enum.CameraType.Scriptable
+	CameraInputController.SetCameraTypeLayer("Cutscene", CameraInputController.Priority.Cutscene, Enum.CameraType.Scriptable)
 	if skipBtn then skipBtn.Visible = false end
 	if topPill then topPill.Visible = false end
 	ProximityPromptService.Enabled = false
@@ -292,10 +292,9 @@ local function stopCutscene()
 	camMode = "None"
 	camLifeboat = nil
 	local cam = Workspace.CurrentCamera
-	CameraFOVController.ClearLayer("Cutscene")
+	CameraInputController.ClearFOVLayer("Cutscene")
+	CameraInputController.ClearCameraTypeLayer("Cutscene")
 	if cam and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
-		-- Always restore Custom + current Humanoid subject (never restore stale Scriptable!)
-		cam.CameraType = Enum.CameraType.Custom
 		local char = localPlayer.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 		if hum then
@@ -581,7 +580,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local u = smoothStep(t / camDuration)
 			local camPos = root.CFrame:PointToWorldSpace(Vector3.new(66 - u * 10, 32 - u * 4, 82 - u * 10))
 			local lookAt = root.CFrame:PointToWorldSpace(Vector3.new(12, 16, 40))
-			CameraFOVController.SetLayer("Cutscene", 60, 52)
+			CameraInputController.SetFOVLayer("Cutscene", 60, 52)
 			cam.CFrame = CFrame.lookAt(camPos, lookAt) * shakeCF
 
 		elseif camMode == "LifeboatEscape" and camLifeboat and camLifeboat.Parent then
@@ -611,21 +610,21 @@ RunService.RenderStepped:Connect(function(dt: number)
 				-- SHOT 1 (0.0-2.4s): Medium-Wide Davit Drop Splash (46 studs, FOV 52)
 				local u = smoothStep(t / 2.4)
 				local camPos = lbPos + right * (30 + u * 8) - fwd * (34 - u * 4) + Vector3.new(0, 14 - u * 4, 0)
-				CameraFOVController.SetLayer("Cutscene", 60, 52)
+				CameraInputController.SetFOVLayer("Cutscene", 60, 52)
 				cam.CFrame = CFrame.lookAt(camPos, lbPos + Vector3.new(0, 2, 0)) * shakeCF
 			elseif t < 5.2 then
 				-- SHOT 2 (2.4-5.2s): Wide Hero Rowing + Burning Ship Background (62 studs, FOV 50, same 180-deg side!)
 				local u = smoothStep((t - 2.4) / 2.8)
 				local camPos = lbPos + right * (44 + u * 10) - fwd * (40 + u * 6) + Vector3.new(0, 14 + u * 4, 0)
 				local lookAt = lbPos:Lerp(shipPos, 0.42)
-				CameraFOVController.SetLayer("Cutscene", 60, 50)
+				CameraInputController.SetFOVLayer("Cutscene", 60, 50)
 				cam.CFrame = CFrame.lookAt(camPos, lookAt) * shakeCF
 			else
 				-- SHOT 3 (5.2-8.2s): Epic Wide Aftermath Crane (135->155 studs, FOV 48, FULL 148-stud ship + tiny lifeboat!)
 				local u = smoothStep((t - 5.2) / 3.0)
 				local camPos = shipPos + right * (105 + u * 22) - fwd * (82 + u * 14) + Vector3.new(0, 46 + u * 16, 0)
 				local lookAt = shipPos:Lerp(lbPos, 0.30)
-				CameraFOVController.SetLayer("Cutscene", 60, 48)
+				CameraInputController.SetFOVLayer("Cutscene", 60, 48)
 				cam.CFrame = CFrame.lookAt(camPos, lookAt) * shakeCF
 			end
 
@@ -640,14 +639,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 				local u = smoothStep(t / 3.5)
 				local camPos = root.CFrame:PointToWorldSpace(Vector3.new(-88 + u * 16, 40 - u * 4, -98 + u * 12))
 				local lookAt = root.CFrame:PointToWorldSpace(Vector3.new(0, 16, -6))
-				CameraFOVController.SetLayer("Cutscene", 60, 50)
+				CameraInputController.SetFOVLayer("Cutscene", 60, 50)
 				cam.CFrame = CFrame.lookAt(camPos, lookAt) * shakeCF
 			else
 				-- SHOT 2 (3.5-7.0s): Slow Hero Bow Pull-Back (60->76 studs, FOV 48)
 				local u = smoothStep((t - 3.5) / 3.5)
 				local camPos = root.CFrame:PointToWorldSpace(Vector3.new(-28 - u * 14, 24 + u * 6, -78 - u * 16))
 				local lookAt = root.CFrame:PointToWorldSpace(Vector3.new(0, 18, -16))
-				CameraFOVController.SetLayer("Cutscene", 60, 48)
+				CameraInputController.SetFOVLayer("Cutscene", 60, 48)
 				cam.CFrame = CFrame.lookAt(camPos, lookAt) * shakeCF
 			end
 
@@ -664,12 +663,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 			if t < 3.4 then
 				local u = smoothStep(t / 3.4)
 				local camPos = shipPos + root.CFrame.RightVector * (78 + u * 12) + root.CFrame.LookVector * (68 - u * 8) + Vector3.new(0, 28 + u * 8, 0)
-				CameraFOVController.SetLayer("Cutscene", 60, 52)
+				CameraInputController.SetFOVLayer("Cutscene", 60, 52)
 				cam.CFrame = CFrame.lookAt(camPos, shipPos) * shakeCF
 			else
 				local u = smoothStep((t - 3.4) / 3.6)
 				local camPos = shipPos + root.CFrame.RightVector * (118 + u * 24) - root.CFrame.LookVector * (90 + u * 14) + Vector3.new(0, 56 + u * 20, 0)
-				CameraFOVController.SetLayer("Cutscene", 60, 48)
+				CameraInputController.SetFOVLayer("Cutscene", 60, 48)
 				cam.CFrame = CFrame.lookAt(camPos, shipPos - Vector3.new(0, 6, 0)) * shakeCF
 			end
 		end

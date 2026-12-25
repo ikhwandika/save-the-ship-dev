@@ -10,6 +10,8 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Core = script.Parent:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local RouteCourse = require(script.Parent:WaitForChild("RouteCourse"))
 local ShipConfig = require(script.Parent:WaitForChild("ShipConfig"))
 
@@ -235,7 +237,7 @@ function FlareSpotter.Trigger(opts: SpotterOpts)
 	local coneDeg = opts.ConeDeg or 360
 	local range = opts.Range or 160
 	local duration = opts.Duration or 6
-	local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	local isMobile = CameraInputController.IsTouchInput()
 	local maxHl = math.clamp(opts.MaxHighlights or 4, 0, if isMobile then 2 else MAX_SHARED_HIGHLIGHTS)
 	local isFull360 = coneDeg >= 359
 	local minCos = math.cos(math.rad(coneDeg))

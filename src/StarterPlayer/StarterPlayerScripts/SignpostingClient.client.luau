@@ -16,6 +16,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local SignpostingConfig = require(Shared:WaitForChild("SignpostingConfig"))
@@ -275,7 +277,7 @@ local function ensureBeam(): (Beam, Attachment, Attachment)
 end
 
 local function isMobileClient(): boolean
-	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	return CameraInputController.IsTouchInput()
 end
 
 local function countActiveTechHighlights(excludeKey: string): number

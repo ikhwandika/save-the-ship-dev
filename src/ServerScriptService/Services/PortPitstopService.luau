@@ -77,10 +77,15 @@ function PortPitstopService.ResetRunUpgrades()
 end
 
 local function findDockModel(): Instance?
-	local mw = Workspace:FindFirstChild("MaritimeWorld")
-	local direct = mw and mw:FindFirstChild("PortPitstopDock")
+	local gp = Workspace:FindFirstChild("Gameplay")
+	local direct = gp and gp:FindFirstChild("PortPitstopDock")
 	if direct then
 		return direct
+	end
+	local mw = Workspace:FindFirstChild("MaritimeWorld")
+	local mwDirect = mw and mw:FindFirstChild("PortPitstopDock")
+	if mwDirect then
+		return mwDirect
 	end
 	local tagged = CollectionService:GetTagged("STS_PortDock")
 	return tagged[1]
@@ -170,8 +175,9 @@ end
 -- 3-Layer Zero-Rebuild Biome Swap for AdvanceSector (Sectors 1 -> 2 -> 3)
 function PortPitstopService.ApplySectorBiome(sectorNumber: number)
 	local sec = SectorConfig.Get(sectorNumber)
+	local gp = Workspace:FindFirstChild("Gameplay")
 	local mw = Workspace:FindFirstChild("MaritimeWorld")
-	local presets = mw and mw:FindFirstChild("LightingPresets")
+	local presets = (gp and gp:FindFirstChild("LightingPresets")) or (mw and mw:FindFirstChild("LightingPresets"))
 	local presetFolder = presets and presets:FindFirstChild(string.format("S%d_Act1", sec.Id))
 
 	-- Layer 1: Lighting / Atmosphere

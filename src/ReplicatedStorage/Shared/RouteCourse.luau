@@ -190,8 +190,10 @@ function RouteCourse.GetBounds(z: number, currentX: number): (number, number, nu
 	end
 
 	-- Optional Studio-editable CorridorBounds walls (LeftWall* / RightWall*, supports multi-segment LeftWall_1..N / RightWall_1..N)
-	local mw = game:GetService("Workspace"):FindFirstChild("MaritimeWorld")
-	local cb = mw and mw:FindFirstChild("CorridorBounds")
+	local ws = game:GetService("Workspace")
+	local gp = ws:FindFirstChild("Gameplay")
+	local mw = ws:FindFirstChild("MaritimeWorld")
+	local cb = (gp and gp:FindFirstChild("CorridorBounds")) or (mw and mw:FindFirstChild("CorridorBounds"))
 	if cb then
 		local bestLeftX: number? = nil
 		local bestLeftDist = math.huge
@@ -492,8 +494,10 @@ function RouteCourse.GetWorldObstacles(forceRefresh: boolean?): ({ WorldCircleDe
 end
 
 local function readMarkersFolder(subfolderName: string): { Instance }?
-	local mw = game:GetService("Workspace"):FindFirstChild("MaritimeWorld")
-	local markers = mw and mw:FindFirstChild("Markers")
+	local ws = game:GetService("Workspace")
+	local gp = ws:FindFirstChild("Gameplay")
+	local mw = ws:FindFirstChild("MaritimeWorld")
+	local markers = (gp and gp:FindFirstChild("Markers")) or (mw and mw:FindFirstChild("Markers"))
 	local sub = markers and markers:FindFirstChild(subfolderName)
 	if not sub then
 		return nil

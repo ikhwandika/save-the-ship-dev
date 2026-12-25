@@ -212,8 +212,9 @@ local function resolveBiomeProfile(actIdx: number)
 		merged.AtmosColor = STUDIO_ACT1_BASELINE.AtmosColor
 		merged.AtmosDecay = STUDIO_ACT1_BASELINE.AtmosDecay
 	end
+	local gp = Workspace:FindFirstChild("Gameplay")
 	local mw = Workspace:FindFirstChild("MaritimeWorld")
-	local presets = mw and mw:FindFirstChild("LightingPresets")
+	local presets = (gp and gp:FindFirstChild("LightingPresets")) or (mw and mw:FindFirstChild("LightingPresets"))
 	local node = presets and presets:FindFirstChild("Act" .. tostring(actIdx))
 	if node then
 		for _, key in ipairs({ "ClockTime", "Brightness", "Ambient", "OutdoorAmbient", "Density", "Haze", "AtmosColor", "AtmosDecay", "OceanColor", "Floodlights" }) do

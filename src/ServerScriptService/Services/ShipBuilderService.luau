@@ -158,20 +158,25 @@ function ShipBuilderService.BuildOceanReference(): Folder
 		end
 	end
 
+	local gp = Workspace:FindFirstChild("Gameplay")
 	local mw = Workspace:FindFirstChild("MaritimeWorld")
 	local hasMaritimeWorld = mw ~= nil
-	if mw then
-		local cb = mw:FindFirstChild("CorridorBounds")
-		if cb then
-			for _, d in ipairs(cb:GetDescendants()) do
-				if d:IsA("BasePart") then
-					d.Transparency = 1
-					d.CanCollide = false
-					d.CanQuery = false
-					d.CanTouch = false
+	for _, container in ipairs({ gp, mw }) do
+		if container then
+			local cb = container:FindFirstChild("CorridorBounds")
+			if cb then
+				for _, d in ipairs(cb:GetDescendants()) do
+					if d:IsA("BasePart") then
+						d.Transparency = 1
+						d.CanCollide = false
+						d.CanQuery = false
+						d.CanTouch = false
+					end
 				end
 			end
 		end
+	end
+	if mw then
 		for _, d in ipairs(mw:GetDescendants()) do
 			if d:IsA("BasePart") then
 				if d:GetAttribute("CollisionProxy") == true then

@@ -142,6 +142,17 @@ UIManager.RegisterModal("CodeModal", function() codeModal.Visible = false end)
 UIManager.RegisterModal("CrewInviteModal", function() invModal.Visible = false end)
 UIManager.RegisterModal("RolesModal", function() rolesModal.Visible = false end)
 UIManager.RegisterModal("SoloConfirmModal", function() soloModal.Visible = false end)
+
+local function syncLobbyFishingHudVisibility()
+	local fishHud = playerGui:FindFirstChild("STS_LobbyFishingHUD")
+	if fishHud and fishHud:IsA("ScreenGui") then
+		fishHud.Enabled = not roomPanel.Visible and not UIManager.IsAnyModalOpen()
+	end
+end
+roomPanel:GetPropertyChangedSignal("Visible"):Connect(syncLobbyFishingHudVisibility)
+UIManager.OnModalStateChanged(function()
+	syncLobbyFishingHudVisibility()
+end)
 UIManager.RegisterModal("MiniShopModal", function() shopModal.Visible = false end)
 
 local _roomPanelWanted = false

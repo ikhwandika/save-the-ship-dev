@@ -602,46 +602,24 @@ local function buildOrBindHUD()
 	local existingBag = toolGui:FindFirstChild("FishBagCard") :: TextButton?
 
 	local function applyHotbarLayout()
-		local cam = Workspace.CurrentCamera
-		local vpX = if cam then cam.ViewportSize.X else 1280
-		local isCompact = vpX <= 760
 		local rodCard = rodSlotBtn or toolGui:FindFirstChild("RodSlotCard")
 		local bagCard = existingBag or toolGui:FindFirstChild("FishBagCard")
-		if isCompact then
-			-- 667x375 safe compact strip (total width ~341px, right edge well clear of MobileCastButton at {1,-175})
-			if activeBar and activeBar:IsA("GuiObject") then
-				activeBar.Size = UDim2.fromOffset(102, 46)
-				activeBar.Position = UDim2.new(0.34, -120, 1, -10)
-			end
-			if slot2Card and slot2Card:IsA("GuiObject") then
-				slot2Card.Size = UDim2.fromOffset(80, 46)
-				slot2Card.Position = UDim2.new(0.34, -24, 1, -10)
-			end
-			if rodCard and rodCard:IsA("GuiObject") then
-				rodCard.Size = UDim2.fromOffset(74, 46)
-				rodCard.Position = UDim2.new(0.34, 59, 1, -10)
-			end
-			if bagCard and bagCard:IsA("GuiObject") then
-				bagCard.Size = UDim2.fromOffset(70, 46)
-				bagCard.Position = UDim2.new(0.34, 136, 1, -10)
-			end
-		else
-			if activeBar and activeBar:IsA("GuiObject") then
-				activeBar.Size = UDim2.fromOffset(160, 54)
-				activeBar.Position = UDim2.new(0.5, -184, 1, -10)
-			end
-			if slot2Card and slot2Card:IsA("GuiObject") then
-				slot2Card.Size = UDim2.fromOffset(130, 54)
-				slot2Card.Position = UDim2.new(0.5, -34, 1, -10)
-			end
-			if rodCard and rodCard:IsA("GuiObject") then
-				rodCard.Size = UDim2.fromOffset(122, 54)
-				rodCard.Position = UDim2.new(0.5, 98, 1, -10)
-			end
-			if bagCard and bagCard:IsA("GuiObject") then
-				bagCard.Size = UDim2.fromOffset(106, 54)
-				bagCard.Position = UDim2.new(0.5, 218, 1, -10)
-			end
+		-- VS05_ToolHUD is scaled uniformly by UIManager; use one consistent virtual layout & respect CustomLayout
+		if activeBar and activeBar:IsA("GuiObject") and activeBar:GetAttribute("CustomLayout") ~= true then
+			activeBar.Size = UDim2.fromOffset(192, 54)
+			activeBar.Position = UDim2.new(0.5, -206, 1, -12)
+		end
+		if slot2Card and slot2Card:IsA("GuiObject") and slot2Card:GetAttribute("CustomLayout") ~= true then
+			slot2Card.Size = UDim2.fromOffset(132, 54)
+			slot2Card.Position = UDim2.new(0.5, -36, 1, -12)
+		end
+		if rodCard and rodCard:IsA("GuiObject") and rodCard:GetAttribute("CustomLayout") ~= true then
+			rodCard.Size = UDim2.fromOffset(118, 54)
+			rodCard.Position = UDim2.new(0.5, 96, 1, -12)
+		end
+		if bagCard and bagCard:IsA("GuiObject") and bagCard:GetAttribute("CustomLayout") ~= true then
+			bagCard.Size = UDim2.fromOffset(108, 54)
+			bagCard.Position = UDim2.new(0.5, 216, 1, -12)
 		end
 	end
 

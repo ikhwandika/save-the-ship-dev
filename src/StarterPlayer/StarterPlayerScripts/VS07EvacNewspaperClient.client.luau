@@ -413,9 +413,7 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 		end
 	end
 
-	local cam = Workspace.CurrentCamera
-	local vp = if cam then cam.ViewportSize else Vector2.new(1280, 720)
-	local targetScale = math.clamp(math.min(vp.X / 840, vp.Y / 590), 0.45, 1.05)
+	local targetScale = 1.0
 
 	paper.Rotation = -360; paperScale.Scale = 0.14; backdrop.Visible = true
 	Sfx.play("wave_crash", nil, 0.05)

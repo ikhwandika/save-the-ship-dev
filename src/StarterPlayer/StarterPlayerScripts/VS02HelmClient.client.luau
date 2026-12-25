@@ -21,6 +21,7 @@ local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
+local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
 local localPlayer = Players.LocalPlayer
@@ -38,7 +39,7 @@ if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
 	return
 end
 local screenGui = screenGuiInst
-screenGui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+UIManager.RegisterScreenGui(screenGui)
 local helmRoot = screenGui:WaitForChild("HUD_Helm") :: Frame
 local headPill = helmRoot:WaitForChild("HeadingPill") :: Frame
 local headLbl = headPill:WaitForChild("HeadingText") :: TextLabel
@@ -697,6 +698,14 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 	if not toolGui then toolGui = playerGui:FindFirstChild("VS05_ToolHUD") :: ScreenGui? end
 	if toolGui then toolGui.Enabled = not holding end
+	local fishingUi = playerGui:FindFirstChild("FishingUI")
+	if fishingUi and fishingUi:IsA("ScreenGui") then
+		fishingUi.Enabled = not holding
+	end
+	local portHud = playerGui:FindFirstChild("STS_PortHUD")
+	if portHud and portHud:IsA("ScreenGui") then
+		portHud.Enabled = not holding
+	end
 	local routeGui = playerGui:FindFirstChild("VS02_RouteHUD")
 	local objPill = if routeGui then routeGui:FindFirstChild("ObjectivePill") else nil
 	if objPill and objPill:IsA("GuiObject") and holding then
@@ -1036,18 +1045,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	if not holding then return end
-
-	-- Scale bottom clusters cleanly!
-	if cam then
-		local vp = cam.ViewportSize
-		local s = math.clamp(math.min(vp.X / 760, vp.Y / 480), 0.62, 1.0)
-		for _, panel in ipairs({ steerDeck, strip, telDeck }) do
-			if panel then
-				local sc = panel:FindFirstChildOfClass("UIScale")
-				if sc then sc.Scale = s end
-			end
-		end
-	end
 
 	-- 4. Update Cockpit UI Readouts (Slider Knob, Boiler Heat, Rudder Bar, Heading Pill, Diagnostic Banner!)
 	local yFrac = math.clamp((1.3 - throttleFrac) / 2.3, 0, 1)

@@ -1397,6 +1397,14 @@ RunService.RenderStepped:Connect(function()
 		end
 	end
 
+	if bossFrame and bossFrame.Visible then
+		local helmCfg = UITheme.Layout.Helm
+		local targetPos = if localPlayer:GetAttribute("VS02_IsHelmsman") == true then helmCfg.BossHPPosInHelm else helmCfg.BossHPPosNormal
+		if bossFrame.Position ~= targetPos then
+			bossFrame.Position = targetPos
+		end
+	end
+
 	if braceBtn and braceBtn.Visible then
 		local isTouch = UserInputService.TouchEnabled or UserInputService.PreferredInput == Enum.PreferredInput.Touch
 		if isTouch then
@@ -1408,8 +1416,10 @@ RunService.RenderStepped:Connect(function()
 			if cachedJumpBtn then
 				local p, s = cachedJumpBtn.AbsolutePosition, cachedJumpBtn.AbsoluteSize
 				local guiOrigin = disGui.AbsolutePosition
+				local disScaleObj = disGui:FindFirstChildOfClass("UIScale")
+				local scaleVal = if disScaleObj and disScaleObj.Scale > 0.05 then disScaleObj.Scale else 1
 				braceBtn.AnchorPoint = Vector2.new(1, 1)
-				braceBtn.Position = UDim2.fromOffset((p.X - guiOrigin.X) + s.X, (p.Y - guiOrigin.Y) - 14)
+				braceBtn.Position = UDim2.fromOffset(((p.X - guiOrigin.X) + s.X) / scaleVal, ((p.Y - guiOrigin.Y) - 14) / scaleVal)
 			end
 		end
 	end

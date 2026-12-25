@@ -769,10 +769,8 @@ local function applyScale()
 	if not g then
 		return
 	end
-	local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-	local compactCap = if vp.Y <= 440 then 0.88 else 1.1
-	local s = math.min(0.84 + set.UiSize * 0.32, compactCap)
-	for _, n in ipairs({ "Bag", "Rods", "Settings", "Talk", "Catch", "Alert" }) do
+	local s = math.clamp(0.88 + set.UiSize * 0.24, 0.85, 1.12)
+	for _, n in ipairs({ "Bag", "Rods", "Settings", "Talk", "Alert" }) do
 		local w = window(n)
 		if w then
 			local sc = w:FindFirstChild("UiScale") :: UIScale?
@@ -1008,6 +1006,10 @@ function BagUI.showCatch(fishData: { SpeciesId: string?, DisplayName: string?, R
 	tint(cFrame, "Line", rCol)
 
 	cFrame.Visible = true
+	local strayScale = cFrame:FindFirstChild("UiScale")
+	if strayScale then
+		strayScale:Destroy()
+	end
 	local sc = cFrame:FindFirstChild("CatchScale") :: UIScale?
 	if not sc then
 		sc = Instance.new("UIScale")
@@ -1160,6 +1162,7 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 			return
 		end
 		kit = g
+		UIManager.RegisterScreenGui(g)
 		Theme.paint(g, "DeepSea")
 
 		-- Always hide Vanta demo Hud & Admin so Save The Ship! HUD stays clean
@@ -1168,6 +1171,8 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 		visible(g, "Catch", false)
 		visible(g, "Talk", false)
 		visible(g, "Dim", false)
+		visible(g, "Fly", false)
+		visible(g, "Alert", false)
 		for _, n in ipairs(WINDOWS) do
 			visible(g, n, false)
 		end

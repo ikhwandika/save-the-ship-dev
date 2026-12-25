@@ -67,8 +67,8 @@ Workspace.ChildAdded:Connect(function(ch)
 end)
 
 if shipWideBoostBtn then
-	shipWideBoostBtn.AnchorPoint = Vector2.new(1, 0)
-	shipWideBoostBtn.Position = UDim2.new(1, -14, 0, 344)
+	shipWideBoostBtn.AnchorPoint = Vector2.new(0, 0)
+	shipWideBoostBtn.Position = UDim2.new(0, 14, 0, 168)
 	shipWideBoostBtn.Size = UDim2.fromOffset(152, 32)
 	shipWideBoostBtn.Activated:Connect(function()
 		local r = monetRemote or remotes:FindFirstChild("VS10_MonetizationAction")

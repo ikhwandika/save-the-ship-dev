@@ -264,26 +264,43 @@ local function track(tool: Instance)
 	if not handle or not handle:IsA("BasePart") or rods[tool] then
 		return
 	end
-	local tip = handle:FindFirstChild("TipRing", true)
-	local spool = handle:FindFirstChild("Spool", true)
-	local crank = handle:FindFirstChild("Crank", true)
+	if handle:IsA("MeshPart") then
+		local tWait = os.clock()
+		while not handle:FindFirstChild("TipRing", true) and os.clock() - tWait < 1.5 and tool.Parent do
+			task.wait(0.05)
+		end
+	end
+
+	local function collectRigParts()
+		local tipFound = handle:FindFirstChild("TipRing", true)
+		local spoolFound = handle:FindFirstChild("Spool", true)
+		local crankFound = handle:FindFirstChild("Crank", true)
+		local b, w = blankBones(handle)
+		local pts: { Bone } = {}
+		for _, name in ipairs({ "LineOut", "Guide1", "Guide2", "Guide3", "Guide4", "Guide5", "Guide6", "Guide7", "Guide8" }) do
+			local bone = handle:FindFirstChild(name, true)
+			if bone and bone:IsA("Bone") then
+				table.insert(pts, bone)
+			end
+		end
+		return if tipFound and tipFound:IsA("Bone") then tipFound else nil,
+			if spoolFound and spoolFound:IsA("Bone") then spoolFound else nil,
+			if crankFound and crankFound:IsA("Bone") then crankFound else nil,
+			b,
+			w,
+			pts
+	end
+
+	local tip, spool, crank, bones, weights, linePts = collectRigParts()
 	local rodId = tostring(tool:GetAttribute("RodId") or localPlayer:GetAttribute("STS_EquippedRod") or "DriftwoodRod")
 	local rodDef = RodCatalog.Get(rodId)
 	local bobberName = tostring(tool:GetAttribute("BobberName") or rodDef.Bobber or "VantaFloat")
 	local bobberSpin = tonumber(tool:GetAttribute("BobberSpin")) or rodDef.BobberSpin or 0
-	local bones, weights = blankBones(handle)
-	local linePts: { Bone } = {}
-	for _, name in ipairs({ "LineOut", "Guide1", "Guide2", "Guide3", "Guide4", "Guide5", "Guide6", "Guide7", "Guide8" }) do
-		local b = handle:FindFirstChild(name, true)
-		if b and b:IsA("Bone") then
-			table.insert(linePts, b)
-		end
-	end
 
 	local r: Rod = {
 		tool = tool,
 		handle = handle,
-		tip = if tip and tip:IsA("Bone") then tip else nil,
+		tip = tip,
 		bones = bones,
 		weights = weights,
 		bob = Bobber.new(FishLook.getAssetsFolder(), bobberName, bobberSpin),
@@ -311,8 +328,8 @@ local function track(tool: Instance)
 		buoyY = 0,
 		buoyV = 0,
 		buoyN = Vector3.yAxis,
-		spool = if spool and spool:IsA("Bone") then spool else nil,
-		crank = if crank and crank:IsA("Bone") then crank else nil,
+		spool = spool,
+		crank = crank,
 		spin = 0,
 		spinVel = 0,
 		lastProg = 0,
@@ -321,6 +338,28 @@ local function track(tool: Instance)
 		conns = {},
 	}
 	rods[tool] = r
+
+	local rebindQueued = false
+	table.insert(r.conns, handle.DescendantAdded:Connect(function(desc)
+		if not desc:IsA("Bone") or rebindQueued then return end
+		rebindQueued = true
+		task.defer(function()
+			rebindQueued = false
+			if rods[tool] ~= r or not handle.Parent then return end
+			local nTip, nSpool, nCrank, nBones, nWeights, nPts = collectRigParts()
+			r.tip, r.spool, r.crank = nTip, nSpool, nCrank
+			r.bones, r.weights = nBones, nWeights
+			r.flex = RodFlex.new(handle, nBones, rodDef.Flex)
+			if #nPts ~= #r.linePts then
+				Line.destroy(r.line)
+				r.linePts = nPts
+				r.linePos = table.create(#nPts, Vector3.zero)
+				r.line = Line.new(fxFolder, #nPts)
+			else
+				r.linePts = nPts
+			end
+		end)
+	end))
 
 	function r.press()
 		if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Rod" then
@@ -641,6 +680,11 @@ local function buildOrBindHUD()
 	local existingRod = toolGui:WaitForChild("RodSlotCard") :: TextButton
 	rodSlotBtn = existingRod
 	rodSlotStroke = existingRod:WaitForChild("Stroke") :: UIStroke
+	do
+		local isRodInit = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
+		rodSlotStroke.Color = if isRodInit then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+		rodSlotStroke.Thickness = if isRodInit then 4 else 3
+	end
 	rodSlotBtn.MouseButton1Click:Connect(function()
 		local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
 		slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
@@ -764,6 +808,7 @@ UserInputService.TouchEnded:Connect(function(touch)
 		return
 	end
 	finger = nil
+	fingerAt = nil
 	local r = inHand()
 	if r then
 		r.lift()
@@ -797,6 +842,9 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		if not FishingConfig.UI.CastBehind and UIManager.IsAnyModalOpen() then
+			return
+		end
 		local guiHits = playerGui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)
 		for _, g in ipairs(guiHits) do
 			if g:IsA("GuiButton") and g.Visible then
@@ -878,6 +926,18 @@ bagSyncRemote.OnClientEvent:Connect(function(payload: any)
 	BagUI.updateVoyageBag(_voyageBag)
 end)
 
+local function showCatchCard(fishInfo: any, record: any)
+	BagUI.showCatch({
+		SpeciesId = fishInfo.Id,
+		DisplayName = fishInfo.Name,
+		Rarity = fishInfo.Rarity,
+		WeightKg = fishInfo.Weight,
+		ValueCoins = fishInfo.Value,
+		IsGiant = type(record) == "table" and record.IsGiant == true,
+		IsNew = fishInfo.New == true,
+	})
+end
+
 fxRemote.OnClientEvent:Connect(function(payload: any)
 	if type(payload) ~= "table" then
 		return
@@ -904,7 +964,7 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 					show()
 					if a == localPlayer then
 						Sfx.play(FishingConfig.GetCatchSfxSlot(rarity))
-						BagUI.showCatch(fishInfo)
+						showCatchCard(fishInfo, payload.Record)
 					end
 					if rods[caught.tool] == caught then
 						RodPose.jolt(caught.pose, 1.6)
@@ -934,7 +994,7 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 				show()
 				if a == localPlayer then
 					Sfx.play(FishingConfig.GetCatchSfxSlot(rarity))
-					BagUI.showCatch(fishInfo)
+					showCatchCard(fishInfo, payload.Record)
 				end
 				return
 			end
@@ -942,7 +1002,7 @@ fxRemote.OnClientEvent:Connect(function(payload: any)
 			local air, heft = CatchShow.play(a, fishInfo, if FishingConfig.Catch.Heave then from else nil, dry and FishingConfig.Catch.Heave)
 			if a == localPlayer then
 				Sfx.play(FishingConfig.GetCatchSfxSlot(rarity))
-				BagUI.showCatch(fishInfo)
+				showCatchCard(fishInfo, payload.Record)
 			end
 			if rod then
 				if FishingConfig.Catch.Heave then

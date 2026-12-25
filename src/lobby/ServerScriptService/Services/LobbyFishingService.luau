@@ -334,8 +334,26 @@ local function buildLobbyFishRecord(fish: FishCatalog.FishDef, rodMaxWeightKg: n
 end
 
 local function rejectCast(player: Player)
+	local st = _states[player]
+	if st and st.Active == nil and st.EquippedTool then
+		st.EquippedTool:SetAttribute("Phase", "Idle")
+	end
 	if _fxRemote then
 		_fxRemote:FireClient(player, { Action = "Cancel", Player = player })
+	end
+end
+
+local function cancelActiveCast(player: Player)
+	local st = _states[player]
+	if not st then
+		return
+	end
+	st.SessionToken += 1
+	st.Active = nil
+	if st.EquippedTool then
+		st.EquippedTool:SetAttribute("Phase", "Idle")
+		st.EquippedTool:SetAttribute("Progress", 0)
+		st.EquippedTool:SetAttribute("BiteRarity", nil)
 	end
 end
 
@@ -373,17 +391,29 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	st.SessionToken += 1
 	local myToken = st.SessionToken
 
+	if player:GetAttribute("STS_InBerth") == true or player:GetAttribute("STS_Launching") == true then
+		rejectCast(player)
+		return
+	end
 	local prof = DataStoreProfileService.GetProfile(player)
 	local rodDef = RodCatalog.Get(prof.EquippedRod)
 	local castPower = math.clamp(power, 0, 1)
-	local castLuck = 1 + castPower * 0.20
+	local castLuck = 1.0
+	for _, rt in ipairs(FishingConfig.Cast.Ratings) do
+		if castPower >= rt.Min then
+			castLuck = rt.Luck
+			break
+		end
+	end
 
 	local castOrigin = hrp.Position + Vector3.new(0, 1.5, 0)
 	local castVel = Arc.launchAt(castOrigin, landWorld, FishingConfig.Cast)
 	local g = FishingConfig.Cast.Gravity
 	local disc = castVel.Y * castVel.Y - 2 * g * (landWorld.Y - castOrigin.Y)
 	local landT = math.clamp(if disc > 0 then (castVel.Y + math.sqrt(disc)) / g else 0.45, 0.25, 1.4)
-	local biteWait = _rng:NextNumber(math.max(1.2, FishingConfig.Bite.WaitMin * 0.75), math.max(2.5, FishingConfig.Bite.WaitMax * 0.7))
+	local waitMin = FishingConfig.Bite.WaitMin * (1 - rodDef.LureSpeed)
+	local waitMax = FishingConfig.Bite.WaitMax * (1 - rodDef.LureSpeed)
+	local biteWait = _rng:NextNumber(math.max(0.8, waitMin * 0.75), math.max(1.5, waitMax * 0.7))
 
 	st.Active = {
 		SessionToken = myToken,
@@ -492,11 +522,16 @@ local function handleCast(player: Player, power: any, landWorld: any)
 					local fury = FishingConfig.GetFury(active.FishRarity)
 					local slip = (FishingConfig.Tap.Drain or 0.03) * fury * dtTick
 					active.Progress = math.clamp(active.Progress - slip, 0, 1)
+					local safeOrder = FishCatalog.RarityOrder[FishingConfig.Tap.SafeUpTo :: any] or 2
+					local fishOrder = FishCatalog.RarityOrder[active.FishRarity :: any] or 1
+					if fishOrder <= safeOrder then
+						active.Progress = math.max(active.Progress, 0.05)
+					end
 					if st.EquippedTool then
 						st.EquippedTool:SetAttribute("Progress", active.Progress)
 					end
 					if active.Progress <= 0 then
-						LobbyFishingService.ForceCancel(player)
+						cancelActiveCast(player)
 						if _fxRemote then
 							_fxRemote:FireClient(player, { Action = "Lost", Player = player })
 						end
@@ -622,6 +657,9 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 		table.insert(st.EventTimes, nowRate)
 
 		if action == "ToggleRod" then
+			if player:GetAttribute("STS_InBerth") == true or player:GetAttribute("STS_Launching") == true then
+				return
+			end
 			if st.EquippedTool and st.EquippedTool.Parent == player.Character then
 				LobbyFishingService.ForceCancel(player)
 			else
@@ -699,13 +737,24 @@ function LobbyFishingService.Init(remotesFolder: Folder)
 							LandLocal = active.LandWorld,
 							AddedToBag = ok,
 						})
+						if FishingConfig.ShouldAnnounceServerWide(fishDef.Rarity) then
+							_fxRemote:FireAllClients({
+								Action = "SecretAnnounce",
+								PlayerName = player.DisplayName,
+								SpeciesId = fishDef.Id,
+								SpeciesName = fishDef.DisplayName,
+								WeightKg = record.WeightKg,
+								ValueCoins = record.ValueCoins,
+								Rarity = fishDef.Rarity,
+							})
+						end
 					end
 				else
-					LobbyFishingService.ForceCancel(player)
+					cancelActiveCast(player)
 				end
 			end
 		elseif action == "Cancel" then
-			LobbyFishingService.ForceCancel(player)
+			cancelActiveCast(player)
 		elseif action == "HoldFish" and type(arg1) == "string" then
 			equipHeldFish(player, arg1)
 		elseif action == "StoreFish" then

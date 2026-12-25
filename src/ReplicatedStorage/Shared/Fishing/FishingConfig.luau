@@ -44,6 +44,7 @@ FishingConfig.Sounds = {
 		CatchLegendary = { Volume = 0.55, Speed = { 1.09, 1.12 }, Vary = 0.05, Tone = 1, Reverb = 1.9, Takes = { { Id = 96102213526905, Start = 0.42 } } },
 		CatchMythic = { Volume = 0.62, Speed = { 1.15, 1.18 }, Vary = 0.04, Tone = 1, Reverb = 2.8, Takes = { { Id = 96102213526905, Start = 0.42 } } },
 		CatchSecret = { Volume = 0.72, Speed = { 1.20, 1.24 }, Vary = 0.04, Tone = 1, Reverb = 3.5, Takes = { { Id = 96102213526905, Start = 0.42 } } },
+		TalkPop = { Volume = 0.5, Voices = 3, Speed = { 0.95, 1.1 }, Vary = 0.12, Tone = 2, Takes = { { Id = 139719503904449 } } },
 		IntoBag = { Volume = 0.6, Speed = { 0.95, 1.08 }, Vary = 0.12, Tone = 2, Takes = { { Id = 139719503904449 } } },
 		Plop = { World = true, Volume = 0.45, Speed = { 0.92, 1.1 }, Vary = 0.15, Takes = { { Id = 119135010875996, Start = 0.6, Length = 0.35 } } },
 		Splash = { World = true, Volume = 0.32, Gap = 0.6, Speed = { 0.92, 1.1 }, Vary = 0.2, Takes = { { Id = 119135010875996, Start = 0.5, Length = 0.45 } } },
@@ -110,10 +111,14 @@ FishingConfig.UI = {
 		Grow = 1.05,
 		TabGrow = 1.09,
 		Brackets = true,
+		Lift = true,
+		Ripple = true,
+		Roll = true,
 	},
 }
 
 FishingConfig.Rod = {
+	PlainIdle = false,
 	Raise = 55,
 	Hands = true,
 	HeadTurn = 25,
@@ -515,6 +520,9 @@ function FishingConfig.GetFury(rarity: string): number
 end
 
 function FishingConfig.GetClicks(rarity: string): number
+	if FishingConfig.Flow.ReelMode == "Tap" then
+		return FishingConfig.Tap.Clicks[rarity] or 8
+	end
 	return FishingConfig.Bar.Clicks[rarity] or 8
 end
 

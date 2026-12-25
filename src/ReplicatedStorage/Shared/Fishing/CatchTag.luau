@@ -48,7 +48,10 @@ local function fill(piece: Instance?, colors: ColorSequence)
 	end
 end
 
-local function odds(n: number): string
+local function odds(n: number?): string
+	if type(n) ~= "number" or n <= 0 then
+		return ""
+	end
 	return "1 in " .. (if n >= 1000 then string.format("%.1fK", n / 1000) else tostring(n))
 end
 

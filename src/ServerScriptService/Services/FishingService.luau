@@ -461,6 +461,10 @@ local function addToVoyageBag(player: Player, st: PlayerFishingState, record: Da
 end
 
 local function rejectCast(player: Player, reason: string?)
+	local st = _states[player]
+	if st and st.Active == nil and st.EquippedTool then
+		st.EquippedTool:SetAttribute("Phase", "Idle")
+	end
 	if _fxRemote then
 		_fxRemote:FireClient(player, {
 			Action = "Cancel",
@@ -520,6 +524,13 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	end
 
 	local clampedPower = math.clamp(power, 0, 1)
+	local chargeT0 = if st.EquippedTool then st.EquippedTool:GetAttribute("ChargeT0") else nil
+	if typeof(chargeT0) == "number" then
+		local elapsed = math.max(0, workspace:GetServerTimeNow() - chargeT0)
+		local fillTime = FishingConfig.Cast.FillTime or 1.15
+		local lo, hi = Arc.meterRange(math.max(0, elapsed - 0.30), elapsed + 0.30, fillTime)
+		clampedPower = math.clamp(clampedPower, lo, hi)
+	end
 	local castLuck = 1.0
 	for _, rt in ipairs(FishingConfig.Cast.Ratings) do
 		if clampedPower >= rt.Min then
@@ -1006,7 +1017,8 @@ function FishingService.Init(remotesFolder: Folder)
 
 	FishingEconomyService.BindEconomyRemote(remotesFolder, {
 		IsPortOrLobby = function(): boolean
-			return (game.PlaceId == PlaceConfig.LobbyPlaceId) or (Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP")
+			local phase = Workspace:GetAttribute("VS08_VoyagePhase")
+			return (game.PlaceId == PlaceConfig.LobbyPlaceId) or (phase == "PORT_PITSTOP") or (phase == "ARRIVED")
 		end,
 		OnToggleVoyageFavorite = function(player: Player, uid: string)
 			local stFav = ensureState(player)
@@ -1090,6 +1102,10 @@ function FishingService.Init(remotesFolder: Folder)
 		elseif action == "Tap" then
 			local st = _states[player]
 			if not st or not st.Active or st.Active.Phase ~= "Reel" then
+				return
+			end
+			if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" or isPlayerBusyOrBlocked(player) then
+				FishingService.ForceCancel(player)
 				return
 			end
 			local active = st.Active
@@ -1204,6 +1220,10 @@ function FishingService.Init(remotesFolder: Folder)
 		for player, st in pairs(_states) do
 			local active = st.Active
 			if active and active.Phase == "Reel" then
+				if player:GetAttribute("VS06_ActiveSlot") ~= "Rod" or isPlayerBusyOrBlocked(player) then
+					FishingService.ForceCancel(player)
+					continue
+				end
 				active.Progress -= FishingConfig.Tap.Drain * active.FishSpeed * dt
 				local order = FishCatalog.RarityOrder[active.FishRarity :: any] or 1
 				if order <= 2 then

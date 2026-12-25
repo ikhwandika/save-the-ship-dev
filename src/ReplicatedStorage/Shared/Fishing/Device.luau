@@ -60,7 +60,7 @@ do
 		current = "Touch"
 	elseif
 		string.sub(first.Name, 1, 7) == "Gamepad"
-		or GuiService.ViewportDisplaySize == Enum.DisplaySize.Large
+		or GuiService:IsTenFootInterface()
 		or (UserInputService.GamepadEnabled and not UserInputService.KeyboardEnabled)
 	then
 		current = "Pad"

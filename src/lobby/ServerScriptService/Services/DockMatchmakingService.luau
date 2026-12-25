@@ -227,6 +227,7 @@ local function pushRoomState(berth: BerthState)
 end
 
 local function removePlayerFromBerth(player: Player, stepOut: boolean?)
+	player:SetAttribute("STS_InBerth", nil)
 	local berth = _playerBerth[player]
 	if stepOut then
 		_leaveGraceUntil[player] = os.clock() + 2.5
@@ -420,6 +421,7 @@ local function enterBerth(player: Player, berth: BerthState)
 
 	removePlayerFromBerth(player, false)
 	LobbyFishingService.ForceCancel(player)
+	player:SetAttribute("STS_InBerth", true)
 	_playerBerth[player] = berth
 	table.insert(berth.Players, player)
 	berth.LockedIdleSec = 0
@@ -681,6 +683,7 @@ function DockMatchmakingService.Init(remotesFolder: Folder, _partyService: any)
 		_lastRejoinAt[player] = now
 		local sess = _activeSessions[player.UserId]
 		if not sess then return end
+		LobbyFishingService.ForceCancel(player)
 		local tpOptions = Instance.new("TeleportOptions")
 		;(tpOptions :: any).ReservedServerId = sess.AccessCode
 		tpOptions:SetTeleportData({ MatchId = sess.MatchId })

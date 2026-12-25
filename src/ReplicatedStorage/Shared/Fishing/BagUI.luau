@@ -6,6 +6,7 @@
 	STS_ProfileFishingSync, STS_FishingAction / STS_LobbyFishAction, UIManager).
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -473,7 +474,7 @@ local function footer()
 	if selling then
 		fill(w, "Header.Count", #_storageFish, _storageCap)
 	else
-		fill(w, "Header.Count", #_voyageFish, _storageCap)
+		label(w, "Header.Count", string.format("%d / ∞", #_voyageFish))
 	end
 	visible(foot, "Note", not selling)
 	visible(foot, "NoteSell", selling)
@@ -937,6 +938,9 @@ end
 
 function BagUI.note(name: string)
 	local alert = find(kit, "Alert")
+	if alert and alert:IsA("GuiObject") then
+		alert.Visible = true
+	end
 	for _, line in if alert then alert:GetChildren() else {} do
 		if line:IsA("GuiObject") then
 			if line.Name == name then
@@ -971,13 +975,15 @@ function BagUI.showCatch(fishData: { SpeciesId: string?, DisplayName: string?, R
 	if not cFrame then
 		return
 	end
-	local def = if fishData.SpeciesId then FishCatalog.Get(fishData.SpeciesId) else nil
-	local dName = fishData.DisplayName or (if def then def.DisplayName else "Fish")
+	local speciesId = fishData.SpeciesId or (fishData :: any).Id
+	local def = if speciesId then FishCatalog.Get(speciesId) else nil
+	local dName = fishData.DisplayName or (fishData :: any).Name or (if def then def.DisplayName else "Fish")
 	local rName = fishData.Rarity or (if def then def.Rarity else "Common")
 	local rMeta = (FishCatalog.RarityMeta :: any)[rName]
 	local rCol = if rMeta then rMeta.Color else Color3.fromRGB(205, 210, 220)
-	local wKg = tonumber(fishData.WeightKg) or 1
-	local val = if fishData.ValueCoins ~= nil then tonumber(fishData.ValueCoins) else nil
+	local wKg = tonumber(fishData.WeightKg) or tonumber((fishData :: any).Weight) or 1
+	local rawVal = if fishData.ValueCoins ~= nil then fishData.ValueCoins else (fishData :: any).Value
+	local val = if rawVal ~= nil then tonumber(rawVal) else nil
 
 	_catchSeq += 1
 	local mySeq = _catchSeq
@@ -995,9 +1001,9 @@ function BagUI.showCatch(fishData: { SpeciesId: string?, DisplayName: string?, R
 		rays.ImageColor3 = rCol
 		rays.Rotation = 0
 	end
-	local isNew = fishData.IsNew == true or (fishData.SpeciesId ~= nil and not _caughtSpecies[fishData.SpeciesId])
-	if fishData.SpeciesId then
-		_caughtSpecies[fishData.SpeciesId] = true
+	local isNew = fishData.IsNew == true or (fishData :: any).New == true or (speciesId ~= nil and not _caughtSpecies[speciesId])
+	if speciesId then
+		_caughtSpecies[speciesId] = true
 	end
 	visible(cFrame, "New", isNew)
 	local giantTag = if fishData.IsGiant then " [GIANT]" else ""
@@ -1164,6 +1170,16 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 		kit = g
 		UIManager.RegisterScreenGui(g)
 		Theme.paint(g, "DeepSea")
+
+		task.spawn(function()
+			local preloadIds: { string } = { Assets.Rays, Assets.Flare, Assets.Glow }
+			for _, id in pairs(Assets.Fish) do
+				table.insert(preloadIds, id)
+			end
+			pcall(function()
+				ContentProvider:PreloadAsync(preloadIds)
+			end)
+		end)
 
 		-- Always hide Vanta demo Hud & Admin so Save The Ship! HUD stays clean
 		visible(g, "Hud", false)

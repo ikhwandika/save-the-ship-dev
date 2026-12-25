@@ -5,6 +5,7 @@
 -- 7.0s 2-Shot Harbor Win & Ship Lost, Davit Drop splash + wake foam + Shot 2 explosion + SKIP [SPACE])
 -- + Spinning Maritime Front-Page Newspaper ("THE HARBOR CHRONICLE").
 
+local GuiService = game:GetService("GuiService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -416,17 +417,33 @@ local function showSpinningNewspaper(summary: any, isCoop: boolean)
 	end
 
 	local targetScale = 1.0
-
-	paper.Rotation = -360; paperScale.Scale = 0.14; backdrop.Visible = true
-	UIManager.NotifyModalOpened("Newspaper")
-	Sfx.play("wave_crash", nil, 0.05)
-	TweenService:Create(paper, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = -1.8 }):Play()
-	TweenService:Create(paperScale, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
-	task.delay(0.60, function()
-		if not backdrop.Visible then return end
-		stampScale.Scale = 2.6; stampFrame.Visible = true; Sfx.play("newspaper_stamp", nil, 0.06)
-		TweenService:Create(stampScale, TweenInfo.new(0.24, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+	local okRM, reducedMotion = pcall(function()
+		return (GuiService :: any).ReducedMotionEnabled == true
 	end)
+	local useReducedMotion = okRM and reducedMotion == true
+
+	UIManager.NotifyModalOpened("Newspaper")
+	if useReducedMotion then
+		paper.Rotation = -1.8
+		paperScale.Scale = 0.92
+		backdrop.Visible = true
+		Sfx.play("wave_crash", nil, 0.05)
+		TweenService:Create(paperScale, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
+		stampScale.Scale = 1.0
+		stampFrame.Visible = true
+		Sfx.play("newspaper_stamp", nil, 0.06)
+	else
+		paper.Rotation = -360; paperScale.Scale = 0.14; backdrop.Visible = true
+		Sfx.play("wave_crash", nil, 0.05)
+		TweenService:Create(paper, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = -1.8 }):Play()
+		TweenService:Create(paperScale, TweenInfo.new(0.55, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
+		task.delay(0.60, function()
+			if not backdrop.Visible then return end
+			stampScale.Scale = 2.6; stampFrame.Visible = true; Sfx.play("newspaper_stamp", nil, 0.06)
+			TweenService:Create(stampScale, TweenInfo.new(0.24, Enum.EasingStyle.Bounce, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
+		end)
+	end
+	UIManager.FocusModal(sailBtn)
 end
 
 shoutBtn.Activated:Connect(function() if inLifeboat then shoutRemote:FireServer() end end)
@@ -464,6 +481,7 @@ evacRemote.OnClientEvent:Connect(function(payload)
 	if act == "Reset" then
 		ponrActive = false; inLifeboat = false; shoutBtn.Visible = false; backdrop.Visible = false
 		UIManager.NotifyModalClosed("Newspaper")
+		UIManager.ClearModalFocus()
 		if not UIManager.IsAnyModalOpen() then ProximityPromptService.Enabled = true end
 		stopSiren(); clearSinkingVFX(); stopCutscene()
 		if topPill then topPill.Visible = false end

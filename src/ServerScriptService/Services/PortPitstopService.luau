@@ -16,10 +16,12 @@ local Workspace = game:GetService("Workspace")
 
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
 
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local MonetizationService = require(ServerShared:WaitForChild("MonetizationService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
+local StateSchema = require(Core:WaitForChild("StateSchema"))
 local RoundAwardTracker = require(script.Parent:WaitForChild("RoundAwardTracker"))
 local FishingService = require(script.Parent:WaitForChild("FishingService"))
 local HullFloodingService = require(script.Parent:WaitForChild("HullFloodingService"))
@@ -469,32 +471,45 @@ function PortPitstopService.Init(remotesFolder: Folder)
 		rateMap[player] = now
 
 		if Workspace:GetAttribute("VS08_VoyagePhase") ~= "PORT_PITSTOP" then
-			return { Ok = false, Reason = "PORT_ONLY" }
+			return { Ok = false, Status = StateSchema.PortPurchaseStatus.INVALID_PHASE, Reason = "PORT_ONLY" }
 		end
 		if DataStoreProfileService.IsSessionReleased(player) or player:GetAttribute("STS_CashOutPending") == true then
-			return { Ok = false, Reason = "SESSION_RELEASED" }
+			return { Ok = false, Status = StateSchema.PortPurchaseStatus.IN_FLIGHT, Reason = "SESSION_RELEASED" }
 		end
 
 		if action == "BuyUpgrade" then
 			local upg = UPGRADES[tostring(arg1)]
 			if not upg then
-				return { Ok = false, Reason = "UNKNOWN_UPGRADE" }
+				return { Ok = false, Status = StateSchema.PortPurchaseStatus.INVALID_ITEM, Reason = "UNKNOWN_UPGRADE" }
 			end
 			if upg.Id == "ReinforcedHull" and Workspace:GetAttribute("STS_RunUpgrade_ReinforcedHull") == true then
-				return { Ok = false, Reason = "ALREADY_ACTIVE" }
+				return { Ok = false, Status = StateSchema.PortPurchaseStatus.ALREADY_OWNED, Reason = "ALREADY_ACTIVE" }
 			end
 			local sec = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
 			local scaledCost = upg.Cost * sec
 			local ok, newCoins = DataStoreProfileService.SpendCoins(player, scaledCost)
 			if not ok then
-				return { Ok = false, Reason = "INSUFFICIENT_COINS", NewCoins = newCoins }
+				local currentCoins = tonumber(newCoins) or 0
+				local missing = math.max(1, scaledCost - currentCoins)
+				return {
+					Ok = false,
+					Status = StateSchema.PortPurchaseStatus.INSUFFICIENT_FUNDS,
+					Reason = "INSUFFICIENT_COINS",
+					NewCoins = currentCoins,
+					MissingCoins = missing,
+				}
 			end
 			if upg.Id == "HullRepair" then
 				HullFloodingService.DrainAmount(40)
 			elseif upg.Id == "ReinforcedHull" then
 				Workspace:SetAttribute("STS_RunUpgrade_ReinforcedHull", true)
 			end
-			return { Ok = true, UpgradeId = upg.Id, NewCoins = newCoins }
+			return {
+				Ok = true,
+				Status = StateSchema.PortPurchaseStatus.OK,
+				UpgradeId = upg.Id,
+				NewCoins = newCoins,
+			}
 		elseif action == "ChooseDecision" then
 			if arg1 ~= "SAIL_DEEPER" and arg1 ~= "CASH_OUT" then
 				return { Ok = false, Reason = "INVALID_DECISION" }

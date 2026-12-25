@@ -686,7 +686,7 @@ local function buildOrBindHUD()
 		rodSlotStroke.Color = if isRodInit then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
 		rodSlotStroke.Thickness = if isRodInit then 4 else 3
 	end
-	rodSlotBtn.MouseButton1Click:Connect(function()
+	rodSlotBtn.Activated:Connect(function()
 		local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
 		slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
 	end)
@@ -721,7 +721,7 @@ local function buildOrBindHUD()
 	Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshFishBagCard)
 	refreshFishBagCard()
 
-	bagBtn.MouseButton1Click:Connect(function()
+	bagBtn.Activated:Connect(function()
 		BagUI.openBag()
 	end)
 	applyHotbarLayout()
@@ -732,7 +732,7 @@ local function buildOrBindHUD()
 
 	local sBtn = toolGui:WaitForChild("StoreHeldFishButton") :: TextButton
 	sBtn.Visible = localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish"
-	sBtn.MouseButton1Click:Connect(function()
+	sBtn.Activated:Connect(function()
 		actionRemote:FireServer("StoreFish")
 	end)
 	storeFishBtn = sBtn

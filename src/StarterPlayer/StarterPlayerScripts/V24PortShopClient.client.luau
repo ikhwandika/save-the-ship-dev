@@ -8,6 +8,8 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local StateSchema = require(Core:WaitForChild("StateSchema"))
 local BagUI = require(Shared:WaitForChild("Fishing"):WaitForChild("BagUI"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -46,10 +48,18 @@ local upgList = upgradesModal:WaitForChild("List") :: ScrollingFrame
 local upgRowTemplate = upgList:WaitForChild("RowTemplate") :: Frame
 upgRowTemplate.Visible = false
 
-upgCloseBtn.MouseButton1Click:Connect(function()
-	Sfx.play("ui_click", nil, 0.06)
+local _firstUpgradeBtn: TextButton? = nil
+local _portStatusLocked = false
+
+local function closeUpgradesModal()
 	upgradesModal.Visible = false
 	UIManager.NotifyModalClosed("RunUpgradesModal")
+	UIManager.ClearModalFocus()
+end
+
+upgCloseBtn.Activated:Connect(function()
+	Sfx.play("ui_click", nil, 0.06)
+	closeUpgradesModal()
 end)
 
 local UPGRADE_DEFS = {
@@ -57,7 +67,26 @@ local UPGRADE_DEFS = {
 	{ Id = "ReinforcedHull", Name = "Reinforced Hull (+25% MaxHP)", Desc = "Reduces breach inflow by 25% for this run", Cost = 220, Attr = "STS_RunUpgrade_ReinforcedHull" },
 }
 
+local function resolvePurchaseErrorText(res: any, fallbackMissing: number?): string
+	local status = if type(res) == "table" then res.Status else nil
+	local PStatus = StateSchema.PortPurchaseStatus
+	if status == PStatus.INSUFFICIENT_FUNDS then
+		local missing = math.max(1, math.floor(tonumber(res.MissingCoins) or fallbackMissing or 1))
+		return Localization.T("PORT_UPG_NEED_COINS", missing)
+	elseif status == PStatus.ALREADY_OWNED then
+		return Localization.T("PORT_UPG_ALREADY_OWNED")
+	elseif status == PStatus.MAX_LEVEL then
+		return Localization.T("PORT_UPG_MAX_LEVEL")
+	elseif status == PStatus.INVALID_PHASE then
+		return Localization.T("PORT_UPG_INVALID_PHASE")
+	elseif status == PStatus.IN_FLIGHT then
+		return Localization.T("PORT_UPG_IN_FLIGHT")
+	end
+	return Localization.T("PORT_UPG_FAILED")
+end
+
 local function refreshUpgrades()
+	_firstUpgradeBtn = nil
 	for _, ch in ipairs(upgList:GetChildren()) do
 		if (ch:IsA("Frame") or ch:IsA("TextButton")) and ch ~= upgRowTemplate then
 			ch:Destroy()
@@ -82,31 +111,46 @@ local function refreshUpgrades()
 		desc.Text = u.Desc
 
 		local btn = row:WaitForChild("BuyBtn") :: TextButton
+		if not _firstUpgradeBtn then
+			_firstUpgradeBtn = btn
+		end
 		if active then
 			btn.Text = "ACTIVE"
 			btn.BackgroundColor3 = UITheme.Colors.GlossGreenBot
 			btn.AutoButtonColor = false
-		elseif _coins >= cost then
-			btn.Text = string.format("BUY %dc", cost)
-			btn.BackgroundColor3 = UITheme.Colors.GlossGreen
-			btn.MouseButton1Click:Connect(function()
+			btn.Activated:Connect(function()
+				showFeedback(upgFeedback, Localization.T("PORT_UPG_ALREADY_OWNED"), false)
+			end)
+		else
+			local canAfford = _coins >= cost
+			if canAfford then
+				btn.Text = string.format("BUY %dc", cost)
+				btn.BackgroundColor3 = UITheme.Colors.GlossGreen
+				btn.TextColor3 = UITheme.Colors.White
+			else
+				btn.Text = string.format("%d c", cost)
+				btn.BackgroundColor3 = Color3.fromRGB(74, 80, 94)
+				btn.TextColor3 = Color3.fromRGB(165, 172, 186)
+				btn.AutoButtonColor = false
+			end
+			btn.Activated:Connect(function()
 				if not pitstopFunc then return end
+				if _coins < cost then
+					Sfx.play("ui_click", nil, 0.06)
+					showFeedback(upgFeedback, Localization.T("PORT_UPG_NEED_COINS", math.max(1, cost - _coins)), false)
+					return
+				end
 				Sfx.play("ui_click", nil, 0.08)
 				local ok, res = pcall(function()
 					return pitstopFunc:InvokeServer("BuyUpgrade", u.Id)
 				end)
-				if ok and type(res) == "table" and res.Ok then
-					showFeedback(upgFeedback, "Purchased " .. u.Name .. "!", true)
+				if ok and type(res) == "table" and (res.Ok or res.Status == StateSchema.PortPurchaseStatus.OK) then
+					showFeedback(upgFeedback, Localization.T("PORT_UPG_PURCHASED", u.Name), true)
 					refreshUpgrades()
 				else
-					showFeedback(upgFeedback, "Could not buy upgrade.", false)
+					showFeedback(upgFeedback, resolvePurchaseErrorText(res, math.max(1, cost - _coins)), false)
 				end
 			end)
-		else
-			btn.Text = string.format("%d c", cost)
-			btn.BackgroundColor3 = Color3.fromRGB(74, 80, 94)
-			btn.TextColor3 = Color3.fromRGB(165, 172, 186)
-			btn.AutoButtonColor = false
 		end
 	end
 end
@@ -118,49 +162,51 @@ local pbStatus = portBar:WaitForChild("Status") :: TextLabel
 local sailBtn = portBar:WaitForChild("Btn_SailDeeper") :: TextButton
 local cashBtn = portBar:WaitForChild("Btn_CashOut") :: TextButton
 
-sailBtn.MouseButton1Click:Connect(function()
+sailBtn.Activated:Connect(function()
 	if not pitstopFunc then return end
 	Sfx.play("ui_click", nil, 0.08)
 	local ok, res = pcall(function()
 		return pitstopFunc:InvokeServer("ChooseDecision", "SAIL_DEEPER")
 	end)
 	if ok and type(res) == "table" and res.Ok then
+		_portStatusLocked = true
 		pbStatus.TextColor3 = UITheme.Colors.GlossGreen
 		pbStatus.Text = Localization.T("PORT_CHECKPOINT_READY")
 	elseif ok and type(res) == "table" and res.Reason == "OVERFLOW_SELL_FIRST" then
+		_portStatusLocked = true
 		pbStatus.TextColor3 = UITheme.Colors.GlossRed
-		pbStatus.Text = "STORAGE FULL! SELL FISH AT MERCHANT FIRST!"
+		pbStatus.Text = Localization.T("PORT_OVERFLOW_SELL_FIRST")
 	end
 end)
 
-cashBtn.MouseButton1Click:Connect(function()
+cashBtn.Activated:Connect(function()
 	if not pitstopFunc then return end
 	Sfx.play("ui_click", nil, 0.08)
 	local ok, res = pcall(function()
 		return pitstopFunc:InvokeServer("ChooseDecision", "CASH_OUT")
 	end)
 	if ok and type(res) == "table" and res.Ok then
+		_portStatusLocked = true
 		pbStatus.TextColor3 = UITheme.Colors.GoldTrim
-		pbStatus.Text = "CASHING OUT TO LOBBY..."
+		pbStatus.Text = Localization.T("PORT_CASHING_OUT")
 	end
 end)
 
 UIManager.RegisterModal("RunUpgradesModal", function()
 	upgradesModal.Visible = false
+	UIManager.ClearModalFocus()
 end)
 
 local function openFishMerchant()
 	if upgradesModal.Visible then
-		upgradesModal.Visible = false
-		UIManager.NotifyModalClosed("RunUpgradesModal")
+		closeUpgradesModal()
 	end
 	BagUI.openMerchantTalk()
 end
 
 local function openRodShop()
 	if upgradesModal.Visible then
-		upgradesModal.Visible = false
-		UIManager.NotifyModalClosed("RunUpgradesModal")
+		closeUpgradesModal()
 	end
 	BagUI.openRods()
 end
@@ -170,6 +216,7 @@ local function openUpgrades()
 	refreshUpgrades()
 	upgradesModal.Visible = true
 	UIManager.NotifyModalOpened("RunUpgradesModal")
+	UIManager.FocusModal(_firstUpgradeBtn or upgCloseBtn)
 end
 
 if pitstopEvent then
@@ -182,6 +229,7 @@ if pitstopEvent then
 		elseif payload.Action == "OpenUpgrades" then
 			openUpgrades()
 		elseif payload.Action == "PortOpened" or payload.Action == "OpenDecision" then
+			_portStatusLocked = false
 			local sec = tonumber(payload.Sector) or 1
 			local canDeep = (sec < 3) and (payload.CanSailDeeper ~= false)
 			sailBtn.Visible = canDeep
@@ -194,25 +242,29 @@ if pitstopEvent then
 				sailBtn.Text = string.format("SAIL DEEPER (S%d)", sec + 1)
 			end
 			portBar.Visible = true
+			UIManager.FocusModal(if canDeep then sailBtn else cashBtn)
 		elseif payload.Action == "PortTimer" then
 			local secLeft = tonumber(payload.SecondsLeft) or 0
-			if not string.find(pbStatus.Text, "READY", 1, true) and not string.find(pbStatus.Text, "SIAP", 1, true) and not string.find(pbStatus.Text, "STORAGE FULL", 1, true) and not string.find(pbStatus.Text, "CASHING", 1, true) then
+			if not _portStatusLocked then
 				pbStatus.TextColor3 = UITheme.Colors.GoldTrim
 				pbStatus.Text = Localization.T("PORT_CHECKPOINT_TIMER", secLeft)
 			end
 		elseif payload.Action == "CashOutConfirmed" then
+			_portStatusLocked = true
 			pbStatus.TextColor3 = UITheme.Colors.GlossGreen
-			pbStatus.Text = "SESSION SAVED — RETURNING TO LOBBY!"
+			pbStatus.Text = Localization.T("PORT_CASHOUT_CONFIRMED")
 		end
 	end)
 end
 
 Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(function()
 	if Workspace:GetAttribute("VS08_VoyagePhase") ~= "PORT_PITSTOP" then
+		_portStatusLocked = false
 		portBar.Visible = false
 		if upgradesModal.Visible then
-			upgradesModal.Visible = false
-			UIManager.NotifyModalClosed("RunUpgradesModal")
+			closeUpgradesModal()
+		else
+			UIManager.ClearModalFocus()
 		end
 		BagUI.closeAll()
 	end

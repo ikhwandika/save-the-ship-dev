@@ -1,7 +1,13 @@
 --!strict
 -- UIManager (CR-05): Single 1920x1080 UIScale policy + DeviceSafeInsets + exclusive bottom-center Modal Stack.
 
+local GuiService = game:GetService("GuiService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+
+local Core = script.Parent:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 
 local UIManager = {}
 
@@ -109,6 +115,53 @@ end
 
 function UIManager.IsAnyModalOpen(): boolean
 	return _activeModal ~= nil
+end
+
+function UIManager.FocusModal(firstSelectable: GuiObject?)
+	if not RunService:IsClient() then
+		return
+	end
+	if not CameraInputController.IsGamepadInput() then
+		return
+	end
+	if firstSelectable and firstSelectable.Parent and firstSelectable.Visible and firstSelectable.Selectable then
+		task.defer(function()
+			if firstSelectable.Parent and firstSelectable.Visible and CameraInputController.IsGamepadInput() then
+				GuiService.SelectedObject = firstSelectable
+			end
+		end)
+	end
+end
+
+function UIManager.ClearModalFocus()
+	if not RunService:IsClient() then
+		return
+	end
+	if GuiService.SelectedObject ~= nil then
+		GuiService.SelectedObject = nil
+	end
+end
+
+if RunService:IsClient() then
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if input.KeyCode ~= Enum.KeyCode.ButtonB then
+			return
+		end
+		if _activeModal == nil then
+			return
+		end
+		if gameProcessed and UserInputService:GetFocusedTextBox() ~= nil then
+			return
+		end
+		local activeId = _activeModal
+		local closeFn = _modals[activeId]
+		_activeModal = nil
+		if closeFn then
+			closeFn()
+		end
+		UIManager.ClearModalFocus()
+		emitModalState()
+	end)
 end
 
 return UIManager

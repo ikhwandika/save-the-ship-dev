@@ -100,18 +100,18 @@ local castBtn = lobbyHud:WaitForChild("Btn_LobbyCast") :: TextButton
 simpanBtn.Visible = false
 castBtn.Visible = false
 
-rodBtn.MouseButton1Click:Connect(function()
+rodBtn.Activated:Connect(function()
 	if fishActRemote then
 		fishActRemote:FireServer("ToggleRod")
 	end
 end)
-bagBtn.MouseButton1Click:Connect(function()
+bagBtn.Activated:Connect(function()
 	BagUI.openBag()
 end)
-rodsBtn.MouseButton1Click:Connect(function()
+rodsBtn.Activated:Connect(function()
 	BagUI.openRods()
 end)
-simpanBtn.MouseButton1Click:Connect(function()
+simpanBtn.Activated:Connect(function()
 	if fishActRemote then
 		fishActRemote:FireServer("StoreFish")
 	end

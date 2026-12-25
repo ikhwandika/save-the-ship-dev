@@ -1,7 +1,7 @@
 # ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
 
 **Project:** SAVE THE SHIP!  
-**Status:** `ACCEPTED — IN EXECUTION (AR-4 DONE)`  
+**Status:** `ACCEPTED — IN EXECUTION (AR-5 DONE)`  
 **Date:** 2026-12-26  
 **Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
 **Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
@@ -98,7 +98,7 @@ To keep Rojo sync clean and avoid premature file churn during AR-1..AR-5, physic
 | **AR-2** | Character Movement Arbiter | `CharacterStateController` (single-writer `WalkSpeed`/`JumpPower`/`JumpHeight` stack) | `DONE` |
 | **AR-3** | Camera & Input Arbiter | `CameraInputController` (`CameraType`/`MouseBehavior`/`FOV`, `PreferredInput`/`ViewportDisplaySize`) | `DONE` |
 | **AR-4** | HUD Mode Router & Single-Owner UI | `HUDModeController`, single-owner `ScreenGui` cleanup, remove duplicate `PubgCompassBar`, unify `UITheme.Layout` hotbar | `DONE` |
-| **AR-5** | UX Clarity, Accessibility & Option A Theme | `.Activated`, Gamepad `SelectedObject`/`ButtonB`, enum Port/Lobby rejection feedback, `ReducedMotionEnabled`, `UITheme` Option A sync | `PLANNED` |
+| **AR-5** | UX Clarity, Accessibility & Option A Theme | `.Activated`, Gamepad `SelectedObject`/`ButtonB`, enum Port/Lobby rejection feedback, `ReducedMotionEnabled`, `UITheme` Option A sync | `DONE` |
 | **AR-6** | Centralized Net & Deterministic Bootstrap | `Shared/Core/Net.luau`, extract `LobbyShopService`, unify `ClientBootstrap` & `LobbyClientBootstrap` via `Loader` | `PLANNED` |
 | **AR-7** | Server State Machine & Lifecycle | `VoyageStateMachine` (`PhaseChanged`/`RoundReset` Signals), single `PlayerLifecycle`, enforce `Trove` | `PLANNED` |
 | **AR-8** | Cross-Place Fishing Deduplication | `ServerShared/FishingEngine.luau` + `Shared/Fishing/FishingClientCore.luau` | `PLANNED` |

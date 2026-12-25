@@ -1,32 +1,32 @@
 --!strict
--- UITheme (CR-07): Chunky Stud Style (/roblox-ui-genre-studs) — FredokaOne,
--- thick #121212 outlines, 3D darker same-hue bottom lips, embossed stud tiles,
--- saturated vertical gradients, and opaque dark-navy (23,25,40) panel bodies.
+-- UITheme (AR-5 / Option A — Modern Maritime Glass, Vanta-Led):
+-- DeepSea dark-navy translucent maritime panels + warm brass/gold accents for ship/port,
+-- preserving 100% backward-compatible token names across all scripts.
 
 local UITheme = {}
 
 UITheme.Colors = {
-	-- Chunky Stud Panel & Ink Tokens
-	PanelBody = Color3.fromRGB(23, 25, 40),
-	PanelBodyBot = Color3.fromRGB(16, 18, 30),
-	PanelLip = Color3.fromRGB(10, 12, 20),
-	OutlineBlack = Color3.fromRGB(18, 18, 18),
+	-- Modern Maritime Glass (DeepSea) Panel & Ink Tokens
+	PanelBody = Color3.fromRGB(11, 44, 72),
+	PanelBodyBot = Color3.fromRGB(5, 20, 38),
+	PanelLip = Color3.fromRGB(0, 4, 10),
+	OutlineBlack = Color3.fromRGB(0, 4, 10),
 
-	-- Legacy token aliases mapped to Chunky Stud palette (100% compatible)
-	GlassTop = Color3.fromRGB(32, 36, 56),
-	GlassBottom = Color3.fromRGB(23, 25, 40),
-	GlassBevel = Color3.fromRGB(14, 16, 26),
+	-- Translucent Glass & Brass Accent Tokens (100% compatible aliases)
+	GlassTop = Color3.fromRGB(16, 56, 88),
+	GlassBottom = Color3.fromRGB(7, 26, 48),
+	GlassBevel = Color3.fromRGB(0, 8, 18),
 	CardWhite = Color3.fromRGB(255, 255, 255),
 	OceanBlue = Color3.fromRGB(20, 125, 240),
 	HeaderTop = Color3.fromRGB(120, 215, 255),
 	HeaderBot = Color3.fromRGB(20, 125, 240),
 	SkyFill = Color3.fromRGB(120, 215, 255),
 	SkyFillBot = Color3.fromRGB(20, 125, 240),
-	TrackNavy = Color3.fromRGB(14, 17, 29),
-	GoldTrim = Color3.fromRGB(255, 240, 130),
-	GoldDark = Color3.fromRGB(150, 95, 0),
+	TrackNavy = Color3.fromRGB(0, 6, 14),
+	GoldTrim = Color3.fromRGB(238, 198, 98),
+	GoldDark = Color3.fromRGB(142, 98, 24),
 	InkNavy = Color3.fromRGB(18, 18, 18),
-	MutedSlate = Color3.fromRGB(162, 176, 204),
+	MutedSlate = Color3.fromRGB(176, 208, 228),
 	White = Color3.fromRGB(255, 255, 255),
 
 	-- Saturated Stud Color Ramps (Top / Bottom / Lip)
@@ -74,6 +74,17 @@ UITheme.Fonts = {
 	Data = Enum.Font.FredokaOne,
 	Body = Enum.Font.BuilderSansBold,
 }
+
+-- Option A (Modern Maritime Glass — Vanta-Led) surface tokens for V2.6 StarterGui rebuild
+UITheme.Glass = table.freeze({
+	PanelTransparencyTop = 0.08,
+	PanelTransparencyBot = 0.03,
+	EdgeInColor = Color3.fromRGB(150, 225, 255),
+	EdgeInTransparency = 0.50,
+	CardColor = Color3.fromRGB(0, 10, 22),
+	CardTransparency = 0.45,
+	BrassAccent = Color3.fromRGB(238, 198, 98),
+})
 
 -- Centralized UI Layout & Visual Tokens (edit here to customize HUD sizing/colors across all scripts!)
 -- Tip: Set attribute `CustomLayout = true` on any StarterGui Frame/Button in Studio to keep manual Studio edits.

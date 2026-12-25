@@ -17,6 +17,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Localization = require(Shared:WaitForChild("Localization"))
 local MonetizationConfig = require(Shared:WaitForChild("MonetizationConfig"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
+local Sfx = require(Shared:WaitForChild("Sfx"))
 local ShopCatalog = require(Shared:WaitForChild("ShopCatalog"))
 local UIButtonFX = require(Shared:WaitForChild("UIButtonFX"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
@@ -158,6 +159,19 @@ UIManager.RegisterModal("MiniShopModal", function() shopModal.Visible = false en
 local _roomPanelWanted = false
 local _inviteToastWanted = false
 
+local function findPrimarySelectable(frame: Frame): GuiObject?
+	local closeBtn = frame:FindFirstChild("Btn_Close", true)
+	if closeBtn and closeBtn:IsA("GuiButton") and closeBtn.Visible and closeBtn.Selectable then
+		return closeBtn
+	end
+	for _, desc in ipairs(frame:GetDescendants()) do
+		if desc:IsA("GuiButton") and desc.Visible and desc.Selectable then
+			return desc
+		end
+	end
+	return nil
+end
+
 local function openModal(id: string, frame: Frame)
 	if not UIManager.IsAnyModalOpen() then
 		_roomPanelWanted = roomPanel.Visible
@@ -167,11 +181,13 @@ local function openModal(id: string, frame: Frame)
 	invToast.Visible = false
 	UIManager.NotifyModalOpened(id)
 	popShow(frame, frame:FindFirstChildOfClass("UIScale"))
+	UIManager.FocusModal(findPrimarySelectable(frame))
 end
 
 local function closeModal(id: string, frame: Frame)
 	frame.Visible = false
 	UIManager.NotifyModalClosed(id)
+	UIManager.ClearModalFocus()
 	if not UIManager.IsAnyModalOpen() then
 		roomPanel.Visible = _roomPanelWanted
 		invToast.Visible = _inviteToastWanted
@@ -396,27 +412,47 @@ local function rebuildInviteList()
 	end
 end
 
+local function notifyCaptainOnly()
+	Sfx.play("ui_click", nil, 0.06)
+	showToast(Localization.T("LOBBY_CAPTAIN_ONLY"), 2.4)
+end
+
 lockBtn.Activated:Connect(function()
-	if not isCaptain or currentKind == "Solo" then return end
+	if not isCaptain then
+		notifyCaptainOnly()
+		return
+	end
+	if currentKind == "Solo" then return end
 	queueRemote:FireServer({ Action = "ToggleLock" })
 end)
 
 diffBtn.Activated:Connect(function()
-	if not isCaptain then return end
+	if not isCaptain then
+		notifyCaptainOnly()
+		return
+	end
 	currentDiffIdx = (currentDiffIdx % #PlaceConfig.Difficulties) + 1
 	local diff = PlaceConfig.Difficulties[currentDiffIdx]
 	queueRemote:FireServer({ Action = "SetDifficulty", Difficulty = diff })
 end)
 
 maxBtn.Activated:Connect(function()
-	if not isCaptain or not isLocked or currentKind == "Solo" then return end
+	if not isCaptain then
+		notifyCaptainOnly()
+		return
+	end
+	if not isLocked or currentKind == "Solo" then return end
 	local nextMax = currentMaxPlayers + 1
 	if nextMax > PlaceConfig.MaxPartySize then nextMax = 2 end
 	queueRemote:FireServer({ Action = "SetMaxPlayers", MaxPlayers = nextMax })
 end)
 
 inviteBtn.Activated:Connect(function()
-	if not isCaptain or not isLocked or currentKind == "Solo" then return end
+	if not isCaptain then
+		notifyCaptainOnly()
+		return
+	end
+	if not isLocked or currentKind == "Solo" then return end
 	rebuildInviteList()
 	if invModal.Visible then
 		closeModal("CrewInviteModal", invModal)
@@ -430,7 +466,13 @@ invFriendsBtn.Activated:Connect(function()
 end)
 
 invCloseBtn.Activated:Connect(function() closeModal("CrewInviteModal", invModal) end)
-departBtn.Activated:Connect(function() if isCaptain then queueRemote:FireServer({ Action = "DepartNow" }) end end)
+departBtn.Activated:Connect(function()
+	if not isCaptain then
+		notifyCaptainOnly()
+		return
+	end
+	queueRemote:FireServer({ Action = "DepartNow" })
+end)
 leaveBtn.Activated:Connect(function() queueRemote:FireServer({ Action = "Leave" }) end)
 quickPlayBtn.Activated:Connect(function() queueRemote:FireServer({ Action = "SmartQuickPlay" }) end)
 soloShortcutBtn.Activated:Connect(function() openModal("SoloConfirmModal", soloModal) end)

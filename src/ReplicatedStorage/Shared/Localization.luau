@@ -109,6 +109,17 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	OBJ_SAIL_HELM = { en = "Steer Ship [W/A/D] • Reach Fishing Zones & Port Pitstop", id = "Kemudikan Kapal [W/A/D] • Menuju Zona Mancing & Dermaga" },
 	PORT_CHECKPOINT_TIMER = { en = "CHECKPOINT BANKED! %ds — SAIL DEEPER risks next sector only (AFK = CASH OUT)", id = "CHECKPOINT AMAN! %ds — LANJUT taruhkan sektor berikutnya saja (AFK = CASH OUT)" },
 	PORT_CHECKPOINT_READY = { en = "READY TO SAIL DEEPER! (This sector's catch is banked)", id = "SIAP BERLAYAR LANJUT! (Tangkapan sektor ini sudah aman)" },
+	PORT_UPG_PURCHASED = { en = "Purchased %s!", id = "Berhasil membeli %s!" },
+	PORT_UPG_NEED_COINS = { en = "Need %d more coins", id = "Kurang %d koin" },
+	PORT_UPG_ALREADY_OWNED = { en = "Already active for this voyage", id = "Sudah aktif untuk pelayaran ini" },
+	PORT_UPG_MAX_LEVEL = { en = "Already at maximum level", id = "Sudah mencapai level maksimum" },
+	PORT_UPG_INVALID_PHASE = { en = "Available only at Port Pitstop", id = "Hanya tersedia saat di Dermaga" },
+	PORT_UPG_IN_FLIGHT = { en = "Cash out in progress — shop locked", id = "Sedang Cash Out — toko terkunci" },
+	PORT_UPG_FAILED = { en = "Could not buy upgrade.", id = "Gagal membeli upgrade." },
+	PORT_OVERFLOW_SELL_FIRST = { en = "STORAGE FULL! SELL FISH AT MERCHANT FIRST!", id = "PENYIMPANAN PENUH! JUAL IKAN KE PEDAGANG DULU!" },
+	PORT_CASHING_OUT = { en = "CASHING OUT TO LOBBY...", id = "KEMBALI KE LOBI (CASH OUT)..." },
+	PORT_CASHOUT_CONFIRMED = { en = "SESSION SAVED — RETURNING TO LOBBY!", id = "SESI TERSIMPAN — KEMBALI KE LOBI!" },
+	LOBBY_CAPTAIN_ONLY = { en = "Only the Captain can change berth settings", id = "Hanya Kapten yang bisa mengubah pengaturan dermaga" },
 	OBJ_SAIL_CREW = { en = "Press [3] to Fish • Watch for Leaks [1] & Threats [2]", id = "Tekan [3] Mancing • Siaga Bocor [1] & Ancaman [2]" },
 
 	-- World Billboards (SignpostingClient / MonsterEvent)

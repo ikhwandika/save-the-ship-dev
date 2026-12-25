@@ -8,6 +8,7 @@
 -- behind it and its pieces come up as the glass reaches them). A key may grow a few percent under the pointer.
 -- Nothing runs while nothing moves (the runner stops itself).
 
+local GuiService = game:GetService("GuiService")
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -15,6 +16,13 @@ local TweenService = game:GetService("TweenService")
 local Config = require(script.Parent:WaitForChild("FishingConfig"))
 
 local MOVE = Config.UI.Motion
+
+local function isReducedMotion(): boolean
+	local ok, val = pcall(function()
+		return (GuiService :: any).ReducedMotionEnabled == true
+	end)
+	return ok and val == true
+end
 
 local Motion = {}
 
@@ -90,14 +98,19 @@ end
 function Motion.spring(key: any, from: number, goal: number, set: (number) -> (), k: number?, d: number?, done: (() -> ())?)
 	local old = springs[key]
 	local kk = k or 260
-	springs[key] = { x = if old then old.x else from, v = if old then old.v else 0, goal = goal, k = kk, d = d or 2 * math.sqrt(kk) * 0.72, set = set, done = done }
+	local dd = d or 2 * math.sqrt(kk) * 0.72
+	if isReducedMotion() then
+		-- Critical damping eliminates spring bounce/overshoot for ReducedMotionEnabled users
+		dd = math.max(dd, 2 * math.sqrt(kk))
+	end
+	springs[key] = { x = if old then old.x else from, v = if old then old.v else 0, goal = goal, k = kk, d = dd, set = set, done = done }
 	run()
 end
 
 function Motion.kick(key: any, v: number)
 	local s = springs[key]
 	if s then
-		s.v += v
+		s.v += if isReducedMotion() then v * 0.25 else v
 	end
 end
 
@@ -113,6 +126,9 @@ end
 local BACK = 0.9
 local LANDS = 1 - BACK / (BACK + 1) -- where it first reaches its place
 local function back(x: number): number
+	if isReducedMotion() then
+		return ease(x, 3)
+	end
 	return 1 + (BACK + 1) * (x - 1) ^ 3 + BACK * (x - 1) ^ 2
 end
 

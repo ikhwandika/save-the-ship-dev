@@ -51,6 +51,8 @@ local _pitstopToken = 0
 local _decisions: { [Player]: "SAIL_DEEPER" | "CASH_OUT" } = {}
 local _bankingInFlight: { [Player]: boolean } = {}
 local _cashOutTeleporting: { [Player]: boolean } = {}
+local _cashOutTeleportFailed: { [Player]: boolean } = {}
+local _cashOutBankRetrying: { [Player]: boolean } = {}
 local _bankFailed: { [Player]: { Sector: number, TxId: string, Coins: number, XP: number, Diff: string } } = {}
 local _upgradeInFlight: { [string]: boolean } = {}
 
@@ -250,11 +252,15 @@ local function returnPlayerToDeck(player: Player)
 	end
 end
 
-local function recoverFailedCashOut(player: Player)
+local function recoverFailedCashOut(player: Player, sessionWasReleased: boolean)
 	_cashOutInFlight[player] = nil
 	_cashOutTeleporting[player] = nil
+	_cashOutTeleportFailed[player] = nil
+	_cashOutBankRetrying[player] = nil
 	if player.Parent then
-		DataStoreProfileService.ReacquireSession(player)
+		if sessionWasReleased then
+			DataStoreProfileService.ReacquireSession(player)
+		end
 		player:SetAttribute("STS_CashOutPending", false)
 		VoyageStateMachine.SetCashOutPending(player, false)
 		returnPlayerToDeck(player)
@@ -274,7 +280,12 @@ local function executeCashOut(player: Player)
 	end
 	local failedBank = _bankFailed[player]
 	if failedBank then
+		_cashOutBankRetrying[player] = true
 		local retryFish = FishingService.GetVoyageFishForSettlement(player, "HARBOR_ARRIVAL")
+		local uidSet: { [string]: boolean } = {}
+		for _, rec in ipairs(retryFish) do
+			uidSet[rec.Uid] = true
+		end
 		local rCallOk, rOk = pcall(function()
 			return DataStoreProfileService.BankSectorAndAward(player, failedBank.TxId, {
 				Coins = failedBank.Coins,
@@ -285,19 +296,20 @@ local function executeCashOut(player: Player)
 				SectorReached = failedBank.Sector,
 			})
 		end)
+		_cashOutBankRetrying[player] = nil
 		if rCallOk and rOk then
 			_bankFailed[player] = nil
-			FishingService.ClearVoyageBag(player)
+			FishingService.ClearVoyageBagByUids(player, uidSet)
 		else
 			warn(string.format("[PortPitstopService] Bank retry failed before Cash-Out for %s; aborting teleport to protect Lock 1B haul.", player.Name))
-			recoverFailedCashOut(player)
+			recoverFailedCashOut(player, false)
 			return
 		end
 	end
 	local released = DataStoreProfileService.ReleaseSession(player)
 	if not released then
 		warn(string.format("[PortPitstopService] ReleaseSession returned false for %s; aborting teleport.", player.Name))
-		recoverFailedCashOut(player)
+		recoverFailedCashOut(player, false)
 		return
 	end
 	if _eventRemote then
@@ -309,6 +321,7 @@ local function executeCashOut(player: Player)
 		task.delay(0.25, function()
 			_cashOutInFlight[player] = nil
 			_cashOutTeleporting[player] = nil
+			_cashOutTeleportFailed[player] = nil
 			if player.Parent then
 				DataStoreProfileService.ReacquireSession(player)
 				player:SetAttribute("STS_CashOutPending", false)
@@ -318,6 +331,7 @@ local function executeCashOut(player: Player)
 		end)
 		return
 	end
+	_cashOutTeleportFailed[player] = nil
 	_cashOutTeleporting[player] = true
 	local tpOk = false
 	for attempt = 1, PlaceConfig.TeleportMaxRetries do
@@ -334,10 +348,10 @@ local function executeCashOut(player: Player)
 		end
 	end
 	_cashOutTeleporting[player] = nil
-	if tpOk then
+	if tpOk and not _cashOutTeleportFailed[player] then
 		MatchSessionService.ClearPlayerSession(player)
 	elseif player.Parent then
-		recoverFailedCashOut(player)
+		recoverFailedCashOut(player, true)
 	end
 end
 
@@ -380,6 +394,10 @@ function PortPitstopService.EnterPortPitstop(
 			local finalXP = math.floor(summary.XPEarned * xpMult + 0.5)
 			local activeDiff = tostring(Workspace:GetAttribute("VS06_Difficulty") or "Normal")
 			local voyageFish = FishingService.GetVoyageFishForSettlement(p, "HARBOR_ARRIVAL")
+			local bankedUidSet: { [string]: boolean } = {}
+			for _, rec in ipairs(voyageFish) do
+				bankedUidSet[rec.Uid] = true
+			end
 			local callOk, ok = pcall(function()
 				return DataStoreProfileService.BankSectorAndAward(p, summary.RoundTxId, {
 					Coins = finalCoins,
@@ -392,9 +410,7 @@ function PortPitstopService.EnterPortPitstop(
 			end)
 			_bankingInFlight[p] = nil
 			if callOk and ok then
-				if Workspace:GetAttribute("STS_CurrentSector") == mySector then
-					FishingService.ClearVoyageBag(p)
-				end
+				FishingService.ClearVoyageBagByUids(p, bankedUidSet)
 			else
 				_bankFailed[p] = {
 					Sector = mySector,
@@ -470,9 +486,9 @@ function PortPitstopService.EnterPortPitstop(
 		end
 
 		PortPitstopService.SetGangplankVisible(false)
-		-- Drain all in-flight sector banking before starting Sector 2+ so ClearVoyageBag cannot wipe new catches.
+		-- Drain all in-flight sector banking & Cash-Out bank retries before starting next sector/reset.
 		local bankDrainStart = os.clock()
-		while next(_bankingInFlight) ~= nil and (os.clock() - bankDrainStart) < 6.0 do
+		while (next(_bankingInFlight) ~= nil or next(_cashOutBankRetrying) ~= nil) and (os.clock() - bankDrainStart) < 9.0 do
 			task.wait(0.05)
 		end
 		local remaining = VoyageStateMachine.GetActiveCrewCount()
@@ -496,6 +512,10 @@ function PortPitstopService.IsBankingInFlight(player: Player): boolean
 	return _bankingInFlight[player] == true
 end
 
+function PortPitstopService.ShouldPreserveVoyageBag(player: Player): boolean
+	return _cashOutInFlight[player] == true or _bankingInFlight[player] == true or _bankFailed[player] ~= nil
+end
+
 function PortPitstopService.Init(_remotesFolder: Folder?)
 	if _eventRemote then
 		return
@@ -504,8 +524,10 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 	_actionFunc = Net.GetFunction(Net.Functions.STS_PortPitstopAction)
 	MatchSessionService.AddBankingCheckCallback(PortPitstopService.IsBankingInFlight)
 	TeleportService.TeleportInitFailed:Connect(function(player: Player)
-		if _cashOutInFlight[player] and not _cashOutTeleporting[player] then
-			recoverFailedCashOut(player)
+		if _cashOutTeleporting[player] then
+			_cashOutTeleportFailed[player] = true
+		elseif _cashOutInFlight[player] then
+			recoverFailedCashOut(player, true)
 		end
 	end)
 
@@ -539,6 +561,9 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 				return { Ok = false, Status = StateSchema.PortPurchaseStatus.MAX_LEVEL, Reason = "HULL_ALREADY_DRY" }
 			end
 			local sec = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
+			if sec >= 3 then
+				return { Ok = false, Status = StateSchema.PortPurchaseStatus.INVALID_PHASE, Reason = "FINAL_SECTOR" }
+			end
 			local scaledCost = upg.Cost * sec
 			if _upgradeInFlight[upg.Id] then
 				return { Ok = false, Status = StateSchema.PortPurchaseStatus.IN_FLIGHT, Reason = "UPGRADE_IN_FLIGHT" }
@@ -586,6 +611,30 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 						return { Ok = false, Reason = "BANKING_IN_PROGRESS" }
 					end
 				end
+				local failedBank = _bankFailed[player]
+				if failedBank then
+					local retryFish = FishingService.GetVoyageFishForSettlement(player, "HARBOR_ARRIVAL")
+					local uidSet: { [string]: boolean } = {}
+					for _, rec in ipairs(retryFish) do
+						uidSet[rec.Uid] = true
+					end
+					local rCallOk, rOk = pcall(function()
+						return DataStoreProfileService.BankSectorAndAward(player, failedBank.TxId, {
+							Coins = failedBank.Coins,
+							XP = failedBank.XP,
+							IsWin = true,
+							ModeName = failedBank.Diff,
+							VoyageFish = retryFish,
+							SectorReached = failedBank.Sector,
+						})
+					end)
+					if rCallOk and rOk then
+						_bankFailed[player] = nil
+						FishingService.ClearVoyageBagByUids(player, uidSet)
+					else
+						return { Ok = false, Reason = "BANK_FAILED_RETRY" }
+					end
+				end
 				local prof = DataStoreProfileService.GetProfile(player)
 				local cap = DataStoreProfileService.GetFishInventoryCap(player)
 				if #prof.FishInventory > cap then
@@ -604,6 +653,8 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 		_bankingInFlight[player] = nil
 		_cashOutInFlight[player] = nil
 		_cashOutTeleporting[player] = nil
+		_cashOutTeleportFailed[player] = nil
+		_cashOutBankRetrying[player] = nil
 		_bankFailed[player] = nil
 	end)
 

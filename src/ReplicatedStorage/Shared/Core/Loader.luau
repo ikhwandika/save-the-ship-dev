@@ -56,6 +56,7 @@ function Loader.Bootstrap(entries: { ModuleEntry }, context: any?): { [string]: 
 				continue
 			end
 			if coroutine.status(co) ~= "dead" then
+				pcall(task.cancel, co)
 				status.failed = true
 				status.errorMessage = "Yielded during Init()"
 				warn(string.format("[Loader][Init] %s yielded during Init(); marking failed. Move yielding work to Start().", entry.Name))

@@ -240,14 +240,14 @@ function CrisisSystemsService.Init(_remotesFolder: Folder?)
 	local directExt = Net.GetEvent(Net.Events.VS05_DirectExtinguish)
 	directExt.OnServerEvent:Connect(function(player: Player)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")
-		if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true then
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
 			return
 		end
 		if player:GetAttribute("VS06_ActiveSlot") ~= "Tool" or player:GetAttribute("VS05_ActiveTool") ~= "Extinguisher" or not isPlayerAble(player) then
 			return
 		end
 		local now = os.clock()
-		if now - (_lastSprayAt[player] or 0) < 0.22 then
+		if now - (_lastSprayAt[player] or 0) < 0.18 then
 			return
 		end
 		_lastSprayAt[player] = now
@@ -673,6 +673,9 @@ function CrisisSystemsService.Reset()
 	workspace:SetAttribute("VS04_ActiveFires", 0)
 	workspace:SetAttribute("VS04_EngineFailed", false)
 	workspace:SetAttribute("VS05_ElectrifiedWater", false)
+	if _boilerVentPrompt then
+		_boilerVentPrompt.Enabled = false
+	end
 	ShipBuilderService.ApplyMaritimeLighting()
 	syncVisuals()
 end

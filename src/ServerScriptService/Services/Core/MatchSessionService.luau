@@ -117,6 +117,10 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 			task.wait(0.05)
 		end
 	end
+	if not player.Parent then
+		VoyageStateMachine.SetCashOutPending(player, false)
+		return false
+	end
 	if _returnRemote then
 		_returnRemote:FireClient(player, { Status = "Teleporting", Message = "Returning to Social Dock Lobby..." })
 	end
@@ -124,10 +128,16 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 	if not DataStoreProfileService.ReleaseSession(player) then
 		warn("[VS-09] Aborting TeleportToLobby: ReleaseSession failed for " .. player.Name)
 		VoyageStateMachine.SetCashOutPending(player, false)
-		player:SetAttribute("STS_CashOutPending", false)
-		if _returnRemote then
-			_returnRemote:FireClient(player, { Status = "SaveFailed", Message = "Could not finalize save before returning. Please try again." })
+		if player.Parent then
+			player:SetAttribute("STS_CashOutPending", false)
+			if _returnRemote then
+				_returnRemote:FireClient(player, { Status = "SaveFailed", Message = "Could not finalize save before returning. Please try again." })
+			end
 		end
+		return false
+	end
+	if not player.Parent then
+		VoyageStateMachine.SetCashOutPending(player, false)
 		return false
 	end
 	local okTp = teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
@@ -380,6 +390,9 @@ function MatchSessionService.Init(remotesFolder: Folder)
 	end)
 
 	TeleportService.TeleportInitFailed:Connect(function(player: Player, _tpResult, errMsg)
+		if not _returnInFlight[player] then
+			return
+		end
 		warn(string.format("[VS-09] TeleportInitFailed for %s: %s", player.Name, tostring(errMsg)))
 		_returnInFlight[player] = nil
 		VoyageStateMachine.SetCashOutPending(player, false)

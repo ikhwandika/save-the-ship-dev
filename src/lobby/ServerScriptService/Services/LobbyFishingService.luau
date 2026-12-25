@@ -155,6 +155,9 @@ function LobbyFishingService.Init(remotesFolder: Folder?)
 		CanPlayerFish = function(player: Player): boolean
 			return player:GetAttribute("STS_InBerth") ~= true and player:GetAttribute("STS_Launching") ~= true
 		end,
+		CanHoldFish = function(player: Player): boolean
+			return player:GetAttribute("STS_InBerth") ~= true and player:GetAttribute("STS_Launching") ~= true
+		end,
 		ValidateCast = function(_player: Player, hrp: BasePart, landWorld: Vector3)
 			if not isInLobbyPondWater(landWorld) then
 				return false, nil, nil

@@ -522,7 +522,7 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 		while _loading[uid] and (os.clock() - waitStart) < 20.0 do
 			task.wait(0.05)
 		end
-		if _profiles[uid] then
+		if _profiles[uid] and not _released[uid] then
 			syncAttributes(player, _profiles[uid])
 			return _profiles[uid]
 		end
@@ -777,7 +777,8 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 							end
 						end
 					else
-						prof.Coins += math.max(0, math.floor(rec.SellValue or 0))
+						prof.Coins += math.max(0, math.floor(rec.ValueCoins or 0))
+						bankedCount += 1
 						prof.Stats.TotalFishCaught += 1
 						local entry = prof.FishBestiary[rec.SpeciesId]
 						if not entry then
@@ -869,7 +870,10 @@ function DataStoreProfileService.AddLobbyFish(player: Player, rawFish: CaughtFis
 end
 
 function DataStoreProfileService.HasProcessedReceipt(player: Player, receiptId: string): boolean
-	local prof = DataStoreProfileService.GetProfile(player)
+	local prof = _profiles[player.UserId]
+	if not prof then
+		return false
+	end
 	for _, existing in ipairs(prof.ProcessedReceipts) do
 		if existing == receiptId then
 			return true
@@ -1428,12 +1432,16 @@ function DataStoreProfileService.Init()
 			_loadSucceeded[uid] = nil
 			_lastLockRefreshAt[uid] = nil
 		end)
-		-- Guaranteed fallback cleanup even if withWriteLock timed out
-		_profiles[uid] = nil
-		_dirty[uid] = nil
-		_released[uid] = nil
-		_loadSucceeded[uid] = nil
-		_lastLockRefreshAt[uid] = nil
+		-- Safe fallback cleanup only if write lock is not still hung; otherwise mark _released so hung non-release writes abort
+		if not _writeBusy[uid] then
+			_profiles[uid] = nil
+			_dirty[uid] = nil
+			_released[uid] = nil
+			_loadSucceeded[uid] = nil
+			_lastLockRefreshAt[uid] = nil
+		else
+			_released[uid] = true
+		end
 	end)
 
 	-- Staggered autosave & session-lock heartbeat loop every 60s
@@ -1478,6 +1486,14 @@ function DataStoreProfileService.Init()
 				if busy then
 					anyBusy = true
 					break
+				end
+			end
+			if not anyBusy then
+				for _, busy in pairs(_loading) do
+					if busy then
+						anyBusy = true
+						break
+					end
 				end
 			end
 			if not anyBusy then

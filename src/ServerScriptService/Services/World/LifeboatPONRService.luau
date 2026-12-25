@@ -649,6 +649,8 @@ function LifeboatPONRService.Init(_remotesFolder: Folder?)
 		end
 		broadcastReadyState()
 		if readyCount >= total then
+			_autoRestartAt = 0
+			_lastBroadcastCountdown = -1
 			VoyageStateMachine.RoundResetRequested:Fire()
 		end
 	end)
@@ -667,7 +669,7 @@ function LifeboatPONRService.Init(_remotesFolder: Folder?)
 
 	PlayerLifecycle.OnCharacterRemoving(function(player: Player)
 		if _chestCarrier == player then
-			dropChestFromCarrier(player, Vector3.zero)
+			dropChestFromCarrier(player, Vector3.zero, _state == "LAUNCHING")
 		end
 		if _state == "PONR_EVAC" or _state == "LAUNCHING" then
 			if _seatWelds[player] then
@@ -752,6 +754,7 @@ function LifeboatPONRService.Reset(roundId: number)
 	workspace:SetAttribute("VS07_SinkPitchDeg", 0)
 	workspace:SetAttribute("VS07_SinkDepthStuds", 0)
 	workspace:SetAttribute("VS07_PONRActive", false)
+	workspace:SetAttribute("VS07_RoundEnding", false)
 	workspace:SetAttribute("VS06_BossBountyTotal", 0)
 
 	for _, p in ipairs(Players:GetPlayers()) do
@@ -806,6 +809,7 @@ function LifeboatPONRService.TriggerHarborArrival(): boolean
 	_pendingWinOutcome = true
 	_launchElapsed = 0
 	_launchTargetDuration = 7.0
+	workspace:SetAttribute("VS07_RoundEnding", true)
 	VoyageStateMachine.StopThreatsRequested:Fire()
 	if _evacRemote then
 		_evacRemote:FireAllClients({
@@ -939,6 +943,9 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 		-- SharedLifeboat & seated players ride natively on WeldConstraint (0 jitter at 60+ FPS!)
 		if _ponrTimer <= 0 then
 			-- LAUNCH SHARED LIFEBOAT (Detach ship weld & drive silky 60 Hz Heartbeat trajectory!)
+			if _chestCarrier and not _boarded[_chestCarrier] then
+				dropChestFromCarrier(_chestCarrier, Vector3.zero, true)
+			end
 			_state = "LAUNCHING"
 			_launchElapsed = 0
 			_launchStartCF = if (_lifeboat and _lifeboat.PrimaryPart) then _lifeboat.PrimaryPart.CFrame else (root.CFrame * LIFEBOAT_LOCAL_CF)

@@ -240,8 +240,13 @@ function DisasterEventService.Step(dt: number)
 			end
 			for _, p in ipairs(Players:GetPlayers()) do
 				local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-				if hrp and (hrp.Position - strikeWorld).Magnitude <= 14 then
-					ShipPhysicsRagdollService.TriggerRagdoll(p, 1.8, Vector3.new(math.random(-28, 28), 26, math.random(-28, 28)))
+				if hrp then
+					local lp = _hullRoot.CFrame:PointToObjectSpace(hrp.Position)
+					local dx = lp.X - _lightningLocalPos.X
+					local dz = lp.Z - _lightningLocalPos.Z
+					if math.abs(lp.Y - ShipConfig.DeckUpperY) <= 6.5 and (dx * dx + dz * dz) <= (14 * 14) then
+						ShipPhysicsRagdollService.TriggerRagdoll(p, 1.8, Vector3.new(math.random(-28, 28), 26, math.random(-28, 28)))
+					end
 				end
 			end
 			if _squallRemaining == 1 then

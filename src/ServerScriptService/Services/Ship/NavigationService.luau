@@ -157,7 +157,7 @@ local function releaseHelm()
 end
 
 local function canHoldHelm(player: Player): boolean
-	if _arrived or Workspace:GetAttribute("VS07_PONRActive") == true then
+	if _arrived or Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS07_RoundEnding") == true then
 		return false
 	end
 	if (_helmLockoutUntil[player] or 0) > os.clock() then
@@ -550,7 +550,7 @@ function NavigationService.TriggerCastOff()
 end
 
 function NavigationService.VentBoilerHeat(player: Player?): boolean
-	if Workspace:GetAttribute("VS07_PONRActive") == true then
+	if Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS07_RoundEnding") == true then
 		return false
 	end
 	if player then
@@ -598,7 +598,7 @@ local function hideBarrelVisual(barrelId: string)
 end
 
 function NavigationService.CollectSupplyBarrel(barrelId: string, shotByPlayer: boolean, shooter: Player?): boolean
-	if _docked or _arrived or Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+	if _docked or _arrived or Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS07_RoundEnding") == true or Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
 		return false
 	end
 	if _collectedBarrels[barrelId] then
@@ -658,7 +658,7 @@ local function hideMineVisual(mineId: string)
 end
 
 function NavigationService.DetonateSeaMine(mineId: string, shotByPlayer: boolean, shooter: Player?): boolean
-	if _docked or _arrived or Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+	if _docked or _arrived or Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS07_RoundEnding") == true or Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
 		return false
 	end
 	if _detonatedMines[mineId] then
@@ -705,7 +705,7 @@ function NavigationService.DetonateSeaMine(mineId: string, shotByPlayer: boolean
 end
 
 function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: number?): NavState
-	if Workspace:GetAttribute("VS07_PONRActive") == true then
+	if Workspace:GetAttribute("VS07_PONRActive") == true or Workspace:GetAttribute("VS07_RoundEnding") == true then
 		if _helmsman then
 			releaseHelm()
 		end

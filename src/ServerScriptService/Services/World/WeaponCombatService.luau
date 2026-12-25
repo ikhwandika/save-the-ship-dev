@@ -139,8 +139,24 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 	end)
 
 	reloadRemote.OnServerEvent:Connect(function(player: Player)
+		local ph = workspace:GetAttribute("VS08_VoyagePhase")
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
+			return
+		end
+		local char = player.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		if not (char and hum and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true) then
+			return
+		end
+		if player:GetAttribute("VS02_IsHelmsman") == true
+			or player:GetAttribute("VS07_InLifeboat") == true
+			or tostring(player:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+			return
+		end
 		local st = ensureState(player)
-		if st.Slot ~= "Weapon" then
+		local activeSlot = tostring(player:GetAttribute("VS06_ActiveSlot") or "")
+		st.Slot = activeSlot
+		if activeSlot ~= "Weapon" then
 			return
 		end
 		startReload(player, st)
@@ -148,7 +164,7 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 
 	fireRemote.OnServerEvent:Connect(function(player: Player, aimPos: unknown, targetInst: unknown)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")
-		if ph == "PORT_PITSTOP" or ph == "DOCKED" then
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
 			return
 		end
 		if typeof(aimPos) ~= "Vector3" then
@@ -171,9 +187,16 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 		if not (char and hum and hrp and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true) then
 			return
 		end
+		if player:GetAttribute("VS02_IsHelmsman") == true
+			or player:GetAttribute("VS07_InLifeboat") == true
+			or tostring(player:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+			return
+		end
 
 		local st = ensureState(player)
-		if st.Slot ~= "Weapon" or st.Reloading then
+		local activeSlot = tostring(player:GetAttribute("VS06_ActiveSlot") or "")
+		st.Slot = activeSlot
+		if activeSlot ~= "Weapon" or st.Reloading then
 			return
 		end
 		local def = WeaponRegistry.Get(st.WeaponId)

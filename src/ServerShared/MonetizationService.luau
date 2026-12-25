@@ -179,7 +179,7 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 		_shipBoostPurchaseInFlight = true
 		local coinGrant = prod.CoinGrant or 0
 		local callOk, savedOk, alreadyProcessed = pcall(DataStoreProfileService.ProcessReceiptAtomic, player, receiptId, coinGrant)
-		if callOk and savedOk and not alreadyProcessed then
+		if callOk and savedOk and workspace:GetAttribute("STS_ShipWide2xBoost") ~= true then
 			MonetizationService.ActivateShipWideBoost(player.DisplayName)
 		end
 		_shipBoostPurchaseInFlight = false

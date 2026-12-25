@@ -297,6 +297,7 @@ function MonsterEventService.Reset()
 	end
 	broadcastBossState(nil)
 	if _alertRemote then
+		_alertRemote:FireAllClients({ Action = "KrakenSlamCancel" })
 		_alertRemote:FireAllClients({ Action = "Weather", Mode = "Clear" })
 	end
 	workspace:SetAttribute("VS06_ActiveMonsters", 0)
@@ -722,9 +723,10 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 				end
 			end
 			if _boss.AnimTracks then
-				local idleTr = _boss.AnimTracks["Kraken_Coil_Idle"]
-				if idleTr and idleTr.IsPlaying then
-					idleTr:Stop(0.15)
+				for _, tr in pairs(_boss.AnimTracks) do
+					if tr and tr.IsPlaying then
+						tr:Stop(0.12)
+					end
 				end
 			end
 			playKrakenAnim(_boss, "Kraken_Death_Sink", false, 0.15, 1.0)
@@ -733,6 +735,7 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 			workspace:SetAttribute("VS06_BossBountyTotal", prevBounty + 250)
 			broadcastBossState(nil)
 			if _alertRemote then
+				_alertRemote:FireAllClients({ Action = "KrakenSlamCancel" })
 				_alertRemote:FireAllClients({ Action = "Weather", Mode = "Clear" })
 				_alertRemote:FireAllClients({
 					Action = "Banner",
@@ -760,6 +763,7 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 						end
 						_boss.HitFlashUntil = os.clock() + 0.35
 						if _alertRemote then
+							_alertRemote:FireAllClients({ Action = "KrakenSlamCancel" })
 							_alertRemote:FireAllClients({
 								Action = "Banner",
 								Kind = "Clear",
@@ -943,7 +947,10 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 							for _, p in ipairs(Players:GetPlayers()) do
 								local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 								if hrp and p:GetAttribute("VS06_Bracing") ~= true then
-									if (hrp.Position - targetWorld).Magnitude <= 17 then
+									local lp = root.CFrame:PointToObjectSpace(hrp.Position)
+									local dx = lp.X - t.SlamTargetLocal.X
+									local dz = lp.Z - t.SlamTargetLocal.Z
+									if math.abs(lp.Y - ShipConfig.DeckUpperY) <= 6.5 and (dx * dx + dz * dz) <= (17 * 17) then
 										local lateralImpulse = root.CFrame:VectorToWorldSpace(Vector3.new(-b.Side * 38, 0, 0)) + Vector3.new(0, 22, 0)
 										ShipPhysicsRagdollService.TriggerRagdoll(p, 1.8, lateralImpulse)
 									end

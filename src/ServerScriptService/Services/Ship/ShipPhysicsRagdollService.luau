@@ -355,7 +355,7 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 			local dt = task.wait(tickInterval)
 			_simTime += dt
 
-			local ponrActive = workspace:GetAttribute("VS07_PONRActive") == true
+			local ponrActive = workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true
 			local crisis = if ponrActive
 				then {
 					EngineFailed = false,

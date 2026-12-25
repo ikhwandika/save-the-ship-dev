@@ -71,6 +71,7 @@ function GroupAndCodeService.Init(_remotesFolder: Folder?)
 				return player:IsInGroupAsync(PlaceConfig.GroupId)
 			end)
 			if ok and inGroup then
+				if not player.Parent then return end
 				_groupVerified[player.UserId] = true
 				player:SetAttribute("STS_GroupMember", true)
 				re:FireClient(player, { Action = "Result", Ok = true, Message = "Group Member Verified! (+10% Coin perk unlocked)" })

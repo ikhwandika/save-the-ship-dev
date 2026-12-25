@@ -266,6 +266,25 @@ function FishingService.ClearVoyageBag(player: Player)
 	syncBagAttributesAndClient(player, b)
 end
 
+function FishingService.ClearVoyageBagByUids(player: Player, uidSet: { [string]: boolean })
+	local b = _bags[player]
+	if not b then
+		return
+	end
+	local kept: { DataStoreProfileService.CaughtFishRecord } = {}
+	for _, rec in ipairs(b.VoyageBag) do
+		if not uidSet[rec.Uid] then
+			table.insert(kept, rec)
+		end
+	end
+	b.VoyageBag = kept
+	if b.RescuedFish and uidSet[b.RescuedFish.Uid] then
+		b.RescuedFish = nil
+		FishingService.UnequipHeldFish(player)
+	end
+	syncBagAttributesAndClient(player, b)
+end
+
 local function clearHotspots()
 	table.clear(_hotspots)
 	if _hotspotFolder then
@@ -464,11 +483,14 @@ function FishingService.StepShipZone(shipRoot: BasePart?)
 	end
 end
 
-function FishingService.ResetForVoyage(sectorNumber: number?)
+function FishingService.ResetForVoyage(sectorNumber: number?, shouldSkipBagClear: ((Player) -> boolean)?)
 	for _, p in ipairs(Players:GetPlayers()) do
 		FishingService.ForceCancel(p)
 		if (sectorNumber or 1) <= 1 then
-			FishingService.ClearVoyageBag(p)
+			local skip = p:GetAttribute("STS_CashOutPending") == true or (shouldSkipBagClear ~= nil and shouldSkipBagClear(p))
+			if not skip then
+				FishingService.ClearVoyageBag(p)
+			end
 		end
 	end
 	FishingService.SpawnHotspotsForVoyage(sectorNumber)
@@ -503,6 +525,9 @@ function FishingService.Init(remotesFolder: Folder?)
 		end,
 		CanPlayerFish = function(player: Player): boolean
 			return player:GetAttribute("VS06_ActiveSlot") == "Rod" and not isPlayerBusyOrBlocked(player)
+		end,
+		CanHoldFish = function(player: Player): boolean
+			return not isPlayerBusyOrBlocked(player)
 		end,
 		ValidateCast = function(_player: Player, hrp: BasePart, landWorld: Vector3)
 			local shipRoot = ShipFrame.GetShipRoot()

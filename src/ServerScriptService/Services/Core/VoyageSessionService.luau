@@ -116,6 +116,7 @@ local function ensureRemotes()
 		MonsterEventService.Reset()
 		DisasterEventService.Reset()
 		CrisisSystemsService.Reset()
+		HullFloodingService.ClearBreachesForPONR()
 		MiniGameService.Reset()
 	end)
 	LifeboatPONRService.Init(_remotesFolder)
@@ -146,10 +147,10 @@ local function placeCharacterOnDeck(player: Player, character: Model)
 			return
 		end
 		-- If PONR / Sinking is active, spawn unanchored near the lifeboat/surface so player can still swim & board!
-		if LifeboatPONRService.IsActive() then
+		if Workspace:GetAttribute("VS07_PONRActive") == true then
 			local lbPos = LifeboatPONRService.GetLifeboatPosition()
 			local spawnPos = if lbPos
-				then Vector3.new(lbPos.X, ShipConfig.OceanY + 2.0, lbPos.Z)
+				then Vector3.new(lbPos.X, math.max(ShipConfig.OceanY + 2.0, lbPos.Y), lbPos.Z)
 				else Vector3.new(hrp.Position.X, ShipConfig.OceanY + 2.0, hrp.Position.Z)
 			hrp.Anchored = false
 			character:PivotTo(CFrame.new(spawnPos))
@@ -248,7 +249,7 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	DisasterEventService.AttachVessel(vessel)
 	DisasterEventService.Reset()
 	PacingDirectorService.Reset()
-	FishingService.ResetForVoyage(_currentSector)
+	FishingService.ResetForVoyage(_currentSector, PortPitstopService.ShouldPreserveVoyageBag)
 	-- Anchor all live players BEFORE destroying the lifeboat/resetting ship so nobody drops into ocean void!
 	for _, player in ipairs(Players:GetPlayers()) do
 		if VoyageStateMachine.IsCashOutPending(player) or DataStoreProfileService.IsSessionReleased(player) then
@@ -438,10 +439,21 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 	end)
 end
 
+local _resetInFlight = false
 function VoyageSessionService.StartRound()
-	LifeboatPONRService.DrainBanking(6.0)
-	VoyageStateMachine.ClearCashOutPending(PortPitstopService.IsCashOutInFlight)
-	startVoyageLoop(1, false)
+	if _resetInFlight then
+		return
+	end
+	_resetInFlight = true
+	local ok, err = pcall(function()
+		LifeboatPONRService.DrainBanking(6.0)
+		VoyageStateMachine.ClearCashOutPending(PortPitstopService.IsCashOutInFlight)
+		startVoyageLoop(1, false)
+	end)
+	_resetInFlight = false
+	if not ok then
+		warn("[VoyageSessionService] StartRound error: " .. tostring(err))
+	end
 end
 
 function VoyageSessionService.AdvanceSector(nextSector: number)

@@ -50,6 +50,7 @@ export type EngineProfile = {
 	MinCatchCooldownSec: number,
 	ShouldKeepRodOnCancel: (player: Player) -> boolean,
 	CanPlayerFish: (player: Player) -> boolean,
+	CanHoldFish: ((player: Player) -> boolean)?,
 	ValidateCast: (player: Player, hrp: BasePart, landWorld: Vector3) -> (boolean, string?, CastValidationResult?),
 	RollSpecies: (player: Player, rodDef: RodCatalog.RodDef, castLuck: number, hotspotLuck: number, rng: Random) -> FishCatalog.FishDef,
 	OnCaught: (player: Player, record: DataStoreProfileService.CaughtFishRecord, fishDef: FishCatalog.FishDef) -> (boolean, string?, boolean),
@@ -744,6 +745,9 @@ function FishingEngine.Create(profile: EngineProfile): EngineInstance
 			elseif action == "Cancel" or action == "Stop" then
 				engine:ForceCancel(player)
 			elseif action == "HoldFish" and type(arg1) == "string" then
+				if profile.CanHoldFish and not profile.CanHoldFish(player) then
+					return
+				end
 				engine:EquipHeldFish(player, arg1)
 			elseif action == "StoreFish" then
 				engine:UnequipHeldFish(player)

@@ -197,7 +197,7 @@ function HullFloodingService.Init(_remotesFolder: Folder?)
 
 	bailRemote.OnServerEvent:Connect(function(player: Player)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")
-		if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true then
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true or workspace:GetAttribute("VS07_RoundEnding") == true then
 			return
 		end
 		if _waterLevel < ShipConfig.BucketBailMinWater then
@@ -442,6 +442,7 @@ function HullFloodingService.PrepareNextSector()
 	_pumpTimeLeft = 0
 	_pumpBlocked = false
 	_pumpBlockReason = ""
+	_waterLevel = math.min(_waterLevel, 85)
 	table.clear(_lastSlipAt)
 	for _, entry in ipairs(_breaches) do
 		setBreachVisual(entry, false)
@@ -451,6 +452,19 @@ function HullFloodingService.PrepareNextSector()
 	Workspace:SetAttribute("VS03_PumpBlocked", false)
 	Workspace:SetAttribute("VS03_PumpBlockReason", "")
 	updateWaterVisual()
+	updatePumpVisuals()
+end
+
+function HullFloodingService.ClearBreachesForPONR()
+	_pumpTimeLeft = 0
+	_pumpBlocked = true
+	_pumpBlockReason = "Evacuating"
+	for _, entry in ipairs(_breaches) do
+		setBreachVisual(entry, false)
+	end
+	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
+	Workspace:SetAttribute("VS03_PumpBlocked", true)
+	Workspace:SetAttribute("VS03_PumpBlockReason", "Evacuating")
 	updatePumpVisuals()
 end
 

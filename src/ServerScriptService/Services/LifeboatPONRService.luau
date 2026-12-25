@@ -150,6 +150,16 @@ local function countBoarded(): number
 	return n
 end
 
+local function getActiveCrewPlayers(): { Player }
+	local out: { Player } = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Parent and p:GetAttribute("STS_CashOutPending") ~= true and not DataStoreProfileService.IsSessionReleased(p) then
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
 local function updateLifeboatCounter()
 	if _lifeboatCounterLbl then
 		local total = math.max(1, #getActiveCrewPlayers())
@@ -353,16 +363,6 @@ local function boardPlayer(player: Player)
 	end
 
 	-- Anti-Grief Auto-Launch: if 100% of active crew are aboard, launch after 1.0s dramatic beat!
-local function getActiveCrewPlayers(): { Player }
-	local out: { Player } = {}
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p.Parent and p:GetAttribute("STS_CashOutPending") ~= true and not DataStoreProfileService.IsSessionReleased(p) then
-			table.insert(out, p)
-		end
-	end
-	return out
-end
-
 	local totalPlayers = math.max(1, #getActiveCrewPlayers())
 	if _state == "PONR_EVAC" and countBoarded() >= totalPlayers then
 		_ponrTimer = math.min(_ponrTimer, 1.0)

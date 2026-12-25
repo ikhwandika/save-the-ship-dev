@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -772,17 +773,14 @@ if fxRemote then
 				end
 			end
 		elseif action == "SecretAnnounce" then
-			local alert = playerGui:FindFirstChild("FishingKit")
 			local msg = string.format("%s caught a SECRET %s (%g kg)!", tostring(payload.PlayerName or "Someone"), tostring(payload.SpeciesName or "Fish"), tonumber(payload.WeightKg) or 0)
 			pcall(function()
-				game:GetService("StarterGui"):SetCore("ChatMakeSystemMessage", {
-					Text = "[SECRET CATCH] " .. msg,
-					Color = Color3.fromRGB(0, 245, 255),
-				})
+				local channels = TextChatService:FindFirstChild("TextChannels")
+				local ch = if channels then channels:FindFirstChild("RBXGeneral") else nil
+				if ch and ch:IsA("TextChannel") then
+					ch:DisplaySystemMessage(string.format('<font color="#00F5FF">[SECRET CATCH] %s</font>', msg))
+				end
 			end)
-			if alert then
-				BagUI.note("Full")
-			end
 		elseif action == "Full" and payload.Player == localPlayer then
 			BagUI.note("Full")
 		elseif action == "Lost" and payload.Player == localPlayer then

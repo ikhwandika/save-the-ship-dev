@@ -230,20 +230,6 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		fireBanner("Kraken", "ABYSSAL STORM! 2x MYTHIC & SECRET ODDS — SURVIVE THE WAVES!", 5.0)
 	end
 
-	if _stormStage >= 3 then
-		_abyssalPulseTimer += dt
-		if _abyssalPulseTimer >= 24.0 then
-			_abyssalPulseTimer = 0.0
-			if not mercyPaused and _breathingLeft <= 0 and activeThreats < maxThreats and not DisasterEventService.IsAnyDisasterActive() then
-				if math.random() < 0.55 then
-					DisasterEventService.TriggerRogueWave(_preset)
-				else
-					DisasterEventService.TriggerLightningSquall()
-				end
-			end
-		end
-	end
-
 	local anyCrisisActive = majorActive or (activeThreats > 0)
 	if _wasMajorActive and not anyCrisisActive then
 		local pCountNow = getActiveCrewCount()
@@ -258,6 +244,21 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 
 	if not anyCrisisActive and _breathingLeft > 0 then
 		_breathingLeft = math.max(0, _breathingLeft - dt)
+	end
+
+	if _stormStage >= 3 then
+		_abyssalPulseTimer += dt
+		if _abyssalPulseTimer >= 24.0 then
+			_abyssalPulseTimer = 0.0
+			if not mercyPaused and _breathingLeft <= 0 and activeThreats < maxThreats and not DisasterEventService.IsAnyDisasterActive() then
+				local canWave = (not krakenActive) or _preset.AllowWaveDuringKraken
+				if canWave and math.random() < 0.55 then
+					DisasterEventService.TriggerRogueWave(_preset)
+				elseif not krakenActive then
+					DisasterEventService.TriggerLightningSquall()
+				end
+			end
+		end
 	end
 
 	-- Track technical crisis activity for Hybrid Wear-and-Tear Failsafe (slower in Calm Seas)

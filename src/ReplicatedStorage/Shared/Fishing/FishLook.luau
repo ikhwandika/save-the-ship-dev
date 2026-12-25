@@ -53,6 +53,8 @@ function FishLook.make(idOrName: string, color: Color3?, weight: number, assets:
 				fix(root, p)
 			end
 		end
+		root.Parent = nil
+		m:Destroy()
 		return root
 	end
 

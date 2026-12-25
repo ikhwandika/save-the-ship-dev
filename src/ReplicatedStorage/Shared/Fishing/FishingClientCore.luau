@@ -209,6 +209,8 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	local TAP_LOST = 0.6
 	local seenProg = 0
 	local prevShipHorizCF: CFrame? = nil
+	local rejectNoticeText: string? = nil
+	local rejectNoticeUntil = 0
 
 	-- Cached GUI references (refreshed only if Parent == nil)
 	local cachedUI: Instance? = nil
@@ -881,6 +883,10 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				BagUI.note("Lost")
 			elseif action == "Cancel" and payload.Player == localPlayer then
 				cancelLocal(false)
+				if type(payload.Reason) == "string" and payload.Reason ~= "" then
+					rejectNoticeText = payload.Reason
+					rejectNoticeUntil = os.clock() + 2.2
+				end
 			end
 		end)
 	end
@@ -990,8 +996,14 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 
 		if ui then
 			if uiPrompt then
-				uiPrompt.Visible = r ~= nil and phase == "Idle" and not Hooked.showing(r.hook) and not UIManager.IsAnyModalOpen()
-				uiPrompt.Text = if dev == "Touch" then "Hold CAST" elseif dev == "Pad" then "Hold R2 To Cast" else "Hold Click To Cast"
+				if rejectNoticeText and os.clock() < rejectNoticeUntil then
+					uiPrompt.Visible = true
+					uiPrompt.Text = rejectNoticeText
+				else
+					rejectNoticeText = nil
+					uiPrompt.Visible = r ~= nil and phase == "Idle" and not Hooked.showing(r.hook) and not UIManager.IsAnyModalOpen()
+					uiPrompt.Text = if dev == "Touch" then "Hold CAST" elseif dev == "Pad" then "Hold R2 To Cast" else "Hold Click To Cast"
+				end
 			end
 			for _, g in ipairs(uiHideObjs) do
 				if g.Visible then
@@ -1039,6 +1051,8 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			if deltaShipCF then
 				Line.advect(r.line, deltaShipCF)
 				Hooked.advect(r.hook, deltaShipCF)
+				Fight.advect(r.fight, deltaShipCF)
+				RodFlex.advect(r.flex, deltaShipCF)
 			end
 
 			local phase = (tool:GetAttribute("Phase") :: string?) or "Idle"
@@ -1224,7 +1238,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			elseif Hooked.showing(h) then
 				Hooked.step(h, nil, land.Y, outDir, Vector3.zero, 0, 1, false, dt, shipHorizCF)
 			else
-				if (h.body or h.leader) and (clock - r.phaseAt) >= 0.35 then
+				if (h.body or h.leader) and (not Hooked.giant(h) or (clock - r.phaseAt) >= 0.35) then
 					Hooked.destroy(h)
 					h.tried = false
 				elseif not (h.body or h.leader) then

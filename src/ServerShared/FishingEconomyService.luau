@@ -88,7 +88,7 @@ local function isNearEconomyStation(player: Player, isRodShop: boolean): boolean
 			local lower = string.lower(child.Name)
 			local matches = if isRodShop
 				then (string.find(lower, "rod", 1, true) ~= nil or string.find(lower, "shop", 1, true) ~= nil)
-				else (string.find(lower, "merchant", 1, true) ~= nil or string.find(lower, "sell", 1, true) ~= nil or string.find(lower, "fish", 1, true) ~= nil)
+				else (string.find(lower, "merchant", 1, true) ~= nil or string.find(lower, "sell", 1, true) ~= nil)
 			if matches then
 				local pos = getAnchorPos(child)
 				if pos then
@@ -227,6 +227,9 @@ function FishingEconomyService.BindEconomyRemote(_remotesFolder: Folder?, opts: 
 				opts.OnAfterBuyOrEquipRod(player, tostring(res.EquippedRod or arg1))
 			end
 			return res
+		elseif action == "SyncProfile" then
+			DataStoreProfileService.SyncFishingProfile(player)
+			return { Ok = true }
 		end
 
 		return { Ok = false, Reason = "UNKNOWN_ACTION" }

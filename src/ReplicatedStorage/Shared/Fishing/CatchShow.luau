@@ -355,6 +355,9 @@ end
 -- into the bag: a quick fade where it was held
 local function finish(s: Show)
 	shows[s.char] = nil
+	if s.char.Parent and s.char:GetAttribute("STS_CatchShowActive") ~= nil then
+		s.char:SetAttribute("STS_CatchShowActive", nil)
+	end
 	-- a joint no animation writes would keep the catch pose: give it back as we found it
 	for j, base in s.base do
 		local joint = j :: any

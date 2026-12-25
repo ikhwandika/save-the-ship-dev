@@ -114,6 +114,14 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 		lastSlotAt[player] = nowSlot
 		local st = ensureState(player)
 		local prevSlot = (player:GetAttribute("VS06_ActiveSlot") :: string?) or st.Slot
+		if slot == "Rod" then
+			if prevSlot == "Rod" then
+				return
+			end
+			if not FishingService.CanEquipRod(player) then
+				return
+			end
+		end
 		st.Slot = slot
 		player:SetAttribute("VS06_ActiveSlot", slot)
 		if prevSlot == "Fish" and slot ~= "Fish" then

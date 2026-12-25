@@ -20,6 +20,7 @@ Assets.Fish = {
 	["Salmon"] = "rbxassetid://93674063965408",
 	["Eel"] = "rbxassetid://138748654594813",
 	["Flounder"] = "rbxassetid://130203826890480",
+	["Lantern Snapper"] = "rbxassetid://119948782664050", -- Placeholder glowing fish icon until V2.5 Lantern Snapper art
 	["Angelfish"] = "rbxassetid://101235903439074",
 	["Swordfish"] = "rbxassetid://102965362553333",
 	["Tuna"] = "rbxassetid://77518390636109",

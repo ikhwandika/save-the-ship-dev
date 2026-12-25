@@ -965,6 +965,9 @@ function BagUI.note(name: string)
 end
 
 function BagUI.sold(_count: number, coins: number)
+	if _count > 0 or coins > 0 then
+		Sfx.play("Sell")
+	end
 	local layer = find(getKit(), "Fly")
 	local pg = plr:FindFirstChildOfClass("PlayerGui")
 	local into: Instance? = nil
@@ -974,6 +977,7 @@ function BagUI.sold(_count: number, coins: number)
 		into = (toolHud and toolHud:FindFirstChild("FishBagCard")) or (lobbyHud and lobbyHud:FindFirstChild("Btn_LobbyFishBag"))
 	end
 	if Config.Sell.Glints and layer and layer:IsA("GuiObject") and into and into:IsA("GuiObject") and into.Visible then
+		layer.Visible = true
 		local from = UserInputService:GetMouseLocation() - GuiService:GetGuiInset()
 		Motion.fly(layer, from, into, math.clamp(4 + math.floor(math.log10(math.max(coins, 1)) * 2.5), 5, 12))
 	end
@@ -1143,6 +1147,12 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 			if talkBar and talkBar.Visible then
 				gain(talkBar)
 			end
+		end)
+	end
+
+	if _econFunc then
+		task.spawn(function()
+			safeInvoke("SyncProfile")
 		end)
 	end
 

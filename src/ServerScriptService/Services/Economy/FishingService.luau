@@ -105,6 +105,10 @@ local function isPlayerBusyOrBlocked(player: Player): boolean
 	return false
 end
 
+function FishingService.CanEquipRod(player: Player): boolean
+	return not isPlayerBusyOrBlocked(player)
+end
+
 local function getActFromProgress(progressPct: number): number
 	if progressPct < 17 then
 		return 1

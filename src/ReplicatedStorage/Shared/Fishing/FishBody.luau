@@ -27,6 +27,8 @@ local STYLES: { [string]: Style } = {
 	serpent = { waves = 1.1, shape = 0.5, swing = 5, recoil = 0.45, floor = 0.65, most = 0.47, hump = 0.45 },
 	flat = { waves = 1.1, shape = 1, swing = 1.3, recoil = 0, floor = 0.3 },
 	ray = { waves = 0.8, shape = 1, swing = 0.7, recoil = 0.2, floor = 0.3, flap = 1, lag = 0.9 },
+	puff = { waves = 0.4, shape = 2.8, swing = 0.85, recoil = 0.25, floor = 0.25 },
+	body = { waves = 0.55, shape = 2, swing = 1.3, recoil = 0.5, floor = 0.3 },
 }
 
 local TRAIL = 0.16

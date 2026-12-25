@@ -659,11 +659,8 @@ function Controller.Start()
 		tw:Play()
 	end
 
-	local function setBracing(val: boolean)
-		if isBracing == val then return end
-		isBracing = val
-		localPlayer:SetAttribute("VS06_Bracing", val)
-		braceRemote:FireServer(val)
+	local lastBraceStartAt = 0
+	local function applyBracingVisual(val: boolean)
 		if val then
 			local tr = getBraceTrack()
 			if tr and not tr.IsPlaying then tr:Play(0.1) end
@@ -683,6 +680,28 @@ function Controller.Start()
 		braceLabel.Text = if val then Localization.T("DIS_BRACE_SAFE") else Localization.T("DIS_BRACE")
 		braceBtn.BackgroundColor3 = if val then Color3.fromRGB(64, 214, 108) else Color3.fromRGB(250, 188, 32)
 	end
+
+	local function setBracing(val: boolean)
+		if isBracing == val then return end
+		if val then
+			local now = os.clock()
+			if (now - lastBraceStartAt) < 1.2 then
+				return
+			end
+			lastBraceStartAt = now
+		end
+		isBracing = val
+		braceRemote:FireServer(val)
+		applyBracingVisual(val)
+	end
+
+	localPlayer:GetAttributeChangedSignal("VS06_Bracing"):Connect(function()
+		local srvVal = localPlayer:GetAttribute("VS06_Bracing") == true
+		if not srvVal and isBracing then
+			isBracing = false
+			applyBracingVisual(false)
+		end
+	end)
 
 	braceBtn.MouseButton1Down:Connect(function()
 		if waveActive then setBracing(true) end

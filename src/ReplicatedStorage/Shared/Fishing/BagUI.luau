@@ -755,6 +755,17 @@ local function rodList(w: GuiObject)
 						_equippedRod = tostring(res.EquippedRod or rod.Id)
 						_coins = tonumber(res.NewCoins) or _coins
 						showRods()
+					elseif type(res) == "table" and res.Reason == "TOO_FAR" then
+						local lbl = equip:FindFirstChild("Label")
+						if lbl and lbl:IsA("TextLabel") then
+							local prev = lbl.Text
+							lbl.Text = "GO TO ROD SHOP"
+							task.delay(1.4, function()
+								if lbl.Parent and lbl.Text == "GO TO ROD SHOP" then
+									lbl.Text = prev
+								end
+							end)
+						end
 					end
 				end
 			end)
@@ -934,7 +945,7 @@ function BagUI.closeAll()
 	if bar and bar.Visible then
 		talk(false)
 	end
-	closeInternal(true)
+	closeInternal(false)
 end
 
 function BagUI.note(name: string)
@@ -1281,6 +1292,18 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 						end
 					end
 					sync(false)
+				elseif type(res) == "table" and res.Reason == "TOO_FAR" then
+					local btn = find(bag, "Detail.Sell")
+					local lbl = if btn then btn:FindFirstChild("Label") else nil
+					if lbl and lbl:IsA("TextLabel") then
+						local prev = lbl.Text
+						lbl.Text = "GO TO MERCHANT"
+						task.delay(1.4, function()
+							if lbl.Parent and lbl.Text == "GO TO MERCHANT" then
+								lbl.Text = prev
+							end
+						end)
+					end
 				end
 			end)
 		end)
@@ -1302,6 +1325,18 @@ function BagUI.start(opts: { IsLobby: boolean? }?)
 					end
 					_storageFish = kept
 					sync(false)
+				elseif type(res) == "table" and res.Reason == "TOO_FAR" then
+					local btn = find(bag, "Footer.SellAll")
+					local lbl = if btn then btn:FindFirstChild("Label") else nil
+					if lbl and lbl:IsA("TextLabel") then
+						local prev = lbl.Text
+						lbl.Text = "GO TO MERCHANT"
+						task.delay(1.4, function()
+							if lbl.Parent and lbl.Text == "GO TO MERCHANT" then
+								lbl.Text = prev
+							end
+						end)
+					end
 				end
 			end)
 		end)

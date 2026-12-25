@@ -34,9 +34,6 @@ local _lastBudgetAt: { [Player]: number } = {}
 local _lastMissAt: { [string]: number } = {}
 local _stateRemote: RemoteEvent? = nil
 
--- Server-side anti-cheat cap (~14-16s minimum for 0->100 solo repair even if client spoofs "Perfect")
-local MAX_SOLO_PROGRESS_PER_SEC = 7.0
-
 local function isSafeHarborOrDocked(): boolean
 	local ph = workspace:GetAttribute("VS08_VoyagePhase")
 	return ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true
@@ -179,15 +176,17 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 			rawGain *= 1.15
 		end
 		local prevBudgetAt = _lastBudgetAt[player] or (now - 1.0)
-		local effectiveMaxPerSec = math.min(limits.MaxPerSec, MAX_SOLO_PROGRESS_PER_SEC) * (if hasToolbelt then 1.15 else 1.0)
-		local budget = math.min(limits.Burst, (_gainBudget[player] or limits.Burst) + (now - prevBudgetAt) * effectiveMaxPerSec)
+		local mult = if hasToolbelt then 1.15 else 1.0
+		local effectiveMaxPerSec = limits.MaxPerSec * mult
+		local effectiveBurst = limits.Burst * mult
+		local budget = math.min(effectiveBurst, (_gainBudget[player] or effectiveBurst) + (now - prevBudgetAt) * effectiveMaxPerSec)
 		_lastBudgetAt[player] = now
 		local appliedGain = math.min(rawGain, budget)
 
-		-- Enforce cumulative session duration ceiling so spoofed "Perfect"/"SeqFast" cannot outpace design duration
+		-- Enforce cumulative session duration ceiling tied to station kind limits (prevents speed-hack spoofing without throttling legitimate Great/Turbo/Patch hits)
 		local openedAt = _sessionOpenedAt[player] or now
 		local elapsed = math.max(0, now - openedAt)
-		local maxAllowedTotal = (elapsed + 0.6) * effectiveMaxPerSec
+		local maxAllowedTotal = effectiveBurst + elapsed * effectiveMaxPerSec
 		local contributed = _sessionContributed[player] or 0
 		appliedGain = math.min(appliedGain, math.max(0, maxAllowedTotal - contributed))
 		if appliedGain <= 0.01 then

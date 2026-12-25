@@ -17,6 +17,7 @@ local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
 local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
+local VoyageStateMachine = require(script.Parent:WaitForChild("VoyageStateMachine"))
 local PacingDirectorService = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("PacingDirectorService"))
 
 local MatchSessionService = {}
@@ -313,6 +314,7 @@ function MatchSessionService.Init(remotesFolder: Folder)
 	TeleportService.TeleportInitFailed:Connect(function(player: Player, _tpResult, errMsg)
 		warn(string.format("[VS-09] TeleportInitFailed for %s: %s", player.Name, tostring(errMsg)))
 		_returnInFlight[player] = nil
+		VoyageStateMachine.SetCashOutPending(player, false)
 		if player.Parent then
 			DataStoreProfileService.ReacquireSession(player)
 			player:SetAttribute("STS_CashOutPending", false)

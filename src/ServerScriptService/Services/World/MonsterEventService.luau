@@ -1149,6 +1149,10 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 		end
 	end
 
+	local activeMonsters = (if _boss and not _boss.Sinking then 1 else 0) + #_crabs
+	if workspace:GetAttribute("VS06_ActiveMonsters") ~= activeMonsters then
+		workspace:SetAttribute("VS06_ActiveMonsters", activeMonsters)
+	end
 	if workspace:GetAttribute("VS06_ActiveCrabs") ~= #_crabs then
 		workspace:SetAttribute("VS06_ActiveCrabs", #_crabs)
 	end

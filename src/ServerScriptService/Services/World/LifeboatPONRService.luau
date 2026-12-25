@@ -659,6 +659,7 @@ function LifeboatPONRService.Init(_remotesFolder: Folder?)
 			end
 			if _boarded[player] then
 				_boarded[player] = nil
+				player:SetAttribute("VS07_InLifeboat", false)
 				updateLifeboatCounter()
 			end
 		end

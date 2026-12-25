@@ -34,6 +34,7 @@ function Controller.Start()
 	local directExtinguishRemote = remotes:WaitForChild("VS05_DirectExtinguish") :: RemoteEvent
 
 	local localPlayer = Players.LocalPlayer
+	local playerGui = localPlayer:WaitForChild("PlayerGui")
 	task.spawn(Sfx.preload)
 
 	-- Ambient Ocean Waves + periodic Ship Hull Wood Creak (8-16s) + Ship Fog Horn on departure / [H] key
@@ -43,7 +44,6 @@ function Controller.Start()
 	end)
 
 	task.spawn(function()
-		local playerGui = localPlayer:WaitForChild("PlayerGui")
 		while true do
 			task.wait(math.random(8, 16))
 			if Workspace:GetAttribute("VS07_PONRActive") == true then

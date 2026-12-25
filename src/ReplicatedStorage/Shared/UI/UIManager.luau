@@ -13,6 +13,7 @@ local UIManager = {}
 
 local _scales: { UIScale } = {}
 local _modals: { [string]: () -> () } = {}
+local _modalAllowButtonB: { [string]: boolean } = {}
 local _activeModal: string? = nil
 local _boundCamera = false
 
@@ -77,8 +78,9 @@ end
 
 local _modalListeners: { (boolean) -> () } = {}
 
-function UIManager.RegisterModal(modalId: string, closeFn: () -> ())
+function UIManager.RegisterModal(modalId: string, closeFn: () -> (), allowButtonBClose: boolean?)
 	_modals[modalId] = closeFn
+	_modalAllowButtonB[modalId] = if allowButtonBClose ~= nil then allowButtonBClose else true
 end
 
 function UIManager.OnModalStateChanged(cb: (boolean) -> ()): () -> ()
@@ -157,6 +159,9 @@ if RunService:IsClient() then
 			return
 		end
 		local activeId = _activeModal
+		if _modalAllowButtonB[activeId] == false then
+			return
+		end
 		local closeFn = _modals[activeId]
 		_activeModal = nil
 		if closeFn then

@@ -63,7 +63,7 @@ function FishingEconomyService.BuildHeldFishTool(uid: string, speciesId: string,
 	return tool
 end
 
-local STATION_MAX_DIST = 48
+local STATION_MAX_DIST = 64
 
 local function getAnchorPos(inst: Instance): Vector3?
 	if inst:IsA("BasePart") then
@@ -84,7 +84,7 @@ local function isNearEconomyStation(player: Player, isRodShop: boolean): boolean
 	local lobbyStations = Workspace:FindFirstChild("LobbyFishingStations")
 	if lobbyStations then
 		local foundAny = false
-		for _, child in ipairs(lobbyStations:GetChildren()) do
+		for _, child in ipairs(lobbyStations:GetDescendants()) do
 			local lower = string.lower(child.Name)
 			local matches = if isRodShop
 				then (string.find(lower, "rod", 1, true) ~= nil or string.find(lower, "shop", 1, true) ~= nil)

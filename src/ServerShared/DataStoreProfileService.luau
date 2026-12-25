@@ -612,7 +612,14 @@ function DataStoreProfileService.IsFishInventoryOverflow(player: Player): boolea
 end
 
 function DataStoreProfileService.GetProfile(player: Player): PlayerProfile
-	return _profiles[player.UserId] or DataStoreProfileService.LoadProfile(player)
+	local existing = _profiles[player.UserId]
+	if existing then
+		return existing
+	end
+	if _joinerValidator and not _joinerValidator(player) then
+		return defaultProfile()
+	end
+	return DataStoreProfileService.LoadProfile(player)
 end
 
 -- CRITICAL: Call BEFORE TeleportAsync so destination server acquires lock cleanly.

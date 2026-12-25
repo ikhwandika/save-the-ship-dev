@@ -1013,22 +1013,24 @@ function Controller.Start()
 			end
 
 			pumpSign = ensureTagBillboard(cachedPumpPart, "VS08_PumpSign", Colors.Pump, 6.2)
-			local ps = pumpSign :: BillboardGui
-			local showPumpSign = (pumpNeedsAction or (pumpBlocked and water >= 15)) and not ponr and not fireOnPump and not suppressBillboards
-			if ps.Enabled ~= showPumpSign then
-				ps.Enabled = showPumpSign
-			end
-			if showPumpSign then
-				local l = ps:FindFirstChild("Label") :: TextLabel?
-				if l then
-					local dist = (cachedPumpPart.Position - myPos).Magnitude
-					if pumpBlocked then
-						l.TextColor3 = Colors.PumpBlocked
-						local reasonTag = Localization.TranslateText(if pumpBlockReason ~= "" then string.upper(pumpBlockReason) else "BLOCKED")
-						l.Text = Localization.T("BB_PUMP_BLOCKED", reasonTag, dist)
-					else
-						l.TextColor3 = Colors.Pump
-						l.Text = Localization.T("BB_BILGE_PUMP", dist)
+			local ps = pumpSign
+			if ps then
+				local showPumpSign = (pumpNeedsAction or (pumpBlocked and water >= 15)) and not ponr and not fireOnPump and not suppressBillboards
+				if ps.Enabled ~= showPumpSign then
+					ps.Enabled = showPumpSign
+				end
+				if showPumpSign then
+					local l = ps:FindFirstChild("Label") :: TextLabel?
+					if l then
+						local dist = (cachedPumpPart.Position - myPos).Magnitude
+						if pumpBlocked then
+							l.TextColor3 = Colors.PumpBlocked
+							local reasonTag = Localization.TranslateText(if pumpBlockReason ~= "" then string.upper(pumpBlockReason) else "BLOCKED")
+							l.Text = Localization.T("BB_PUMP_BLOCKED", reasonTag, dist)
+						else
+							l.TextColor3 = Colors.Pump
+							l.Text = Localization.T("BB_BILGE_PUMP", dist)
+						end
 					end
 				end
 			end
@@ -1195,17 +1197,19 @@ function Controller.Start()
 		local nearestRack = findNearestPart(cachedRacks, myPos)
 		if nearestRack then
 			rackSign = ensureTagBillboard(nearestRack, "VS08_RackSign", Colors.ToolRack, 6.2)
-			local rs = rackSign :: BillboardGui
-			local showRack = missingTool and not isHelmsman and not ponr and not suppressBillboards
-			if rs.Enabled ~= showRack then
-				rs.Enabled = showRack
-			end
-			if showRack then
-				local l = rs:FindFirstChild("Label") :: TextLabel?
-				if l and requiredTool then
-					local tName = Localization.T("TOOL_" .. string.upper(requiredTool))
-					local verb = if Localization.GetLang() == "id" then "AMBIL" else "GRAB"
-					l.Text = string.format("%s %s • %.0fm", verb, tName, (nearestRack.Position - myPos).Magnitude)
+			local rs = rackSign
+			if rs then
+				local showRack = missingTool and not isHelmsman and not ponr and not suppressBillboards
+				if rs.Enabled ~= showRack then
+					rs.Enabled = showRack
+				end
+				if showRack then
+					local l = rs:FindFirstChild("Label") :: TextLabel?
+					if l and requiredTool then
+						local tName = Localization.T("TOOL_" .. string.upper(requiredTool))
+						local verb = if Localization.GetLang() == "id" then "AMBIL" else "GRAB"
+						l.Text = string.format("%s %s • %.0fm", verb, tName, (nearestRack.Position - myPos).Magnitude)
+					end
 				end
 			end
 		end

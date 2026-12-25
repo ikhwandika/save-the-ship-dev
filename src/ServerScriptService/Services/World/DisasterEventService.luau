@@ -81,6 +81,7 @@ function DisasterEventService.Init(_remotesFolder: Folder?)
 			return
 		end
 		if now - (_lastBraceAt[player] or 0) < BRACE_COOLDOWN_SEC then
+			player:SetAttribute("VS06_Bracing", false)
 			return
 		end
 		_lastBraceAt[player] = now

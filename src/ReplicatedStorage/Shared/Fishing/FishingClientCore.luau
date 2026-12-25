@@ -195,6 +195,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	BagUI.start({ IsLobby = profile.IsLobby })
 
 	local rods: { [Tool]: Rod } = {}
+	local localEquippedTool: Tool? = nil
 	local rng = Random.new()
 	local charging, chargeAt = false, 0
 	local pressedDown = false
@@ -315,6 +316,10 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 		if not r then
 			return
 		end
+		local wasMine = (tool == localEquippedTool) or (r.tool.Parent == localPlayer.Character)
+		if tool == localEquippedTool then
+			localEquippedTool = nil
+		end
 		rods[tool :: Tool] = nil
 		r.trove:Clean()
 		Bobber.destroy(r.bob)
@@ -322,7 +327,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 		Hooked.destroy(r.hook)
 		RodPose.release(r.pose)
 		PlainIdle.stop(tool :: Tool)
-		if r.tool.Parent == localPlayer.Character then
+		if wasMine then
 			charging = false
 			pressedDown = false
 			table.clear(tapsOut)
@@ -501,10 +506,22 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			end
 		end
 
-		-- Wave 3A guardrail: mine(r) check on Unequipped; ButtonR2 is handled exclusively by UserInputService
+		-- Track local equipped rod reliably before Unequipped reparents tool out of Character
+		if tool.Parent == localPlayer.Character then
+			localEquippedTool = tool
+		end
+		r.trove:Connect(tool.Equipped, function()
+			if tool.Parent == localPlayer.Character then
+				localEquippedTool = tool
+			end
+		end)
+		-- Wave 3A guardrail: Unequipped fires after Roblox reparents tool out of Character, so check localEquippedTool
 		r.trove:Connect(tool.Unequipped, function()
-			if not mine(r) then
+			if tool ~= localEquippedTool and not mine(r) then
 				return
+			end
+			if tool == localEquippedTool then
+				localEquippedTool = nil
 			end
 			cancelLocal(true)
 		end)
@@ -675,7 +692,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	end)
 
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2) and pressedDown then
+		if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.ButtonR2) and pressedDown then
 			pressedDown = false
 			local r = inHand()
 			if r then
@@ -986,6 +1003,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 		if shipHorizCF then
 			if prevShipHorizCF then
 				deltaShipCF = shipHorizCF * prevShipHorizCF:Inverse()
+				CatchShow.advect(deltaShipCF)
 			end
 			prevShipHorizCF = shipHorizCF
 		end
@@ -1008,8 +1026,13 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				continue
 			end
 			if mine(r) then
+				localEquippedTool = tool
 				myRod = r
 				PlainIdle.step(tool, tChar :: Model)
+			end
+			if deltaShipCF then
+				Line.advect(r.line, deltaShipCF)
+				Hooked.advect(r.hook, deltaShipCF)
 			end
 
 			local phase = (tool:GetAttribute("Phase") :: string?) or "Idle"
@@ -1151,9 +1174,9 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				end
 				local foot = Bobber.foot(r.bob, pos)
 				if phase == "Reel" then
-					Hooked.step(h, foot, land.Y, outDir, Fight.swim(r.fight, land), r.fight.strain, r.fight.tired, false, dt, deltaShipCF)
+					Hooked.step(h, foot, land.Y, outDir, Fight.swim(r.fight, land), r.fight.strain, r.fight.tired, false, dt, shipHorizCF)
 				else
-					Hooked.step(h, foot, land.Y, outDir, Vector3.zero, 0.4, 1, true, dt, deltaShipCF)
+					Hooked.step(h, foot, land.Y, outDir, Vector3.zero, 0.4, 1, true, dt, shipHorizCF)
 				end
 				local did = h.event
 				if did then
@@ -1193,7 +1216,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 					r.reelDry = h.lift ~= nil
 				end
 			elseif Hooked.showing(h) then
-				Hooked.step(h, nil, land.Y, outDir, Vector3.zero, 0, 1, false, dt, deltaShipCF)
+				Hooked.step(h, nil, land.Y, outDir, Vector3.zero, 0, 1, false, dt, shipHorizCF)
 			else
 				if (h.body or h.leader) and (clock - r.phaseAt) >= 0.35 then
 					Hooked.destroy(h)
@@ -1220,7 +1243,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				r.lineOn = true
 				Line.show(r.line, true)
 			end
-			local last = Line.step(r.line, r.linePos, tipPos, tie, want, rate, floor, Workspace.CurrentCamera, dt, deltaShipCF)
+			local last = Line.step(r.line, r.linePos, tipPos, tie, want, rate, floor, Workspace.CurrentCamera, dt, nil)
 			if not bobTarget then
 				local before = r.line.p[r.line.n]
 				if before and (before - last).Magnitude > 1e-3 then

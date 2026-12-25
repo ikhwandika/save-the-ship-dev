@@ -218,6 +218,15 @@ function Controller.Start()
 		end)
 	end
 
+	local function refreshBagCountFromAttr()
+		local cnt = tonumber(localPlayer:GetAttribute("STS_FishCount"))
+		if cnt ~= nil then
+			bagBtn.Text = string.format("BAG (%d)", math.max(0, math.floor(cnt)))
+		end
+	end
+	refreshBagCountFromAttr()
+	localPlayer:GetAttributeChangedSignal("STS_FishCount"):Connect(refreshBagCountFromAttr)
+
 	if profSyncRemote then
 		profSyncRemote.OnClientEvent:Connect(function(payload: any)
 			if type(payload) == "table" and type(payload.FishInventory) == "table" then

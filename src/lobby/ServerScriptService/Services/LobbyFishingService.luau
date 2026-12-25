@@ -120,6 +120,7 @@ end
 function LobbyFishingService.ForceCancel(player: Player)
 	if _engine then
 		_engine:ForceCancel(player)
+		_engine:UnequipRodTool(player)
 	end
 end
 
@@ -149,7 +150,7 @@ function LobbyFishingService.Init(remotesFolder: Folder?)
 		CastCooldownSec = 0.4,
 		MinCatchCooldownSec = 1.0,
 		ShouldKeepRodOnCancel = function(_player: Player): boolean
-			return false
+			return true
 		end,
 		CanPlayerFish = function(player: Player): boolean
 			return player:GetAttribute("STS_InBerth") ~= true and player:GetAttribute("STS_Launching") ~= true
@@ -190,6 +191,7 @@ function LobbyFishingService.Init(remotesFolder: Folder?)
 				local st = selfEng:EnsureState(player)
 				if st.EquippedTool and st.EquippedTool.Parent == player.Character then
 					selfEng:ForceCancel(player)
+					selfEng:UnequipRodTool(player)
 				else
 					selfEng:EquipRodTool(player)
 				end

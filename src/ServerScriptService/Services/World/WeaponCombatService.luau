@@ -10,6 +10,7 @@ local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local WeaponRegistry = require(Shared:WaitForChild("Config"):WaitForChild("WeaponRegistry"))
 local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
 
@@ -333,13 +334,10 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 		end
 	end)
 
-	Players.PlayerAdded:Connect(function(p: Player)
+	PlayerLifecycle.OnPlayerAdded(function(p: Player)
 		task.spawn(ensureState, p)
 	end)
-	for _, p in ipairs(Players:GetPlayers()) do
-		task.spawn(ensureState, p)
-	end
-	Players.PlayerRemoving:Connect(function(p: Player)
+	PlayerLifecycle.OnPlayerRemoving(function(p: Player)
 		_states[p] = nil
 		lastSlotAt[p] = nil
 	end)

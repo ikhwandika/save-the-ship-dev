@@ -55,7 +55,7 @@ function Controller.Start()
 	local backdrop = newsGui:WaitForChild("NewspaperBackdrop") :: Frame
 	UIManager.RegisterModal("Newspaper", function()
 		backdrop.Visible = false
-	end)
+	end, false)
 	local paper = backdrop:WaitForChild("PaperSheet") :: Frame
 	local paperScale = paper:WaitForChild("PaperScale") :: UIScale
 	local mastMeta = paper:WaitForChild("Masthead"):WaitForChild("MastMeta") :: TextLabel

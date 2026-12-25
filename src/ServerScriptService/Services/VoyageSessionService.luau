@@ -92,6 +92,7 @@ local function ensureRemotes()
 	DisasterEventService.Init(_remotesFolder)
 	MatchSessionService.Init(_remotesFolder)
 	FishingService.Init(_remotesFolder)
+	FishingService.SetZoneTensionCallback(PacingDirectorService.AddZoneTension)
 	PacingDirectorService.Init(_remotesFolder, function()
 		LifeboatPONRService.TriggerPONR()
 	end)
@@ -342,6 +343,11 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			DisasterEventService.Step(dt)
 		end
 		if not LifeboatPONRService.IsActive() and not snap.Docked then
+			if _phase == "VOYAGE" and not snap.Arrived then
+				local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+				local shipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+				FishingService.StepShipZone(shipRoot)
+			end
 			PacingDirectorService.Step(
 				dt,
 				snap.ProgressPct or 0,

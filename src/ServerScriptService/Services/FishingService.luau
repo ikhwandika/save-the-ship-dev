@@ -73,6 +73,7 @@ type PlayerFishingState = {
 
 type HotspotData = {
 	Id: string,
+	Name: string,
 	LocalPos: Vector3,
 	WorldPos: Vector3,
 	Radius: number,
@@ -88,6 +89,13 @@ local _fxRemote: RemoteEvent? = nil
 local _bagSyncRemote: RemoteEvent? = nil
 local _currentSector = 1
 local _rng = Random.new()
+local _shipInZone = false
+local _shipZoneName = ""
+local _zoneTensionCb: ((number) -> ())? = nil
+
+function FishingService.SetZoneTensionCallback(cb: ((number) -> ())?)
+	_zoneTensionCb = cb
+end
 
 local function syncBagAttributesAndClient(player: Player, st: PlayerFishingState)
 	if not player.Parent then
@@ -348,6 +356,18 @@ local function checkHotspot(worldPos: Vector3): (boolean, number)
 		local dz = worldPos.Z - hs.WorldPos.Z
 		if (dx * dx + dz * dz) <= hs.Radius * hs.Radius then
 			return true, hs.LuckMult
+		end
+	end
+	local shipRoot = getShipRoot()
+	if shipRoot then
+		local sx, sz = shipRoot.Position.X, shipRoot.Position.Z
+		for _, hs in ipairs(_hotspots) do
+			local dx = sx - hs.WorldPos.X
+			local dz = sz - hs.WorldPos.Z
+			local r = hs.Radius + 24
+			if (dx * dx + dz * dz) <= r * r then
+				return true, hs.LuckMult
+			end
 		end
 	end
 	return false, 1.0
@@ -757,6 +777,10 @@ local function clearHotspots()
 	if _hotspotFolder then
 		_hotspotFolder:ClearAllChildren()
 	end
+	_shipInZone = false
+	_shipZoneName = ""
+	Workspace:SetAttribute("STS_ShipInFishingZone", false)
+	Workspace:SetAttribute("STS_ActiveFishingZoneName", "")
 end
 
 local function isClearOfHazards(pos: Vector3, minDist: number): boolean
@@ -800,95 +824,172 @@ function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
 		_hotspotFolder = folder
 	end
 
-	local cfg = FishingConfig.Hotspots
-	local safeTarget = _rng:NextInteger(cfg.SafeCount[1], cfg.SafeCount[2])
-	local riskyTarget = _rng:NextInteger(cfg.RiskyCount[1], cfg.RiskyCount[2])
+	local zoneSpecs = {
+		{
+			Id = "Zone_1_CoastalReef",
+			Name = "COASTAL REEF (+25% LUCK)",
+			Z = -1500,
+			HintX = 0,
+			Radius = 55,
+			LuckMult = 1.25,
+			Lane = "SAFE" :: "SAFE",
+			Color = Color3.fromRGB(95, 245, 195),
+		},
+		{
+			Id = "Zone_2A_SafeCove",
+			Name = "SAFE COVE (+35% LUCK)",
+			Z = -3400,
+			HintX = 120,
+			Radius = 55,
+			LuckMult = 1.35,
+			Lane = "SAFE" :: "SAFE",
+			Color = Color3.fromRGB(110, 255, 175),
+		},
+		{
+			Id = "Zone_2B_AbyssalFork",
+			Name = "ABYSSAL FORK (+75% LUCK)",
+			Z = -3400,
+			HintX = -120,
+			Radius = 55,
+			LuckMult = 1.75,
+			Lane = "RISKY" :: "RISKY",
+			Color = Color3.fromRGB(0, 235, 255),
+		},
+		{
+			Id = "Zone_3_StormAbyss",
+			Name = "STORM ABYSS (+100% LUCK)",
+			Z = -5400,
+			HintX = 0,
+			Radius = 55,
+			LuckMult = 2.00,
+			Lane = "RISKY" :: "RISKY",
+			Color = Color3.fromRGB(190, 110, 255),
+		},
+	}
 
-	local function trySpawn(lane: "SAFE" | "RISKY", idx: number)
-		for _ = 1, 20 do
-			local z = -_rng:NextNumber(2150, 3650)
-			local x = if lane == "RISKY"
-				then _rng:NextNumber(-145, -68)
-				else _rng:NextNumber(72, 220)
-			local _, minX, maxX, _, boundLane = RouteCourse.GetBounds(z, x)
-			if boundLane ~= lane or x < (minX + 12) or x > (maxX - 12) then
-				continue
-			end
-			local worldPos = Vector3.new(x, ShipConfig.OceanY, z)
-			if isClearOfHazards(worldPos, cfg.MinHazardClearanceStuds) then
-				local id = string.format("Hotspot_%s_%d", lane, idx)
-				local ring = Instance.new("Part")
-				ring.Name = id
-				ring.Shape = Enum.PartType.Cylinder
-				ring.Size = Vector3.new(0.4, cfg.Radius * 2, cfg.Radius * 2)
-				ring.CFrame = CFrame.new(worldPos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90))
-				ring.Anchored = true
-				ring.CanCollide = false
-				ring.CanQuery = false
-				ring.CanTouch = false
-				ring.Material = Enum.Material.Neon
-				local laneColor = if lane == "RISKY" then Color3.fromRGB(0, 240, 255) else Color3.fromRGB(110, 255, 175)
-				ring.Color = laneColor
-				ring.Transparency = 0.68
-				ring:SetAttribute("Radius", cfg.Radius)
-				ring:SetAttribute("Lane", lane)
+	for _, spec in ipairs(zoneSpecs) do
+		local centerX = RouteCourse.GetBounds(spec.Z, spec.HintX)
+		local worldPos = Vector3.new(centerX, ShipConfig.OceanY, spec.Z)
 
-				local upAtt = Instance.new("Attachment")
-				upAtt.Name = "BubbleOrigin"
-				upAtt.CFrame = CFrame.Angles(0, 0, math.rad(-90))
-				upAtt.Parent = ring
+		local ring = Instance.new("Part")
+		ring.Name = spec.Id
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Size = Vector3.new(0.4, spec.Radius * 2, spec.Radius * 2)
+		ring.CFrame = CFrame.new(worldPos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		ring.Anchored = true
+		ring.CanCollide = false
+		ring.CanQuery = false
+		ring.CanTouch = false
+		ring.Material = Enum.Material.Neon
+		ring.Color = spec.Color
+		ring.Transparency = 0.68
+		ring:SetAttribute("Radius", spec.Radius)
+		ring:SetAttribute("Lane", spec.Lane)
+		ring:SetAttribute("ZoneName", spec.Name)
+		ring:SetAttribute("LuckMult", spec.LuckMult)
 
-				local bubbles = Instance.new("ParticleEmitter")
-				bubbles.Name = "HotspotBubbles"
-				bubbles.Color = ColorSequence.new(laneColor)
-				bubbles.Rate = 14
-				bubbles.Speed = NumberRange.new(4, 9)
-				bubbles.Lifetime = NumberRange.new(1.0, 1.6)
-				bubbles.SpreadAngle = Vector2.new(35, 35)
-				bubbles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.1) })
-				bubbles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
-				bubbles.Parent = upAtt
+		local upAtt = Instance.new("Attachment")
+		upAtt.Name = "BubbleOrigin"
+		upAtt.CFrame = CFrame.Angles(0, 0, math.rad(-90))
+		upAtt.Parent = ring
 
-				local ptLight = Instance.new("PointLight")
-				ptLight.Name = "HotspotGlow"
-				ptLight.Color = laneColor
-				ptLight.Range = 28
-				ptLight.Brightness = 1.6
-				ptLight.Parent = ring
+		local bubbles = Instance.new("ParticleEmitter")
+		bubbles.Name = "HotspotBubbles"
+		bubbles.Color = ColorSequence.new(spec.Color)
+		bubbles.Rate = 18
+		bubbles.Speed = NumberRange.new(5, 10)
+		bubbles.Lifetime = NumberRange.new(1.1, 1.8)
+		bubbles.SpreadAngle = Vector2.new(40, 40)
+		bubbles.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0.15) })
+		bubbles.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+		bubbles.Parent = upAtt
 
-				ring.Parent = folder
+		local ptLight = Instance.new("PointLight")
+		ptLight.Name = "HotspotGlow"
+		ptLight.Color = spec.Color
+		ptLight.Range = 42
+		ptLight.Brightness = 1.8
+		ptLight.Parent = ring
 
-				table.insert(_hotspots, {
-					Id = id,
-					LocalPos = Vector3.zero,
-					WorldPos = worldPos,
-					Radius = cfg.Radius,
-					LuckMult = cfg.LuckMult,
-					Lane = lane,
-				})
-				return
-			end
-		end
-	end
+		local beacon = Instance.new("Part")
+		beacon.Name = spec.Id .. "_Beacon"
+		beacon.Shape = Enum.PartType.Cylinder
+		beacon.Size = Vector3.new(90, 8, 8)
+		beacon.CFrame = CFrame.new(worldPos + Vector3.new(0, 45, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		beacon.Anchored = true
+		beacon.CanCollide = false
+		beacon.CanQuery = false
+		beacon.CanTouch = false
+		beacon.CastShadow = false
+		beacon.Material = Enum.Material.Neon
+		beacon.Color = spec.Color
+		beacon.Transparency = 0.86
+		beacon.Parent = ring
 
-	for i = 1, safeTarget do
-		trySpawn("SAFE", i)
-	end
-	for i = 1, riskyTarget do
-		trySpawn("RISKY", i)
+		ring.Parent = folder
+
+		table.insert(_hotspots, {
+			Id = spec.Id,
+			Name = spec.Name,
+			LocalPos = Vector3.zero,
+			WorldPos = worldPos,
+			Radius = spec.Radius,
+			LuckMult = spec.LuckMult,
+			Lane = spec.Lane,
+		})
 	end
 
 	local hsExport = {}
 	for _, hs in ipairs(_hotspots) do
 		table.insert(hsExport, {
 			Id = hs.Id,
+			Name = hs.Name,
 			X = math.floor(hs.WorldPos.X * 10 + 0.5) / 10,
 			Z = math.floor(hs.WorldPos.Z * 10 + 0.5) / 10,
 			Radius = hs.Radius,
 			Lane = hs.Lane,
+			LuckMult = hs.LuckMult,
 		})
 	end
 	ReplicatedStorage:SetAttribute("STS_ActiveHotspotsJson", HttpService:JSONEncode(hsExport))
+end
+
+function FishingService.StepShipZone(shipRoot: BasePart?)
+	local inZone = false
+	local zoneName = ""
+	if shipRoot and shipRoot.Parent then
+		local sx, sz = shipRoot.Position.X, shipRoot.Position.Z
+		for _, hs in ipairs(_hotspots) do
+			local dx = sx - hs.WorldPos.X
+			local dz = sz - hs.WorldPos.Z
+			local r = hs.Radius + 24
+			if (dx * dx + dz * dz) <= r * r then
+				inZone = true
+				zoneName = hs.Name
+				break
+			end
+		end
+	end
+
+	if inZone ~= _shipInZone or zoneName ~= _shipZoneName then
+		local entered = inZone and not _shipInZone
+		_shipInZone = inZone
+		_shipZoneName = zoneName
+		Workspace:SetAttribute("STS_ShipInFishingZone", inZone)
+		Workspace:SetAttribute("STS_ActiveFishingZoneName", zoneName)
+		if entered then
+			local rem = ReplicatedStorage:FindFirstChild("Remotes")
+			local alertEv = rem and rem:FindFirstChild("VS06_DisasterAlert")
+			if alertEv and alertEv:IsA("RemoteEvent") then
+				alertEv:FireAllClients({
+					Action = "Banner",
+					Kind = "Clear",
+					Text = "FISHING ZONE: " .. zoneName .. " — STOP & PRESS [3] TO FISH!",
+					Duration = 3.5,
+				})
+			end
+		end
+	end
 end
 
 function FishingService.ResetForVoyage(sectorNumber: number?)
@@ -1041,6 +1142,9 @@ function FishingService.Init(remotesFolder: Folder)
 						st.EquippedTool:SetAttribute("BiteRarity", nil)
 					end
 					local added = addToVoyageBag(player, st, record)
+					if active.InHotspot and _zoneTensionCb then
+						_zoneTensionCb(4.0)
+					end
 					if _fxRemote then
 						_fxRemote:FireAllClients({
 							Action = "Caught",

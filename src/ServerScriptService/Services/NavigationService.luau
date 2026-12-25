@@ -125,6 +125,9 @@ local function releaseHelm()
 		if #Players:GetPlayers() <= 1 and Workspace:GetAttribute("VS07_PONRActive") ~= true then
 			_anchorDropped = true
 			workspace:SetAttribute("VS08_AnchorDropped", true)
+			if Workspace:GetAttribute("STS_ShipInFishingZone") == true then
+				fireAlertBanner("Clear", "ANCHORED IN FISHING ZONE — PRESS [3] TO FISH!", 3.2)
+			end
 		end
 	end
 	if player then

@@ -394,4 +394,8 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	end
 end
 
+function PacingDirectorService.AddZoneTension(amount: number)
+	_nextDynamicEventIn = math.max(8.0, _nextDynamicEventIn - math.max(0, amount))
+end
+
 return PacingDirectorService

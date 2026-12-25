@@ -5,6 +5,7 @@
 -- 60 Hz 3D Wheel & Telegraph animation, Captain Ship-Status Diagnostic Pill, Reef Sonar Ping & Horn.
 
 local ContextActionService = game:GetService("ContextActionService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -85,8 +86,31 @@ local radarShipDot: Frame? = if radarScope then radarScope:FindFirstChild("ShipD
 local radarRouteDots: { Frame } = {}
 local radarHazardDots: { Frame } = {}
 local radarLootDots: { Frame } = {}
+local radarZoneDots: { Frame } = {}
+local activeFishingZones: { { X: number, Z: number, Lane: string } } = {}
 local radarNorthLbl: TextLabel? = nil
 local radarHarborLbl: TextLabel? = nil
+
+local function refreshActiveFishingZones()
+	table.clear(activeFishingZones)
+	local raw = ReplicatedStorage:GetAttribute("STS_ActiveHotspotsJson")
+	if type(raw) == "string" and raw ~= "" then
+		local ok, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
+		if ok and type(decoded) == "table" then
+			for _, item in ipairs(decoded) do
+				if type(item) == "table" and type(item.X) == "number" and type(item.Z) == "number" then
+					table.insert(activeFishingZones, {
+						X = item.X,
+						Z = item.Z,
+						Lane = tostring(item.Lane or "SAFE"),
+					})
+				end
+			end
+		end
+	end
+end
+refreshActiveFishingZones()
+ReplicatedStorage:GetAttributeChangedSignal("STS_ActiveHotspotsJson"):Connect(refreshActiveFishingZones)
 if radarScope then
 	local dotTemplate = radarScope:WaitForChild("RadarDotTemplate") :: Frame
 	dotTemplate.Visible = false
@@ -121,6 +145,9 @@ if radarScope then
 		local d = makeDot("LootDot_" .. i, 7, Color3.fromRGB(255, 224, 72), 4, UDim.new(0, 2))
 		d.Rotation = 45
 		radarLootDots[i] = d
+	end
+	for i = 1, 6 do
+		radarZoneDots[i] = makeDot("FishingZoneDot_" .. i, 12, Color3.fromRGB(0, 235, 255), 4, UDim.new(1, 0), true)
 	end
 end
 
@@ -991,6 +1018,23 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end
 		for i = lIdx + 1, #radarLootDots do
 			radarLootDots[i].Visible = false
+		end
+
+		local zIdx = 0
+		for _, zone in ipairs(activeFishingZones) do
+			if math.abs(zone.Z - sz) < halfSpan * 1.55 and zIdx < #radarZoneDots then
+				local ux, uy, inScope = toMinimap(zone.X, zone.Z)
+				if inScope then
+					zIdx += 1
+					local zd = radarZoneDots[zIdx]
+					zd.BackgroundColor3 = if zone.Lane == "RISKY" then Color3.fromRGB(190, 110, 255) else Color3.fromRGB(0, 235, 255)
+					zd.Position = UDim2.fromScale(ux, uy)
+					zd.Visible = true
+				end
+			end
+		end
+		for i = zIdx + 1, #radarZoneDots do
+			radarZoneDots[i].Visible = false
 		end
 	end
 

@@ -5,6 +5,7 @@
 -- Center-on-Ship button, live rotated Ship ▲, Route & Fork preview, Zone labels, Mines/Loot/Kraken.
 
 local GuiService = game:GetService("GuiService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -148,6 +149,45 @@ for i = 1, 28 do
 	d.Parent = overlay
 	lootDots[i] = d
 end
+
+local zonePinDots: { Frame } = {}
+for i = 1, 6 do
+	local d = dotTpl:Clone()
+	d.Name = "FishingZonePin_" .. i
+	d.Size = UDim2.fromOffset(14, 14)
+	d.BackgroundColor3 = Color3.fromRGB(0, 235, 255)
+	d.Visible = false
+	d.ZIndex = 8
+	local st = d:FindFirstChild("Stroke") :: UIStroke?
+	if st then
+		st.Thickness = 2
+		st.Enabled = true
+	end
+	d.Parent = overlay
+	zonePinDots[i] = d
+end
+
+local activeFishingZones: { { X: number, Z: number, Lane: string } } = {}
+local function refreshActiveFishingZones()
+	table.clear(activeFishingZones)
+	local raw = ReplicatedStorage:GetAttribute("STS_ActiveHotspotsJson")
+	if type(raw) == "string" and raw ~= "" then
+		local ok, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
+		if ok and type(decoded) == "table" then
+			for _, item in ipairs(decoded) do
+				if type(item) == "table" and type(item.X) == "number" and type(item.Z) == "number" then
+					table.insert(activeFishingZones, {
+						X = item.X,
+						Z = item.Z,
+						Lane = tostring(item.Lane or "SAFE"),
+					})
+				end
+			end
+		end
+	end
+end
+refreshActiveFishingZones()
+ReplicatedStorage:GetAttributeChangedSignal("STS_ActiveHotspotsJson"):Connect(refreshActiveFishingZones)
 
 local zoneLblTpl = overlay:WaitForChild("ZoneLabelTemplate") :: TextLabel
 zoneLblTpl.Visible = false
@@ -589,5 +629,21 @@ RunService.RenderStepped:Connect(function()
 	end
 	for i = lIdx + 1, #lootDots do
 		lootDots[i].Visible = false
+	end
+
+	local zIdx = 0
+	for _, zone in ipairs(activeFishingZones) do
+		if zIdx >= #zonePinDots then break end
+		local ux, uy, vis = toScreen(zone.X, zone.Z)
+		if vis then
+			zIdx += 1
+			local zd = zonePinDots[zIdx]
+			zd.BackgroundColor3 = if zone.Lane == "RISKY" then Color3.fromRGB(190, 110, 255) else Color3.fromRGB(0, 235, 255)
+			zd.Position = UDim2.fromScale(ux, uy)
+			zd.Visible = true
+		end
+	end
+	for i = zIdx + 1, #zonePinDots do
+		zonePinDots[i].Visible = false
 	end
 end)

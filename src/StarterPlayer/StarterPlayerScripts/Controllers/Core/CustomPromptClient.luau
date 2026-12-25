@@ -208,6 +208,9 @@ function Controller.Start()
 	end
 
 	localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(syncPromptEnabled)
+	localPlayer:GetAttributeChangedSignal("VS07_CutsceneActive"):Connect(syncPromptEnabled)
+	localPlayer:GetAttributeChangedSignal("VS02_IsHelmsman"):Connect(syncPromptEnabled)
+	localPlayer:GetAttributeChangedSignal("VS07_InLifeboat"):Connect(syncPromptEnabled)
 	UIManager.OnModalStateChanged(function(isOpen: boolean)
 		if not isOpen then
 			syncPromptEnabled()

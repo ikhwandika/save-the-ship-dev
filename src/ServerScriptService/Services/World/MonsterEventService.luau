@@ -86,6 +86,7 @@ type CrabEntry = {
 	Age: number,
 	LastBumpAt: number,
 	SabotageWarned: boolean?,
+	StairMode: ("MainDown" | "MainUp" | "BridgeUp" | "BridgeDown")?,
 }
 
 local _vessel: Model? = nil
@@ -754,6 +755,9 @@ function MonsterEventService.ApplyShotDamage(shooter: Player, targetPart: Instan
 						t.SlamState = "Idle"
 						t.SlamElapsed = 0
 						t.SlamInterruptHits = 0
+						if _boss.AnimTracks and _boss.AnimTracks["Kraken_Slam_Telegraph"] then
+							_boss.AnimTracks["Kraken_Slam_Telegraph"]:Stop(0.1)
+						end
 						_boss.HitFlashUntil = os.clock() + 0.35
 						if _alertRemote then
 							_alertRemote:FireAllClients({
@@ -940,7 +944,8 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 								local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 								if hrp and p:GetAttribute("VS06_Bracing") ~= true then
 									if (hrp.Position - targetWorld).Magnitude <= 17 then
-										ShipPhysicsRagdollService.TriggerRagdoll(p, 1.8, Vector3.new(-b.Side * 38, 22, 0))
+										local lateralImpulse = root.CFrame:VectorToWorldSpace(Vector3.new(-b.Side * 38, 0, 0)) + Vector3.new(0, 22, 0)
+										ShipPhysicsRagdollService.TriggerRagdoll(p, 1.8, lateralImpulse)
 									end
 								end
 							end
@@ -1057,39 +1062,60 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 			local waypoint = goalPos
 			local onStairs = false
 
-			-- Route across decks via physical staircases (Main Staircase 2<->1, Bridge Staircase 2<->3)
-			if crabDeck ~= goalDeck then
+			-- Route across decks continuously via physical staircases (zero mid-stair vertical snaps!)
+			if c.StairMode ~= nil then
+				onStairs = true
+				local destY = UPPER_DECK_LOCAL_Y
+				if c.StairMode == "MainDown" then
+					waypoint = MAIN_STAIR_BOT
+					destY = LOWER_Y
+				elseif c.StairMode == "MainUp" then
+					waypoint = MAIN_STAIR_TOP
+					destY = UPPER_DECK_LOCAL_Y
+				elseif c.StairMode == "BridgeUp" then
+					waypoint = BRIDGE_STAIR_TOP
+					destY = BRIDGE_Y
+				elseif c.StairMode == "BridgeDown" then
+					waypoint = BRIDGE_STAIR_BOT
+					destY = UPPER_DECK_LOCAL_Y
+				end
+				if (c.LocalPos - waypoint).Magnitude <= 1.8 then
+					c.LocalPos = Vector3.new(waypoint.X, destY, waypoint.Z)
+					c.StairMode = nil
+					onStairs = false
+				end
+			elseif crabDeck ~= goalDeck then
 				if crabDeck == 2 and goalDeck == 1 then
-					-- Main Deck -> Lower Deck via Main Staircase
 					local dTop = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(MAIN_STAIR_TOP.X, 0, MAIN_STAIR_TOP.Z)).Magnitude
-					if (c.LocalPos.Y < UPPER_DECK_LOCAL_Y - 1.0) or (dTop <= 5.0) then
+					if dTop <= 4.5 then
+						c.StairMode = "MainDown"
 						waypoint = MAIN_STAIR_BOT
 						onStairs = true
 					else
 						waypoint = MAIN_STAIR_TOP
 					end
 				elseif crabDeck == 1 and goalDeck >= 2 then
-					-- Lower Deck -> Main Deck via Main Staircase
 					local dBot = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(MAIN_STAIR_BOT.X, 0, MAIN_STAIR_BOT.Z)).Magnitude
-					if (c.LocalPos.Y > LOWER_Y + 1.0) or (dBot <= 5.0) then
+					if dBot <= 4.5 then
+						c.StairMode = "MainUp"
 						waypoint = MAIN_STAIR_TOP
 						onStairs = true
 					else
 						waypoint = MAIN_STAIR_BOT
 					end
 				elseif crabDeck == 2 and goalDeck == 3 then
-					-- Main Deck -> Bridge Deck via Bridge Staircase
 					local dBot = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(BRIDGE_STAIR_BOT.X, 0, BRIDGE_STAIR_BOT.Z)).Magnitude
-					if (c.LocalPos.Y > UPPER_DECK_LOCAL_Y + 1.0) or (dBot <= 5.0) then
+					if dBot <= 4.5 then
+						c.StairMode = "BridgeUp"
 						waypoint = BRIDGE_STAIR_TOP
 						onStairs = true
 					else
 						waypoint = BRIDGE_STAIR_BOT
 					end
 				elseif crabDeck == 3 and goalDeck <= 2 then
-					-- Bridge Deck -> Main Deck via Bridge Staircase
 					local dTop = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(BRIDGE_STAIR_TOP.X, 0, BRIDGE_STAIR_TOP.Z)).Magnitude
-					if (c.LocalPos.Y < BRIDGE_Y - 1.0) or (dTop <= 5.0) then
+					if dTop <= 4.5 then
+						c.StairMode = "BridgeDown"
 						waypoint = BRIDGE_STAIR_BOT
 						onStairs = true
 					else

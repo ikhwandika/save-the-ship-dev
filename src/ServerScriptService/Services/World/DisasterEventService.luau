@@ -217,7 +217,10 @@ function DisasterEventService.Step(dt: number)
 			end
 			for _, p in ipairs(Players:GetPlayers()) do
 				if p:GetAttribute("VS06_Bracing") ~= true then
-					ShipPhysicsRagdollService.TriggerRagdoll(p, 2.0, Vector3.new(_waveSide * 50, 22, 0))
+					local lateral = if _hullRoot
+						then _hullRoot.CFrame:VectorToWorldSpace(Vector3.new(_waveSide * 50, 0, 0))
+						else Vector3.new(_waveSide * 50, 0, 0)
+					ShipPhysicsRagdollService.TriggerRagdoll(p, 2.0, lateral + Vector3.new(0, 22, 0))
 				end
 			end
 			if math.random() < 0.35 and HullFloodingService.GetWaterLevel() < 82 then

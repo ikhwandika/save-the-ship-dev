@@ -578,6 +578,7 @@ function Controller.Start()
 	local gamepadSteer = 0
 	local gamepadThrottleUp = false
 	local gamepadThrottleDown = false
+	local peekTouchInput: InputObject? = nil
 
 	local function bindHelmActions(bind: boolean)
 		if bind and not helmKeysBound then
@@ -585,8 +586,15 @@ function Controller.Start()
 			ContextActionService:BindActionAtPriority(
 				"VS02_HelmKeys",
 				function(_name: string, state: Enum.UserInputState, input: InputObject)
-					if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then
+					if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() then
 						return Enum.ContextActionResult.Pass
+					end
+					if input.KeyCode == Enum.KeyCode.ButtonR2 then
+						gamepadThrottleUp = (state == Enum.UserInputState.Begin or state == Enum.UserInputState.Change)
+						return Enum.ContextActionResult.Sink
+					elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
+						gamepadThrottleDown = (state == Enum.UserInputState.Begin or state == Enum.UserInputState.Change)
+						return Enum.ContextActionResult.Sink
 					end
 					if state == Enum.UserInputState.Begin then
 						if input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
@@ -608,7 +616,8 @@ function Controller.Start()
 				Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D,
 				Enum.KeyCode.Up, Enum.KeyCode.Down, Enum.KeyCode.Left, Enum.KeyCode.Right,
 				Enum.KeyCode.F, Enum.KeyCode.X, Enum.KeyCode.C, Enum.KeyCode.H,
-				Enum.KeyCode.ButtonB, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonX
+				Enum.KeyCode.ButtonB, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonX,
+				Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL2
 			)
 		elseif not bind and helmKeysBound then
 			helmKeysBound = false
@@ -618,26 +627,31 @@ function Controller.Start()
 
 	-- Free-Look Peek + Keyboard/Gamepad Fallback Controls (RMB/Touch peek + [F]/[X]/[C]/[H] + Gamepad)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil then return end
-		if input.KeyCode == Enum.KeyCode.ButtonR2 then
-			gamepadThrottleUp = true
-			return
-		elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
-			gamepadThrottleDown = true
-			return
-		elseif input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
-			triggerAnchorKey()
-			return
-		elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.ButtonY then
-			triggerCamKey()
-			return
-		elseif input.KeyCode == Enum.KeyCode.H or input.KeyCode == Enum.KeyCode.ButtonX then
-			triggerHornKey()
-			return
+		if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() then return end
+		if not processed then
+			if input.KeyCode == Enum.KeyCode.ButtonR2 then
+				gamepadThrottleUp = true
+				return
+			elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
+				gamepadThrottleDown = true
+				return
+			elseif input.KeyCode == Enum.KeyCode.F or input.KeyCode == Enum.KeyCode.X or input.KeyCode == Enum.KeyCode.ButtonB then
+				triggerAnchorKey()
+				return
+			elseif input.KeyCode == Enum.KeyCode.C or input.KeyCode == Enum.KeyCode.ButtonY then
+				triggerCamKey()
+				return
+			elseif input.KeyCode == Enum.KeyCode.H or input.KeyCode == Enum.KeyCode.ButtonX then
+				triggerHornKey()
+				return
+			end
 		end
 		if processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not draggingSlider and not draggingWheel) then
 			peeking = true
+			if input.UserInputType == Enum.UserInputType.Touch then
+				peekTouchInput = input
+			end
 			lastPeekPos = Vector2.new(input.Position.X, input.Position.Y)
 			lastPeekAt = os.clock()
 		end
@@ -667,7 +681,11 @@ function Controller.Start()
 			gamepadThrottleDown = false
 		elseif input.KeyCode == Enum.KeyCode.Thumbstick1 then
 			gamepadSteer = 0
-		elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.Touch then
+		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+			peeking = false
+			lastPeekPos = nil
+		elseif input.UserInputType == Enum.UserInputType.Touch and input == peekTouchInput then
+			peekTouchInput = nil
 			peeking = false
 			lastPeekPos = nil
 		end
@@ -676,10 +694,7 @@ function Controller.Start()
 	-- Ship Horn SFX + Billowing White Steam Puff from Smokestack!
 	hornRemote.OnClientEvent:Connect(function(payload)
 		local role = if type(payload) == "table" and type(payload.HornRole) == "string" then payload.HornRole else "ship_horn"
-		local snd = Sfx.play(role, nil, 0.04)
-		if snd and role == "meme_foghorn" then
-			snd.PlaybackSpeed = 0.72
-		end
+		Sfx.play(role, nil, 0.04)
 		local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 		local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 		if not root then return end
@@ -769,7 +784,10 @@ function Controller.Start()
 			helmRoot.Visible = holding
 			if holding then
 				ProximityPromptService.Enabled = false
-			elseif not isCutsceneActive() then
+			elseif not isCutsceneActive()
+				and not UIManager.IsAnyModalOpen()
+				and tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == ""
+				and localPlayer:GetAttribute("VS07_InLifeboat") ~= true then
 				ProximityPromptService.Enabled = true
 			end
 			ensureSuppressGuisRegistered()
@@ -802,6 +820,7 @@ function Controller.Start()
 
 		if holding and not wasHelmsman then
 			wasHelmsman = true
+			prevFDown = UserInputService:IsKeyDown(Enum.KeyCode.F) or UserInputService:IsKeyDown(Enum.KeyCode.X)
 			bindHelmActions(true)
 			CameraInputController.SetMouseBehaviorLayer("Helm", CameraInputController.Priority.MouseBehavior.Helm, Enum.MouseBehavior.Default)
 			UserInputService.MouseIconEnabled = true
@@ -831,7 +850,7 @@ function Controller.Start()
 			wasHelmsman = false
 			bindHelmActions(false)
 			keySteer = 0; buttonSteer = 0; keyThrottleDir = 0; draggingSlider = false
-			draggingWheel = false; wheelDragAccum = 0; peeking = false; lastPeekPos = nil
+			draggingWheel = false; wheelDragAccum = 0; peeking = false; peekTouchInput = nil; lastPeekPos = nil
 			gamepadSteer = 0; gamepadThrottleUp = false; gamepadThrottleDown = false
 			if helmTrack and helmTrack.IsPlaying then helmTrack:Stop(0.15) end
 			resetHelmMotors(localPlayer.Character)
@@ -840,7 +859,7 @@ function Controller.Start()
 
 		-- 2. Live Keyboard/Gamepad Poll (prevents stuck/missed key events) + Smooth Throttle Glide & Periodic Send
 		if holding then
-			if UserInputService:GetFocusedTextBox() == nil then
+			if UserInputService:GetFocusedTextBox() == nil and not UIManager.IsAnyModalOpen() then
 				local leftDown = UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left)
 				local rightDown = UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right)
 				local kbSteer = (if rightDown then 1 else 0) - (if leftDown then 1 else 0)

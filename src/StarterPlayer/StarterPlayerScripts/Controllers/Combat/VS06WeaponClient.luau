@@ -415,11 +415,12 @@ function Controller.Start()
 	reloadBtn.Activated:Connect(function() reloadRemote:FireServer() end)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if processed then return end
-		if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
-			if input.KeyCode == Enum.KeyCode.One or input.KeyCode == Enum.KeyCode.Two or input.KeyCode == Enum.KeyCode.ButtonL1 or input.KeyCode == Enum.KeyCode.ButtonR1 then
-				return
-			end
+		if processed or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() then return end
+		if localPlayer:GetAttribute("VS02_IsHelmsman") == true
+			or localPlayer:GetAttribute("VS07_InLifeboat") == true
+			or localPlayer:GetAttribute("VS07_CutsceneActive") == true
+			or tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+			return
 		end
 		if input.KeyCode == Enum.KeyCode.One or input.KeyCode == Enum.KeyCode.ButtonL1 then
 			toggleSlot("Tool")
@@ -536,6 +537,7 @@ function Controller.Start()
 	local cachedWeaponMinesFolder: Instance? = nil
 	local cachedWeaponBarrelsFolder: Instance? = nil
 	local lastAimScanAt = 0
+	local lastWeaponZoom: boolean? = nil
 
 	RunService.RenderStepped:Connect(function(dt: number)
 		if isReloading then
@@ -566,7 +568,8 @@ function Controller.Start()
 		local cam = Workspace.CurrentCamera
 
 		-- Smooth Over-the-Shoulder Aim Camera (Humanoid.CameraOffset + steady FOV without RMB orbit conflict)
-		if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "" then
+		if isWeapon ~= lastWeaponZoom and tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "" then
+			lastWeaponZoom = isWeapon
 			local targetMaxZoom = if isWeapon then 12 else 20
 			if math.abs(localPlayer.CameraMaxZoomDistance - targetMaxZoom) > 0.1 then
 				localPlayer.CameraMaxZoomDistance = targetMaxZoom

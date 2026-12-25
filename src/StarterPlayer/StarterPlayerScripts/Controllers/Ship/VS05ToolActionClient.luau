@@ -63,6 +63,9 @@ function Controller.Start()
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		if not processed and input.KeyCode == Enum.KeyCode.H then
+			if localPlayer:GetAttribute("VS02_IsHelmsman") == true or Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+				return
+			end
 			Sfx.play("ship_horn", nil, 0.04)
 		end
 	end)
@@ -510,7 +513,7 @@ function Controller.Start()
 
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.F then
-			if mouseHeld then
+			if mouseHeld or localPlayer:GetAttribute("VS05_Spraying") == true then
 				mouseHeld = false
 				localPlayer:SetAttribute("VS05_Spraying", false)
 			end
@@ -583,21 +586,32 @@ function Controller.Start()
 
 	RunService.RenderStepped:Connect(function(dt: number)
 		local char = localPlayer.Character
+		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 		local tool = localPlayer:GetAttribute("VS05_ActiveTool")
 		local slotIsTool = (localPlayer:GetAttribute("VS06_ActiveSlot") or "Tool") == "Tool"
-		local isSpraying = slotIsTool and (char ~= nil) and (tool == "Extinguisher")
+		local isSpraying = slotIsTool and (char ~= nil) and (hum ~= nil and hum.Health > 0) and (tool == "Extinguisher")
 			and (localPlayer:GetAttribute("VS05_Spraying") == true)
 			and (char:GetAttribute("VS01_Ragdolled") ~= true)
+			and (localPlayer:GetAttribute("VS02_IsHelmsman") ~= true)
+			and (localPlayer:GetAttribute("VS07_InLifeboat") ~= true)
+			and (localPlayer:GetAttribute("VS07_CutsceneActive") ~= true)
+			and (tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") == "")
+			and (not UIManager.IsAnyModalOpen())
+
+		if not isSpraying and localPlayer:GetAttribute("VS05_Spraying") == true then
+			mouseHeld = false
+			localPlayer:SetAttribute("VS05_Spraying", false)
+		end
 
 		-- Systemic Combo #1: Electrified Bilge Water light slapstick zap
 		if char and Workspace:GetAttribute("VS05_ElectrifiedWater") == true then
-			local hum = char:FindFirstChildOfClass("Humanoid")
 			local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 			if hum and hrp and hum:GetState() == Enum.HumanoidStateType.Swimming then
 				local now = os.clock()
 				if now - lastElecZapAt >= 2.4 then
 					lastElecZapAt = now
 					Sfx.play("breaker_flip", nil, 0.15)
+					localPlayer:SetAttribute("VS05_ElecZapUntil", now + 0.25)
 					hrp.AssemblyLinearVelocity += Vector3.new(0, 18, 0)
 				end
 			end

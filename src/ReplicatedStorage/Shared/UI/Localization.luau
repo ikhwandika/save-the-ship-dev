@@ -104,7 +104,7 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	OBJ_ELEC_WATER_DO = { en = "WATER ELECTRIFIED! Repair Breaker Panel with [1] Wrench!", id = "AIR NYETRUM! Perbaiki Panel Listrik pakai [1] Kunci Inggris!" },
 	OBJ_BOILER_HELM = { en = "BOILER OVERHEATING! Ease Throttle [S] or Vent Below!", id = "MESIN OVERHEAT! Turunkan Gas [S] atau Buang Uap!" },
 	OBJ_BOILER_VENT = { en = "BOILER CRITICAL! Press [E] at Engine to Vent Steam!", id = "MESIN OVERHEAT! Tekan [E] di Mesin untuk Buang Uap!" },
-	OBJ_LEAK_HELM = { en = "LEAK BELOW! Leave Helm [E] -> Grab Hammer [1] & Patch!", id = "KAPAL BOCOR! Lepas Kemudi [E] -> Ambil Palu [1] & Tambal!" },
+	OBJ_LEAK_HELM = { en = "LEAK BELOW! Leave Helm [F] -> Grab Hammer [1] & Patch!", id = "KAPAL BOCOR! Lepas Kemudi [F] -> Ambil Palu [1] & Tambal!" },
 	OBJ_LEAK_GRAB = { en = "HULL LEAK! Grab Hammer at Tool Rack -> [1] Tool!", id = "KAPAL BOCOR! Ambil Palu di Rak Alat -> [1] Alat!" },
 	OBJ_LEAK_DO = { en = "GO BELOW DECK! Patch Leak using [1] Hammer!", id = "TURUN KE DEK BAWAH! Tambal Bocor pakai [1] Palu!" },
 	OBJ_ENG_GRAB = { en = "ENGINE FAILED! Grab Wrench at Tool Rack -> [1] Tool!", id = "MESIN MATI! Ambil Kunci Inggris di Rak -> [1] Alat!" },

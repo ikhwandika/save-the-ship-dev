@@ -509,10 +509,18 @@ function Controller.Start()
 		local char = localPlayer.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
 		if locked then
-			CharacterStateController.SetLayer("MinigameJumpLock", CharacterStateController.Priority.MinigameJumpLock, {
-				JumpPower = 0,
-				JumpHeight = 0,
-			})
+			if activeKind == "Pump" and CameraInputController.IsGamepadInput() then
+				CharacterStateController.SetLayer("MinigameJumpLock", CharacterStateController.Priority.MinigameJumpLock, {
+					WalkSpeed = 0,
+					JumpPower = 0,
+					JumpHeight = 0,
+				})
+			else
+				CharacterStateController.SetLayer("MinigameJumpLock", CharacterStateController.Priority.MinigameJumpLock, {
+					JumpPower = 0,
+					JumpHeight = 0,
+				})
+			end
 			if hum then
 				hum.Jump = false
 			end
@@ -618,12 +626,18 @@ function Controller.Start()
 				weaponZone.Visible = false
 			end
 		else
+			local inBlockedCtx = (localPlayer:GetAttribute("VS02_IsHelmsman") == true)
+				or (localPlayer:GetAttribute("VS07_InLifeboat") == true)
+				or (localPlayer:GetAttribute("VS07_CutsceneActive") == true)
 			if mobileToolBtn and mobileToolBtn:IsA("GuiObject") and savedToolBtnVis ~= nil then
-				mobileToolBtn.Visible = savedToolBtnVis
+				mobileToolBtn.Visible = (not inBlockedCtx) and savedToolBtnVis
 				savedToolBtnVis = nil
 			end
 			if weaponZone and weaponZone:IsA("GuiObject") and savedWeaponZoneVis ~= nil then
-				weaponZone.Visible = savedWeaponZoneVis
+				local showWep = (not inBlockedCtx)
+					and (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon")
+					and CameraInputController.IsTouchInput()
+				weaponZone.Visible = showWep
 				savedWeaponZoneVis = nil
 			end
 		end
@@ -1080,6 +1094,17 @@ function Controller.Start()
 		closeOverlay(true)
 	end)
 
+	Workspace:GetAttributeChangedSignal("VS07_PONRActive"):Connect(function()
+		if Workspace:GetAttribute("VS07_PONRActive") == true and screenGui.Enabled then
+			closeOverlay(false)
+		end
+	end)
+	localPlayer:GetAttributeChangedSignal("VS07_CutsceneActive"):Connect(function()
+		if localPlayer:GetAttribute("VS07_CutsceneActive") == true and screenGui.Enabled then
+			closeOverlay(false)
+		end
+	end)
+
 	stateRemote.OnClientEvent:Connect(function(payload)
 		if type(payload) ~= "table" then return end
 		if payload.Action == "NeedTool" then
@@ -1093,8 +1118,7 @@ function Controller.Start()
 			if kind == "Fire" then
 				if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then
 					slotRemote:FireServer("Tool")
-					localPlayer:SetAttribute("VS05_Spraying", true)
-					showToast("SPRAYING FOAM! AIM AT THE FIRE!", UITheme.Colors.GlossGreenBot, 1.8)
+					showToast("HOLD [LMB / F / SPRAY] ON FIRE!", UITheme.Colors.GlossGreenBot, 1.8)
 				else
 					showToast("AIM & HOLD [LMB / F / SPRAY] ON FIRE!", UITheme.Colors.GlossOrangeBot, 2.2)
 				end
@@ -1167,7 +1191,7 @@ function Controller.Start()
 				return
 			end
 		end
-		if hum.MoveDirection.Magnitude > 0.25 then
+		if not (activeKind == "Pump" and CameraInputController.IsGamepadInput()) and hum.MoveDirection.Magnitude > 0.25 then
 			walkAwayAccum += dt
 			if walkAwayAccum >= 0.28 then
 				closeOverlay(true)

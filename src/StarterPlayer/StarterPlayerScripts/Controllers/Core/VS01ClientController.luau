@@ -259,7 +259,15 @@ function Controller.Start()
 		end
 
 		-- Flood Wading & Swimming on Lower Deck (smooth LinearVelocity + hysteresis, zero Terrain jitter)
-		if localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
+		local ponrBlockSwim = (Workspace:GetAttribute("VS07_PONRActive") == true) or (localPlayer:GetAttribute("VS07_InLifeboat") == true)
+		if ponrBlockSwim then
+			if floodMoveMode ~= "DRY" then
+				exitSwim(humanoid)
+				floodMoveMode = "DRY"
+				ClientState.Set("FloodMoveMode", "DRY")
+				CharacterStateController.ClearLayer("FloodMove")
+			end
+		elseif localPlayer:GetAttribute("VS02_IsHelmsman") ~= true then
 			local lp = hullRoot.CFrame:PointToObjectSpace(hrp.Position)
 			local inLowerHull = math.abs(lp.X) < 25 and lp.Z > -52 and lp.Z < 68 and lp.Y < 13.0
 			local waterSurfaceY = -2.5 + (currentWaterLevel / 100) * 13.1
@@ -284,28 +292,32 @@ function Controller.Start()
 						lv.VectorVelocity = hullRoot.AssemblyLinearVelocity
 					else
 						local moveVec = humanoid.MoveDirection * 11
-					local vertVel = 0
-					if humanoid.Jump then
-						vertVel = 10
-					elseif humanoid.MoveDirection.Magnitude > 0.05 then
-						local cam = Workspace.CurrentCamera
-						if cam then
-							local look = cam.CFrame.LookVector
-							local flatLook = Vector3.new(look.X, 0, look.Z)
-							local forwardDot = if flatLook.Magnitude > 0.01 then humanoid.MoveDirection:Dot(flatLook.Unit) else 0
-							vertVel = look.Y * forwardDot * 11
+						local vertVel = 0
+						if humanoid.Jump then
+							vertVel = 10
+						elseif humanoid.MoveDirection.Magnitude > 0.05 then
+							local cam = Workspace.CurrentCamera
+							if cam then
+								local look = cam.CFrame.LookVector
+								local flatLook = Vector3.new(look.X, 0, look.Z)
+								local forwardDot = if flatLook.Magnitude > 0.01 then humanoid.MoveDirection:Dot(flatLook.Unit) else 0
+								vertVel = look.Y * forwardDot * 11
+							end
+						else
+							vertVel = math.clamp((waterSurfaceY - 0.8 - lp.Y) * 0.6, -1.2, 1.2)
 						end
-					else
-						vertVel = math.clamp((waterSurfaceY - 0.8 - lp.Y) * 0.6, -1.2, 1.2)
-					end
-					if not humanoid.Jump and lp.Y >= waterSurfaceY - 0.5 then
-						vertVel = math.min(vertVel, 0)
-					end
-					if lp.Y <= -0.5 then
-						vertVel = math.max(vertVel, 0)
-					end
-					local shipVel = hullRoot.AssemblyLinearVelocity
-					lv.VectorVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
+						local elecZapUntil = tonumber(localPlayer:GetAttribute("VS05_ElecZapUntil")) or 0
+						local isZapping = os.clock() < elecZapUntil
+						if isZapping then
+							vertVel = math.max(vertVel, 18)
+						elseif not humanoid.Jump and lp.Y >= waterSurfaceY - 0.5 then
+							vertVel = math.min(vertVel, 0)
+						end
+						if lp.Y <= -0.5 then
+							vertVel = math.max(vertVel, 0)
+						end
+						local shipVel = hullRoot.AssemblyLinearVelocity
+						lv.VectorVelocity = Vector3.new(shipVel.X + moveVec.X, shipVel.Y + vertVel, shipVel.Z + moveVec.Z)
 					end
 				end
 				lastShipCF = hullRoot.CFrame

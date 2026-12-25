@@ -707,15 +707,22 @@ function Controller.Start()
 		if waveActive then setBracing(true) end
 	end)
 	braceBtn.MouseButton1Up:Connect(function() setBracing(false) end)
-	braceBtn.MouseLeave:Connect(function() setBracing(false) end)
+	braceBtn.MouseLeave:Connect(function()
+		if not CameraInputController.IsTouchInput() then
+			setBracing(false)
+		end
+	end)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if not processed and waveActive and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonL2 or input.KeyCode == Enum.KeyCode.ButtonY) then
+		if processed or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() then
+			return
+		end
+		if waveActive and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonY or input.KeyCode == Enum.KeyCode.DPadDown) then
 			setBracing(true)
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if isBracing and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonL2 or input.KeyCode == Enum.KeyCode.ButtonY) then
+		if isBracing and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonY or input.KeyCode == Enum.KeyCode.DPadDown) then
 			setBracing(false)
 		end
 	end)

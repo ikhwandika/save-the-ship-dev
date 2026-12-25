@@ -4,7 +4,10 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
+local ServerShared = ServerScriptService:WaitForChild("SharedServices")
+local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local MiniGameConfig = require(Shared:WaitForChild("Config"):WaitForChild("MiniGameConfig"))
@@ -32,6 +35,8 @@ local _sessionContributed: { [Player]: number } = {}
 local _gainBudget: { [Player]: number } = {}
 local _lastBudgetAt: { [Player]: number } = {}
 local _lastMissAt: { [string]: number } = {}
+local _stunnedUntil: { [Player]: number } = {}
+local _ragdollConns: { [Player]: RBXScriptConnection } = {}
 local _stateRemote: RemoteEvent? = nil
 
 local function isSafeHarborOrDocked(): boolean
@@ -105,6 +110,34 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 
 		local limits = MiniGameConfig.StepLimits[station.Kind]
 		local now = os.clock()
+
+		-- Process StunClose before MinInterval and _lastMissAt rate limits so server never stays stuck repairing.
+		if action == "Miss" and quality == "StunClose" then
+			clearPlayerStation(player)
+			_stunnedUntil[player] = now + MiniGameConfig.StunDurationSec
+			if (now - (_lastMissAt[sid] or 0)) >= 1.2 then
+				_lastMissAt[sid] = now
+				station.Progress = math.max(0, station.Progress - MiniGameConfig.MissPenalty.StunClose)
+			end
+			sendState(player, {
+				Action = "Close",
+				Reason = "Stun",
+				Progress = station.Progress,
+			})
+			for p, activeSid in pairs(_playerStation) do
+				if activeSid == sid then
+					sendState(p, {
+						Action = "Update",
+						StationId = sid,
+						Progress = station.Progress,
+						Miss = true,
+						Severe = true,
+					})
+				end
+			end
+			return
+		end
+
 		if now - (_lastStepAt[player] or 0) < limits.MinInterval then
 			return
 		end
@@ -123,32 +156,10 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 				return
 			end
 			_lastMissAt[sid] = nowMiss
-			local isStunClose = (quality == "StunClose")
-			local penalty = if isStunClose
-				then MiniGameConfig.MissPenalty.StunClose
-				elseif quality == "Overheat" then MiniGameConfig.MissPenalty.Overheat
+			local penalty = if quality == "Overheat"
+				then MiniGameConfig.MissPenalty.Overheat
 				else MiniGameConfig.MissPenalty.Normal
 			station.Progress = math.max(0, station.Progress - penalty)
-			if isStunClose then
-				clearPlayerStation(player)
-				sendState(player, {
-					Action = "Close",
-					Reason = "Stun",
-					Progress = station.Progress,
-				})
-				for p, activeSid in pairs(_playerStation) do
-					if activeSid == sid then
-						sendState(p, {
-							Action = "Update",
-							StationId = sid,
-							Progress = station.Progress,
-							Miss = true,
-							Severe = true,
-						})
-					end
-				end
-				return
-			end
 			for p, activeSid in pairs(_playerStation) do
 				if activeSid == sid then
 					sendState(p, {
@@ -227,13 +238,41 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 		end
 	end)
 
-	Players.PlayerRemoving:Connect(function(player: Player)
+	local function disconnectRagdollConn(player: Player)
+		local conn = _ragdollConns[player]
+		if conn then
+			conn:Disconnect()
+			_ragdollConns[player] = nil
+		end
+	end
+
+	PlayerLifecycle.OnCharacterAdded(function(player: Player, char: Model)
+		disconnectRagdollConn(player)
+		_ragdollConns[player] = char:GetAttributeChangedSignal("VS01_Ragdolled"):Connect(function()
+			if char:GetAttribute("VS01_Ragdolled") == true and _playerStation[player] then
+				clearPlayerStation(player)
+				sendState(player, { Action = "Close" })
+			end
+		end)
+	end)
+
+	PlayerLifecycle.OnCharacterRemoving(function(player: Player)
+		disconnectRagdollConn(player)
+		if _playerStation[player] then
+			clearPlayerStation(player)
+			sendState(player, { Action = "Close" })
+		end
+	end)
+
+	PlayerLifecycle.OnPlayerRemoving(function(player: Player)
+		disconnectRagdollConn(player)
 		_playerStation[player] = nil
 		_lastStepAt[player] = nil
 		_sessionOpenedAt[player] = nil
 		_sessionContributed[player] = nil
 		_gainBudget[player] = nil
 		_lastBudgetAt[player] = nil
+		_stunnedUntil[player] = nil
 	end)
 end
 
@@ -249,6 +288,9 @@ end
 
 function MiniGameService.OpenForPlayer(player: Player, stationId: string)
 	if isSafeHarborOrDocked() then
+		return
+	end
+	if os.clock() < (_stunnedUntil[player] or 0) then
 		return
 	end
 	local station = _stations[stationId]
@@ -303,6 +345,7 @@ function MiniGameService.Reset()
 	table.clear(_gainBudget)
 	table.clear(_lastBudgetAt)
 	table.clear(_lastMissAt)
+	table.clear(_stunnedUntil)
 end
 
 return MiniGameService

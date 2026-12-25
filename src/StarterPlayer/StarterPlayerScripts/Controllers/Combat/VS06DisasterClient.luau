@@ -703,6 +703,13 @@ function Controller.Start()
 		end
 	end)
 
+	braceRemote.OnClientEvent:Connect(function(accepted: any)
+		if accepted == false and isBracing then
+			isBracing = false
+			applyBracingVisual(false)
+		end
+	end)
+
 	braceBtn.MouseButton1Down:Connect(function()
 		if waveActive then setBracing(true) end
 	end)

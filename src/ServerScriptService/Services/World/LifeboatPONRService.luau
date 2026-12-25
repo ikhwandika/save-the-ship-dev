@@ -938,7 +938,9 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 			local lbRoot = if _lifeboat then (_lifeboat.PrimaryPart or _lifeboat:FindFirstChildWhichIsA("BasePart")) else nil
 			if lbRoot then
 				lbRoot.Anchored = true
-				local awayDir = root.CFrame.RightVector * _launchSide
+				local rawAway = root.CFrame.RightVector * _launchSide
+				local flatAway = Vector3.new(rawAway.X, 0, rawAway.Z)
+				local awayDir = if flatAway.Magnitude > 1e-3 then flatAway.Unit else Vector3.new(_launchSide, 0, 0)
 				local startPos = _launchStartCF.Position
 				if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect() end
 				_lifeboatHeartbeat = RunService.Heartbeat:Connect(function(hdt: number)

@@ -14,6 +14,7 @@ local UIManager = {}
 local _scales: { UIScale } = {}
 local _modals: { [string]: () -> () } = {}
 local _modalAllowButtonB: { [string]: boolean } = {}
+local _modalAllowPreempt: { [string]: boolean } = {}
 local _activeModal: string? = nil
 local _boundCamera = false
 
@@ -78,9 +79,10 @@ end
 
 local _modalListeners: { (boolean) -> () } = {}
 
-function UIManager.RegisterModal(modalId: string, closeFn: () -> (), allowButtonBClose: boolean?)
+function UIManager.RegisterModal(modalId: string, closeFn: () -> (), allowButtonBClose: boolean?, allowPreempt: boolean?)
 	_modals[modalId] = closeFn
 	_modalAllowButtonB[modalId] = if allowButtonBClose ~= nil then allowButtonBClose else true
+	_modalAllowPreempt[modalId] = if allowPreempt ~= nil then allowPreempt else true
 end
 
 function UIManager.OnModalStateChanged(cb: (boolean) -> ()): () -> ()
@@ -100,15 +102,26 @@ local function emitModalState()
 	end
 end
 
-function UIManager.NotifyModalOpened(modalId: string)
+function UIManager.NotifyModalOpened(modalId: string): boolean
 	if _activeModal and _activeModal ~= modalId then
-		local closeFn = _modals[_activeModal]
+		if _modalAllowPreempt[_activeModal] == false then
+			local intrudeClose = _modals[modalId]
+			if intrudeClose then
+				task.defer(intrudeClose)
+			end
+			return false
+		end
+		local prevId = _activeModal
+		_activeModal = modalId
+		local closeFn = _modals[prevId]
 		if closeFn then
 			closeFn()
 		end
+	else
+		_activeModal = modalId
 	end
-	_activeModal = modalId
 	emitModalState()
+	return true
 end
 
 function UIManager.NotifyModalClosed(modalId: string)

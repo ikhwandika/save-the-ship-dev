@@ -199,6 +199,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	local rng = Random.new()
 	local charging, chargeAt = false, 0
 	local pressedDown = false
+	local castBtnInput: InputObject? = nil
 	local finger: InputObject? = nil
 	local fingerFrom: Vector2? = nil
 	local tapCount = 0
@@ -297,6 +298,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	local function cancelLocal(fireServer: boolean?)
 		charging = false
 		pressedDown = false
+		castBtnInput = nil
 		finger = nil
 		fingerFrom = nil
 		CastCamera.reset()
@@ -330,6 +332,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 		if wasMine then
 			charging = false
 			pressedDown = false
+			castBtnInput = nil
 			table.clear(tapsOut)
 			tapOwed = 0
 			seenProg = 0
@@ -692,8 +695,11 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	end)
 
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.ButtonR2) and pressedDown then
+		local isTouchRelease = input.UserInputType == Enum.UserInputType.Touch and castBtnInput ~= nil and input == castBtnInput
+		local isMouseOrPad = input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2
+		if (isTouchRelease or isMouseOrPad) and pressedDown then
 			pressedDown = false
+			castBtnInput = nil
 			local r = inHand()
 			if r then
 				r.lift()
@@ -1339,6 +1345,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				local r = inHand()
 				if r then
 					pressedDown = true
+					castBtnInput = input
 					r.press()
 				end
 			end)
@@ -1346,8 +1353,12 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
 					return
 				end
+				if castBtnInput ~= nil and input ~= castBtnInput then
+					return
+				end
 				if pressedDown or charging then
 					pressedDown = false
+					castBtnInput = nil
 					local r = inHand()
 					if r then
 						r.lift()

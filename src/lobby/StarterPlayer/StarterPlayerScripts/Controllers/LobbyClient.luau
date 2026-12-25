@@ -206,7 +206,9 @@ function Controller.Start()
 		end
 		roomPanel.Visible = false
 		invToast.Visible = false
-		UIManager.NotifyModalOpened(id)
+		if not UIManager.NotifyModalOpened(id) then
+			return
+		end
 		popShow(frame, frame:FindFirstChildOfClass("UIScale"))
 		UIManager.FocusModal(findPrimarySelectable(frame))
 	end
@@ -620,7 +622,9 @@ function Controller.Start()
 			if not payload.Active then
 				_roomPanelWanted = false
 				roomPanel.Visible = false
-				closeModal("CrewInviteModal", invModal)
+				if invModal.Visible then
+					closeModal("CrewInviteModal", invModal)
+				end
 				return
 			end
 			_roomPanelWanted = true

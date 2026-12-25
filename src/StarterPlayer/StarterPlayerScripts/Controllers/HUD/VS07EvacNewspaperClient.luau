@@ -55,7 +55,7 @@ function Controller.Start()
 	local backdrop = newsGui:WaitForChild("NewspaperBackdrop") :: Frame
 	UIManager.RegisterModal("Newspaper", function()
 		backdrop.Visible = false
-	end, false)
+	end, false, false)
 	local paper = backdrop:WaitForChild("PaperSheet") :: Frame
 	local paperScale = paper:WaitForChild("PaperScale") :: UIScale
 	local mastMeta = paper:WaitForChild("Masthead"):WaitForChild("MastMeta") :: TextLabel
@@ -344,6 +344,9 @@ function Controller.Start()
 	end
 
 	local function showSpinningNewspaper(summary: any, isCoop: boolean)
+		UIManager.NotifyModalOpened("Newspaper")
+		stopCutscene()
+		ProximityPromptService.Enabled = false
 		setLetterbox(false, nil, nil)
 		if skipBtn then skipBtn.Visible = false end
 
@@ -437,7 +440,6 @@ function Controller.Start()
 		end)
 		local useReducedMotion = okRM and reducedMotion == true
 
-		UIManager.NotifyModalOpened("Newspaper")
 		if useReducedMotion then
 			paper.Rotation = -1.8
 			paperScale.Scale = 0.92

@@ -1026,7 +1026,10 @@ function Controller.Start()
 		if payload.Action == "NeedTool" then
 			showToast(Localization.T("MG_NEED_TOOL", Localization.T("TOOL_" .. string.upper(tostring(payload.RequiredTool or "Tool")))), UITheme.Colors.GlossRedBot, 2.4)
 		elseif payload.Action == "Open" then
-			if os.clock() < stunnedUntil then return end
+			if os.clock() < stunnedUntil then
+				stepRemote:FireServer("Cancel")
+				return
+			end
 			local kind = tostring(payload.Kind or "Patch")
 			if kind == "Fire" then
 				if localPlayer:GetAttribute("VS05_ActiveTool") == "Extinguisher" then

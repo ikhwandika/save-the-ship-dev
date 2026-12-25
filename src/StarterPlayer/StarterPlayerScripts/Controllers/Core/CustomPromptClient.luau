@@ -182,20 +182,27 @@ function Controller.Start()
 		end
 	end)
 
-	-- Hide all prompts immediately while inside a mini-game (never blindly re-enable during cutscene/helm/modal)
-	localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
-		local active = isInMiniGame()
-		if active then
+	-- Hide all prompts immediately while inside a mini-game (never blindly re-enable during cutscene/helm/lifeboat/modal)
+	local function syncPromptEnabled()
+		if isInMiniGame() then
 			ProximityPromptService.Enabled = false
 			for pr in pairs(activePrompts) do
 				removePromptUI(pr)
 			end
-		else
-			local inCutscene = workspace:GetAttribute("VS07_CutsceneActive") == true
-			local isHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
-			if not inCutscene and not isHelm and not UIManager.IsAnyModalOpen() then
-				ProximityPromptService.Enabled = true
-			end
+			return
+		end
+		local inCutscene = localPlayer:GetAttribute("VS07_CutsceneActive") == true
+		local isHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+		local inLifeboat = localPlayer:GetAttribute("VS07_InLifeboat") == true
+		if not inCutscene and not isHelm and not inLifeboat and not UIManager.IsAnyModalOpen() then
+			ProximityPromptService.Enabled = true
+		end
+	end
+
+	localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(syncPromptEnabled)
+	UIManager.OnModalStateChanged(function(isOpen: boolean)
+		if not isOpen then
+			syncPromptEnabled()
 		end
 	end)
 

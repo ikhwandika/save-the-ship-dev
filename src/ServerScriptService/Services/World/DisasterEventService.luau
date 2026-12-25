@@ -70,11 +70,13 @@ function DisasterEventService.Init(_remotesFolder: Folder?)
 		if not (char and hum and hum.Health > 0 and char:GetAttribute("VS01_Ragdolled") ~= true) then
 			_braceUntil[player] = nil
 			player:SetAttribute("VS06_Bracing", false)
+			braceRemote:FireClient(player, false)
 			return
 		end
 		if not isBraceAllowedNow() then
 			_braceUntil[player] = nil
 			player:SetAttribute("VS06_Bracing", false)
+			braceRemote:FireClient(player, false)
 			return
 		end
 		if _braceUntil[player] and now < _braceUntil[player] then
@@ -82,6 +84,7 @@ function DisasterEventService.Init(_remotesFolder: Folder?)
 		end
 		if now - (_lastBraceAt[player] or 0) < BRACE_COOLDOWN_SEC then
 			player:SetAttribute("VS06_Bracing", false)
+			braceRemote:FireClient(player, false)
 			return
 		end
 		_lastBraceAt[player] = now

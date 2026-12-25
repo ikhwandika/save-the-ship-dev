@@ -279,13 +279,19 @@ function Controller.Start()
 
 	localPlayer:GetAttributeChangedSignal("VS06_ActiveSlot"):Connect(refreshWeaponUI)
 	localPlayer:GetAttributeChangedSignal("VS06_Ammo"):Connect(refreshWeaponUI)
-	localPlayer:GetAttributeChangedSignal("VS06_Reloading"):Connect(refreshWeaponUI)
+	localPlayer:GetAttributeChangedSignal("VS06_Reloading"):Connect(function()
+		if localPlayer:GetAttribute("VS06_Reloading") ~= true then
+			isReloading = false
+			reloadBarBg.Visible = false
+		end
+		refreshWeaponUI()
+	end)
 	localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(refreshWeaponUI)
 	Localization.OnChanged(refreshWeaponUI)
 	refreshWeaponUI()
 
 	-- Resolve primary shootable BasePart on any Dark Abyssal Blender monster model
-	local function getMonsterAimPart(m: Instance): BasePart?
+	local function getMonsterAimPart(m: Instance, camPos: Vector3, camDir: Vector3): BasePart?
 		local named = m:FindFirstChild("Kraken_Mantle")
 			or m:FindFirstChild("Tentacle_Body")
 			or m:FindFirstChild("Crab_Carapace")
@@ -296,15 +302,14 @@ function Controller.Start()
 		end
 		local proxies = m:FindFirstChild("HitboxProxies")
 		if proxies then
-			local cam = Workspace.CurrentCamera
-			local camPos = if cam then cam.CFrame.Position else Vector3.zero
 			local bestProxy: BasePart? = nil
-			local bestDist = math.huge
+			local bestDot = -math.huge
 			for _, ch in ipairs(proxies:GetChildren()) do
 				if ch:IsA("BasePart") then
-					local d = (ch.Position - camPos).Magnitude
-					if d < bestDist then
-						bestDist = d
+					local toCh = ch.Position - camPos
+					local dot = if toCh.Magnitude > 0.01 then camDir:Dot(toCh.Unit) else 1
+					if dot > bestDot then
+						bestDot = dot
 						bestProxy = ch
 					end
 				end
@@ -321,6 +326,7 @@ function Controller.Start()
 
 	-- Raycast Aim + Soft Aim-Assist toward Abyssal Kraken (Head/Tentacles) & Barnacle Crabs
 	local function fireActiveWeapon()
+		if localPlayer:GetAttribute("VS07_CutsceneActive") == true then return end
 		if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then return end
 		if localPlayer:GetAttribute("VS06_ActiveSlot") ~= "Weapon" then return end
 		if localPlayer:GetAttribute("VS02_IsHelmsman") == true or localPlayer:GetAttribute("VS07_InLifeboat") == true then return end
@@ -370,7 +376,7 @@ function Controller.Start()
 			end
 			if mFolder then
 				for _, m in ipairs(mFolder:GetChildren()) do
-					checkCandidate(getMonsterAimPart(m))
+					checkCandidate(getMonsterAimPart(m, camPos, camDir))
 				end
 			end
 			if minesFolder then
@@ -538,6 +544,7 @@ function Controller.Start()
 
 		local isBlocked = (localPlayer:GetAttribute("VS02_IsHelmsman") == true)
 			or (localPlayer:GetAttribute("VS07_InLifeboat") == true)
+			or (localPlayer:GetAttribute("VS07_CutsceneActive") == true)
 			or (tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "")
 		local isWeapon = (localPlayer:GetAttribute("VS06_ActiveSlot") == "Weapon") and not isBlocked
 		aimCrosshair.Visible = isWeapon
@@ -613,7 +620,7 @@ function Controller.Start()
 				local mFolder = cachedMonsterFolder
 				if mFolder then
 					for _, m in ipairs(mFolder:GetChildren()) do
-						if checkLock(getMonsterAimPart(m)) then locked = true; break end
+						if checkLock(getMonsterAimPart(m, cam.CFrame.Position, look)) then locked = true; break end
 					end
 				end
 				if not locked then

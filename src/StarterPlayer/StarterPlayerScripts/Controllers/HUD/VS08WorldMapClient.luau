@@ -475,7 +475,7 @@ function Controller.Start()
 	local function isVisualActive(folder: Instance?, id: string): boolean
 		if not folder then return true end
 		local inst = folder:FindFirstChild(id)
-		if not inst then return true end
+		if not inst then return false end
 		local part = if inst:IsA("BasePart") then inst elseif inst:IsA("Model") then (inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")) else nil
 		return not (part and part.Transparency >= 0.9)
 	end
@@ -588,7 +588,7 @@ function Controller.Start()
 		end
 
 		local hIdx = 0
-		for _, m in ipairs(RouteCourse.SeaMines) do
+		for _, m in ipairs(RouteCourse.GetActiveSeaMines()) do
 			if hIdx >= #hazardDots then break end
 			if isVisualActive(cachedMines, m.Id) then
 				local ux, uy, vis = toScreen(m.X, m.Z)
@@ -624,7 +624,7 @@ function Controller.Start()
 		end
 
 		local lIdx = 0
-		for _, b in ipairs(RouteCourse.SupplyBarrels) do
+		for _, b in ipairs(RouteCourse.GetActiveSupplyBarrels()) do
 			if lIdx >= #lootDots then break end
 			if isVisualActive(cachedBarrels, b.Id) then
 				local ux, uy, vis = toScreen(b.X, b.Z)

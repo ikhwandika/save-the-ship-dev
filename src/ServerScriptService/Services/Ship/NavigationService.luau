@@ -693,10 +693,13 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 	end
 
 	local helmsman = _helmsman
+	if helmsman and not _arrived and not _docked and math.abs(_throttle) > 0.1 then
+		_lastMeaningfulInputAt = os.clock()
+	end
 	if helmsman and (helmsman.Parent == nil or not canHoldHelm(helmsman)) then
 		releaseHelm()
 		helmsman = nil
-	elseif helmsman and not _arrived and not _docked and (os.clock() - _lastMeaningfulInputAt) >= 18.0 then
+	elseif helmsman and not _arrived and not _docked and #Players:GetPlayers() > 1 and (os.clock() - _lastMeaningfulInputAt) >= 18.0 then
 		_helmLockoutUntil[helmsman] = os.clock() + 6.0
 		releaseHelm()
 		helmsman = nil

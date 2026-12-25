@@ -542,11 +542,11 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 						if tunneledBelowHull and not _overboardRescue[player] then
 							_oobRecoveries += 1
 							_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
-							ShipPhysicsRagdollService.RecoverRagdoll(player)
 							hrp.Anchored = false
 							character:PivotTo(ShipPhysicsRagdollService.GetSafeRecoveryCFrame())
 							hrp.AssemblyLinearVelocity = root.AssemblyLinearVelocity
 							hrp.AssemblyAngularVelocity = Vector3.zero
+							ShipPhysicsRagdollService.RecoverRagdoll(player)
 							continue
 						end
 
@@ -602,11 +602,11 @@ function ShipPhysicsRagdollService.StartSimulation(roundTrove: any, onSnapshot: 
 							local hum2 = if c2 then c2:FindFirstChildOfClass("Humanoid") else nil
 							if c2 and hrp2 and hrp2:IsA("BasePart") and hum2 and hum2.Health > 0 then
 								_ragdollTokens[player] = (_ragdollTokens[player] or 0) + 1
-								ShipPhysicsRagdollService.RecoverRagdoll(player)
 								hrp2.Anchored = false
 								c2:PivotTo(ShipPhysicsRagdollService.GetSafeRecoveryCFrame())
 								hrp2.AssemblyLinearVelocity = ShipPhysicsRagdollService.GetShipLinearVelocity()
 								hrp2.AssemblyAngularVelocity = Vector3.zero
+								ShipPhysicsRagdollService.RecoverRagdoll(player)
 								if alertEv and alertEv:IsA("RemoteEvent") then
 									alertEv:FireClient(player, {
 										Action = "Banner",

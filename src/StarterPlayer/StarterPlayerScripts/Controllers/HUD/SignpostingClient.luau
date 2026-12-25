@@ -768,9 +768,25 @@ function Controller.Start()
 							nearestCrabModel = child
 							nearestCrabPart = rp
 						end
-					elseif string.find(child.Name, "Kraken", 1, true) and string.find(child.Name, "Head", 1, true) then
+					elseif string.find(child.Name, "Kraken", 1, true) and (string.find(child.Name, "Head", 1, true) or string.find(child.Name, "FullBody", 1, true)) then
 						krakenModel = child
-						krakenPart = rp
+						local proxies = child:FindFirstChild("HitboxProxies")
+						local proxyHead = if proxies then proxies:FindFirstChild("Hitbox_Head") else nil
+						if proxyHead and proxyHead:IsA("BasePart") then
+							krakenPart = proxyHead
+						elseif proxies then
+							local bestP: BasePart? = nil
+							local bestY = -math.huge
+							for _, ch in ipairs(proxies:GetChildren()) do
+								if ch:IsA("BasePart") and ch.Position.Y > bestY then
+									bestY = ch.Position.Y
+									bestP = ch
+								end
+							end
+							krakenPart = bestP or rp
+						else
+							krakenPart = rp
+						end
 					end
 				end
 			end

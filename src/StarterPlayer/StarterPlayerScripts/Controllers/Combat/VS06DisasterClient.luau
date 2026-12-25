@@ -730,31 +730,61 @@ function Controller.Start()
 	-- =====================================================================
 	-- 4. DIEGETIC VFX: TELEGRAPH RINGS, FORKED 3D LIGHTNING, SCORCH, WAVE
 	-- =====================================================================
-	local function spawnTelegraphRing(pos: Vector3, radius: number, color: Color3, duration: number)
+	local function getVesselRoot(): BasePart?
+		local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+		return if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+	end
+
+	local function spawnTelegraphRing(pos: Vector3, radius: number, color: Color3, duration: number, localPos: Vector3?)
+		local root = if localPos then getVesselRoot() else nil
 		local outer = Instance.new("Part")
 		outer.Name = "VS06_TelegraphRing"
 		outer.Shape = Enum.PartType.Cylinder
 		outer.Size = Vector3.new(0.28, radius * 2, radius * 2)
-		outer.CFrame = CFrame.new(pos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		outer.CFrame = if root and localPos
+			then root.CFrame * CFrame.new(localPos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			else CFrame.new(pos + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90))
 		outer.Color = color
 		outer.Material = Enum.Material.Neon
 		outer.Transparency = 0.68
-		outer.Anchored = true
 		outer.CanCollide = false
 		outer.CanQuery = false
+		outer.CanTouch = false
+		if root and localPos then
+			outer.Anchored = false
+			outer.Massless = true
+			local wOuter = Instance.new("WeldConstraint")
+			wOuter.Part0 = root
+			wOuter.Part1 = outer
+			wOuter.Parent = outer
+		else
+			outer.Anchored = true
+		end
 		outer.Parent = Workspace
 
 		local inner = Instance.new("Part")
 		inner.Name = "VS06_TelegraphCore"
 		inner.Shape = Enum.PartType.Cylinder
 		inner.Size = Vector3.new(0.32, 2, 2)
-		inner.CFrame = CFrame.new(pos + Vector3.new(0, 0.28, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		inner.CFrame = if root and localPos
+			then root.CFrame * CFrame.new(localPos + Vector3.new(0, 0.28, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			else CFrame.new(pos + Vector3.new(0, 0.28, 0)) * CFrame.Angles(0, 0, math.rad(90))
 		inner.Color = color
 		inner.Material = Enum.Material.Neon
 		inner.Transparency = 0.25
-		inner.Anchored = true
 		inner.CanCollide = false
 		inner.CanQuery = false
+		inner.CanTouch = false
+		if root and localPos then
+			inner.Anchored = false
+			inner.Massless = true
+			local wInner = Instance.new("WeldConstraint")
+			wInner.Part0 = root
+			wInner.Part1 = inner
+			wInner.Parent = inner
+		else
+			inner.Anchored = true
+		end
 		inner.Parent = Workspace
 
 		TweenService:Create(inner, TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
@@ -770,7 +800,7 @@ function Controller.Start()
 		end)
 	end
 
-	local function spawnForkedLightning(pos: Vector3)
+	local function spawnForkedLightning(pos: Vector3, localPos: Vector3?)
 		-- Multi-segment jagged 3D lightning bolt + 3 side forks + sky flash + scorch mark!
 		local segments = 9
 		local topPos = pos + Vector3.new(math.random(-14, 14), 115, math.random(-14, 14))
@@ -833,17 +863,30 @@ function Controller.Start()
 		end)
 
 		-- Charred scorch mark + crackling sparks on wooden deck
+		local root = if localPos then getVesselRoot() else nil
 		local scorch = Instance.new("Part")
 		scorch.Name = "VS06_LightningScorch"
 		scorch.Shape = Enum.PartType.Cylinder
 		scorch.Size = Vector3.new(0.18, 9.5, 9.5)
-		scorch.CFrame = CFrame.new(pos + Vector3.new(0, 0.14, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		scorch.CFrame = if root and localPos
+			then root.CFrame * CFrame.new(localPos + Vector3.new(0, 0.14, 0)) * CFrame.Angles(0, 0, math.rad(90))
+			else CFrame.new(pos + Vector3.new(0, 0.14, 0)) * CFrame.Angles(0, 0, math.rad(90))
 		scorch.Color = Color3.fromRGB(18, 18, 22)
 		scorch.Material = Enum.Material.Slate
 		scorch.Transparency = 0.15
-		scorch.Anchored = true
 		scorch.CanCollide = false
 		scorch.CanQuery = false
+		scorch.CanTouch = false
+		if root and localPos then
+			scorch.Anchored = false
+			scorch.Massless = true
+			local wScorch = Instance.new("WeldConstraint")
+			wScorch.Part0 = root
+			wScorch.Part1 = scorch
+			wScorch.Parent = scorch
+		else
+			scorch.Anchored = true
+		end
 		scorch.Parent = Workspace
 
 		local sparks = Instance.new("ParticleEmitter")
@@ -941,7 +984,23 @@ function Controller.Start()
 					for _, child in ipairs(monFolder:GetChildren()) do
 						if child.Name:lower():find("kraken") then
 							if child:IsA("Model") then
-								local head = child:FindFirstChild("Head") or child:FindFirstChild("KrakenHead") or child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart", true)
+								local head: Instance? = nil
+								local proxies = child:FindFirstChild("HitboxProxies")
+								if proxies then
+									head = proxies:FindFirstChild("Hitbox_Head")
+									if not head then
+										local bestProxyY = -math.huge
+										for _, ch in ipairs(proxies:GetChildren()) do
+											if ch:IsA("BasePart") and ch.Position.Y > bestProxyY then
+												bestProxyY = ch.Position.Y
+												head = ch
+											end
+										end
+									end
+								end
+								if not head then
+									head = child:FindFirstChild("Head") or child:FindFirstChild("KrakenHead") or child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart", true)
+								end
 								if head and head:IsA("BasePart") and head.Position.Y > highestY then
 									highestY = head.Position.Y
 									krakenAdornee = head
@@ -965,6 +1024,7 @@ function Controller.Start()
 					if not (tpl and tpl:IsA("BillboardGui")) then return false end
 					local cloned = tpl:Clone()
 					cloned.Name = "VS06_KrakenHeadHP"
+					cloned.StudsOffsetWorldSpace = Vector3.new(0, 12, 0)
 					cloned.Enabled = true
 					cloned.Parent = krakenAdornee
 					bb = cloned
@@ -987,7 +1047,11 @@ function Controller.Start()
 				return true
 			end
 			if not updateKrakenHeadHP() and payload.Active == true then
-				task.delay(0.35, updateKrakenHeadHP)
+				for attempt = 1, 3 do
+					task.delay(0.35 * attempt, function()
+						if not updateKrakenHeadHP() then return end
+					end)
+				end
 			end
 
 		elseif act == "Banner" then
@@ -1012,10 +1076,14 @@ function Controller.Start()
 			local kHead = mFolder and mFolder:FindFirstChildWhichIsA("Model")
 			local kPart = if kHead then (kHead.PrimaryPart or kHead:FindFirstChildWhichIsA("BasePart")) else nil
 			Sfx.play("kraken_roar", kPart, 0.08)
-			spawnTelegraphRing(payload.Pos, tonumber(payload.Radius) or 15, Color3.fromRGB(235, 36, 36), tonumber(payload.Duration) or 2.2)
+			local lp = if typeof(payload.LocalPos) == "Vector3" then payload.LocalPos else nil
+			spawnTelegraphRing(payload.Pos, tonumber(payload.Radius) or 15, Color3.fromRGB(235, 36, 36), tonumber(payload.Duration) or 2.2, lp)
 
 		elseif act == "KrakenSlamImpact" and typeof(payload.Pos) == "Vector3" then
-			local impact = CFrame.new(payload.Pos)
+			local root = getVesselRoot()
+			local impact = if root and typeof(payload.LocalPos) == "Vector3"
+				then root.CFrame * CFrame.new(payload.LocalPos)
+				else CFrame.new(payload.Pos)
 			if Emit and krakenSlamEffect and localPlayer:GetAttribute("VS08_LowSettings") ~= true then
 				Emit.play(krakenSlamEffect, impact)
 			end
@@ -1163,10 +1231,12 @@ function Controller.Start()
 			if idx == 1 then
 				showTopPill(Localization.T("DIS_LIGHTNING"), 5.5, Color3.fromRGB(72, 204, 255))
 			end
-			spawnTelegraphRing(payload.Pos, 12, Color3.fromRGB(110, 232, 255), tonumber(payload.Duration) or 2.0)
+			local lp = if typeof(payload.LocalPos) == "Vector3" then payload.LocalPos else nil
+			spawnTelegraphRing(payload.Pos, 12, Color3.fromRGB(110, 232, 255), tonumber(payload.Duration) or 2.0, lp)
 
 		elseif act == "LightningStrike" and typeof(payload.Pos) == "Vector3" then
-			local scorch = spawnForkedLightning(payload.Pos)
+			local lp = if typeof(payload.LocalPos) == "Vector3" then payload.LocalPos else nil
+			local scorch = spawnForkedLightning(payload.Pos, lp)
 			Sfx.play("thunder_crack", scorch, 0.08)
 
 		elseif act == "RogueWaveStart" then

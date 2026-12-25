@@ -176,6 +176,7 @@ local function queueNextLightningStrike()
 		_alertRemote:FireAllClients({
 			Action = "LightningTelegraph",
 			Pos = worldPos,
+			LocalPos = _lightningLocalPos,
 			Duration = 2.0,
 			StrikeIndex = 4 - _squallRemaining,
 		})
@@ -231,7 +232,7 @@ function DisasterEventService.Step(dt: number)
 			_lightningActive = false
 			local strikeWorld = _hullRoot.CFrame:PointToWorldSpace(_lightningLocalPos)
 			if _alertRemote then
-				_alertRemote:FireAllClients({ Action = "LightningStrike", Pos = strikeWorld })
+				_alertRemote:FireAllClients({ Action = "LightningStrike", Pos = strikeWorld, LocalPos = _lightningLocalPos })
 			end
 			for _, p in ipairs(Players:GetPlayers()) do
 				local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart") :: BasePart?

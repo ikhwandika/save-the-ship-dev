@@ -890,6 +890,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 							_alertRemote:FireAllClients({
 								Action = "KrakenSlamTelegraph",
 								Pos = targetWorld,
+								LocalPos = t.SlamTargetLocal,
 								Radius = 15,
 								Duration = 2.2,
 							})
@@ -932,7 +933,7 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 							playKrakenAnim(b, "Kraken_Slam_Impact", false, 0.05, 1.0)
 							local targetWorld = root.CFrame:PointToWorldSpace(t.SlamTargetLocal)
 							if _alertRemote then
-								_alertRemote:FireAllClients({ Action = "KrakenSlamImpact", Pos = targetWorld })
+								_alertRemote:FireAllClients({ Action = "KrakenSlamImpact", Pos = targetWorld, LocalPos = t.SlamTargetLocal })
 							end
 							-- Ragdoll unbraced players caught in the open-deck Slam zone
 							for _, p in ipairs(Players:GetPlayers()) do
@@ -1061,38 +1062,38 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 				if crabDeck == 2 and goalDeck == 1 then
 					-- Main Deck -> Lower Deck via Main Staircase
 					local dTop = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(MAIN_STAIR_TOP.X, 0, MAIN_STAIR_TOP.Z)).Magnitude
-					if dTop > 4.0 and c.LocalPos.Z < -12.0 then
-						waypoint = MAIN_STAIR_TOP
-					else
+					if (c.LocalPos.Y < UPPER_DECK_LOCAL_Y - 1.0) or (dTop <= 5.0) then
 						waypoint = MAIN_STAIR_BOT
 						onStairs = true
+					else
+						waypoint = MAIN_STAIR_TOP
 					end
 				elseif crabDeck == 1 and goalDeck >= 2 then
 					-- Lower Deck -> Main Deck via Main Staircase
 					local dBot = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(MAIN_STAIR_BOT.X, 0, MAIN_STAIR_BOT.Z)).Magnitude
-					if dBot > 5.0 and c.LocalPos.Z > 12.0 then
-						waypoint = MAIN_STAIR_BOT
-					else
+					if (c.LocalPos.Y > LOWER_Y + 1.0) or (dBot <= 5.0) then
 						waypoint = MAIN_STAIR_TOP
 						onStairs = true
+					else
+						waypoint = MAIN_STAIR_BOT
 					end
 				elseif crabDeck == 2 and goalDeck == 3 then
 					-- Main Deck -> Bridge Deck via Bridge Staircase
 					local dBot = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(BRIDGE_STAIR_BOT.X, 0, BRIDGE_STAIR_BOT.Z)).Magnitude
-					if dBot > 4.0 and c.LocalPos.Z > -30.0 then
-						waypoint = BRIDGE_STAIR_BOT
-					else
+					if (c.LocalPos.Y > UPPER_DECK_LOCAL_Y + 1.0) or (dBot <= 5.0) then
 						waypoint = BRIDGE_STAIR_TOP
 						onStairs = true
+					else
+						waypoint = BRIDGE_STAIR_BOT
 					end
 				elseif crabDeck == 3 and goalDeck <= 2 then
 					-- Bridge Deck -> Main Deck via Bridge Staircase
 					local dTop = (Vector3.new(c.LocalPos.X, 0, c.LocalPos.Z) - Vector3.new(BRIDGE_STAIR_TOP.X, 0, BRIDGE_STAIR_TOP.Z)).Magnitude
-					if dTop > 4.0 and c.LocalPos.Z > -18.0 then
-						waypoint = BRIDGE_STAIR_TOP
-					else
+					if (c.LocalPos.Y < BRIDGE_Y - 1.0) or (dTop <= 5.0) then
 						waypoint = BRIDGE_STAIR_BOT
 						onStairs = true
+					else
+						waypoint = BRIDGE_STAIR_TOP
 					end
 				end
 			end

@@ -223,6 +223,9 @@ function Controller.Start()
 		if processed then
 			return
 		end
+		if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+			return
+		end
 		if localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish" then
 			if input.KeyCode == Enum.KeyCode.One then
 				slotRemote:FireServer("Tool")

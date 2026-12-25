@@ -720,6 +720,15 @@ function Controller.Start()
 		end
 	end
 
+	playerGui.ChildAdded:Connect(function(child: Instance)
+		if child.Name == "TouchGui" and child:IsA("ScreenGui") then
+			HUDModeController.RegisterScreenGui("TouchGui", child)
+			if wasHelmsman then
+				HUDModeController.SetGuiSuppressed("TouchGui", "Helm", true)
+			end
+		end
+	end)
+
 	-- 60 Hz Render Loop: Cockpit UI, Dual-View Captain Cam, 3D Wheel & Telegraph Rotation, Diagnostic Pill!
 	RunService.RenderStepped:Connect(function(dt: number)
 		local now = os.clock()
@@ -758,7 +767,11 @@ function Controller.Start()
 			if not cachedHelmPrompt or cachedHelmPrompt.Parent == nil then
 				local cols = if vessel then vessel:FindFirstChild("Colliders") else nil
 				local helmCol = if cols then cols:FindFirstChild("Col_HelmConsole") else nil
-				cachedHelmPrompt = if helmCol then helmCol:FindFirstChildOfClass("ProximityPrompt") else nil
+				local hp = if helmCol then helmCol:FindFirstChild("HelmPrompt") else nil
+				cachedHelmPrompt = if hp and hp:IsA("ProximityPrompt")
+					then hp
+					elseif helmCol then helmCol:FindFirstChildOfClass("ProximityPrompt")
+					else nil
 			end
 			if cachedHelmPrompt then
 				cachedHelmPrompt.Enabled = not holding
@@ -969,7 +982,7 @@ function Controller.Start()
 			local function isVisualActive(folder: Instance?, id: string): boolean
 				if not folder then return true end
 				local inst = folder:FindFirstChild(id)
-				if not inst then return true end
+				if not inst then return false end
 				local part = if inst:IsA("BasePart") then inst elseif inst:IsA("Model") then (inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart")) else nil
 				return not (part and part.Transparency >= 0.9)
 			end
@@ -993,7 +1006,7 @@ function Controller.Start()
 				end
 			end
 			-- 2. Active Sea Mines (bright red dots — hides detonated mines!)
-			for _, m in ipairs(RouteCourse.SeaMines) do
+			for _, m in ipairs(RouteCourse.GetActiveSeaMines()) do
 				if math.abs(m.Z - sz) < halfSpan * 1.45 and hIdx < #radarHazardDots and isVisualActive(minesFolder, m.Id) then
 					local ux, uy, inScope = toMinimap(m.X, m.Z)
 					if inScope then
@@ -1048,7 +1061,7 @@ function Controller.Start()
 			end
 
 			local lIdx = 0
-			for _, b in ipairs(RouteCourse.SupplyBarrels) do
+			for _, b in ipairs(RouteCourse.GetActiveSupplyBarrels()) do
 				if math.abs(b.Z - sz) < halfSpan * 1.45 and lIdx < #radarLootDots and isVisualActive(barrelsFolder, b.Id) then
 					local ux, uy, inScope = toMinimap(b.X, b.Z)
 					if inScope then
@@ -1126,7 +1139,7 @@ function Controller.Start()
 		end
 
 		local speed = tonumber(workspace:GetAttribute("VS08_ShipSpeed")) or 0
-		local hdgDeg = if latestSnap then (tonumber(latestSnap.HeadingDeg) or 0) % 360 else 0
+		local hdgDeg = if latestSnap then (-(tonumber(latestSnap.HeadingDeg) or 0)) % 360 else 0
 		local DIR_KEYS = { "DIR_N", "DIR_NE", "DIR_E", "DIR_SE", "DIR_S", "DIR_SW", "DIR_W", "DIR_NW" }
 		local dirIdx = (math.floor((hdgDeg + 22.5) / 45) % 8) + 1
 		headLbl.Text = Localization.T("HELM_HDG", Localization.T(DIR_KEYS[dirIdx]), zName, math.floor(math.abs(speed) + 0.5))

@@ -999,7 +999,7 @@ function Controller.Start()
 			closeOverlay(true)
 			return
 		end
-		if activeNumberKey then
+		if not processed and UserInputService:GetFocusedTextBox() == nil and activeNumberKey then
 			local numMap = {
 				[Enum.KeyCode.One] = 1,
 				[Enum.KeyCode.Two] = 2,

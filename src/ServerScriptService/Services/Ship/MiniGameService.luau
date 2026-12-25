@@ -303,6 +303,10 @@ function MiniGameService.OpenForPlayer(player: Player, stationId: string)
 		return
 	end
 	FishingService.ForceCancel(player)
+	if MiniGameConfig.MatchTool[station.Kind] ~= nil then
+		player:SetAttribute("VS06_ActiveSlot", "Tool")
+		FishingService.UnequipRodTool(player)
+	end
 	_playerStation[player] = stationId
 	player:SetAttribute("VS05_RepairLoop", station.Kind)
 	_sessionOpenedAt[player] = os.clock()

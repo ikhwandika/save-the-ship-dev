@@ -1,15 +1,18 @@
 # SAVE THE SHIP! — START HERE
 
-**Stage:** `STEPS 0–9.8B CODE COMPLETE & AUDIT-HARDENED (0 P0 / 0 P1) — OWNER REBUILD & GROUP TRANSFER GATE`  
-**GAME IMPLEMENTATION:** `CODE COMPLETE (TRACK 1 + TRACK 2 SOFT LAUNCH v1.0)`  
-**Last Updated:** 2026-12-23 (`main` @ `f18c8c5` / `ba1400a`)  
-**Next Exact Step:** `OWNER: SAVE BOTH PLACES -> REBUILD MARITIMEWORLD & SHIPFACADE_MAYDAY -> GROUP TRANSFER + 5 PRODUCT IDS -> FINAL QA`
+**Stage:** `V2.1–V2.4 + R1–R3B STUDIO-FIRST MIGRATION COMPLETE — READY FOR V2.5 BLENDER BATCH & V2.6 MAP REBUILD`  
+**GAME IMPLEMENTATION:** `V2.0 VERTICAL SLICE COMPLETE (EXTRACTION FISHING × MARITIME SURVIVAL)`  
+**Last Updated:** 2026-12-25 (`main` @ `abad0bc`)  
+**Next Exact Step:** `V2.5 PILOT (1 FISH + 1 ROD) -> V2.5 BLENDER BATCH (8 RODS + 25 FISH) -> V2.6 VISUAL MAP REBUILD (VantaSea_Free)`
 
 ---
 
 ## 1. Current Project State
 
-- **Active Execution Blueprint:** [`docs/roadmap/FINAL_EXECUTION_BLUEPRINT_V1_2.md`](docs/roadmap/FINAL_EXECUTION_BLUEPRINT_V1_2.md) (**LOCKED v1.2** — Gemini × Antigravity consensus, verified against Live Studio `86179772544852` & `138030655940625`).
+- **v2.0 Extraction Fishing & Studio-First Refactor (`V2.1–V2.4` + `R1–R3B` on `main` @ `abad0bc`):**
+  - **V2.1–V2.4 (`STS_V2_EXTRACTION_FISHING_BLUEPRINT.md` v2.2):** `DataStoreProfileService` v2 (`SchemaVersion = 2`, atomic `BankSectorAndAward`, `ReleaseSession(): boolean`), `FishCatalog` (25 Vanta species + `Secret` Order `7`), `RodCatalog` (10 tiers), `SectorConfig` / `LiveOpsConfig`, Moving-Ship `VantaFishing` Mode `"Tap"` + Slot `[3]` + Unlimited `VoyageCatchBag` + Stern Trawl Net, Helm Bow Cannon & Flare Spotter (`<= 31` Highlight), `PORT_PITSTOP` walkable dock (`Individual Cash-Out`, `AdvanceSector` S1→S3), & `LobbyFishingClient` (No-Cast Total).
+  - **R1–R3B Studio-First Migration (`19c4dc6`..`abad0bc`):** Zero procedural UI in `StarterPlayer/` (100% bound/cloned from `StarterGui`), zero procedural 3D ship/world geometry (`SS_Mayday`, `MapKit`, `ShipProps`, `Cosmetics`, `WorldUI` in `ReplicatedStorage.Assets.*`), and strict `Workspace.Gameplay` (`PortPitstopDock`, `Markers`, `CorridorBounds`, `LightingPresets`, `Origin`) isolation from pure-visual `Workspace.MaritimeWorld`.
+- **Active Execution Blueprints:** [`docs/roadmap/STS_V2_EXTRACTION_FISHING_BLUEPRINT.md`](docs/roadmap/STS_V2_EXTRACTION_FISHING_BLUEPRINT.md) (**v2.2 LOCKED**), [`docs/roadmap/STS_V2_PRODUCT_ROADMAP.md`](docs/roadmap/STS_V2_PRODUCT_ROADMAP.md), [`docs/registers/ASSET_PLACEHOLDER_MAP.md`](docs/registers/ASSET_PLACEHOLDER_MAP.md), & [`docs/roadmap/FINAL_EXECUTION_BLUEPRINT_V1_2.md`](docs/roadmap/FINAL_EXECUTION_BLUEPRINT_V1_2.md).
 - **Game Design Baseline:** Seluruh **48 keputusan (`GDI-L1-Q01` .. `GDI-L5-Q08`)** `LOCKED` di [`DESIGN_DECISION_REGISTER.md`](docs/registers/DESIGN_DECISION_REGISTER.md), bersama [`MASTER_GAME_DESIGN_DOCUMENT.md`](docs/design/MASTER_GAME_DESIGN_DOCUMENT.md) dan [`GROWTH_AND_LIVEOPS_STRATEGY.md`](docs/design/GROWTH_AND_LIVEOPS_STRATEGY.md).
 - **Track 1 (`VS-10` Steps 0–6) Milestone Commits on `main`:**
   - **Step 0 (`80bf404`):** Rojo Hygiene & Studio Cleanup Gate (`0` dupes, `$ignoreUnknownInstances = false` on 4 Git-owned leaf folders, legacy `LobbyPartyService` & `ReplicatedStorage.Monsters` removed).

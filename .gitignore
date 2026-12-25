@@ -11,11 +11,7 @@ Thumbs.db
 .env.*
 !.env.example
 
-# Blender temp & individual QA views
+# Blender temp & QA renders
 assets/blender/*.blend*
 assets/blender/T_SSMayday_Palette.png
-assets/blender/qa_renders/view_*.png
-assets/blender/qa_renders/v*.png
-assets/blender/qa_renders/ss_mayday_qa_sheet.png
-assets/blender/qa_renders/ss_mayday_v2_*.png
-assets/blender/qa_renders/ss_mayday_v3_*.png
+assets/blender/qa_renders/

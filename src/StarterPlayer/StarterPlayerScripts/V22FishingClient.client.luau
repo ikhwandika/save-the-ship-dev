@@ -18,6 +18,7 @@ end)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
+local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 local ClientState = require(Core:WaitForChild("ClientState"))
 local FishingShared = Shared:WaitForChild("Fishing")
 
@@ -654,39 +655,28 @@ local function buildOrBindHUD()
 	local function applyHotbarLayout()
 		local rodCard = rodSlotBtn or toolGui:FindFirstChild("RodSlotCard")
 		local bagCard = existingBag or toolGui:FindFirstChild("FishBagCard")
-		-- VS05_ToolHUD is scaled uniformly by UIManager; use one consistent virtual layout & respect CustomLayout
+		local slotsCfg = UITheme.Layout.Hotbar.Slots
+		local preset = if CameraInputController.GetDisplaySize() == "Compact" then slotsCfg.Compact else slotsCfg.Regular
 		if activeBar and activeBar:IsA("GuiObject") and activeBar:GetAttribute("CustomLayout") ~= true then
-			activeBar.Size = UDim2.fromOffset(192, 54)
-			activeBar.Position = UDim2.new(0.5, -206, 1, -12)
+			activeBar.Size = preset.Tool.Size
+			activeBar.Position = preset.Tool.Pos
 		end
 		if slot2Card and slot2Card:IsA("GuiObject") and slot2Card:GetAttribute("CustomLayout") ~= true then
-			slot2Card.Size = UDim2.fromOffset(132, 54)
-			slot2Card.Position = UDim2.new(0.5, -36, 1, -12)
+			slot2Card.Size = preset.Weapon.Size
+			slot2Card.Position = preset.Weapon.Pos
 		end
 		if rodCard and rodCard:IsA("GuiObject") and rodCard:GetAttribute("CustomLayout") ~= true then
-			rodCard.Size = UDim2.fromOffset(118, 54)
-			rodCard.Position = UDim2.new(0.5, 96, 1, -12)
+			rodCard.Size = preset.Rod.Size
+			rodCard.Position = preset.Rod.Pos
 		end
 		if bagCard and bagCard:IsA("GuiObject") and bagCard:GetAttribute("CustomLayout") ~= true then
-			bagCard.Size = UDim2.fromOffset(108, 54)
-			bagCard.Position = UDim2.new(0.5, 216, 1, -12)
+			bagCard.Size = preset.FishBag.Size
+			bagCard.Position = preset.FishBag.Pos
 		end
 	end
 
-	local vpConn: RBXScriptConnection? = nil
-	local function hookViewport()
-		if vpConn then
-			vpConn:Disconnect()
-			vpConn = nil
-		end
-		local cam = Workspace.CurrentCamera
-		if cam then
-			vpConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(applyHotbarLayout)
-		end
-		applyHotbarLayout()
-	end
-	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(hookViewport)
-	hookViewport()
+	CameraInputController.OnDisplaySizeChanged:Connect(applyHotbarLayout)
+	applyHotbarLayout()
 
 	local existingRod = toolGui:WaitForChild("RodSlotCard") :: TextButton
 	rodSlotBtn = existingRod

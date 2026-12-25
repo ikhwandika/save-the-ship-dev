@@ -140,6 +140,21 @@ UITheme.Layout = {
 		ShowInlineActionOnTouch = false,
 		SelectedStrokeThickness = 4.5,
 		IdleStrokeThickness = 4,
+		-- Single Source of Truth for 4-slot hotbar (Tool | Weapon | Rod | FishBag)
+		Slots = {
+			Regular = {
+				Tool = { Size = UDim2.fromOffset(192, 54), Pos = UDim2.new(0.5, -206, 1, -12) },
+				Weapon = { Size = UDim2.fromOffset(132, 54), Pos = UDim2.new(0.5, -36, 1, -12) },
+				Rod = { Size = UDim2.fromOffset(118, 54), Pos = UDim2.new(0.5, 96, 1, -12) },
+				FishBag = { Size = UDim2.fromOffset(108, 54), Pos = UDim2.new(0.5, 216, 1, -12) },
+			},
+			Compact = {
+				Tool = { Size = UDim2.fromOffset(144, 48), Pos = UDim2.new(0.5, -158, 1, -10) },
+				Weapon = { Size = UDim2.fromOffset(104, 48), Pos = UDim2.new(0.5, -28, 1, -10) },
+				Rod = { Size = UDim2.fromOffset(96, 48), Pos = UDim2.new(0.5, 78, 1, -10) },
+				FishBag = { Size = UDim2.fromOffset(88, 48), Pos = UDim2.new(0.5, 176, 1, -10) },
+			},
+		},
 	},
 	WeaponZone = {
 		ZoneSize = UDim2.fromOffset(220, 174),

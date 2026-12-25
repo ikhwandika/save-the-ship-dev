@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
 local CameraInputController = require(Core:WaitForChild("CameraInputController"))
+local HUDModeController = require(Core:WaitForChild("HUDModeController"))
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -34,6 +35,7 @@ if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
 end
 local screenGui = screenGuiInst
 UIManager.RegisterScreenGui(screenGui)
+HUDModeController.RegisterScreenGui("VS05_ToolHUD", screenGui)
 
 local dock = screenGui:WaitForChild("ActiveToolBar") :: Frame
 local dockFace = dock:WaitForChild("DockFace") :: Frame

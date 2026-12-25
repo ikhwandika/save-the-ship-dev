@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
 local CameraInputController = require(Core:WaitForChild("CameraInputController"))
+local HUDModeController = require(Core:WaitForChild("HUDModeController"))
 local ShipFrame = require(Shared:WaitForChild("Fishing"):WaitForChild("ShipFrame"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
@@ -698,8 +699,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 	elseif wasHelmsman and not isCutsceneActive() then
 		ProximityPromptService.Enabled = true
 	end
-	if not toolGui then toolGui = playerGui:FindFirstChild("VS05_ToolHUD") :: ScreenGui? end
-	if toolGui then toolGui.Enabled = not holding end
+	HUDModeController.SetGuiSuppressed("VS05_ToolHUD", "Helm", holding)
 	local fishingUi = playerGui:FindFirstChild("FishingUI")
 	if fishingUi and fishingUi:IsA("ScreenGui") then
 		fishingUi.Enabled = not holding

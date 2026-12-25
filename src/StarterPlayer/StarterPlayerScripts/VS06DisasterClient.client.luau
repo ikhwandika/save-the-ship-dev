@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Core = Shared:WaitForChild("Core")
 local CameraInputController = require(Core:WaitForChild("CameraInputController"))
+local HUDModeController = require(Core:WaitForChild("HUDModeController"))
 local Localization = require(Shared:WaitForChild("Localization"))
 local RouteCourse = require(Shared:WaitForChild("RouteCourse"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
@@ -41,6 +42,7 @@ if not (disGuiInst and disGuiInst:IsA("ScreenGui")) then
 end
 local disGui = disGuiInst
 UIManager.RegisterScreenGui(disGui)
+HUDModeController.RegisterScreenGui("VS06_DisasterHUD", disGui)
 local routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
 local objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
 local topPill = disGui:WaitForChild("TopAlertPill") :: Frame
@@ -58,6 +60,18 @@ local braceLabel = braceBtn:WaitForChild("Label") :: TextLabel
 local inkOverlay = disGui:WaitForChild("AbyssalInkOverlay") :: Frame
 topPill.Visible = false
 braceBtn.Visible = false
+
+local function syncZeroCrisisBadges()
+	local mode = HUDModeController.GetMode()
+	local quiet = (mode == "FISHING" or mode == "HELM") and not HUDModeController.HasActiveCrisis()
+	if quiet then
+		if bossFrame.Visible and (tonumber(Workspace:GetAttribute("VS06_ActiveMonsters")) or 0) <= 0 then
+			bossFrame.Visible = false
+		end
+	end
+end
+HUDModeController.OnModeChanged:Connect(syncZeroCrisisBadges)
+HUDModeController.OnCrisisChanged:Connect(syncZeroCrisisBadges)
 
 local pillScale = topPill:FindFirstChildOfClass("UIScale") :: UIScale?
 if not pillScale then

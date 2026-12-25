@@ -4,13 +4,13 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Core = Shared:WaitForChild("Core")
+local HUDModeController = require(Core:WaitForChild("HUDModeController"))
 local IconRegistry = require(Shared:WaitForChild("IconRegistry"))
 local Localization = require(Shared:WaitForChild("Localization"))
-local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
 
@@ -28,6 +28,7 @@ if not (screenGuiInst and screenGuiInst:IsA("ScreenGui")) then
 end
 local screenGui = screenGuiInst
 UIManager.RegisterScreenGui(screenGui)
+HUDModeController.RegisterScreenGui("VS02_RouteHUD", screenGui)
 
 local compass = screenGui:WaitForChild("HUD_VoyageCompass") :: Frame
 local zoneLabel = compass:FindFirstChild("ZonePercentLabel", true) :: TextLabel
@@ -172,6 +173,12 @@ local function renderShipStatus()
 	elseif engBad then
 		powerVal.Text = if myTool == "Wrench" then Localization.T("ENG_HAVE") else Localization.T("ENG_GRAB")
 	end
+
+	-- Hide 0-crisis left status strip during FISHING / HELM so the screen stays clean.
+	local hudMode = HUDModeController.GetMode()
+	local quietMode = (hudMode == "FISHING" or hudMode == "HELM") and not HUDModeController.HasActiveCrisis()
+	local hasAnyLeftStatus = (water >= 5) or (fires > 0) or (leaks > 0) or elecBad or engBad
+	leftCol.Visible = (not quietMode) or hasAnyLeftStatus
 end
 
 stateRemote.OnClientEvent:Connect(function(snap)
@@ -183,89 +190,15 @@ stateRemote.OnClientEvent:Connect(function(snap)
 end)
 
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(renderShipStatus)
+HUDModeController.OnModeChanged:Connect(renderShipStatus)
+HUDModeController.OnCrisisChanged:Connect(renderShipStatus)
 Localization.OnChanged(function()
 	refreshStormStatus()
 	renderShipStatus()
 end)
 
--- Horizontal Compass Tape (follows Studio PubgCompassBar size/style strictly)
-local pubgBar = screenGui:FindFirstChild("PubgCompassBar") :: Frame?
-local pubgTape = if pubgBar then pubgBar:FindFirstChild("CompassTape") :: Frame? else nil
-local compassTicks: { { Deg: number, Label: TextLabel, Tick: Frame } } = {}
-local harborPin: TextLabel? = nil
-if pubgTape then
-	local cmpCfg = UITheme.Layout.Compass
-	local cardinals: { [number]: string } = {
-		[0] = "N", [45] = "NE", [90] = "E", [135] = "SE",
-		[180] = "S", [225] = "SW", [270] = "W", [315] = "NW",
-	}
-	local tickTpl = pubgTape:WaitForChild("CompassTickTemplate") :: Frame
-	local lblTpl = pubgTape:WaitForChild("CompassLabelTemplate") :: TextLabel
-	tickTpl.Visible = false
-	lblTpl.Visible = false
-
-	for deg = 0, 345, 15 do
-		local isCard = cardinals[deg] ~= nil
-		local tFrame = tickTpl:Clone()
-		tFrame.Name = "Tick_" .. deg
-		tFrame.Size = UDim2.fromOffset(if isCard then 2 else 1, if isCard then 8 else 4)
-		tFrame.BackgroundColor3 = if isCard then cmpCfg.CardColor else cmpCfg.TickColor
-		tFrame.Visible = true
-		tFrame.Parent = pubgTape
-
-		local lbl = lblTpl:Clone()
-		lbl.Name = "Label_" .. deg
-		lbl.Text = cardinals[deg] or tostring(deg)
-		lbl.TextSize = if isCard then 12 else 9
-		lbl.TextColor3 = if isCard then cmpCfg.CardColor else cmpCfg.TickLabelColor
-		lbl.Visible = true
-		lbl.Parent = pubgTape
-		table.insert(compassTicks, { Deg = deg, Label = lbl, Tick = tFrame })
-	end
-
-	harborPin = pubgTape:WaitForChild("HarborPin") :: TextLabel
-
-	local cachedShipRoot: BasePart? = nil
-	local lastCompassHeading = -999
-	local lastCompassPosZ = 999999
-	RunService.RenderStepped:Connect(function()
-		local cam = Workspace.CurrentCamera
-		if not cam then return end
-		if not cachedShipRoot or not cachedShipRoot.Parent then
-			local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
-			cachedShipRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
-		end
-		-- Use Ship Heading when helming so camera orbit doesn't spin the navigation compass!
-		local look = if (cachedShipRoot and localPlayer:GetAttribute("VS02_IsHelmsman") == true)
-			then cachedShipRoot.CFrame.LookVector
-			else cam.CFrame.LookVector
-		local heading = (math.deg(math.atan2(look.X, -look.Z)) + 360) % 360
-		local pos = if cachedShipRoot then cachedShipRoot.Position else cam.CFrame.Position
-		if math.abs(heading - lastCompassHeading) < 0.15 and math.abs(pos.Z - lastCompassPosZ) < 2 then
-			return
-		end
-		lastCompassHeading = heading
-		lastCompassPosZ = pos.Z
-		local pxPerDeg = cmpCfg.PxPerDeg
-
-		for _, item in ipairs(compassTicks) do
-			local diff = ((item.Deg - heading + 540) % 360) - 180
-			local vis = math.abs(diff) <= cmpCfg.MaxVisibleDeg
-			item.Tick.Visible = vis
-			item.Label.Visible = vis
-			if vis then
-				local xOff = diff * pxPerDeg
-				item.Tick.Position = UDim2.new(0.5, xOff, 0, 2)
-				item.Label.Position = UDim2.new(0.5, xOff, 0, 10)
-			end
-		end
-
-		if harborPin then
-			local toHarbor = Vector3.new(0 - pos.X, 0, -ShipConfig.RouteLength - pos.Z)
-			local hDeg = (math.deg(math.atan2(toHarbor.X, -toHarbor.Z)) + 360) % 360
-			local diff = ((hDeg - heading + 540) % 360) - 180
-			local clamped = math.clamp(diff, -cmpCfg.HarborClampDeg, cmpCfg.HarborClampDeg)
-			harborPin.Position = UDim2.new(0.5, clamped * pxPerDeg, 0, 12)
-		end
-	end)
+-- Single-compass policy (AR-4): HUD_VoyageCompass is the sole active compass.
+local pubgBar = screenGui:FindFirstChild("PubgCompassBar")
+if pubgBar and pubgBar:IsA("GuiObject") then
+	pubgBar.Visible = false
 end

@@ -1050,6 +1050,7 @@ CollectionService:GetInstanceRemovedSignal("VantaFishHeld"):Connect(function(ins
 end)
 
 RunService.RenderStepped:Connect(function(dt: number)
+	local shipHorizCF = ShipFrame.GetShipHorizCF(nil)
 	for tool, entry in pairs(heldFishRigs) do
 		if not tool.Parent or not entry.handle.Parent then
 			heldFishRigs[tool] = nil

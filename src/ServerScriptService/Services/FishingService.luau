@@ -358,7 +358,7 @@ local function checkHotspot(worldPos: Vector3): (boolean, number)
 			return true, hs.LuckMult
 		end
 	end
-	local shipRoot = getShipRoot()
+	local shipRoot = ShipFrame.GetShipRoot()
 	if shipRoot then
 		local sx, sz = shipRoot.Position.X, shipRoot.Position.Z
 		for _, hs in ipairs(_hotspots) do

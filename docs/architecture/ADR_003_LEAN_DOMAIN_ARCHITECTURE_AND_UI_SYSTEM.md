@@ -1,7 +1,7 @@
 # ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
 
 **Project:** SAVE THE SHIP!  
-**Status:** `ACCEPTED — COMPLETE (AR-1..AR-9 & PS-1..PS-3.3 DONE)`  
+**Status:** `ACCEPTED — COMPLETE (AR-1..AR-9 & PS-1..PS-3.4 DONE)`  
 **Date:** 2026-12-26  
 **Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
 **Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
@@ -111,6 +111,7 @@ To keep Rojo sync clean and avoid premature file churn during AR-1..AR-5, physic
 | **PS-3.1** | Critical Soft-Locks & Core Regressions | Flattened Lifeboat launch `awayDir` to XZ, `MiniGameService` single-authority `StunClose`/ragdoll/death cleanup + client stun `Cancel`, `CustomPromptClient` `localPlayer` cutscene attr & modal-close prompt restore, `UIManager` non-preemptable `"Newspaper"` + pre-switch `_activeModal` ordering, `showSpinningNewspaper` `stopCutscene()`, Lobby `openModal`/`RoomState` guards, `FishingClientCore` per-touch `castBtnInput` tracking, and `VS06_Bracing` rejection event sync | `DONE` |
 | **PS-3.2** | Persistence, Robux/VIP & Lobby Matchmaking | `MatchSessionService` `validateJoiner` coalescing/memoization, multi-service banking wait & post-teleport session clear, `PortPitstopService.IsBankingInFlight` + `TeleportInitFailed` cleanup, `MonetizationService` `ShipWide2xBoost` Lobby/duplicate safety & VIP 600-fish cap sync, `DockMatchmakingService` non-blocking friend checks, `_friendCache` purge, yield re-entrancy guards, unlock `MaxPlayers` reset, stale `_pendingInvites` cleanup, fail-closed `matchMap` & `pcall(launchCrew)` | `DONE` |
 | **PS-3.3** | Fishing & VantaFishing Internals | `CatchShow.finish` clears `STS_CatchShowActive`, `FishingClientCore` calls `Fight.advect`/`RodFlex.advect`, displays server cast rejection reasons & clears regular `HookedFish` immediately, `FishingEconomyService` tightened Lobby Merchant match + `"SyncProfile"` pull action, `BagUI` initial sync pull + `Fly.Visible` + `Sfx.play("Sell")`, `WeaponCombatService`+`FishingService.CanEquipRod` slot guards, `FishBody` `"puff"`/`"body"` styles, `FishLook` model wrapper cleanup, and `UiAssets` `"Lantern Snapper"` placeholder icon | `DONE` |
+| **PS-3.4** | Port Pitstop & Round/Sector Transitions | `VoyageSessionService` clears crises/minigames/breaches on `PORT_PITSTOP`, re-anchors post-`LifeboatPONRService.Reset` & streams `GetDeckSpawnCFrame`, `PortPitstopService` banking wait/drain gates, `HullRepair` 0% guard & Cash-Out failure/Studio deck return, `V24PortShopClient` double-click lock & timer unlock after `OVERFLOW_SELL_FIRST`, `V22FishingClient` `STS_FishCount` when banked, `VS02RouteHUD` localized storm pill & hide `ArrivalBanner` in Port, and `ToolRoleService.Reset()` closes `ToolRackModal` | `DONE` |
 
 ---
 

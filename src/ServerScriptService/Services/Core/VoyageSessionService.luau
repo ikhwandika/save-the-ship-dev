@@ -151,8 +151,9 @@ local function placeCharacterOnDeck(player: Player, character: Model)
 			return
 		end
 		character:SetAttribute("VS08_SpawnGraceUntil", os.clock() + 4.0)
+		local targetCF = ShipPhysicsRagdollService.GetDeckSpawnCFrame(slot)
 		pcall(function()
-			player:RequestStreamAroundAsync(ShipConfig.StartCFrame.Position)
+			player:RequestStreamAroundAsync(targetCF.Position)
 		end)
 		if not hrp.Parent or player.Character ~= character then
 			return
@@ -256,6 +257,17 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 
 	LifeboatPONRService.AttachVessel(vessel)
 	LifeboatPONRService.Reset(roundId)
+	-- Re-anchor non-cashout players after LifeboatPONRService.Reset unanchors them so nobody drops during ResetShipTransform / streaming
+	for _, player in ipairs(Players:GetPlayers()) do
+		if VoyageStateMachine.IsCashOutPending(player) or DataStoreProfileService.IsSessionReleased(player) then
+			continue
+		end
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if hrp then
+			hrp.Anchored = true
+			hrp.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
 	ShipPhysicsRagdollService.ResetShipTransform()
 	if preserveBoosts then
 		ShipPhysicsRagdollService.SyncWaterLevel(HullFloodingService.GetWaterLevel())
@@ -313,6 +325,9 @@ local function startVoyageLoop(sectorNumber: number, preserveBoosts: boolean)
 			VoyageStateMachine.SetPhase("PORT_PITSTOP")
 			MonsterEventService.Reset()
 			DisasterEventService.Reset()
+			CrisisSystemsService.Reset()
+			MiniGameService.Reset()
+			HullFloodingService.PrepareNextSector()
 			PortPitstopService.EnterPortPitstop(
 				_currentSector,
 				snap.SalvageScore or 0,

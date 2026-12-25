@@ -106,6 +106,9 @@ function ToolRoleService.Reset()
 	table.clear(_tools)
 	for _, player in ipairs(Players:GetPlayers()) do
 		player:SetAttribute("VS05_ActiveTool", "")
+		if _rackStateRemote then
+			_rackStateRemote:FireClient(player, false)
+		end
 	end
 end
 

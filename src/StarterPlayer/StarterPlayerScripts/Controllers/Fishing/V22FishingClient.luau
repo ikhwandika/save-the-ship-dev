@@ -168,8 +168,10 @@ function Controller.Start()
 			existingBag = bagBtn
 
 			local function refreshFishBagCard()
-				local cnt = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or #_voyageBag
 				local banked = isDockedPhase()
+				local cnt = if banked
+					then (tonumber(localPlayer:GetAttribute("STS_FishCount")) or 0)
+					else (tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or #_voyageBag)
 				countLbl.Text = string.format("BAG: %d", cnt)
 				if banked then
 					st.Color = UITheme.Colors.GlossGreen
@@ -186,6 +188,7 @@ function Controller.Start()
 				end
 			end
 			localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(refreshFishBagCard)
+			localPlayer:GetAttributeChangedSignal("STS_FishCount"):Connect(refreshFishBagCard)
 			Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshFishBagCard)
 			refreshFishBagCard()
 

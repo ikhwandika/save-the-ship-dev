@@ -72,21 +72,21 @@ function Controller.Start()
 		end
 		local stage = tonumber(workspace:GetAttribute("STS_StormStage")) or 1
 		if stage >= 3 then
-			stormLabel.Text = "ABYSSAL STORM"
+			stormLabel.Text = Localization.T("STORM_ABYSSAL")
 			stormLabel.TextColor3 = UITheme.Colors.AlertDanger
 			if forecastLabel then
-				forecastLabel.Text = "2x SECRET ODDS!"
+				forecastLabel.Text = Localization.T("STORM_SECRET_ODDS")
 				forecastLabel.TextColor3 = Color3.fromRGB(0, 245, 255)
 			end
 		elseif stage == 2 then
-			stormLabel.Text = "SQUALL RISING"
+			stormLabel.Text = Localization.T("STORM_SQUALL")
 			stormLabel.TextColor3 = UITheme.Colors.AlertWarn
 			if forecastLabel then
-				forecastLabel.Text = "+25% FISHING LUCK"
+				forecastLabel.Text = Localization.T("STORM_FISHING_LUCK")
 				forecastLabel.TextColor3 = UITheme.Colors.GoldTrim
 			end
 		else
-			stormLabel.Text = "CALM SEAS"
+			stormLabel.Text = Localization.T("STORM_CALM")
 			stormLabel.TextColor3 = UITheme.Colors.White
 			if forecastLabel then
 				local fc = tostring(workspace:GetAttribute("VS08_VoyageForecast") or "VOYAGE")
@@ -106,6 +106,7 @@ function Controller.Start()
 
 	workspace:GetAttributeChangedSignal("STS_StormStage"):Connect(refreshStormStatus)
 	workspace:GetAttributeChangedSignal("VS08_VoyageForecast"):Connect(refreshStormStatus)
+	Localization.OnChanged(refreshStormStatus)
 	refreshStormStatus()
 
 	local latestSnap: { [string]: any }? = nil
@@ -133,7 +134,8 @@ function Controller.Start()
 			autoBadge.Visible = false
 		end
 
-		if snap.Phase == "ARRIVED" or snap.Arrived == true then
+		local currentPhase = tostring(workspace:GetAttribute("VS08_VoyagePhase") or snap.Phase or "")
+		if (snap.Phase == "ARRIVED" or snap.Arrived == true) and currentPhase ~= "PORT_PITSTOP" then
 			arrivalBanner.Visible = true
 			if objPill then objPill.Visible = false end
 			local dockGrade = tostring(workspace:GetAttribute("VS08_DockingGrade") or "")

@@ -59,6 +59,8 @@ function Controller.Start()
 
 	local _firstUpgradeBtn: TextButton? = nil
 	local _portStatusLocked = false
+	local _buyingUpgrade = false
+	local _overflowUnlockToken = 0
 
 	local function closeUpgradesModal()
 		upgradesModal.Visible = false
@@ -82,6 +84,8 @@ function Controller.Start()
 		if status == PStatus.INSUFFICIENT_FUNDS then
 			local missing = math.max(1, math.floor(tonumber(res.MissingCoins) or fallbackMissing or 1))
 			return Localization.T("PORT_UPG_NEED_COINS", missing)
+		elseif type(res) == "table" and res.Reason == "HULL_ALREADY_DRY" then
+			return Localization.T("PORT_UPG_HULL_DRY")
 		elseif status == PStatus.ALREADY_OWNED then
 			return Localization.T("PORT_UPG_ALREADY_OWNED")
 		elseif status == PStatus.MAX_LEVEL then
@@ -143,16 +147,18 @@ function Controller.Start()
 					btn.AutoButtonColor = false
 				end
 				btn.Activated:Connect(function()
-					if not pitstopFunc then return end
+					if not pitstopFunc or _buyingUpgrade then return end
 					if _coins < cost then
 						Sfx.play("ui_click", nil, 0.06)
 						showFeedback(upgFeedback, Localization.T("PORT_UPG_NEED_COINS", math.max(1, cost - _coins)), false)
 						return
 					end
+					_buyingUpgrade = true
 					Sfx.play("ui_click", nil, 0.08)
 					local ok, res = pcall(function()
 						return pitstopFunc:InvokeServer("BuyUpgrade", u.Id)
 					end)
+					_buyingUpgrade = false
 					if ok and type(res) == "table" and (res.Ok or res.Status == StateSchema.PortPurchaseStatus.OK) then
 						showFeedback(upgFeedback, Localization.T("PORT_UPG_PURCHASED", u.Name), true)
 						refreshUpgrades()
@@ -182,9 +188,27 @@ function Controller.Start()
 			pbStatus.TextColor3 = UITheme.Colors.GlossGreen
 			pbStatus.Text = Localization.T("PORT_CHECKPOINT_READY")
 		elseif ok and type(res) == "table" and res.Reason == "OVERFLOW_SELL_FIRST" then
+			_overflowUnlockToken += 1
+			local tok = _overflowUnlockToken
 			_portStatusLocked = true
 			pbStatus.TextColor3 = UITheme.Colors.GlossRed
 			pbStatus.Text = Localization.T("PORT_OVERFLOW_SELL_FIRST")
+			task.delay(2.5, function()
+				if _overflowUnlockToken == tok and Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+					_portStatusLocked = false
+				end
+			end)
+		elseif ok and type(res) == "table" and res.Reason == "BANKING_IN_PROGRESS" then
+			_overflowUnlockToken += 1
+			local tok = _overflowUnlockToken
+			_portStatusLocked = true
+			pbStatus.TextColor3 = UITheme.Colors.GoldTrim
+			pbStatus.Text = Localization.T("PORT_BANKING_WAIT")
+			task.delay(2.0, function()
+				if _overflowUnlockToken == tok and Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+					_portStatusLocked = false
+				end
+			end)
 		end
 	end)
 

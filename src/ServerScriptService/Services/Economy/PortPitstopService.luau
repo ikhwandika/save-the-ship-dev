@@ -28,6 +28,7 @@ local VoyageStateMachine = require(script.Parent.Parent:WaitForChild("Core"):Wai
 local RoundAwardTracker = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("RoundAwardTracker"))
 local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
 local HullFloodingService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("HullFloodingService"))
+local ShipPhysicsRagdollService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("ShipPhysicsRagdollService"))
 local MatchSessionService = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("MatchSessionService"))
 local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
 local RouteCourse = require(Shared:WaitForChild("Config"):WaitForChild("RouteCourse"))
@@ -236,6 +237,16 @@ end
 
 local _cashOutInFlight: { [Player]: boolean } = {}
 
+local function returnPlayerToDeck(player: Player)
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if player.Parent and char and hrp then
+		hrp.Anchored = false
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		char:PivotTo(ShipPhysicsRagdollService.GetDeckSpawnCFrame(1))
+	end
+end
+
 local function executeCashOut(player: Player)
 	_cashOutInFlight[player] = true
 	VoyageStateMachine.SetCashOutPending(player, true)
@@ -258,6 +269,15 @@ local function executeCashOut(player: Player)
 	if RunService:IsStudio() then
 		MatchSessionService.ClearPlayerSession(player)
 		print(string.format("[PortPitstopService] Studio Cash-Out confirmed for %s (session released, skipping TeleportAsync to %d).", player.Name, PlaceConfig.LobbyPlaceId))
+		task.delay(0.25, function()
+			_cashOutInFlight[player] = nil
+			if player.Parent then
+				DataStoreProfileService.ReacquireSession(player)
+				player:SetAttribute("STS_CashOutPending", false)
+				VoyageStateMachine.SetCashOutPending(player, false)
+				returnPlayerToDeck(player)
+			end
+		end)
 		return
 	end
 	local tpOk = false
@@ -281,6 +301,7 @@ local function executeCashOut(player: Player)
 		DataStoreProfileService.ReacquireSession(player)
 		player:SetAttribute("STS_CashOutPending", false)
 		VoyageStateMachine.SetCashOutPending(player, false)
+		returnPlayerToDeck(player)
 	end
 end
 
@@ -402,6 +423,11 @@ function PortPitstopService.EnterPortPitstop(
 		end
 
 		PortPitstopService.SetGangplankVisible(false)
+		-- Drain all in-flight sector banking before starting Sector 2+ so ClearVoyageBag cannot wipe new catches.
+		local bankDrainStart = os.clock()
+		while next(_bankingInFlight) ~= nil and (os.clock() - bankDrainStart) < 6.0 do
+			task.wait(0.05)
+		end
 		local remaining = VoyageStateMachine.GetActiveCrewCount()
 		if canSailDeeper and sailors >= 1 and remaining >= 1 then
 			onAdvanceSector(sectorNumber + 1)
@@ -460,6 +486,9 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 			if upg.Id == "ReinforcedHull" and Workspace:GetAttribute("STS_RunUpgrade_ReinforcedHull") == true then
 				return { Ok = false, Status = StateSchema.PortPurchaseStatus.ALREADY_OWNED, Reason = "ALREADY_ACTIVE" }
 			end
+			if upg.Id == "HullRepair" and HullFloodingService.GetWaterLevel() <= 0.5 then
+				return { Ok = false, Status = StateSchema.PortPurchaseStatus.MAX_LEVEL, Reason = "HULL_ALREADY_DRY" }
+			end
 			local sec = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
 			local scaledCost = upg.Cost * sec
 			local ok, newCoins = DataStoreProfileService.SpendCoins(player, scaledCost)
@@ -493,6 +522,15 @@ function PortPitstopService.Init(_remotesFolder: Folder?)
 				local sec = tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1
 				if sec >= 3 then
 					return { Ok = false, Reason = "FINAL_SECTOR" }
+				end
+				if _bankingInFlight[player] then
+					local waitStart = os.clock()
+					while _bankingInFlight[player] and (os.clock() - waitStart) < 4.0 do
+						task.wait(0.05)
+					end
+					if _bankingInFlight[player] then
+						return { Ok = false, Reason = "BANKING_IN_PROGRESS" }
+					end
 				end
 				local prof = DataStoreProfileService.GetProfile(player)
 				local cap = DataStoreProfileService.GetFishInventoryCap(player)

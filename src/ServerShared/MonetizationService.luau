@@ -213,7 +213,7 @@ function MonetizationService.Init(remotesFolder: Folder)
 		local gp = MonetizationConfig.FindGamepassById(passId)
 		if gp then
 			local ownsOk, ownsPass = ownsGamePassWithRetry(player.UserId, passId)
-			if not ownsOk or not ownsPass then
+			if not ownsOk or not ownsPass or not player.Parent then
 				return
 			end
 			player:SetAttribute(gp.AttributeName, true)

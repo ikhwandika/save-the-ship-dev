@@ -694,49 +694,75 @@ function Controller.Start()
 	local cachedMmBarrelsFolder: Instance? = nil
 	local cachedMmMonstersFolder: Instance? = nil
 
+	local cachedVessel: Model? = nil
+	local cachedHelmPrompt: ProximityPrompt? = nil
+	local cachedObjPill: GuiObject? = nil
+	local registeredSuppressGuis = false
+
+	local function ensureSuppressGuisRegistered()
+		if registeredSuppressGuis then
+			return
+		end
+		local fGui = playerGui:FindFirstChild("FishingUI")
+		if fGui and fGui:IsA("ScreenGui") then
+			HUDModeController.RegisterScreenGui("FishingUI", fGui)
+		end
+		local pGui = playerGui:FindFirstChild("STS_PortHUD")
+		if pGui and pGui:IsA("ScreenGui") then
+			HUDModeController.RegisterScreenGui("STS_PortHUD", pGui)
+		end
+		local tGui = playerGui:FindFirstChild("TouchGui")
+		if tGui and tGui:IsA("ScreenGui") then
+			HUDModeController.RegisterScreenGui("TouchGui", tGui)
+		end
+		if fGui and pGui then
+			registeredSuppressGuis = true
+		end
+	end
+
 	-- 60 Hz Render Loop: Cockpit UI, Dual-View Captain Cam, 3D Wheel & Telegraph Rotation, Diagnostic Pill!
 	RunService.RenderStepped:Connect(function(dt: number)
 		local now = os.clock()
 		local holding = isHelmsman()
 		local cam = Workspace.CurrentCamera
-		local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
-		local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
+		if not cachedVessel or cachedVessel.Parent == nil then
+			local v = Workspace:FindFirstChild("SaveTheShip_Vessel")
+			cachedVessel = if v and v:IsA("Model") then v else nil
+			cachedHelmPrompt = nil
+		end
+		local vessel = cachedVessel
+		local root = if vessel then vessel.PrimaryPart else nil
 
-		-- 1. Toggle Helm Cockpit & Auto-Hide ToolHUD + ObjectivePill + TouchGui + HelmPrompt
-		helmRoot.Visible = holding
-		if holding then
-			ProximityPromptService.Enabled = false
-		elseif wasHelmsman and not isCutsceneActive() then
-			ProximityPromptService.Enabled = true
-		end
-		HUDModeController.SetGuiSuppressed("VS05_ToolHUD", "Helm", holding)
-		local fishingUi = playerGui:FindFirstChild("FishingUI")
-		if fishingUi and fishingUi:IsA("ScreenGui") then
-			fishingUi.Enabled = not holding
-		end
-		local portHud = playerGui:FindFirstChild("STS_PortHUD")
-		if portHud and portHud:IsA("ScreenGui") then
-			portHud.Enabled = not holding
-		end
-		local routeGui = playerGui:FindFirstChild("VS02_RouteHUD")
-		local objPill = if routeGui then routeGui:FindFirstChild("ObjectivePill") else nil
-		if objPill and objPill:IsA("GuiObject") and holding then
-			objPill.Visible = false
-		end
-		local touchGui = playerGui:FindFirstChild("TouchGui")
-		if touchGui and touchGui:IsA("ScreenGui") then
-			if holding and touchGui.Enabled then
-				touchGui.Enabled = false
-			elseif not holding and wasHelmsman then
-				touchGui.Enabled = true
+		-- 1. Edge-triggered Helm Cockpit & HUDModeController Suppression (0 per-frame GUI mutations)
+		if holding ~= wasHelmsman then
+			helmRoot.Visible = holding
+			if holding then
+				ProximityPromptService.Enabled = false
+			elseif not isCutsceneActive() then
+				ProximityPromptService.Enabled = true
 			end
-		end
-		-- Hide Ship's Wheel ProximityPrompt locally while already steering!
-		local cols = if vessel then vessel:FindFirstChild("Colliders") else nil
-		local helmCol = if cols then cols:FindFirstChild("Col_HelmConsole") else nil
-		local helmPrompt = if helmCol then helmCol:FindFirstChildOfClass("ProximityPrompt") else nil
-		if helmPrompt then
-			helmPrompt.Enabled = not holding
+			ensureSuppressGuisRegistered()
+			HUDModeController.SetGuiSuppressed("VS05_ToolHUD", "Helm", holding)
+			HUDModeController.SetGuiSuppressed("FishingUI", "Helm", holding)
+			HUDModeController.SetGuiSuppressed("STS_PortHUD", "Helm", holding)
+			HUDModeController.SetGuiSuppressed("TouchGui", "Helm", holding)
+
+			if not cachedObjPill or cachedObjPill.Parent == nil then
+				local routeGui = playerGui:FindFirstChild("VS02_RouteHUD")
+				local pill = if routeGui then routeGui:FindFirstChild("ObjectivePill") else nil
+				cachedObjPill = if pill and pill:IsA("GuiObject") then pill else nil
+			end
+			if cachedObjPill and holding then
+				cachedObjPill.Visible = false
+			end
+			if not cachedHelmPrompt or cachedHelmPrompt.Parent == nil then
+				local cols = if vessel then vessel:FindFirstChild("Colliders") else nil
+				local helmCol = if cols then cols:FindFirstChild("Col_HelmConsole") else nil
+				cachedHelmPrompt = if helmCol then helmCol:FindFirstChildOfClass("ProximityPrompt") else nil
+			end
+			if cachedHelmPrompt then
+				cachedHelmPrompt.Enabled = not holding
+			end
 		end
 
 		if holding and not wasHelmsman then

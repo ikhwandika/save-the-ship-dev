@@ -239,7 +239,7 @@ function CrisisSystemsService.Init(_remotesFolder: Folder?)
 	local directExt = Net.GetEvent(Net.Events.VS05_DirectExtinguish)
 	directExt.OnServerEvent:Connect(function(player: Player)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")
-		if ph == "PORT_PITSTOP" or ph == "DOCKED" then
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true then
 			return
 		end
 		if player:GetAttribute("VS06_ActiveSlot") ~= "Tool" or player:GetAttribute("VS05_ActiveTool") ~= "Extinguisher" or not isPlayerAble(player) then
@@ -733,8 +733,14 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 	local heat = tonumber(workspace:GetAttribute("VS08_BoilerHeat")) or 0
 	if _boilerVentPrompt then
 		local fireEng = _fireStations.Engine and _fireStations.Engine.Burning == true
-		_boilerVentPrompt.Enabled = (heat >= 25) and (not _engineFailed) and (not fireEng)
-		_boilerVentPrompt.ActionText = if heat >= 60 then "VENT STEAM NOW! (-35% Heat)" else "Vent Steam (-35% Heat)"
+		local nextEnabled = (heat >= 25) and (not _engineFailed) and (not fireEng)
+		if _boilerVentPrompt.Enabled ~= nextEnabled then
+			_boilerVentPrompt.Enabled = nextEnabled
+		end
+		local nextText = if heat >= 60 then "VENT STEAM NOW! (-35% Heat)" else "Vent Steam (-35% Heat)"
+		if _boilerVentPrompt.ActionText ~= nextText then
+			_boilerVentPrompt.ActionText = nextText
+		end
 	end
 	if heat >= 60 and not _engineFailed then
 		if not _boilerOverheatWarned then
@@ -754,19 +760,21 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 		_boilerOverheatWarned = false
 	end
 
-	-- Pulse Emergency Red Strobe (safe <= 2.5 Hz) & Engine Heat Glow
-	if _electricalFailed and _elecStrobeLight then
-		_elecStrobeLight.Brightness = 1.2 + 2.6 * (0.5 + 0.5 * math.sin(_stepClock * 12))
+	-- Transition-only server PointLight updates (avoid per-tick Brightness replication)
+	if _elecStrobeLight then
+		local wantElecBright = if _electricalFailed then 3.2 else 0
+		if _elecStrobeLight.Brightness ~= wantElecBright then
+			_elecStrobeLight.Brightness = wantElecBright
+		end
 	end
 	if _engineHeatLight then
-		if _engineFailed then
-			_engineHeatLight.Enabled = true
-			_engineHeatLight.Brightness = 2.0 + 1.6 * (0.5 + 0.5 * math.sin(_stepClock * 16))
-		elseif heat >= 60 then
-			_engineHeatLight.Enabled = true
-			_engineHeatLight.Brightness = 1.2 + 1.4 * (0.5 + 0.5 * math.sin(_stepClock * 10))
-		else
-			_engineHeatLight.Enabled = false
+		local wantEnabled = _engineFailed or heat >= 60
+		local wantBright = if _engineFailed then 3.2 elseif heat >= 60 then 2.2 else 0
+		if _engineHeatLight.Enabled ~= wantEnabled then
+			_engineHeatLight.Enabled = wantEnabled
+		end
+		if wantEnabled and _engineHeatLight.Brightness ~= wantBright then
+			_engineHeatLight.Brightness = wantBright
 		end
 	end
 
@@ -863,7 +871,10 @@ function CrisisSystemsService.Step(dt: number, waterLevel: number): CrisisState
 			fireCount += 1
 			st.BurnAge += dt
 			local remain = math.clamp(1 - (st.SprayProgress / 100), 0.15, 1)
-			st.Light.Brightness = (2.4 + 1.2 * math.sin(_stepClock * 22 + fireCount)) * remain
+			local targetBright = math.floor(2.8 * remain * 4 + 0.5) / 4
+			if math.abs(st.Light.Brightness - targetBright) > 0.05 then
+				st.Light.Brightness = targetBright
+			end
 			if st.BurnAge >= 22 and not _fireSpreadWarned[st.Key] then
 				_fireSpreadWarned[st.Key] = true
 				local rem = ReplicatedStorage:FindFirstChild("Remotes")

@@ -129,10 +129,22 @@ local function registerActiveSession(userId: number, matchId: string, accessCode
 	end)
 end
 
-local function validateJoiner(player: Player)
+local _returnInFlight: { [Player]: boolean } = {}
+
+local function bounceUnauthorizedJoiner(player: Player)
+	task.delay(0.5, function()
+		if not player.Parent then return end
+		local ok = teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
+		if not ok and player.Parent then
+			player:Kick("Unauthorized voyage session. Please rejoin from the Lobby.")
+		end
+	end)
+end
+
+local function validateJoiner(player: Player): boolean
 	-- Studio Dev Start bypass: allow Play Solo / Local Server testing with zero TeleportData
 	if RunService:IsStudio() then
-		return
+		return true
 	end
 
 	local joinData = player:GetJoinData()
@@ -181,24 +193,16 @@ local function validateJoiner(player: Player)
 	-- Reject unauthorized joiners lacking a valid MatchId on live reserved servers (fail closed)
 	if not _rosterLocked and game.PrivateServerId ~= "" then
 		warn(string.format("[VS-09] Rejecting uninvited reserved-server joiner %s (%d)", player.Name, player.UserId))
-		task.delay(0.5, function()
-			if player.Parent then
-				teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
-			end
-		end)
-		return
+		bounceUnauthorizedJoiner(player)
+		return false
 	end
 
 	-- Closed Round Roster enforcement for live reserved servers
 	if _rosterLocked then
 		if not _allowedRoster[player.UserId] then
 			warn(string.format("[VS-09] Rejecting unauthorized joiner %s (%d)", player.Name, player.UserId))
-			task.delay(0.5, function()
-				if player.Parent then
-					teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
-				end
-			end)
-			return
+			bounceUnauthorizedJoiner(player)
+			return false
 		end
 		if not _arrivedMap[player.UserId] then
 			_arrivedMap[player.UserId] = true
@@ -222,6 +226,11 @@ local function validateJoiner(player: Player)
 			registerActiveSession(player.UserId, _matchId :: string, accessCode)
 		end
 	end
+	return true
+end
+
+function MatchSessionService.ValidateJoiner(player: Player): boolean
+	return validateJoiner(player)
 end
 
 function MatchSessionService.WaitForExpectedCrew(timeoutSec: number)
@@ -280,21 +289,30 @@ function MatchSessionService.Init(remotesFolder: Folder)
 	_returnRemote = re
 
 	re.OnServerEvent:Connect(function(player: Player)
+		if _returnInFlight[player] then
+			return
+		end
 		local now = os.clock()
 		if now - (_returnCooldown[player] or 0) < 2.0 then
 			return
 		end
 		_returnCooldown[player] = now
-		MatchSessionService.TeleportToLobby(player)
+		_returnInFlight[player] = true
+		local ok = MatchSessionService.TeleportToLobby(player)
+		if not ok or RunService:IsStudio() then
+			_returnInFlight[player] = nil
+		end
 	end)
 
-	PlayerLifecycle.OnPlayerAdded(validateJoiner)
+	DataStoreProfileService.SetJoinerValidator(validateJoiner)
 	PlayerLifecycle.OnPlayerRemoving(function(p: Player)
 		_returnCooldown[p] = nil
+		_returnInFlight[p] = nil
 	end)
 
 	TeleportService.TeleportInitFailed:Connect(function(player: Player, _tpResult, errMsg)
 		warn(string.format("[VS-09] TeleportInitFailed for %s: %s", player.Name, tostring(errMsg)))
+		_returnInFlight[player] = nil
 		if player.Parent then
 			DataStoreProfileService.ReacquireSession(player)
 			player:SetAttribute("STS_CashOutPending", false)

@@ -101,7 +101,7 @@ local function computeInputMode(): InputMode
 	local lastType = UserInputService:GetLastInputType()
 	if lastType == Enum.UserInputType.Touch then
 		return "Touch"
-	elseif string.sub(lastType.Name, 1, 7) == "Gamepad" or GuiService:IsTenFootInterface() then
+	elseif string.sub(lastType.Name, 1, 7) == "Gamepad" then
 		return "Gamepad"
 	end
 	return "KeyboardMouse"

@@ -108,8 +108,17 @@ local function setBreachVisual(entry: BreachEntry, active: boolean, showPlank: b
 	end
 end
 
-local function updatePumpVisuals()
+local _pumpPointLight: PointLight? = nil
+local _lastPumpVisualKey: string? = nil
+
+local function updatePumpVisuals(force: boolean?)
 	local active = _pumpTimeLeft > 0
+	local stateKey = string.format("%s|%s|%s", tostring(_pumpBlocked), tostring(active), _pumpBlockReason)
+	if not force and stateKey == _lastPumpVisualKey then
+		return
+	end
+	_lastPumpVisualKey = stateKey
+
 	if _pumpPrompt then
 		if _pumpBlocked then
 			_pumpPrompt.ActionText = "Pump Blocked"
@@ -127,9 +136,11 @@ local function updatePumpVisuals()
 			elseif active then Color3.fromRGB(64, 224, 128)
 			else Color3.fromRGB(235, 72, 62)
 		_pumpLight.Color = col
-		local ptLight = _pumpLight:FindFirstChildOfClass("PointLight")
-		if ptLight then
-			ptLight.Color = col
+		if not _pumpPointLight or _pumpPointLight.Parent ~= _pumpLight then
+			_pumpPointLight = _pumpLight:FindFirstChildOfClass("PointLight")
+		end
+		if _pumpPointLight then
+			_pumpPointLight.Color = col
 		end
 	end
 end
@@ -186,7 +197,7 @@ function HullFloodingService.Init(_remotesFolder: Folder?)
 
 	bailRemote.OnServerEvent:Connect(function(player: Player)
 		local ph = workspace:GetAttribute("VS08_VoyagePhase")
-		if ph == "PORT_PITSTOP" or ph == "DOCKED" then
+		if ph == "PORT_PITSTOP" or ph == "DOCKED" or ph == "ARRIVED" or workspace:GetAttribute("VS07_PONRActive") == true then
 			return
 		end
 		if _waterLevel < ShipConfig.BucketBailMinWater then
@@ -194,8 +205,16 @@ function HullFloodingService.Init(_remotesFolder: Folder?)
 		end
 		local char = player.Character
 		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
 		if not hum or hum.Health <= 0 or (char and char:GetAttribute("VS01_Ragdolled") == true) then
 			return
+		end
+		if hrp and hrp:IsA("BasePart") then
+			local shipModel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+			local hullRoot = if shipModel then shipModel:FindFirstChild("HullRoot") else nil
+			if hullRoot and hullRoot:IsA("BasePart") and (hrp.Position - hullRoot.Position).Magnitude > 85 then
+				return
+			end
 		end
 		local now = os.clock()
 		if now - (_lastBailAt[player] or 0) < ShipConfig.BucketBailCooldownSec then

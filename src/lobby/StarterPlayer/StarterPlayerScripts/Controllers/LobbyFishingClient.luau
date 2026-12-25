@@ -114,6 +114,46 @@ function Controller.Start()
 		return nil
 	end
 
+	-- Event-driven held fish tracking (avoids per-frame char:GetChildren() scan)
+	local holdingMyFish = false
+	local heldCharConns: { RBXScriptConnection } = {}
+
+	local function recomputeHeldFish(char: Model?)
+		holdingMyFish = false
+		if not char then
+			return
+		end
+		for _, ch in ipairs(char:GetChildren()) do
+			if ch:IsA("Tool") and ch:HasTag("VantaFishHeld") then
+				holdingMyFish = true
+				break
+			end
+		end
+	end
+
+	local function bindHeldFishChar(char: Model)
+		for _, c in ipairs(heldCharConns) do
+			c:Disconnect()
+		end
+		table.clear(heldCharConns)
+		recomputeHeldFish(char)
+		table.insert(heldCharConns, char.ChildAdded:Connect(function(ch)
+			if ch:IsA("Tool") and ch:HasTag("VantaFishHeld") then
+				holdingMyFish = true
+			end
+		end))
+		table.insert(heldCharConns, char.ChildRemoved:Connect(function(ch)
+			if ch:IsA("Tool") and ch:HasTag("VantaFishHeld") then
+				recomputeHeldFish(char)
+			end
+		end))
+	end
+
+	if localPlayer.Character then
+		bindHeldFishChar(localPlayer.Character)
+	end
+	localPlayer.CharacterAdded:Connect(bindHeldFishChar)
+
 	local core = FishingClientCore.Start({
 		IsLobby = true,
 		ActionRemoteName = Net.Events.STS_LobbyFishAction,
@@ -126,16 +166,6 @@ function Controller.Start()
 			return true
 		end,
 		OnRenderFrame = function(myRod: any?, isCharging: boolean)
-			local char = localPlayer.Character
-			local holdingMyFish = false
-			if char then
-				for _, ch in ipairs(char:GetChildren()) do
-					if ch:IsA("Tool") and ch:HasTag("VantaFishHeld") then
-						holdingMyFish = true
-						break
-					end
-				end
-			end
 			simpanBtn.Visible = holdingMyFish
 			rodBtn.BackgroundColor3 = if myRod then Color3.fromRGB(38, 168, 118) else Color3.fromRGB(28, 86, 128)
 			if Device.now() == "Touch" and myRod and not UIManager.IsAnyModalOpen() then

@@ -37,7 +37,7 @@ local function of(input: InputObject): string?
 		end
 		return if CameraInputController.IsTouchInput() and not UserInputService.MouseEnabled then nil else "Mouse"
 	elseif t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.MouseButton2 then
-		return if UserInputService:GetLastInputType() == Enum.UserInputType.Touch then "Touch" else "Mouse"
+		return if CameraInputController.IsTouchInput() then "Touch" else "Mouse"
 	end
 	return nil
 end

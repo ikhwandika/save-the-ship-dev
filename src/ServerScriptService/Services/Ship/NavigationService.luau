@@ -226,6 +226,17 @@ function NavigationService.Init(_remotesFolder: Folder?)
 		if not _helmsman or voter == _helmsman or voter.Parent ~= Players then
 			return
 		end
+		local vChar = voter.Character
+		local vHum = if vChar then vChar:FindFirstChildOfClass("Humanoid") else nil
+		local vHrp = if vChar then vChar:FindFirstChild("HumanoidRootPart") else nil
+		if not vChar or not vHum or vHum.Health <= 0 or vChar:GetAttribute("VS01_Ragdolled") == true then
+			return
+		end
+		if vHrp and vHrp:IsA("BasePart") and _helmPart and _helmPart.Parent then
+			if (vHrp.Position - _helmPart.Position).Magnitude > 75 then
+				return
+			end
+		end
 		local totalCrew = #Players:GetPlayers()
 		if totalCrew < 2 then
 			return
@@ -991,7 +1002,9 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 				scanCircle(mine.X, mine.Z, mine.Radius + 4)
 			end
 		end
-		workspace:SetAttribute("VS08_ReefWarnDir", reefWarnDir)
+		if workspace:GetAttribute("VS08_ReefWarnDir") ~= reefWarnDir then
+			workspace:SetAttribute("VS08_ReefWarnDir", reefWarnDir)
+		end
 
 		-- Arrival Gate (Smooth Berth <= 9 st/s -> +200 | Slapstick Crash Dock > 9 st/s -> +50)
 		if -_z >= RouteCourse.RouteLength then
@@ -1016,14 +1029,28 @@ function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: n
 		end
 	end
 
-	workspace:SetAttribute("VS08_ThrottleFrac", _throttle)
-	workspace:SetAttribute("VS08_BoilerHeat", _boilerHeat)
-	workspace:SetAttribute("VS08_SmoothSteer", _smoothSteer)
-	workspace:SetAttribute("VS08_ShipSpeed", _speed)
+	local prevThrottle = tonumber(workspace:GetAttribute("VS08_ThrottleFrac"))
+	if prevThrottle == nil or math.abs(prevThrottle - _throttle) > 0.005 then
+		workspace:SetAttribute("VS08_ThrottleFrac", _throttle)
+	end
+	local prevHeat = tonumber(workspace:GetAttribute("VS08_BoilerHeat"))
+	if prevHeat == nil or math.abs(prevHeat - _boilerHeat) > 0.05 then
+		workspace:SetAttribute("VS08_BoilerHeat", _boilerHeat)
+	end
+	local prevSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer"))
+	if prevSteer == nil or math.abs(prevSteer - _smoothSteer) > 0.005 then
+		workspace:SetAttribute("VS08_SmoothSteer", _smoothSteer)
+	end
+	local prevSpeed = tonumber(workspace:GetAttribute("VS08_ShipSpeed"))
+	if prevSpeed == nil or math.abs(prevSpeed - _speed) > 0.05 then
+		workspace:SetAttribute("VS08_ShipSpeed", _speed)
+	end
 
 	local progress = math.clamp(-_z, 0, RouteCourse.RouteLength)
 	local progressPct = math.floor((progress / RouteCourse.RouteLength) * 100 + 0.5)
-	workspace:SetAttribute("VS02_ProgressPct", progressPct)
+	if workspace:GetAttribute("VS02_ProgressPct") ~= progressPct then
+		workspace:SetAttribute("VS02_ProgressPct", progressPct)
+	end
 	return {
 		X = _x,
 		Z = _z,

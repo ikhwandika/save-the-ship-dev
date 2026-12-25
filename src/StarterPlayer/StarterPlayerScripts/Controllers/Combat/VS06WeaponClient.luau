@@ -75,35 +75,53 @@ function Controller.Start()
 		return
 	end
 	local toolGui = toolGuiInst
-	local dock1 = toolGui:WaitForChild("ActiveToolBar") :: Frame
-	local slot1Click = dock1:WaitForChild("SlotClickBtn") :: TextButton
-	local dock1Stroke = dock1:FindFirstChildOfClass("UIStroke")
+	local dock1 = toolGui:WaitForChild("ActiveToolBar", 10) :: Frame?
+	local slot1Click = if dock1 then dock1:WaitForChild("SlotClickBtn", 10) :: TextButton? else nil
+	local dock1Stroke = if dock1 then dock1:FindFirstChildOfClass("UIStroke") else nil
 
-	local slot2 = toolGui:WaitForChild("WeaponSlotCard") :: TextButton
-	local slot2Stroke = slot2:FindFirstChildOfClass("UIStroke")
-	local slot2Face = slot2:WaitForChild("Face") :: Frame
-	local weaponNameLbl = slot2Face:WaitForChild("WeaponName") :: TextLabel
-	local ammoLbl = slot2Face:WaitForChild("AmmoLabel") :: TextLabel
-	local reloadBarBg = slot2Face:WaitForChild("ReloadBarBg") :: Frame
-	local reloadFill = reloadBarBg:WaitForChild("Fill") :: Frame
+	local slot2 = toolGui:WaitForChild("WeaponSlotCard", 10) :: TextButton?
+	local slot2Stroke = if slot2 then slot2:FindFirstChildOfClass("UIStroke") else nil
+	local slot2Face = if slot2 then slot2:WaitForChild("Face", 10) :: Frame? else nil
+	local weaponNameLbl = if slot2Face then slot2Face:WaitForChild("WeaponName", 10) :: TextLabel? else nil
+	local ammoLbl = if slot2Face then slot2Face:WaitForChild("AmmoLabel", 10) :: TextLabel? else nil
+	local reloadBarBg = if slot2Face then slot2Face:WaitForChild("ReloadBarBg", 10) :: Frame? else nil
+	local reloadFill = if reloadBarBg then reloadBarBg:WaitForChild("Fill", 10) :: Frame? else nil
 
-	local weaponZone = toolGui:WaitForChild("WeaponActionZone") :: Frame
-	local fireBtn = weaponZone:WaitForChild("Btn_Fire") :: TextButton
-	local reloadBtn = weaponZone:WaitForChild("Btn_Reload") :: TextButton
-	local fireCorner = fireBtn:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireBtn)
+	local weaponZone = toolGui:WaitForChild("WeaponActionZone", 10) :: Frame?
+	local fireBtn = if weaponZone then weaponZone:WaitForChild("Btn_Fire", 10) :: TextButton? else nil
+	local reloadBtn = if weaponZone then weaponZone:WaitForChild("Btn_Reload", 10) :: TextButton? else nil
+
+	local disGui = disGuiInst
+	local hitMarker = disGui:WaitForChild("HitMarker", 10) :: TextLabel?
+	local aimCrosshair = disGui:WaitForChild("AimCrosshair", 10) :: Frame?
+	local aimDot = if aimCrosshair then aimCrosshair:WaitForChild("Dot", 10) :: Frame? else nil
+	local aimRing = if aimCrosshair then aimCrosshair:WaitForChild("Ring", 10) :: Frame? else nil
+	local aimRingStroke = if aimRing then aimRing:WaitForChild("RingStroke", 10) :: UIStroke? else nil
+
+	if not (
+		dock1 and slot1Click and slot2 and slot2Face and weaponNameLbl and ammoLbl
+		and reloadBarBg and reloadFill and weaponZone and fireBtn and reloadBtn
+		and hitMarker and aimCrosshair and aimDot and aimRing and aimRingStroke
+	) then
+		warn("[VS06WeaponClient] Incomplete VS05_ToolHUD or VS06_DisasterHUD hierarchy; aborting UI bind.")
+		return
+	end
+
+	local fireCorner = fireBtn:FindFirstChildOfClass("UICorner")
+	if not fireCorner then
+		fireCorner = Instance.new("UICorner")
+		fireCorner.Parent = fireBtn
+	end
 	fireCorner.CornerRadius = UDim.new(0.5, 0)
 	local fireFace = fireBtn:FindFirstChild("Face")
 	if fireFace and fireFace:IsA("Frame") then
-		local fc = fireFace:FindFirstChildOfClass("UICorner") or Instance.new("UICorner", fireFace)
+		local fc = fireFace:FindFirstChildOfClass("UICorner")
+		if not fc then
+			fc = Instance.new("UICorner")
+			fc.Parent = fireFace
+		end
 		fc.CornerRadius = UDim.new(0.5, 0)
 	end
-
-	local disGui = disGuiInst
-	local hitMarker = disGui:WaitForChild("HitMarker") :: TextLabel
-	local aimCrosshair = disGui:WaitForChild("AimCrosshair") :: Frame
-	local aimDot = aimCrosshair:WaitForChild("Dot") :: Frame
-	local aimRing = aimCrosshair:WaitForChild("Ring") :: Frame
-	local aimRingStroke = aimRing:WaitForChild("RingStroke") :: UIStroke
 
 	local equippedWeaponModels: { [Player]: Model } = {}
 	local reloadStartAt = 0

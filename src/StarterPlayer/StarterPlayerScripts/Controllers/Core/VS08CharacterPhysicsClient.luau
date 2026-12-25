@@ -97,11 +97,15 @@ function Controller.Start()
 	end
 
 	local boundChar: Model? = nil
+	local boundHum: Humanoid? = nil
+	local boundHrp: BasePart? = nil
 	local stateConn: RBXScriptConnection? = nil
 
 	local function bindCharacter(char: Model)
 		if boundChar == char then return end
 		boundChar = char
+		boundHum = nil
+		boundHrp = nil
 		if stateConn then
 			stateConn:Disconnect()
 			stateConn = nil
@@ -113,6 +117,9 @@ function Controller.Start()
 		slopeRayParams.FilterDescendantsInstances = { char }
 		local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
 		if not hum then return end
+		boundHum = hum
+		local hrpInst = char:WaitForChild("HumanoidRootPart", 5)
+		boundHrp = if hrpInst and hrpInst:IsA("BasePart") then hrpInst else nil
 		stateConn = hum.StateChanged:Connect(function(_old, newState)
 			if newState == Enum.HumanoidStateType.Landed then
 				local hrp = char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -158,10 +165,10 @@ function Controller.Start()
 
 	-- Physics impulse runs on Heartbeat (post-physics step) instead of RenderStepped
 	RunService.Heartbeat:Connect(function(dt: number)
-		local char = localPlayer.Character
-		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-		if not (char and hum and hrp and hum.Health > 0) then return end
+		local char = boundChar
+		local hum = boundHum
+		local hrp = boundHrp
+		if not (char and char.Parent and hum and hum.Parent == char and hrp and hrp.Parent == char and hum.Health > 0) then return end
 
 		local isHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
 		local isBoat = localPlayer:GetAttribute("VS07_InLifeboat") == true
@@ -186,10 +193,10 @@ function Controller.Start()
 	end)
 
 	RunService.RenderStepped:Connect(function(dt: number)
-		local char = localPlayer.Character
-		local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
-		local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-		if not (char and hum and hrp and hum.Health > 0) then return end
+		local char = boundChar
+		local hum = boundHum
+		local hrp = boundHrp
+		if not (char and char.Parent and hum and hum.Parent == char and hrp and hrp.Parent == char and hum.Health > 0) then return end
 
 		local isHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
 		local isBoat = localPlayer:GetAttribute("VS07_InLifeboat") == true

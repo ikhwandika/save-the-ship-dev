@@ -78,6 +78,7 @@ Signal.__index = Signal
 function Signal.new<T...>(): Signal<T...>
 	local self = setmetatable({
 		_head = nil :: InternalConnection?,
+		_waiters = {} :: { [thread]: boolean },
 		_destroyed = false,
 	}, Signal)
 	return (self :: any) :: Signal<T...>
@@ -111,10 +112,15 @@ function Signal.Once(self: any, fn: (...any) -> ()): Connection
 end
 
 function Signal.Wait(self: any): ...any
+	if self._destroyed then
+		return
+	end
 	local waitingCoroutine = coroutine.running()
+	self._waiters[waitingCoroutine] = true
 	local conn: Connection
 	conn = self:Connect(function(...: any)
 		conn:Disconnect()
+		self._waiters[waitingCoroutine] = nil
 		task.spawn(waitingCoroutine, ...)
 	end)
 	return coroutine.yield()
@@ -153,6 +159,15 @@ function Signal.DisconnectAll(self: any)
 		node._signal = nil
 		node._next = nil
 		node = nextNode
+	end
+	if self._waiters then
+		local current = coroutine.running()
+		for waiter in pairs(self._waiters) do
+			self._waiters[waiter] = nil
+			if waiter ~= current and coroutine.status(waiter) == "suspended" then
+				pcall(task.cancel, waiter)
+			end
+		end
 	end
 end
 

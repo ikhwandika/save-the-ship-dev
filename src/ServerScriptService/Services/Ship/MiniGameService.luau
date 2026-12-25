@@ -27,10 +27,15 @@ type StationEntry = {
 local _stations: { [string]: StationEntry } = {}
 local _playerStation: { [Player]: string } = {}
 local _lastStepAt: { [Player]: number } = {}
+local _sessionOpenedAt: { [Player]: number } = {}
+local _sessionContributed: { [Player]: number } = {}
 local _gainBudget: { [Player]: number } = {}
 local _lastBudgetAt: { [Player]: number } = {}
 local _lastMissAt: { [string]: number } = {}
 local _stateRemote: RemoteEvent? = nil
+
+-- Server-side anti-cheat cap (~14-16s minimum for 0->100 solo repair even if client spoofs "Perfect")
+local MAX_SOLO_PROGRESS_PER_SEC = 7.0
 
 local function isSafeHarborOrDocked(): boolean
 	local ph = workspace:GetAttribute("VS08_VoyagePhase")
@@ -169,17 +174,27 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 			else "Normal"
 
 		local rawGain = MiniGameConfig.ComputeGain(station.Kind, q)
-		if player:GetAttribute("GP_MasterToolbelt") == true then
+		local hasToolbelt = player:GetAttribute("GP_MasterToolbelt") == true
+		if hasToolbelt then
 			rawGain *= 1.15
 		end
 		local prevBudgetAt = _lastBudgetAt[player] or (now - 1.0)
-		local budget = math.min(limits.Burst, (_gainBudget[player] or limits.Burst) + (now - prevBudgetAt) * limits.MaxPerSec)
+		local effectiveMaxPerSec = math.min(limits.MaxPerSec, MAX_SOLO_PROGRESS_PER_SEC) * (if hasToolbelt then 1.15 else 1.0)
+		local budget = math.min(limits.Burst, (_gainBudget[player] or limits.Burst) + (now - prevBudgetAt) * effectiveMaxPerSec)
 		_lastBudgetAt[player] = now
 		local appliedGain = math.min(rawGain, budget)
+
+		-- Enforce cumulative session duration ceiling so spoofed "Perfect"/"SeqFast" cannot outpace design duration
+		local openedAt = _sessionOpenedAt[player] or now
+		local elapsed = math.max(0, now - openedAt)
+		local maxAllowedTotal = (elapsed + 0.6) * effectiveMaxPerSec
+		local contributed = _sessionContributed[player] or 0
+		appliedGain = math.min(appliedGain, math.max(0, maxAllowedTotal - contributed))
 		if appliedGain <= 0.01 then
 			return
 		end
 		_gainBudget[player] = budget - appliedGain
+		_sessionContributed[player] = contributed + appliedGain
 
 		station.Progress = math.clamp(station.Progress + appliedGain, 0, 100)
 
@@ -209,6 +224,8 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		_playerStation[player] = nil
 		_lastStepAt[player] = nil
+		_sessionOpenedAt[player] = nil
+		_sessionContributed[player] = nil
 		_gainBudget[player] = nil
 		_lastBudgetAt[player] = nil
 	end)
@@ -239,6 +256,8 @@ function MiniGameService.OpenForPlayer(player: Player, stationId: string)
 	end
 	FishingService.ForceCancel(player)
 	_playerStation[player] = stationId
+	_sessionOpenedAt[player] = os.clock()
+	_sessionContributed[player] = 0
 	sendState(player, {
 		Action = "Open",
 		StationId = stationId,
@@ -269,6 +288,8 @@ function MiniGameService.Reset()
 		sendState(p, { Action = "Close" })
 	end
 	table.clear(_playerStation)
+	table.clear(_sessionOpenedAt)
+	table.clear(_sessionContributed)
 	table.clear(_gainBudget)
 	table.clear(_lastBudgetAt)
 	table.clear(_lastMissAt)

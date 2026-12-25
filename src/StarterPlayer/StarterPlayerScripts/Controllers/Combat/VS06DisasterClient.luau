@@ -54,19 +54,25 @@ function Controller.Start()
 	HUDModeController.RegisterScreenGui("VS06_DisasterHUD", disGui)
 	local routeHudRef = playerGui:FindFirstChild("VS02_RouteHUD") :: ScreenGui?
 	local objPillRef = if routeHudRef then routeHudRef:FindFirstChild("ObjectivePill") :: GuiObject? else nil
-	local topPill = disGui:WaitForChild("TopAlertPill") :: Frame
-	local pillAccent = topPill:WaitForChild("AccentBar") :: Frame
-	local pillText = topPill:WaitForChild("AlertText") :: TextLabel
-	local pillTimerFill = topPill:WaitForChild("TimerTrack"):WaitForChild("TimerFill") :: Frame
+	local topPill = disGui:WaitForChild("TopAlertPill", 10) :: Frame?
+	local pillAccent = if topPill then topPill:WaitForChild("AccentBar", 10) :: Frame? else nil
+	local pillText = if topPill then topPill:WaitForChild("AlertText", 10) :: TextLabel? else nil
+	local timerTrack = if topPill then topPill:WaitForChild("TimerTrack", 10) else nil
+	local pillTimerFill = if timerTrack then timerTrack:WaitForChild("TimerFill", 10) :: Frame? else nil
 
-	local bossFrame = disGui:WaitForChild("BossHPFrame") :: Frame
-	local bossTitle = bossFrame:WaitForChild("BossTitle") :: TextLabel
-	local bossHPText = bossFrame:WaitForChild("BossHPText") :: TextLabel
-	local bossHPFill = bossFrame:WaitForChild("HPTrack"):WaitForChild("HPFill") :: Frame
+	local bossFrame = disGui:WaitForChild("BossHPFrame", 10) :: Frame?
+	local bossTitle = if bossFrame then bossFrame:WaitForChild("BossTitle", 10) :: TextLabel? else nil
+	local bossHPText = if bossFrame then bossFrame:WaitForChild("BossHPText", 10) :: TextLabel? else nil
+	local hpTrack = if bossFrame then bossFrame:WaitForChild("HPTrack", 10) else nil
+	local bossHPFill = if hpTrack then hpTrack:WaitForChild("HPFill", 10) :: Frame? else nil
 
-	local braceBtn = disGui:WaitForChild("Btn_HoldBrace") :: TextButton
-	local braceLabel = braceBtn:WaitForChild("Label") :: TextLabel
-	local inkOverlay = disGui:WaitForChild("AbyssalInkOverlay") :: Frame
+	local braceBtn = disGui:WaitForChild("Btn_HoldBrace", 10) :: TextButton?
+	local braceLabel = if braceBtn then braceBtn:WaitForChild("Label", 10) :: TextLabel? else nil
+	local inkOverlay = disGui:WaitForChild("AbyssalInkOverlay", 10) :: Frame?
+	if not (topPill and pillAccent and pillText and pillTimerFill and bossFrame and bossTitle and bossHPText and bossHPFill and braceBtn and braceLabel and inkOverlay) then
+		warn("[VS06DisasterClient] Incomplete VS06_DisasterHUD hierarchy; aborting UI bind.")
+		return
+	end
 	topPill.Visible = false
 	braceBtn.Visible = false
 

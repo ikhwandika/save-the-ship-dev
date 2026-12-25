@@ -550,6 +550,59 @@ function Controller.Start()
 		return c * c * (3 - 2 * c)
 	end
 
+	local cachedVessel: Model? = nil
+	local cachedEmergLights: { PointLight } = {}
+	local cachedChevrons: { BasePart } = {}
+	local cachedSinkSmoke: BasePart? = nil
+	local vesselCacheConn: RBXScriptConnection? = nil
+
+	local function invalidatePonrCache()
+		cachedVessel = nil
+		table.clear(cachedEmergLights)
+		table.clear(cachedChevrons)
+		cachedSinkSmoke = nil
+		if vesselCacheConn then
+			vesselCacheConn:Disconnect()
+			vesselCacheConn = nil
+		end
+	end
+
+	local function refreshPonrCache(vessel: Model)
+		if cachedVessel == vessel and vessel.Parent ~= nil and (#cachedEmergLights > 0 or #cachedChevrons > 0 or cachedSinkSmoke ~= nil) then
+			return
+		end
+		invalidatePonrCache()
+		cachedVessel = vessel
+		vesselCacheConn = vessel.AncestryChanged:Connect(function(_, parent)
+			if not parent then
+				invalidatePonrCache()
+			end
+		end)
+		local lights = vessel:FindFirstChild("EmergencyLights")
+		if lights then
+			for _, p in ipairs(lights:GetChildren()) do
+				if p:IsA("BasePart") then
+					local pl = p:FindFirstChildOfClass("PointLight")
+					if pl then
+						table.insert(cachedEmergLights, pl)
+					end
+				end
+			end
+		end
+		local chevs = vessel:FindFirstChild("EscapeChevrons")
+		if chevs then
+			for _, p in ipairs(chevs:GetChildren()) do
+				if p:IsA("BasePart") then
+					table.insert(cachedChevrons, p)
+				end
+			end
+		end
+		local smk = vessel:FindFirstChild("VS07_SinkSmoke")
+		if smk and smk:IsA("BasePart") then
+			cachedSinkSmoke = smk
+		end
+	end
+
 	-- Render Loop: Pure-Function-of-t Shot-List Cutscene Director (Clean 180-deg Film Cuts, Wide Distances!)
 	RunService.RenderStepped:Connect(function(dt: number)
 		if camMode == "None" and not ponrActive and trauma <= 0.001 then
@@ -557,33 +610,30 @@ function Controller.Start()
 		end
 		local now = os.clock()
 		local cam = Workspace.CurrentCamera
-		local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
+		local vessel = if cachedVessel and cachedVessel.Parent ~= nil then cachedVessel else Workspace:FindFirstChild("SaveTheShip_Vessel")
 		local root = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 
 		-- 1. Update PONR Countdown & Sinking Ship VFX
-		if ponrActive and root then
+		if ponrActive and vessel and vessel:IsA("Model") and root then
+			refreshPonrCache(vessel)
 			local left = math.max(0, ponrEndAt - now)
 			if topPill and pillText then pillText.Text = Localization.T("PONR_COUNTDOWN", left) end
 			local pulse = 0.5 + 0.5 * math.sin(now * 9.0)
-			local lights = vessel and vessel:FindFirstChild("EmergencyLights")
-			if lights then
-				for _, p in ipairs(lights:GetChildren()) do
-					if p:IsA("BasePart") then
-						local pl = p:FindFirstChildOfClass("PointLight"); if pl then pl.Brightness = 1.2 + pulse * 4.0 end
-					end
+			for _, pl in ipairs(cachedEmergLights) do
+				if pl.Parent then
+					pl.Brightness = 1.2 + pulse * 4.0
 				end
 			end
-			local chevs = vessel and vessel:FindFirstChild("EscapeChevrons")
-			if chevs then
-				for i, p in ipairs(chevs:GetChildren()) do
-					if p:IsA("BasePart") then
-						p.Transparency = 0.1 + 0.45 * (0.5 + 0.5 * math.sin(now * 7 - i * 0.8))
-					end
+			for i, p in ipairs(cachedChevrons) do
+				if p.Parent then
+					p.Transparency = 0.1 + 0.45 * (0.5 + 0.5 * math.sin(now * 7 - i * 0.8))
 				end
 			end
-			local smk = vessel and vessel:FindFirstChild("VS07_SinkSmoke")
-			if smk and smk:IsA("BasePart") then
-				local off = smk:GetAttribute("LocalOffset"); if typeof(off) == "Vector3" then smk.CFrame = root.CFrame * CFrame.new(off) end
+			if cachedSinkSmoke and cachedSinkSmoke.Parent then
+				local off = cachedSinkSmoke:GetAttribute("LocalOffset")
+				if typeof(off) == "Vector3" then
+					cachedSinkSmoke.CFrame = root.CFrame * CFrame.new(off)
+				end
 			end
 		end
 

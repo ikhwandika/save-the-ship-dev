@@ -282,7 +282,10 @@ function DisasterEventService.Step(dt: number)
 		end
 	end
 
-	workspace:SetAttribute("VS06_WaveRollBias", _waveRollImpulse)
+	local prevRoll = tonumber(workspace:GetAttribute("VS06_WaveRollBias"))
+	if prevRoll == nil or math.abs(prevRoll - _waveRollImpulse) > 0.01 then
+		workspace:SetAttribute("VS06_WaveRollBias", _waveRollImpulse)
+	end
 end
 
 return DisasterEventService

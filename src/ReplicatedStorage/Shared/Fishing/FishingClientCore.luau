@@ -208,8 +208,76 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	local seenProg = 0
 	local prevShipHorizCF: CFrame? = nil
 
-	local function gui(name: string): Instance?
-		return playerGui:FindFirstChild(name)
+	-- Cached GUI references (refreshed only if Parent == nil)
+	local cachedUI: Instance? = nil
+	local cachedPrompt: TextLabel? = nil
+	local cachedHideObjs: { GuiObject } = {}
+	local cachedMeter: BillboardGui? = nil
+	local cachedAlert: BillboardGui? = nil
+	local cachedAlertMark: TextLabel? = nil
+	local cachedVignette: ScreenGui? = nil
+
+	local function getFishingUI(): (Instance?, TextLabel?, { GuiObject })
+		if not cachedUI or cachedUI.Parent == nil then
+			cachedUI = playerGui:FindFirstChild("FishingUI")
+			cachedPrompt = nil
+			table.clear(cachedHideObjs)
+			if cachedUI then
+				local p = cachedUI:FindFirstChild("Prompt")
+				if p and p:IsA("TextLabel") then
+					cachedPrompt = p
+				end
+				for _, hideName in ipairs({ "Shake", "Reel", "Tap" }) do
+					local g = cachedUI:FindFirstChild(hideName)
+					if g and g:IsA("GuiObject") then
+						table.insert(cachedHideObjs, g)
+					end
+				end
+			end
+		end
+		return cachedUI, cachedPrompt, cachedHideObjs
+	end
+
+	local function getFishingMeter(): BillboardGui?
+		if not cachedMeter or cachedMeter.Parent == nil then
+			local m = playerGui:FindFirstChild("FishingMeter")
+			cachedMeter = if m and m:IsA("BillboardGui") then m else nil
+		end
+		return cachedMeter
+	end
+
+	local function getFishingAlert(): (BillboardGui?, TextLabel?)
+		if not cachedAlert or cachedAlert.Parent == nil then
+			local a = playerGui:FindFirstChild("FishingAlert")
+			cachedAlert = if a and a:IsA("BillboardGui") then a else nil
+			local m = if cachedAlert then cachedAlert:FindFirstChild("Mark") else nil
+			cachedAlertMark = if m and m:IsA("TextLabel") then m else nil
+		end
+		return cachedAlert, cachedAlertMark
+	end
+
+	local function getFishingVignette(): ScreenGui?
+		if not cachedVignette or cachedVignette.Parent == nil then
+			local v = playerGui:FindFirstChild("FishingVignette")
+			cachedVignette = if v and v:IsA("ScreenGui") then v else nil
+		end
+		return cachedVignette
+	end
+
+	-- Cached character parts per Model to avoid per-frame FindFirstChildOfClass("Humanoid") / FindFirstChild("HumanoidRootPart")
+	local charCache: { [Model]: { hum: Humanoid?, hrp: BasePart?, head: BasePart? } } = setmetatable({}, { __mode = "k" }) :: any
+	local function getCharParts(char: Model): (Humanoid?, BasePart?, BasePart?)
+		local entry = charCache[char]
+		if entry and (not entry.hum or entry.hum.Parent == char) and (not entry.hrp or entry.hrp.Parent == char) then
+			return entry.hum, entry.hrp, entry.head
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		local hrpInst = char:FindFirstChild("HumanoidRootPart")
+		local headInst = char:FindFirstChild("Head")
+		local hrp = if hrpInst and hrpInst:IsA("BasePart") then hrpInst else nil
+		local head = if headInst and headInst:IsA("BasePart") then headInst else nil
+		charCache[char] = { hum = hum, hrp = hrp, head = head }
+		return hum, hrp, head
 	end
 
 	local function mine(r: Rod): boolean
@@ -261,8 +329,8 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			tapOwed = 0
 			seenProg = 0
 			CastCamera.reset()
-			local meter = gui("FishingMeter")
-			if meter and meter:IsA("BillboardGui") then
+			local meter = getFishingMeter()
+			if meter then
 				meter.Enabled = false
 			end
 		end
@@ -433,23 +501,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			end
 		end
 
-		-- Wave 3A guardrail: mine(r) check on Activated/Deactivated/Unequipped
-		r.trove:Connect(tool.Activated, function()
-			if not mine(r) then
-				return
-			end
-			if Device.now() == "Pad" then
-				r.press()
-			end
-		end)
-		r.trove:Connect(tool.Deactivated, function()
-			if not mine(r) then
-				return
-			end
-			if Device.now() == "Pad" then
-				r.lift()
-			end
-		end)
+		-- Wave 3A guardrail: mine(r) check on Unequipped; ButtonR2 is handled exclusively by UserInputService
 		r.trove:Connect(tool.Unequipped, function()
 			if not mine(r) then
 				return
@@ -497,12 +549,33 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 		for _, ch in ipairs(char:GetChildren()) do
 			track(ch)
 		end
-		ct:Connect(char.ChildAdded, track)
+		ct:Connect(char.ChildAdded, function(ch)
+			track(ch)
+			if p == localPlayer and ch:IsA("Tool") and string.sub(ch.Name, 1, 11) == "FishingRod_" then
+				stopDefaultToolNone(char)
+			end
+		end)
 		ct:Connect(char.ChildRemoved, function(ch)
 			if rods[ch :: Tool] then
 				untrack(ch)
 			end
 		end)
+		if p == localPlayer then
+			local hum = char:FindFirstChildOfClass("Humanoid")
+			local anim = if hum then hum:FindFirstChildOfClass("Animator") else nil
+			if anim then
+				ct:Connect(anim.AnimationPlayed, function(tr: AnimationTrack)
+					if not inHand() then
+						return
+					end
+					local name = string.lower(tr.Name)
+					local animId = if tr.Animation then string.lower(tr.Animation.AnimationId) else ""
+					if string.find(name, "toolnone", 1, true) or string.find(animId, "507768375", 1, true) or string.find(animId, "182393478", 1, true) then
+						tr:Stop(0.05)
+					end
+				end)
+			end
+		end
 	end
 
 	local function bindPlayer(p: Player)
@@ -789,12 +862,25 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 		end)
 	end
 
-	-- Held fish alive wiggle
+	-- Held fish alive wiggle (per-tool Trove cleanup on tag removal & Destroying)
 	local heldRigs: { [Tool]: { handle: BasePart, rig: FishBody.Rig } } = {}
+	local heldTroves: { [Tool]: Trove.Trove } = {}
+
+	local function untrackHeld(tool: Tool)
+		heldRigs[tool] = nil
+		local t = heldTroves[tool]
+		if t then
+			heldTroves[tool] = nil
+			t:Clean()
+		end
+	end
+
 	local function trackHeld(inst: Instance)
-		if not inst:IsA("Tool") or heldRigs[inst] then
+		if not inst:IsA("Tool") or heldTroves[inst] then
 			return
 		end
+		local t = Trove.new()
+		heldTroves[inst] = t
 		local function tryBind()
 			local h = inst:FindFirstChild("Handle")
 			if heldRigs[inst] or not (h and h:IsA("BasePart")) then
@@ -807,13 +893,13 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				heldRigs[inst] = { handle = h, rig = rig }
 			end
 		end
-		inst.ChildAdded:Connect(function(ch)
+		t:Connect(inst.ChildAdded, function(ch)
 			if ch.Name == "Handle" then
 				tryBind()
 			end
 		end)
-		inst.Destroying:Connect(function()
-			heldRigs[inst] = nil
+		t:Connect(inst.Destroying, function()
+			untrackHeld(inst)
 		end)
 		tryBind()
 	end
@@ -823,21 +909,20 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	CollectionService:GetInstanceAddedSignal("VantaFishHeld"):Connect(trackHeld)
 	CollectionService:GetInstanceRemovedSignal("VantaFishHeld"):Connect(function(inst: Instance)
 		if inst:IsA("Tool") then
-			heldRigs[inst] = nil
+			untrackHeld(inst)
 		end
 	end)
 
 	local function drawUI(r: Rod?, dt: number)
-		local ui = gui("FishingUI")
-		local meter = gui("FishingMeter")
-		local alert = gui("FishingAlert")
+		local ui, uiPrompt, uiHideObjs = getFishingUI()
+		local meter = getFishingMeter()
+		local alert, alertMark = getFishingAlert()
 		local phase = if r then r.phase else "Idle"
 		local char = localPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		local head = char and char:FindFirstChild("Head") :: BasePart?
+		local _, hrp, head = if char then getCharParts(char) else nil, nil, nil
 		local dev = Device.now()
 
-		if meter and meter:IsA("BillboardGui") then
+		if meter then
 			local reeling = r ~= nil and phase == "Reel"
 			if reeling and r then
 				local prog = (r.tool:GetAttribute("Progress") :: number?) or 0
@@ -859,37 +944,34 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			end
 			local reel = if reeling and r then math.clamp(((r.tool:GetAttribute("Progress") :: number?) or 0) + tapBump, 0, 1) else nil
 			local held = if charging and r ~= nil then chargeAt else nil
-			local vg = gui("FishingVignette")
+			local vg = getFishingVignette()
 			local hint, left = nil, nil
 			if reel and r then
 				hint = if dev == "Touch" then "Tap Fast!" elseif dev == "Pad" then "Mash R2!" else "Click Fast!"
 				local clicks = (1 - reel) / math.max((r.tool:GetAttribute("PerTap") :: number?) or 0.1, 0.001)
 				left = if clicks <= 0 then 0 else math.ceil(clicks + 0.02)
 			end
-			CastBar.draw(meter, hrp, dt, held, reel, if vg and vg:IsA("ScreenGui") then vg else nil, hint, left)
+			CastBar.draw(meter, hrp, dt, held, reel, vg, hint, left)
 			CastCamera.charge(if held then Arc.meter(os.clock() - held, FishingConfig.Cast.FillTime) else 0)
 		end
 
-		if alert and alert:IsA("BillboardGui") then
+		if alert then
 			alert.Adornee = head
 			alert.Enabled = phase == "Bite"
-			local mark = alert:FindFirstChild("Mark") :: TextLabel?
-			if mark and r and phase == "Bite" then
+			if alertMark and r and phase == "Bite" then
 				local tease = r.tool:GetAttribute("BiteRarity") :: string?
 				local meta = if tease then (FishCatalog.RarityMeta :: any)[tease] else nil
-				mark.TextColor3 = if meta then meta.Color else FishingConfig.Colors.Alert
+				alertMark.TextColor3 = if meta then meta.Color else FishingConfig.Colors.Alert
 			end
 		end
 
 		if ui then
-			local prompt = ui:FindFirstChild("Prompt") :: TextLabel?
-			if prompt then
-				prompt.Visible = r ~= nil and phase == "Idle" and not Hooked.showing(r.hook) and not UIManager.IsAnyModalOpen()
-				prompt.Text = if dev == "Touch" then "Hold CAST" elseif dev == "Pad" then "Hold R2 To Cast" else "Hold Click To Cast"
+			if uiPrompt then
+				uiPrompt.Visible = r ~= nil and phase == "Idle" and not Hooked.showing(r.hook) and not UIManager.IsAnyModalOpen()
+				uiPrompt.Text = if dev == "Touch" then "Hold CAST" elseif dev == "Pad" then "Hold R2 To Cast" else "Hold Click To Cast"
 			end
-			for _, hideName in ipairs({ "Shake", "Reel", "Tap" }) do
-				local g = ui:FindFirstChild(hideName)
-				if g and g:IsA("GuiObject") then
+			for _, g in ipairs(uiHideObjs) do
+				if g.Visible then
 					g.Visible = false
 				end
 			end
@@ -912,7 +994,8 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 
 		for tool, r in pairs(rods) do
 			local tChar = tool.Parent
-			local equipped = tChar ~= nil and tChar:FindFirstChildOfClass("Humanoid") ~= nil
+			local tHum: Humanoid? = if tChar and tChar:IsA("Model") then (getCharParts(tChar)) else nil
+			local equipped = tHum ~= nil
 			if not equipped then
 				Bobber.show(r.bob, nil)
 				Hooked.destroy(r.hook)
@@ -926,7 +1009,6 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			end
 			if mine(r) then
 				myRod = r
-				stopDefaultToolNone(tChar :: Model)
 				PlainIdle.step(tool, tChar :: Model)
 			end
 
@@ -1197,9 +1279,10 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 		end
 
 		for tool, entry in pairs(heldRigs) do
-			if not tool.Parent or not entry.handle.Parent then
-				heldRigs[tool] = nil
-			elseif tool.Parent:FindFirstChildOfClass("Humanoid") then
+			local parent = tool.Parent
+			if not parent or not entry.handle.Parent then
+				untrackHeld(tool)
+			elseif parent:IsA("Model") and (getCharParts(parent)) ~= nil then
 				local pitch, yaw, roll = entry.handle.CFrame:ToEulerAnglesYXZ()
 				FishBody.swim(entry.rig, dt, clock * 4.2, 0.35, true)
 				FishBody.pose(entry.rig, dt, yaw, pitch, roll)
@@ -1210,7 +1293,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 	RunService.PreSimulation:Connect(function()
 		for _, r in pairs(rods) do
 			local tChar = r.tool.Parent
-			if tChar and tChar:IsA("Model") and tChar:FindFirstChildOfClass("Humanoid") then
+			if tChar and tChar:IsA("Model") and (getCharParts(tChar)) ~= nil then
 				RodPose.lean(r.pose, tChar)
 			end
 		end
@@ -1223,29 +1306,30 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 			return charging
 		end,
 		BindCastButton = function(btn: TextButton)
-			btn.MouseButton1Down:Connect(function()
+			btn.InputBegan:Connect(function(input: InputObject)
+				if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+					return
+				end
+				if not profile.CanAcceptInput() or UIManager.IsAnyModalOpen() or pressedDown then
+					return
+				end
 				local r = inHand()
 				if r then
+					pressedDown = true
 					r.press()
 				end
 			end)
-			btn.MouseButton1Up:Connect(function()
-				local r = inHand()
-				if r then
-					r.lift()
-				else
-					charging, pressedDown = false, false
+			btn.InputEnded:Connect(function(input: InputObject)
+				if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+					return
 				end
-			end)
-			btn.InputEnded:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-					if charging then
-						local r = inHand()
-						if r then
-							r.lift()
-						else
-							charging, pressedDown = false, false
-						end
+				if pressedDown or charging then
+					pressedDown = false
+					local r = inHand()
+					if r then
+						r.lift()
+					else
+						charging = false
 					end
 				end
 			end)

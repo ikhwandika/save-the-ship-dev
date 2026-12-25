@@ -7,6 +7,7 @@
 
 local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
+local MemoryStoreService = game:GetService("MemoryStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,6 +17,7 @@ local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local PlayerLifecycle = require(script.Parent:WaitForChild("PlayerLifecycle"))
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local FishCatalog = require(Shared:WaitForChild("Config"):WaitForChild("FishCatalog"))
+local PlaceConfig = require(Shared:WaitForChild("Config"):WaitForChild("PlaceConfig"))
 local RodCatalog = require(Shared:WaitForChild("Config"):WaitForChild("RodCatalog"))
 local ShopCatalog = require(Shared:WaitForChild("Config"):WaitForChild("ShopCatalog"))
 
@@ -89,9 +91,11 @@ local DataStoreProfileService = {}
 
 local STORE_NAME = "STS_PlayerProfile_v1"
 local LOCK_STALE_SEC = 300
+local LOCK_HEARTBEAT_SEC = 120
 local MAX_RECEIPTS = 100
 local MAX_ROUND_TX = 30
 local RETRY_DELAYS = { 0.5, 1.0, 1.5 }
+local SAVE_RETRY_DELAYS = { 0.4, 1.0 }
 
 local _initialized = false
 local _store: DataStore? = nil
@@ -101,6 +105,12 @@ local _dirty: { [number]: boolean } = {}
 local _released: { [number]: boolean } = {}
 local _loadSucceeded: { [number]: boolean } = {}
 local _writeBusy: { [number]: boolean } = {}
+local _lastLockRefreshAt: { [number]: number } = {}
+local _joinerValidator: ((Player) -> boolean)? = nil
+
+function DataStoreProfileService.SetJoinerValidator(fn: ((Player) -> boolean)?)
+	_joinerValidator = fn
+end
 
 local function getLoadedProfile(uid: number): PlayerProfile?
 	if not _loadSucceeded[uid] then
@@ -423,63 +433,76 @@ local function saveProfile(userId: number, releaseLock: boolean): boolean
 	end
 	if not canUseDataStore() then
 		_dirty[userId] = nil
+		_lastLockRefreshAt[userId] = os.clock()
 		return true
 	end
 	local store = _store :: DataStore
 	local key = "u_" .. tostring(userId)
 	local lockStolen = false
-	local ok, err = pcall(function()
-		store:UpdateAsync(key, function(old)
-			if type(old) == "table" and type(old.SessionLock) == "table" then
-				local lock = old.SessionLock
-				if lock.JobId ~= nil and lock.JobId ~= game.JobId and (os.time() - (tonumber(lock.LockedAt) or 0)) < LOCK_STALE_SEC then
-					lockStolen = true
-					return nil
+	local lastErr: any = nil
+	local maxAttempts = #SAVE_RETRY_DELAYS + 1
+	for attempt = 1, maxAttempts do
+		lockStolen = false
+		local ok, err = pcall(function()
+			store:UpdateAsync(key, function(old)
+				if type(old) == "table" and type(old.SessionLock) == "table" then
+					local lock = old.SessionLock
+					if lock.JobId ~= nil and lock.JobId ~= game.JobId and (os.time() - (tonumber(lock.LockedAt) or 0)) < LOCK_STALE_SEC then
+						lockStolen = true
+						return nil
+					end
 				end
-			end
-			local merged = sanitizeProfile(old)
-			merged.SchemaVersion = 2
-			merged.Coins = prof.Coins
-			merged.XP = prof.XP
-			merged.Level = prof.Level
-			merged.OwnedItems = table.clone(prof.OwnedItems)
-			merged.EquippedHat = prof.EquippedHat
-			merged.EquippedWeapon = prof.EquippedWeapon
-			merged.EquippedHorn = prof.EquippedHorn
-			merged.OwnedRods = table.clone(prof.OwnedRods)
-			merged.EquippedRod = prof.EquippedRod
-			merged.FishInventory = cloneFishInventory(prof.FishInventory)
-			merged.FishBestiary = cloneBestiary(prof.FishBestiary)
-			merged.OwnedShips = table.clone(prof.OwnedShips)
-			merged.EquippedShip = prof.EquippedShip
-			merged.OwnedShipCosmetics = table.clone(prof.OwnedShipCosmetics)
-			merged.ClaimedBestiaryMilestones = table.clone(prof.ClaimedBestiaryMilestones)
-			merged.RedeemedCodes = table.clone(prof.RedeemedCodes)
-			merged.UnlockedModes = table.clone(prof.UnlockedModes)
-			merged.FirstClearModes = table.clone(prof.FirstClearModes)
-			merged.Stats = {
-				Wins = prof.Stats.Wins,
-				Sinks = prof.Stats.Sinks,
-				HighestSector = prof.Stats.HighestSector,
-				TotalFishCaught = prof.Stats.TotalFishCaught,
-			}
-			merged.ProcessedReceipts = table.clone(prof.ProcessedReceipts)
-			merged.ProcessedRoundTxIds = table.clone(prof.ProcessedRoundTxIds)
-			if releaseLock then
-				merged.SessionLock = nil
-			else
-				merged.SessionLock = { JobId = game.JobId, LockedAt = os.time() }
-			end
-			return merged
+				local merged = sanitizeProfile(old)
+				merged.SchemaVersion = 2
+				merged.Coins = prof.Coins
+				merged.XP = prof.XP
+				merged.Level = prof.Level
+				merged.OwnedItems = table.clone(prof.OwnedItems)
+				merged.EquippedHat = prof.EquippedHat
+				merged.EquippedWeapon = prof.EquippedWeapon
+				merged.EquippedHorn = prof.EquippedHorn
+				merged.OwnedRods = table.clone(prof.OwnedRods)
+				merged.EquippedRod = prof.EquippedRod
+				merged.FishInventory = cloneFishInventory(prof.FishInventory)
+				merged.FishBestiary = cloneBestiary(prof.FishBestiary)
+				merged.OwnedShips = table.clone(prof.OwnedShips)
+				merged.EquippedShip = prof.EquippedShip
+				merged.OwnedShipCosmetics = table.clone(prof.OwnedShipCosmetics)
+				merged.ClaimedBestiaryMilestones = table.clone(prof.ClaimedBestiaryMilestones)
+				merged.RedeemedCodes = table.clone(prof.RedeemedCodes)
+				merged.UnlockedModes = table.clone(prof.UnlockedModes)
+				merged.FirstClearModes = table.clone(prof.FirstClearModes)
+				merged.Stats = {
+					Wins = prof.Stats.Wins,
+					Sinks = prof.Stats.Sinks,
+					HighestSector = prof.Stats.HighestSector,
+					TotalFishCaught = prof.Stats.TotalFishCaught,
+				}
+				merged.ProcessedReceipts = table.clone(prof.ProcessedReceipts)
+				merged.ProcessedRoundTxIds = table.clone(prof.ProcessedRoundTxIds)
+				if releaseLock then
+					merged.SessionLock = nil
+				else
+					merged.SessionLock = { JobId = game.JobId, LockedAt = os.time() }
+				end
+				return merged
+			end)
 		end)
-	end)
-	if not ok or lockStolen then
-		warn(string.format("[DataStoreProfileService] Save aborted/failed for %d (stolen=%s): %s", userId, tostring(lockStolen), tostring(err)))
-		return false
-	else
-		_dirty[userId] = nil
-		return true
+		if ok and not lockStolen then
+			_dirty[userId] = nil
+			_lastLockRefreshAt[userId] = os.clock()
+			return true
+		end
+		lastErr = err
+		if lockStolen then
+			break
+		end
+		if attempt < maxAttempts then
+			task.wait(SAVE_RETRY_DELAYS[attempt])
+		end
 	end
+	warn(string.format("[DataStoreProfileService] Save aborted/failed for %d (stolen=%s): %s", userId, tostring(lockStolen), tostring(lastErr)))
+	return false
 end
 
 function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
@@ -571,6 +594,7 @@ function DataStoreProfileService.LoadProfile(player: Player): PlayerProfile
 
 	_profiles[uid] = loaded
 	_loading[uid] = nil
+	_lastLockRefreshAt[uid] = os.clock()
 	syncAttributes(player, loaded)
 	return loaded
 end
@@ -817,18 +841,26 @@ function DataStoreProfileService.HasProcessedReceipt(player: Player, receiptId: 
 end
 
 function DataStoreProfileService.AddCoinsBuffered(player: Player, amount: number): number
-	if _released[player.UserId] then
+	local uid = player.UserId
+	if _released[uid] or not isFinite(amount) then
 		return tonumber(player:GetAttribute("STS_Coins")) or 0
 	end
-	local prof = DataStoreProfileService.GetProfile(player)
-	if not isFinite(amount) then
+	return withWriteLock(uid, function()
+		return tonumber(player:GetAttribute("STS_Coins")) or 0
+	end, function()
+		if _released[uid] then
+			return tonumber(player:GetAttribute("STS_Coins")) or 0
+		end
+		local prof = getLoadedProfile(uid)
+		if not prof then
+			return tonumber(player:GetAttribute("STS_Coins")) or 0
+		end
+		local add = math.max(0, math.floor(amount))
+		prof.Coins += add
+		_dirty[uid] = true
+		syncAttributes(player, prof)
 		return prof.Coins
-	end
-	local add = math.max(0, math.floor(amount))
-	prof.Coins += add
-	_dirty[player.UserId] = true
-	syncAttributes(player, prof)
-	return prof.Coins
+	end)
 end
 
 function DataStoreProfileService.GrantCoins(player: Player, amount: number): number
@@ -1273,7 +1305,7 @@ function DataStoreProfileService.BuyOrEquipItem(player: Player, itemId: string):
 end
 
 function DataStoreProfileService.ErasePlayerData(userId: number): boolean
-	if type(userId) ~= "number" or userId <= 0 then
+	if type(userId) ~= "number" or userId <= 0 or math.floor(userId) ~= userId or userId ~= userId or math.abs(userId) >= math.huge then
 		return false
 	end
 	return withWriteLock(userId, function()
@@ -1284,6 +1316,14 @@ function DataStoreProfileService.ErasePlayerData(userId: number): boolean
 		_dirty[userId] = nil
 		_released[userId] = nil
 		_loadSucceeded[userId] = nil
+		_lastLockRefreshAt[userId] = nil
+		-- Also purge ActiveSessionStoreName MemoryStore entry (RTBF completeness)
+		pcall(function()
+			local sessionMap = MemoryStoreService:GetHashMap(PlaceConfig.ActiveSessionStoreName)
+			if sessionMap then
+				sessionMap:RemoveAsync(tostring(userId))
+			end
+		end)
 		if not _store then
 			return true
 		end
@@ -1316,36 +1356,68 @@ function DataStoreProfileService.Init()
 	end
 
 	PlayerLifecycle.OnPlayerAdded(function(p: Player)
-		task.spawn(DataStoreProfileService.LoadProfile, p)
+		task.spawn(function()
+			if _joinerValidator and not _joinerValidator(p) then
+				return
+			end
+			if p.Parent then
+				DataStoreProfileService.LoadProfile(p)
+			end
+		end)
 	end)
 
 	PlayerLifecycle.OnPlayerRemoving(function(p: Player)
 		local uid = p.UserId
-		DataStoreProfileService.ReleaseSession(p)
-		_profiles[uid] = nil
-		_dirty[uid] = nil
-		_released[uid] = nil
-		_loadSucceeded[uid] = nil
-		_writeBusy[uid] = nil
+		local released = false
+		for attempt = 1, 2 do
+			if DataStoreProfileService.ReleaseSession(p) then
+				released = true
+				break
+			end
+			if attempt < 2 then
+				task.wait(0.5)
+			end
+		end
+		if not released and _loadSucceeded[uid] then
+			warn(string.format("[DataStoreProfileService] ReleaseSession failed on PlayerRemoving for %s (%d)", p.Name, uid))
+		end
+		withWriteLock(uid, function()
+			return nil
+		end, function()
+			_profiles[uid] = nil
+			_dirty[uid] = nil
+			_released[uid] = nil
+			_loadSucceeded[uid] = nil
+			_lastLockRefreshAt[uid] = nil
+		end)
 	end)
 
-	-- Staggered autosave loop every 75s for dirty, unreleased profiles
+	-- Staggered autosave & session-lock heartbeat loop every 60s
 	task.spawn(function()
 		while true do
-			task.wait(75)
+			task.wait(60)
+			local now = os.clock()
 			local uidsToSave: { number } = {}
-			for uid, isDirty in pairs(_dirty) do
-				if isDirty and not _released[uid] and _loadSucceeded[uid] then
-					table.insert(uidsToSave, uid)
+			for uid, _ in pairs(_profiles) do
+				if not _released[uid] and _loadSucceeded[uid] then
+					local isDirty = _dirty[uid] == true
+					local needsHeartbeat = (now - (_lastLockRefreshAt[uid] or 0)) >= LOCK_HEARTBEAT_SEC
+					if isDirty or needsHeartbeat then
+						table.insert(uidsToSave, uid)
+					end
 				end
 			end
 			for _, uid in ipairs(uidsToSave) do
-				if _dirty[uid] and not _released[uid] and _loadSucceeded[uid] then
+				if not _released[uid] and _loadSucceeded[uid] then
 					withWriteLock(uid, function()
 						return nil
 					end, function()
-						if _dirty[uid] and not _released[uid] and _loadSucceeded[uid] then
-							saveProfile(uid, false)
+						if not _released[uid] and _loadSucceeded[uid] then
+							local stillDirty = _dirty[uid] == true
+							local stillNeedsHb = (os.clock() - (_lastLockRefreshAt[uid] or 0)) >= LOCK_HEARTBEAT_SEC
+							if stillDirty or stillNeedsHb then
+								saveProfile(uid, false)
+							end
 						end
 					end)
 					task.wait(0.2)

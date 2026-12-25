@@ -347,15 +347,28 @@ end
 
 function WeaponCombatService.Reset()
 	for _, p in ipairs(Players:GetPlayers()) do
-		local st = ensureState(p)
-		local def = WeaponRegistry.Get(st.WeaponId)
-		st.Slot = "Tool"
-		st.Ammo = def.MagSize
-		st.Reloading = false
-		st.ReloadToken += 1
-		p:SetAttribute("VS06_ActiveSlot", "Tool")
-		p:SetAttribute("VS06_Ammo", st.Ammo)
-		p:SetAttribute("VS06_Reloading", false)
+		local function applyReset(st: PlayerWeaponState)
+			local def = WeaponRegistry.Get(st.WeaponId)
+			st.Slot = "Tool"
+			st.Ammo = def.MagSize
+			st.Reloading = false
+			st.ReloadToken += 1
+			if p.Parent then
+				p:SetAttribute("VS06_ActiveSlot", "Tool")
+				p:SetAttribute("VS06_Ammo", st.Ammo)
+				p:SetAttribute("VS06_Reloading", false)
+			end
+		end
+		local existing = _states[p]
+		if existing then
+			applyReset(existing)
+		else
+			task.spawn(function()
+				if p.Parent then
+					applyReset(ensureState(p))
+				end
+			end)
+		end
 	end
 end
 

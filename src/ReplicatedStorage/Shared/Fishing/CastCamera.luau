@@ -1,8 +1,16 @@
 --!strict
 -- CastCamera (V2.2): Routes all fishing FOV offsets through CameraInputController (no direct FieldOfView overwrites).
 
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+
+local function isReducedMotion(): boolean
+	local ok, val = pcall(function()
+		return GuiService.ReducedMotionEnabled
+	end)
+	return ok and val == true
+end
 
 local Shared = script.Parent.Parent
 local Core = Shared:WaitForChild("Core")
@@ -97,12 +105,14 @@ function CastCamera.start()
 		if not cam then
 			return
 		end
-		if localPlayer:GetAttribute("VS02_IsHelmsman") == true or cam.CameraType == Enum.CameraType.Scriptable then
+		if localPlayer:GetAttribute("VS02_IsHelmsman") == true or cam.CameraType == Enum.CameraType.Scriptable or isReducedMotion() then
 			if _lookOn then
 				cam.CFrame *= _lookOn:Inverse()
 				_lookOn = nil
 			end
 			_lookEased = 0
+			_chargeEased = 0
+			table.clear(_startedPulses)
 			CameraInputController.ClearFOVOffset("CastCamera")
 			return
 		end

@@ -30,9 +30,12 @@ end
 
 local function refreshAllScales()
 	local s = computeScale()
-	for _, uiScale in ipairs(_scales) do
-		if uiScale.Parent then
+	for i = #_scales, 1, -1 do
+		local uiScale = _scales[i]
+		if uiScale and uiScale.Parent then
 			uiScale.Scale = s
+		else
+			table.remove(_scales, i)
 		end
 	end
 end

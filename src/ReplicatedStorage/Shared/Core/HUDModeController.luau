@@ -241,8 +241,4 @@ function HUDModeController.IsGuiSuppressed(guiName: string): boolean
 	return isGuiSuppressedInternal(guiName)
 end
 
-if RunService:IsClient() then
-	HUDModeController.Init()
-end
-
 return HUDModeController

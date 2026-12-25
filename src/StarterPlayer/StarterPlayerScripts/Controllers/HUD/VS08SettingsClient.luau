@@ -209,15 +209,11 @@ function Controller.Start()
 				modalScale.Scale = 0.85
 				TweenService:Create(modalScale, TweenInfo.new(0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.0 }):Play()
 			end
-			if UserInputService.GamepadEnabled then
-				GuiService.SelectedObject = shakeBtn
-			end
+			UIManager.FocusModal(shakeBtn)
 		else
 			dimBackdrop.Visible = false
 			UIManager.NotifyModalClosed("Settings")
-			if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(modal) then
-				GuiService.SelectedObject = nil
-			end
+			UIManager.ClearModalFocus()
 			if GuiService.ReducedMotionEnabled then
 				modal.Visible = false
 			else

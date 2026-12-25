@@ -4,6 +4,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
@@ -61,6 +62,74 @@ function FishingEconomyService.BuildHeldFishTool(uid: string, speciesId: string,
 	return tool
 end
 
+local STATION_MAX_DIST = 48
+
+local function getAnchorPos(inst: Instance): Vector3?
+	if inst:IsA("BasePart") then
+		return inst.Position
+	elseif inst:IsA("Model") then
+		return inst:GetPivot().Position
+	end
+	return nil
+end
+
+local function isNearEconomyStation(player: Player, isRodShop: boolean): boolean
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		return false
+	end
+
+	local lobbyStations = Workspace:FindFirstChild("LobbyFishingStations")
+	if lobbyStations then
+		local foundAny = false
+		for _, child in ipairs(lobbyStations:GetChildren()) do
+			local lower = string.lower(child.Name)
+			local matches = if isRodShop
+				then (string.find(lower, "rod", 1, true) ~= nil or string.find(lower, "shop", 1, true) ~= nil)
+				else (string.find(lower, "merchant", 1, true) ~= nil or string.find(lower, "sell", 1, true) ~= nil or string.find(lower, "fish", 1, true) ~= nil)
+			if matches then
+				local pos = getAnchorPos(child)
+				if pos then
+					foundAny = true
+					if (hrp.Position - pos).Magnitude <= STATION_MAX_DIST then
+						return true
+					end
+				end
+			end
+		end
+		if foundAny then
+			return false
+		end
+		return true
+	end
+
+	local gameplay = Workspace:FindFirstChild("Gameplay")
+	local portDock = if gameplay then gameplay:FindFirstChild("PortPitstopDock") else nil
+	if portDock then
+		local foundAny = false
+		for _, desc in ipairs(portDock:GetDescendants()) do
+			local lower = string.lower(desc.Name)
+			local matches = if isRodShop
+				then (string.find(lower, "rod", 1, true) ~= nil or string.find(lower, "shop", 1, true) ~= nil)
+				else (string.find(lower, "merchant", 1, true) ~= nil or string.find(lower, "sell", 1, true) ~= nil)
+			if matches then
+				local pos = getAnchorPos(desc)
+				if pos then
+					foundAny = true
+					if (hrp.Position - pos).Magnitude <= STATION_MAX_DIST then
+						return true
+					end
+				end
+			end
+		end
+		if foundAny then
+			return false
+		end
+	end
+	return true
+end
+
 function FishingEconomyService.BindEconomyRemote(_remotesFolder: Folder?, opts: EconomyOpts): RemoteFunction
 	local econFunc = Net.GetFunction(Net.Functions.STS_PortEconomyAction)
 
@@ -95,8 +164,13 @@ function FishingEconomyService.BindEconomyRemote(_remotesFolder: Folder?, opts: 
 		table.insert(pruned, now)
 		econTimes[player] = pruned
 
-		if (action == "SellFish" or action == "SellAllFish" or action == "BuyRod") and not opts.IsPortOrLobby() then
-			return { Ok = false, Reason = "PORT_ONLY" }
+		if (action == "SellFish" or action == "SellAllFish" or action == "BuyRod") then
+			if not opts.IsPortOrLobby() then
+				return { Ok = false, Reason = "PORT_ONLY" }
+			end
+			if not isNearEconomyStation(player, action == "BuyRod") then
+				return { Ok = false, Reason = "TOO_FAR" }
+			end
 		end
 
 		if action == "SellFish" then

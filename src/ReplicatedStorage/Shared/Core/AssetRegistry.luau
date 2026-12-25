@@ -8,10 +8,12 @@ export type AssetRootName = "Assets" | "Animations" | "VFX"
 
 local AssetRegistry = {}
 
-local _assetCache: { [string]: Instance } = {}
-local _animCache: { [string]: Animation } = {}
-local _vfxCache: { [string]: Instance } = {}
-local _folderCache: { [string]: Folder } = {}
+local MISSING: any = newproxy(false)
+
+local _assetCache: { [string]: any } = {}
+local _animCache: { [string]: any } = {}
+local _vfxCache: { [string]: any } = {}
+local _folderCache: { [string]: any } = {}
 
 local function getRoot(rootName: AssetRootName): Instance?
 	return ReplicatedStorage:FindFirstChild(rootName)
@@ -24,8 +26,11 @@ end
 function AssetRegistry.GetFolder(rootName: AssetRootName, category: string): Folder?
 	local key = rootName .. "/" .. category
 	local cached = _folderCache[key]
+	if cached == MISSING then
+		return nil
+	end
 	if cached and cached.Parent ~= nil then
-		return cached
+		return cached :: Folder
 	end
 
 	local root = getRoot(rootName)
@@ -45,14 +50,18 @@ function AssetRegistry.GetFolder(rootName: AssetRootName, category: string): Fol
 		return deep
 	end
 
+	_folderCache[key] = MISSING
 	return nil
 end
 
 function AssetRegistry.GetAsset(name: string, category: string?): Instance?
 	local key = makeKey(name, category)
 	local cached = _assetCache[key]
+	if cached == MISSING then
+		return nil
+	end
 	if cached and cached.Parent ~= nil then
-		return cached
+		return cached :: Instance
 	end
 
 	local root = getRoot("Assets")
@@ -77,14 +86,18 @@ function AssetRegistry.GetAsset(name: string, category: string?): Instance?
 		return fallback
 	end
 
+	_assetCache[key] = MISSING
 	return nil
 end
 
 function AssetRegistry.GetAnimation(name: string, category: string?): Animation?
 	local key = makeKey(name, category)
 	local cached = _animCache[key]
+	if cached == MISSING then
+		return nil
+	end
 	if cached and cached.Parent ~= nil then
-		return cached
+		return cached :: Animation
 	end
 
 	local root = getRoot("Animations")
@@ -109,14 +122,18 @@ function AssetRegistry.GetAnimation(name: string, category: string?): Animation?
 		return fallback
 	end
 
+	_animCache[key] = MISSING
 	return nil
 end
 
 function AssetRegistry.GetVFX(name: string, category: string?): Instance?
 	local key = makeKey(name, category)
 	local cached = _vfxCache[key]
+	if cached == MISSING then
+		return nil
+	end
 	if cached and cached.Parent ~= nil then
-		return cached
+		return cached :: Instance
 	end
 
 	local root = getRoot("VFX")
@@ -141,6 +158,7 @@ function AssetRegistry.GetVFX(name: string, category: string?): Instance?
 		return fallback
 	end
 
+	_vfxCache[key] = MISSING
 	return nil
 end
 

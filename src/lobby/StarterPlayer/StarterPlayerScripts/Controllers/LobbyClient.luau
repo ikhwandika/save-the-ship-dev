@@ -51,66 +51,90 @@ function Controller.Start()
 	hud.IgnoreGuiInset = false
 	UIManager.RegisterScreenGui(hud)
 
-	local coinsBadge = hud:WaitForChild("CoinsBadge") :: Frame
-	local coinsBadgeLbl = coinsBadge:WaitForChild("CoinsLabel") :: TextLabel
+	local function reqChild(parent: Instance, name: string): Instance?
+		local found = parent:WaitForChild(name, 10)
+		if not found then
+			warn(string.format("[LobbyClient] Timed out waiting for %s.%s", parent.Name, name))
+		end
+		return found
+	end
 
-	local roomPanel = hud:WaitForChild("RoomPanel") :: Frame
-	local roomScale = roomPanel:FindFirstChildOfClass("UIScale") :: UIScale?
-	local roomTitle = roomPanel:WaitForChild("RoomTitle") :: TextLabel
-	local membersLbl = roomPanel:WaitForChild("MembersList") :: TextLabel
-	local lockBtn = roomPanel:WaitForChild("Btn_LockParty") :: TextButton
-	local diffBtn = roomPanel:WaitForChild("Btn_Difficulty") :: TextButton
-	local maxBtn = roomPanel:WaitForChild("Btn_MaxPlayers") :: TextButton
-	local inviteBtn = roomPanel:WaitForChild("Btn_Invite") :: TextButton
-	local departBtn = roomPanel:WaitForChild("Btn_DepartNow") :: TextButton
-	local leaveBtn = roomPanel:WaitForChild("Btn_Leave") :: TextButton
+	local coinsBadge = reqChild(hud, "CoinsBadge") :: Frame?
+	local coinsBadgeLbl = if coinsBadge then reqChild(coinsBadge, "CoinsLabel") :: TextLabel? else nil
 
-	local shortcuts = hud:WaitForChild("LobbyShortcuts") :: Frame
-	local quickPlayBtn = shortcuts:WaitForChild("Btn_QuickPlay") :: TextButton
-	local soloShortcutBtn = shortcuts:WaitForChild("Btn_SoloChallenge") :: TextButton
-	local shopShortcutBtn = shortcuts:WaitForChild("Btn_Shop") :: TextButton
+	local roomPanel = reqChild(hud, "RoomPanel") :: Frame?
+	local roomScale = if roomPanel then roomPanel:FindFirstChildOfClass("UIScale") :: UIScale? else nil
+	local roomTitle = if roomPanel then reqChild(roomPanel, "RoomTitle") :: TextLabel? else nil
+	local membersLbl = if roomPanel then reqChild(roomPanel, "MembersList") :: TextLabel? else nil
+	local lockBtn = if roomPanel then reqChild(roomPanel, "Btn_LockParty") :: TextButton? else nil
+	local diffBtn = if roomPanel then reqChild(roomPanel, "Btn_Difficulty") :: TextButton? else nil
+	local maxBtn = if roomPanel then reqChild(roomPanel, "Btn_MaxPlayers") :: TextButton? else nil
+	local inviteBtn = if roomPanel then reqChild(roomPanel, "Btn_Invite") :: TextButton? else nil
+	local departBtn = if roomPanel then reqChild(roomPanel, "Btn_DepartNow") :: TextButton? else nil
+	local leaveBtn = if roomPanel then reqChild(roomPanel, "Btn_Leave") :: TextButton? else nil
 
-	local soloModal = hud:WaitForChild("SoloConfirmModal") :: Frame
-	local soloTitleLbl = soloModal:WaitForChild("Title") :: TextLabel
-	local soloDescLbl = soloModal:WaitForChild("Desc") :: TextLabel
-	local confirmSoloBtn = soloModal:WaitForChild("Btn_ConfirmSolo") :: TextButton
-	local cancelSoloBtn = soloModal:WaitForChild("Btn_CancelSolo") :: TextButton
+	local shortcuts = reqChild(hud, "LobbyShortcuts") :: Frame?
+	local quickPlayBtn = if shortcuts then reqChild(shortcuts, "Btn_QuickPlay") :: TextButton? else nil
+	local soloShortcutBtn = if shortcuts then reqChild(shortcuts, "Btn_SoloChallenge") :: TextButton? else nil
+	local shopShortcutBtn = if shortcuts then reqChild(shortcuts, "Btn_Shop") :: TextButton? else nil
 
-	local shopModal = hud:WaitForChild("MiniShopModal") :: Frame
-	local shopTitleLbl = shopModal:WaitForChild("ShopTitle") :: TextLabel
-	local shopCoinsLbl = shopModal:WaitForChild("CoinsLabel") :: TextLabel
-	local shopCloseBtn = shopModal:WaitForChild("Btn_CloseShop") :: TextButton
-	local shopItemList = shopModal:WaitForChild("ItemList") :: ScrollingFrame
-	local tabItemsBtn = shopModal:FindFirstChild("Btn_TabItems") :: TextButton?
-	local tabPassesBtn = shopModal:FindFirstChild("Btn_TabPasses") :: TextButton?
+	local soloModal = reqChild(hud, "SoloConfirmModal") :: Frame?
+	local soloTitleLbl = if soloModal then reqChild(soloModal, "Title") :: TextLabel? else nil
+	local soloDescLbl = if soloModal then reqChild(soloModal, "Desc") :: TextLabel? else nil
+	local confirmSoloBtn = if soloModal then reqChild(soloModal, "Btn_ConfirmSolo") :: TextButton? else nil
+	local cancelSoloBtn = if soloModal then reqChild(soloModal, "Btn_CancelSolo") :: TextButton? else nil
+
+	local shopModal = reqChild(hud, "MiniShopModal") :: Frame?
+	local shopTitleLbl = if shopModal then reqChild(shopModal, "ShopTitle") :: TextLabel? else nil
+	local shopCoinsLbl = if shopModal then reqChild(shopModal, "CoinsLabel") :: TextLabel? else nil
+	local shopCloseBtn = if shopModal then reqChild(shopModal, "Btn_CloseShop") :: TextButton? else nil
+	local shopItemList = if shopModal then reqChild(shopModal, "ItemList") :: ScrollingFrame? else nil
+	local tabItemsBtn = if shopModal then shopModal:FindFirstChild("Btn_TabItems") :: TextButton? else nil
+	local tabPassesBtn = if shopModal then shopModal:FindFirstChild("Btn_TabPasses") :: TextButton? else nil
 	local shopTab: "Items" | "Passes" = "Items"
 
-	local statusToast = hud:WaitForChild("StatusToast") :: Frame
-	local statusText = statusToast:WaitForChild("StatusText") :: TextLabel
+	local statusToast = reqChild(hud, "StatusToast") :: Frame?
+	local statusText = if statusToast then reqChild(statusToast, "StatusText") :: TextLabel? else nil
 
-	local invToast = hud:WaitForChild("InviteToast") :: Frame
-	local invText = invToast:WaitForChild("InviteText") :: TextLabel
-	local invAccept = invToast:WaitForChild("Btn_Accept") :: TextButton
-	local invDecline = invToast:WaitForChild("Btn_Decline") :: TextButton
+	local invToast = reqChild(hud, "InviteToast") :: Frame?
+	local invText = if invToast then reqChild(invToast, "InviteText") :: TextLabel? else nil
+	local invAccept = if invToast then reqChild(invToast, "Btn_Accept") :: TextButton? else nil
+	local invDecline = if invToast then reqChild(invToast, "Btn_Decline") :: TextButton? else nil
 
-	local rejoinBanner = hud:WaitForChild("RejoinBanner") :: Frame
-	local rejoinBtn = rejoinBanner:WaitForChild("Btn_Rejoin") :: TextButton
-	local dismissRejoinBtn = rejoinBanner:WaitForChild("Btn_Dismiss") :: TextButton
+	local rejoinBanner = reqChild(hud, "RejoinBanner") :: Frame?
+	local rejoinBtn = if rejoinBanner then reqChild(rejoinBanner, "Btn_Rejoin") :: TextButton? else nil
+	local dismissRejoinBtn = if rejoinBanner then reqChild(rejoinBanner, "Btn_Dismiss") :: TextButton? else nil
 
-	local codeModal = hud:WaitForChild("CodeModal") :: Frame
-	local codeInput = codeModal:WaitForChild("CodeInput") :: TextBox
-	local codeVerify = codeModal:WaitForChild("Btn_VerifyGroup") :: TextButton
-	local codeSubmit = codeModal:WaitForChild("Btn_Submit") :: TextButton
-	local codeClose = codeModal:WaitForChild("Btn_Close") :: TextButton
-	local codeStatus = codeModal:WaitForChild("StatusText") :: TextLabel
+	local codeModal = reqChild(hud, "CodeModal") :: Frame?
+	local codeInput = if codeModal then reqChild(codeModal, "CodeInput") :: TextBox? else nil
+	local codeVerify = if codeModal then reqChild(codeModal, "Btn_VerifyGroup") :: TextButton? else nil
+	local codeSubmit = if codeModal then reqChild(codeModal, "Btn_Submit") :: TextButton? else nil
+	local codeClose = if codeModal then reqChild(codeModal, "Btn_Close") :: TextButton? else nil
+	local codeStatus = if codeModal then reqChild(codeModal, "StatusText") :: TextLabel? else nil
 
-	local invModal = hud:WaitForChild("CrewInviteModal") :: Frame
-	local invScroll = invModal:WaitForChild("PlayerList") :: ScrollingFrame
-	local invFriendsBtn = invModal:WaitForChild("Btn_RobloxFriends") :: TextButton
-	local invCloseBtn = invModal:WaitForChild("Btn_CloseInvite") :: TextButton
+	local invModal = reqChild(hud, "CrewInviteModal") :: Frame?
+	local invScroll = if invModal then reqChild(invModal, "PlayerList") :: ScrollingFrame? else nil
+	local invFriendsBtn = if invModal then reqChild(invModal, "Btn_RobloxFriends") :: TextButton? else nil
+	local invCloseBtn = if invModal then reqChild(invModal, "Btn_CloseInvite") :: TextButton? else nil
 
-	local rolesModal = hud:WaitForChild("RolesModal") :: Frame
-	local rolesCloseBtn = rolesModal:WaitForChild("Btn_CloseRoles") :: TextButton
+	local rolesModal = reqChild(hud, "RolesModal") :: Frame?
+	local rolesCloseBtn = if rolesModal then reqChild(rolesModal, "Btn_CloseRoles") :: TextButton? else nil
+
+	if not (
+		coinsBadge and coinsBadgeLbl and roomPanel and roomTitle and membersLbl
+		and lockBtn and diffBtn and maxBtn and inviteBtn and departBtn and leaveBtn
+		and shortcuts and quickPlayBtn and soloShortcutBtn and shopShortcutBtn
+		and soloModal and soloTitleLbl and soloDescLbl and confirmSoloBtn and cancelSoloBtn
+		and shopModal and shopTitleLbl and shopCoinsLbl and shopCloseBtn and shopItemList
+		and statusToast and statusText and invToast and invText and invAccept and invDecline
+		and rejoinBanner and rejoinBtn and dismissRejoinBtn
+		and codeModal and codeInput and codeVerify and codeSubmit and codeClose and codeStatus
+		and invModal and invScroll and invFriendsBtn and invCloseBtn
+		and rolesModal and rolesCloseBtn
+	) then
+		warn("[LobbyClient] Incomplete VS09_LobbyHUD hierarchy; aborting UI bind.")
+		return
+	end
 
 	local GOLD_COLOR = Color3.fromRGB(240, 170, 20)
 	local GREEN_COLOR = Color3.fromRGB(46, 174, 96)
@@ -363,7 +387,7 @@ function Controller.Start()
 		codeSubmit.Text = Localization.T("LOBBY_REDEEM")
 		codeClose.Text = Localization.T("LOBBY_CLOSE")
 		rolesCloseBtn.Text = Localization.T("LOBBY_CLOSE")
-		lockBtn.Text = if isLocked then ("Ã°Å¸â€â€™ " .. Localization.T("LOBBY_LOCKED")) else ("Ã°Å¸â€â€œ " .. Localization.T("LOBBY_LOCK_PARTY"))
+		lockBtn.Text = if isLocked then ("🔒 " .. Localization.T("LOBBY_LOCKED")) else ("🔓 " .. Localization.T("LOBBY_LOCK_PARTY"))
 		refreshCoinsDisplay()
 		if shopModal.Visible then
 			rebuildShopList()
@@ -619,21 +643,21 @@ function Controller.Start()
 			local count = tonumber(payload.Count) or 1
 			local cd = tonumber(payload.Countdown) or 0
 			if payload.Launching then
-				roomTitle.Text = string.format("%s Ã¢â‚¬Â¢ DEPARTING...", title)
+				roomTitle.Text = string.format("%s • DEPARTING...", title)
 			elseif currentKind == "Solo" then
-				roomTitle.Text = string.format("SAIL SOLO Ã¢â‚¬Â¢ DEPARTING IN %ds", cd)
+				roomTitle.Text = string.format("SAIL SOLO • DEPARTING IN %ds", cd)
 			elseif isLocked then
-				roomTitle.Text = string.format("%s Ã¢â‚¬Â¢ Ã°Å¸â€â€™ %s (%d/%d)", title, Localization.T("LOBBY_LOCKED"), count, currentMaxPlayers)
+				roomTitle.Text = string.format("%s • 🔒 %s (%d/%d)", title, Localization.T("LOBBY_LOCKED"), count, currentMaxPlayers)
 			elseif cd > 0 then
-				roomTitle.Text = string.format("%s Ã¢â‚¬Â¢ PUBLIC (%d/%d) Ã¢â‚¬Â¢ %ds", title, count, currentMaxPlayers, cd)
+				roomTitle.Text = string.format("%s • PUBLIC (%d/%d) • %ds", title, count, currentMaxPlayers, cd)
 			else
-				roomTitle.Text = string.format("%s Ã¢â‚¬Â¢ PUBLIC (%d/%d) Ã¢â‚¬Â¢ WAITING", title, count, currentMaxPlayers)
+				roomTitle.Text = string.format("%s • PUBLIC (%d/%d) • WAITING", title, count, currentMaxPlayers)
 			end
 
 			local lines = {}
 			if type(payload.Members) == "table" then
 				for _, m in ipairs(payload.Members) do
-					table.insert(lines, string.format("%s %s", if m.IsCaptain then "Ã¢Ëœâ€¦ [CAPTAIN]" else "Ã¢â‚¬Â¢", tostring(m.DisplayName)))
+					table.insert(lines, string.format("%s %s", if m.IsCaptain then "Ã¢Ëœâ€¦ [CAPTAIN]" else "•", tostring(m.DisplayName)))
 				end
 			end
 			membersLbl.Text = table.concat(lines, "   ")
@@ -641,11 +665,11 @@ function Controller.Start()
 			lockBtn.Visible = (currentKind ~= "Solo")
 			lockBtn.Active = isCaptain and (isLocked or payload.CanLock == true)
 			if isLocked then
-				lockBtn.Text = "Ã°Å¸â€â€™ " .. Localization.T("LOBBY_LOCKED")
+				lockBtn.Text = "🔒 " .. Localization.T("LOBBY_LOCKED")
 				lockBtn.BackgroundColor3 = GOLD_COLOR
 				lockBtn.TextColor3 = Color3.new(1, 1, 1)
 			else
-				lockBtn.Text = "Ã°Å¸â€â€œ " .. Localization.T("LOBBY_LOCK_PARTY")
+				lockBtn.Text = "🔓 " .. Localization.T("LOBBY_LOCK_PARTY")
 				lockBtn.BackgroundColor3 = GREEN_COLOR
 				lockBtn.TextColor3 = Color3.new(1, 1, 1)
 			end

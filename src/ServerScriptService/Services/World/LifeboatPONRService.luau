@@ -673,6 +673,10 @@ function LifeboatPONRService.Init(_remotesFolder: Folder?)
 			_seatWelds[player]:Destroy()
 			_seatWelds[player] = nil
 		end
+		local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") and hrp.Anchored then
+			hrp.Anchored = false
+		end
 		_boarded[player] = nil
 		_readyPlayers[player] = nil
 		_lastShoutAt[player] = nil
@@ -736,6 +740,10 @@ function LifeboatPONRService.Reset(roundId: number)
 		p:SetAttribute("VS07_InLifeboat", false)
 		local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
 		if hum then hum.Sit = false end
+		local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") and hrp.Anchored then
+			hrp.Anchored = false
+		end
 		restorePlayerSpeed(p)
 	end
 
@@ -825,9 +833,18 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 		local sinkRoll = 28.0 * (prog ^ 1.35)
 		local sinkPitch = -14.0 * (prog ^ 1.5)
 		local sinkDepth = 20.0 * (prog ^ 1.8)
-		workspace:SetAttribute("VS07_SinkRollDeg", sinkRoll)
-		workspace:SetAttribute("VS07_SinkPitchDeg", sinkPitch)
-		workspace:SetAttribute("VS07_SinkDepthStuds", sinkDepth)
+		local prevRoll = tonumber(workspace:GetAttribute("VS07_SinkRollDeg"))
+		if prevRoll == nil or math.abs(prevRoll - sinkRoll) > 0.05 then
+			workspace:SetAttribute("VS07_SinkRollDeg", sinkRoll)
+		end
+		local prevPitch = tonumber(workspace:GetAttribute("VS07_SinkPitchDeg"))
+		if prevPitch == nil or math.abs(prevPitch - sinkPitch) > 0.05 then
+			workspace:SetAttribute("VS07_SinkPitchDeg", sinkPitch)
+		end
+		local prevDepth = tonumber(workspace:GetAttribute("VS07_SinkDepthStuds"))
+		if prevDepth == nil or math.abs(prevDepth - sinkDepth) > 0.05 then
+			workspace:SetAttribute("VS07_SinkDepthStuds", sinkDepth)
+		end
 
 		-- Stage 2 Staggered Boiler Blasts (at 15.5s, 11.5s, 7.5s left)
 		local blastTimes = { 15.5, 11.5, 7.5 }
@@ -963,8 +980,16 @@ function LifeboatPONRService.Step(dt: number, waterLevel: number, salvageScore: 
 				_launchElapsed += dt
 			end
 			-- Ship continues dramatic plunge (capped <= 55 studs) while 60 Hz Heartbeat glides lifeboat away smoothly
-			workspace:SetAttribute("VS07_SinkDepthStuds", math.min(55, 20.0 + _launchElapsed * 3.6))
-			workspace:SetAttribute("VS07_SinkRollDeg", math.min(44, 28.0 + _launchElapsed * 2.2))
+			local nextDepth = math.min(55, 20.0 + _launchElapsed * 3.6)
+			local nextRoll = math.min(44, 28.0 + _launchElapsed * 2.2)
+			local prevDepth = tonumber(workspace:GetAttribute("VS07_SinkDepthStuds"))
+			if prevDepth == nil or math.abs(prevDepth - nextDepth) > 0.05 then
+				workspace:SetAttribute("VS07_SinkDepthStuds", nextDepth)
+			end
+			local prevRoll = tonumber(workspace:GetAttribute("VS07_SinkRollDeg"))
+			if prevRoll == nil or math.abs(prevRoll - nextRoll) > 0.05 then
+				workspace:SetAttribute("VS07_SinkRollDeg", nextRoll)
+			end
 			if _launchElapsed >= _launchTargetDuration then
 				if _lifeboatHeartbeat then _lifeboatHeartbeat:Disconnect(); _lifeboatHeartbeat = nil end
 				if _lifeboatPrompt then _lifeboatPrompt.Enabled = false end

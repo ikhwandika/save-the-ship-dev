@@ -77,6 +77,8 @@ local Net = {}
 Net.Events = Events
 Net.Functions = Functions
 
+local CLIENT_WAIT_TIMEOUT = 15
+
 local _remotesFolder: Folder? = nil
 local _eventCache: { [string]: RemoteEvent } = {}
 local _funcCache: { [string]: RemoteFunction } = {}
@@ -100,7 +102,10 @@ function Net.GetRemotesFolder(): Folder
 		return folder
 	end
 
-	local waited = ReplicatedStorage:WaitForChild("Remotes") :: Folder
+	local waited = ReplicatedStorage:WaitForChild("Remotes", CLIENT_WAIT_TIMEOUT)
+	if not waited or not waited:IsA("Folder") then
+		error(string.format("[Net] Timed out after %ds waiting for ReplicatedStorage.Remotes", CLIENT_WAIT_TIMEOUT))
+	end
 	_remotesFolder = waited
 	return waited
 end
@@ -126,7 +131,10 @@ function Net.GetEvent(name: string): RemoteEvent
 		return re
 	end
 
-	local waited = folder:WaitForChild(name) :: RemoteEvent
+	local waited = folder:WaitForChild(name, CLIENT_WAIT_TIMEOUT)
+	if not waited or not waited:IsA("RemoteEvent") then
+		error(string.format("[Net] Timed out after %ds waiting for RemoteEvent '%s'", CLIENT_WAIT_TIMEOUT, name))
+	end
 	_eventCache[name] = waited
 	return waited
 end
@@ -152,7 +160,10 @@ function Net.GetFunction(name: string): RemoteFunction
 		return rf
 	end
 
-	local waited = folder:WaitForChild(name) :: RemoteFunction
+	local waited = folder:WaitForChild(name, CLIENT_WAIT_TIMEOUT)
+	if not waited or not waited:IsA("RemoteFunction") then
+		error(string.format("[Net] Timed out after %ds waiting for RemoteFunction '%s'", CLIENT_WAIT_TIMEOUT, name))
+	end
 	_funcCache[name] = waited
 	return waited
 end

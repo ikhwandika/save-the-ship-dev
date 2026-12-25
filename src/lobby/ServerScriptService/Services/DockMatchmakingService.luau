@@ -332,15 +332,39 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 
 	local matchMap = getMatchMap()
 	if matchMap then
-		pcall(function()
-			matchMap:SetAsync(matchId, {
-				ReservedServerId = reservedId,
-				RosterUserIds = rosterIds,
-				LeaderUserId = captainId,
-				Difficulty = difficulty,
-				CreatedAt = os.time(),
-			}, PlaceConfig.MatchTTLSeconds)
-		end)
+		local setOk = false
+		local setErr: any = nil
+		for attempt = 1, 2 do
+			local ok, err = pcall(function()
+				matchMap:SetAsync(matchId, {
+					ReservedServerId = reservedId,
+					RosterUserIds = rosterIds,
+					LeaderUserId = captainId,
+					Difficulty = difficulty,
+					CreatedAt = os.time(),
+				}, PlaceConfig.MatchTTLSeconds)
+			end)
+			if ok then
+				setOk = true
+				break
+			end
+			setErr = err
+			if attempt < 2 then
+				task.wait(0.4)
+			end
+		end
+		if not setOk then
+			warn(string.format("[VS-10B] Aborting launchCrew: matchMap:SetAsync failed for %s: %s", matchId, tostring(setErr)))
+			for _, p in ipairs(activePlayers) do
+				_leaveGraceUntil[p] = 0
+				p:SetAttribute("STS_Launching", nil)
+				if _queueRemote then
+					_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "MATCH SERVICE BUSY — PLEASE RETRY!", Done = true })
+				end
+				removePlayerFromBerth(p, false)
+			end
+			return
+		end
 	end
 
 	local tpOptions = Instance.new("TeleportOptions")
@@ -641,12 +665,12 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 	_partyRemote.OnServerEvent:Connect(function(player: Player, payload: any)
 		if type(payload) ~= "table" then return end
 		local act = payload.Action
-		if act == "InvitePlayer" and typeof(payload.TargetUserId) == "number" and payload.TargetUserId == payload.TargetUserId and math.abs(payload.TargetUserId) < math.huge then
+		if act == "InvitePlayer" and typeof(payload.TargetUserId) == "number" and payload.TargetUserId > 0 and math.floor(payload.TargetUserId) == payload.TargetUserId and payload.TargetUserId == payload.TargetUserId and math.abs(payload.TargetUserId) < math.huge then
 			local now = os.clock()
 			if now - (_lastInviteAt[player] or 0) < 2.0 then return end
 			_lastInviteAt[player] = now
 			local berth = _playerBerth[player]
-			if not berth or not berth.Locked or berth.Id == "Solo" or berth.Captain ~= player then return end
+			if not berth or berth.Launching or #berth.Players >= berth.MaxPlayers or not berth.Locked or berth.Id == "Solo" or berth.Captain ~= player then return end
 			local target = Players:GetPlayerByUserId(payload.TargetUserId)
 			if not target or target == player then return end
 			berth.InvitedUserIds[target.UserId] = true
@@ -682,6 +706,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 		_lastRejoinAt[player] = now
 		local sess = _activeSessions[player.UserId]
 		if not sess then return end
+		removePlayerFromBerth(player, false)
 		player:SetAttribute("STS_Launching", true)
 		LobbyFishingService.ForceCancel(player)
 		local tpOptions = Instance.new("TeleportOptions")

@@ -207,6 +207,9 @@ function Controller.Start()
 		end
 	end)
 
+	local cachedVessel: Model? = nil
+	local cachedColliders: Instance? = nil
+
 	-- Ship-Relative Carry loop (PreSimulation)
 	RunService.PreSimulation:Connect(function()
 		local character = currentCharacter
@@ -224,9 +227,16 @@ function Controller.Start()
 			return
 		end
 
-		local vessel = Workspace:FindFirstChild(ShipConfig.VesselName)
-		local hullRoot = if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
-		local colliders = if vessel then vessel:FindFirstChild("Colliders") else nil
+		if not cachedVessel or cachedVessel.Parent == nil then
+			local v = Workspace:FindFirstChild(ShipConfig.VesselName)
+			cachedVessel = if v and v:IsA("Model") then v else nil
+			cachedColliders = if cachedVessel then cachedVessel:FindFirstChild("Colliders") else nil
+		elseif not cachedColliders or cachedColliders.Parent ~= cachedVessel then
+			cachedColliders = cachedVessel:FindFirstChild("Colliders")
+		end
+		local vessel = cachedVessel
+		local hullRoot = if vessel then vessel.PrimaryPart else nil
+		local colliders = cachedColliders
 		if not hullRoot or not colliders then
 			carryActive = false
 			lastShipCF = nil
@@ -381,21 +391,26 @@ function Controller.Start()
 		screenGui.Enabled = false
 	else
 		UIManager.RegisterScreenGui(screenGui)
-		local devPill = screenGui:WaitForChild("HUD_DevDrawer") :: TextButton
-		local panel = screenGui:WaitForChild("DrawerPanel") :: Frame
-		local closeDrawerBtn = panel:WaitForChild("Btn_Close") :: TextButton
-		local drawerBody = panel:FindFirstChild("InnerBody", true) :: Frame
-		statusLabel = drawerBody:WaitForChild("StatusLabel") :: TextLabel
-		local ragdollBtn = drawerBody:WaitForChild("RagdollBtn") :: TextButton
-		local resetBtn = drawerBody:WaitForChild("ResetBtn") :: TextButton
-		local leakBtn = drawerBody:WaitForChild("LeakBtn") :: TextButton
-		local engBtn = drawerBody:WaitForChild("Crisis_Engine") :: TextButton
-		local pwrBtn = drawerBody:WaitForChild("Crisis_Electrical") :: TextButton
-		local fireBtn = drawerBody:WaitForChild("Crisis_Fire") :: TextButton
-		local krakenBtn = drawerBody:FindFirstChild("Event_Kraken") :: TextButton?
-		local crabsBtn = drawerBody:FindFirstChild("Event_Crabs") :: TextButton?
-		local lightBtn = drawerBody:FindFirstChild("Event_Lightning") :: TextButton?
-		local waveBtn = drawerBody:FindFirstChild("Event_RogueWave") :: TextButton?
+		local devPill = screenGui:WaitForChild("HUD_DevDrawer", 10) :: TextButton?
+		local panel = screenGui:WaitForChild("DrawerPanel", 10) :: Frame?
+		local closeDrawerBtn = if panel then panel:WaitForChild("Btn_Close", 10) :: TextButton? else nil
+		local drawerBody = if panel then panel:FindFirstChild("InnerBody", true) :: Frame? else nil
+		statusLabel = if drawerBody then drawerBody:WaitForChild("StatusLabel", 10) :: TextLabel? else nil
+		local ragdollBtn = if drawerBody then drawerBody:WaitForChild("RagdollBtn", 10) :: TextButton? else nil
+		local resetBtn = if drawerBody then drawerBody:WaitForChild("ResetBtn", 10) :: TextButton? else nil
+		local leakBtn = if drawerBody then drawerBody:WaitForChild("LeakBtn", 10) :: TextButton? else nil
+		local engBtn = if drawerBody then drawerBody:WaitForChild("Crisis_Engine", 10) :: TextButton? else nil
+		local pwrBtn = if drawerBody then drawerBody:WaitForChild("Crisis_Electrical", 10) :: TextButton? else nil
+		local fireBtn = if drawerBody then drawerBody:WaitForChild("Crisis_Fire", 10) :: TextButton? else nil
+		local krakenBtn = if drawerBody then drawerBody:FindFirstChild("Event_Kraken") :: TextButton? else nil
+		local crabsBtn = if drawerBody then drawerBody:FindFirstChild("Event_Crabs") :: TextButton? else nil
+		local lightBtn = if drawerBody then drawerBody:FindFirstChild("Event_Lightning") :: TextButton? else nil
+		local waveBtn = if drawerBody then drawerBody:FindFirstChild("Event_RogueWave") :: TextButton? else nil
+
+		if not (devPill and panel and closeDrawerBtn and ragdollBtn and resetBtn and leakBtn and engBtn and pwrBtn and fireBtn) then
+			warn("[VS01ClientController] Incomplete VS01_DebugHUD hierarchy; skipping debug HUD bind.")
+			return
+		end
 
 		devPill.Activated:Connect(function()
 			Sfx.play("ui_click", nil, 0.08)

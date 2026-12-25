@@ -16,11 +16,14 @@ local Services = ServerScriptService:WaitForChild("Services")
 local VoyageSessionService = require(Services:WaitForChild("Core"):WaitForChild("VoyageSessionService"))
 local MatchSessionService = require(Services:WaitForChild("Core"):WaitForChild("MatchSessionService"))
 
+local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
+
 PlayerLifecycle.Init()
+MatchSessionService.Init(Net.GetRemotesFolder())
 DataStoreProfileService.Init()
 CosmeticEquipService.Init()
 VoyageSessionService.Init()
-MonetizationService.Init(ReplicatedStorage:WaitForChild("Remotes") :: Folder)
+MonetizationService.Init(Net.GetRemotesFolder())
 
 if (not RunService:IsStudio()) or FeatureFlags.StudioDevStartEnabled then
 	MatchSessionService.WaitForExpectedCrew(15)

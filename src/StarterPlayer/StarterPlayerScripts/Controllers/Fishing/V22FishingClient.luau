@@ -145,64 +145,71 @@ function Controller.Start()
 		CameraInputController.OnDisplaySizeChanged:Connect(applyHotbarLayout)
 		applyHotbarLayout()
 
-		local existingRod = toolGui:WaitForChild("RodSlotCard") :: TextButton
-		rodSlotBtn = existingRod
-		rodSlotStroke = existingRod:WaitForChild("Stroke") :: UIStroke
-		do
+		local existingRod = toolGui:WaitForChild("RodSlotCard", 10) :: TextButton?
+		local existingRodStroke = if existingRod then existingRod:WaitForChild("Stroke", 10) :: UIStroke? else nil
+		if existingRod and existingRodStroke then
+			rodSlotBtn = existingRod
+			rodSlotStroke = existingRodStroke
 			local isRodInit = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
-			rodSlotStroke.Color = if isRodInit then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
-			rodSlotStroke.Thickness = if isRodInit then 4 else 3
+			existingRodStroke.Color = if isRodInit then UITheme.Colors.GlossGreen else UITheme.Colors.OutlineBlack
+			existingRodStroke.Thickness = if isRodInit then 4 else 3
+			existingRod.Activated:Connect(function()
+				local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
+				slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
+			end)
 		end
-		rodSlotBtn.Activated:Connect(function()
-			local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
-			slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
-		end)
 
-		local bagBtn = toolGui:WaitForChild("FishBagCard") :: TextButton
-		existingBag = bagBtn
-		local st = bagBtn:WaitForChild("Stroke") :: UIStroke
-		local face = bagBtn:WaitForChild("Face") :: Frame
-		local countLbl = face:WaitForChild("CountLabel") :: TextLabel
-		local statusLbl = face:WaitForChild("StatusLabel") :: TextLabel
+		local bagBtn = toolGui:WaitForChild("FishBagCard", 10) :: TextButton?
+		local st = if bagBtn then bagBtn:WaitForChild("Stroke", 10) :: UIStroke? else nil
+		local face = if bagBtn then bagBtn:WaitForChild("Face", 10) :: Frame? else nil
+		local countLbl = if face then face:WaitForChild("CountLabel", 10) :: TextLabel? else nil
+		local statusLbl = if face then face:WaitForChild("StatusLabel", 10) :: TextLabel? else nil
+		if bagBtn and st and face and countLbl and statusLbl then
+			existingBag = bagBtn
 
-		local function refreshFishBagCard()
-			local cnt = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or #_voyageBag
-			local banked = isDockedPhase()
-			countLbl.Text = string.format("BAG: %d", cnt)
-			if banked then
-				st.Color = UITheme.Colors.GlossGreen
-				face.BackgroundColor3 = Color3.fromRGB(16, 48, 30)
-				countLbl.TextColor3 = Color3.fromRGB(142, 250, 178)
-				statusLbl.TextColor3 = Color3.fromRGB(110, 238, 150)
-				statusLbl.Text = "BANKED"
-			else
-				st.Color = Color3.fromRGB(255, 190, 48)
-				face.BackgroundColor3 = Color3.fromRGB(42, 30, 14)
-				countLbl.TextColor3 = Color3.fromRGB(255, 214, 86)
-				statusLbl.TextColor3 = Color3.fromRGB(255, 190, 48)
-				statusLbl.Text = "UNSECURED"
+			local function refreshFishBagCard()
+				local cnt = tonumber(localPlayer:GetAttribute("STS_VoyageFishCount")) or #_voyageBag
+				local banked = isDockedPhase()
+				countLbl.Text = string.format("BAG: %d", cnt)
+				if banked then
+					st.Color = UITheme.Colors.GlossGreen
+					face.BackgroundColor3 = Color3.fromRGB(16, 48, 30)
+					countLbl.TextColor3 = Color3.fromRGB(142, 250, 178)
+					statusLbl.TextColor3 = Color3.fromRGB(110, 238, 150)
+					statusLbl.Text = "BANKED"
+				else
+					st.Color = Color3.fromRGB(255, 190, 48)
+					face.BackgroundColor3 = Color3.fromRGB(42, 30, 14)
+					countLbl.TextColor3 = Color3.fromRGB(255, 214, 86)
+					statusLbl.TextColor3 = Color3.fromRGB(255, 190, 48)
+					statusLbl.Text = "UNSECURED"
+				end
 			end
-		end
-		localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(refreshFishBagCard)
-		Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshFishBagCard)
-		refreshFishBagCard()
+			localPlayer:GetAttributeChangedSignal("STS_VoyageFishCount"):Connect(refreshFishBagCard)
+			Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(refreshFishBagCard)
+			refreshFishBagCard()
 
-		bagBtn.Activated:Connect(function()
-			BagUI.openBag()
-		end)
+			bagBtn.Activated:Connect(function()
+				BagUI.openBag()
+			end)
+		end
 		applyHotbarLayout()
 
-		local existingCast = toolGui:WaitForChild("MobileCastButton") :: TextButton
-		mobileCastBtn = existingCast
-		mobileCastLbl = existingCast:WaitForChild("Label") :: TextLabel
-		core.BindCastButton(existingCast)
+		local existingCast = toolGui:WaitForChild("MobileCastButton", 10) :: TextButton?
+		if existingCast then
+			mobileCastBtn = existingCast
+			mobileCastLbl = existingCast:WaitForChild("Label", 10) :: TextLabel?
+			core.BindCastButton(existingCast)
+		end
 
-		local sBtn = toolGui:WaitForChild("StoreHeldFishButton") :: TextButton
-		sBtn.Visible = localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish"
-		sBtn.Activated:Connect(function()
-			actionRemote:FireServer("StoreFish")
-		end)
-		storeFishBtn = sBtn
+		local sBtn = toolGui:WaitForChild("StoreHeldFishButton", 10) :: TextButton?
+		if sBtn then
+			sBtn.Visible = localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish"
+			sBtn.Activated:Connect(function()
+				actionRemote:FireServer("StoreFish")
+			end)
+			storeFishBtn = sBtn
+		end
 
 		localPlayer:GetAttributeChangedSignal("STS_FishDrawerToggle"):Connect(function()
 			BagUI.openBag()

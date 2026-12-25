@@ -11,7 +11,7 @@ local Sfx = require(Shared:WaitForChild("Audio"):WaitForChild("Sfx"))
 
 local UIButtonFX = {}
 
-local _toastTokens: { [Instance]: number } = {}
+local _toastTokens: { [Instance]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 export type StudPressOpts = {
 	LipPx: number?,
@@ -81,9 +81,17 @@ function UIButtonFX.BindStudMotion(btn: TextButton, opts: StudMotionOpts?)
 	local checkActive = if opts and opts.CheckActive ~= nil then opts.CheckActive else false
 
 	local face = btn:FindFirstChild("Face")
-	local pop: UIScale? = if opts and opts.UsePopScaleChild
-		then btn:FindFirstChild("PopScale") :: UIScale?
-		else (btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale", btn))
+	local pop: UIScale?
+	if opts and opts.UsePopScaleChild then
+		pop = btn:FindFirstChild("PopScale") :: UIScale?
+	else
+		pop = btn:FindFirstChildOfClass("UIScale")
+		if not pop then
+			local created = Instance.new("UIScale")
+			created.Parent = btn
+			pop = created
+		end
+	end
 
 	local function setScale(s: number, dur: number, style: Enum.EasingStyle)
 		if not pop then

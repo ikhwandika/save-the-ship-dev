@@ -1149,12 +1149,22 @@ function MonsterEventService.Step(dt: number, preset: DifficultyConfig.Difficult
 		end
 	end
 
-	workspace:SetAttribute("VS06_ActiveCrabs", #_crabs)
-	if #_crabs == 0 then
+	if workspace:GetAttribute("VS06_ActiveCrabs") ~= #_crabs then
+		workspace:SetAttribute("VS06_ActiveCrabs", #_crabs)
+	end
+	if #_crabs == 0 and workspace:GetAttribute("VS06_CrabSabotageWarn") ~= false then
 		workspace:SetAttribute("VS06_CrabSabotageWarn", false)
 	end
-	workspace:SetAttribute("VS06_KrakenSpeedFactor", MonsterEventService.GetSpeedFactor())
-	workspace:SetAttribute("VS06_KrakenListBias", MonsterEventService.GetListBias())
+	local speedFactor = MonsterEventService.GetSpeedFactor()
+	local prevSpeedFactor = tonumber(workspace:GetAttribute("VS06_KrakenSpeedFactor"))
+	if prevSpeedFactor == nil or math.abs(prevSpeedFactor - speedFactor) > 0.01 then
+		workspace:SetAttribute("VS06_KrakenSpeedFactor", speedFactor)
+	end
+	local listBias = MonsterEventService.GetListBias()
+	local prevListBias = tonumber(workspace:GetAttribute("VS06_KrakenListBias"))
+	if prevListBias == nil or math.abs(prevListBias - listBias) > 0.01 then
+		workspace:SetAttribute("VS06_KrakenListBias", listBias)
+	end
 end
 
 return MonsterEventService

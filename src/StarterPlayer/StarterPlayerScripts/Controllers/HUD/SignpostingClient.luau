@@ -1244,6 +1244,10 @@ function Controller.Start()
 		end
 	end
 
+	local cachedWpGui: BillboardGui? = nil
+	local cachedWpLbl: TextLabel? = nil
+	local cachedWpDot: Frame? = nil
+
 	RunService.RenderStepped:Connect(function(dt: number)
 		logicAccum += dt
 		if needsRefresh or logicAccum >= 0.1 then
@@ -1257,8 +1261,17 @@ function Controller.Start()
 			if hrp then
 				att0.WorldPosition = hrp.Position - Vector3.new(0, 0.7, 0)
 				att1.WorldPosition = prevBeamTargetPos
-				local wpGui = beamPart and beamPart:FindFirstChild("VS08_WaypointPin")
-				if wpGui and wpGui:IsA("BillboardGui") then
+				if (not cachedWpGui or cachedWpGui.Parent ~= beamPart) and beamPart then
+					local found = beamPart:FindFirstChild("VS08_WaypointPin")
+					cachedWpGui = if found and found:IsA("BillboardGui") then found else nil
+					local pill = if cachedWpGui then cachedWpGui:FindFirstChild("Pill") else nil
+					local lbl = if pill then pill:FindFirstChild("Label") else nil
+					local dot = if pill then pill:FindFirstChild("Dot") else nil
+					cachedWpLbl = if lbl and lbl:IsA("TextLabel") then lbl else nil
+					cachedWpDot = if dot and dot:IsA("Frame") then dot else nil
+				end
+				local wpGui = cachedWpGui
+				if wpGui then
 					local dist = (prevBeamTargetPos - hrp.Position).Magnitude
 					local inMG = tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= ""
 					local showPin = dist > 7.5 and not (UITheme.Layout.Billboards.HideInMiniGame and inMG)
@@ -1266,18 +1279,12 @@ function Controller.Start()
 					if showPin then
 						local bob = math.sin(os.clock() * 4.2) * 0.45
 						wpGui.StudsOffsetWorldSpace = Vector3.new(0, 3.4 + bob, 0)
-						local pill = wpGui:FindFirstChild("Pill")
-						if pill then
-							local lbl = pill:FindFirstChild("Label")
-							local dot = pill:FindFirstChild("Dot")
-							local brd = pill:FindFirstChild("Border")
-							if lbl and lbl:IsA("TextLabel") then
-								lbl.Text = string.format("%.0fm", dist)
-							end
-							if prevBeamColor then
-								if dot and dot:IsA("Frame") then dot.BackgroundColor3 = prevBeamColor end
-								if lbl and lbl:IsA("TextLabel") then lbl.TextColor3 = prevBeamColor:Lerp(Color3.fromRGB(255, 255, 255), 0.35) end
-							end
+						if cachedWpLbl then
+							cachedWpLbl.Text = string.format("%.0fm", dist)
+						end
+						if prevBeamColor then
+							if cachedWpDot then cachedWpDot.BackgroundColor3 = prevBeamColor end
+							if cachedWpLbl then cachedWpLbl.TextColor3 = prevBeamColor:Lerp(Color3.fromRGB(255, 255, 255), 0.35) end
 						end
 					end
 				end

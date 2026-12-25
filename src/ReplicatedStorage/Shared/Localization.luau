@@ -249,8 +249,8 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	DIS_OVERBOARD = { en = "MAN OVERBOARD! PULLING ABOARD...", id = "JATUH KE LAUT! DITARIK NAIK..." },
 
 	-- Lobby & 6-Item Shop (Soft Launch v1.0)
-	LOBBY_QUICK_PLAY = { en = "SMART QUICK PLAY", id = "MAIN CEPAT" },
-	LOBBY_SOLO_CHALLENGE = { en = "SOLO CHALLENGE", id = "TANTANGAN SOLO" },
+	LOBBY_QUICK_PLAY = { en = "QUICK CREW", id = "KRU CEPAT" },
+	LOBBY_SOLO_CHALLENGE = { en = "SAIL SOLO", id = "BERLAYAR SOLO" },
 	LOBBY_SHOP = { en = "HARBOR SHOP", id = "TOKO PELABUHAN" },
 	LOBBY_LOCK_PARTY = { en = "LOCK PARTY", id = "KUNCI GRUP" },
 	LOBBY_LOCKED = { en = "LOCKED", id = "TERKUNCI" },
@@ -260,8 +260,8 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	LOBBY_EQUIP = { en = "EQUIP", id = "PAKAI" },
 	LOBBY_EQUIPPED = { en = "EQUIPPED", id = "DIPAKAI" },
 	LOBBY_COINS_BADGE = { en = "%d COINS", id = "%d KOIN" },
-	LOBBY_SOLO_TITLE = { en = "SOLO CHALLENGE", id = "TANTANGAN SOLO" },
-	LOBBY_SOLO_DESC = { en = "No AI bots — you handle helm, repairs, bilge, and cannon alone. Ready to depart?", id = "Tanpa bot AI — kamu urus kemudi, tambal, pompa, dan meriam sendiri. Siap berlayar?" },
+	LOBBY_SOLO_TITLE = { en = "SAIL SOLO", id = "BERLAYAR SOLO" },
+	LOBBY_SOLO_DESC = { en = "Sail solo — anchor in Fishing Zones to cast and keep your ship afloat. Ready to depart?", id = "Berlayar sendiri — turunkan jangkar di Zona Mancing untuk memancing dan jaga kapal tetap mengapung. Siap berlayar?" },
 	LOBBY_SET_SAIL_SOLO = { en = "SET SAIL SOLO", id = "BERLAYAR SOLO" },
 	LOBBY_CANCEL = { en = "CANCEL", id = "BATAL" },
 	LOBBY_CODE_PROMPT = { en = "Enter a valid harbor code below.", id = "Masukkan kode pelabuhan yang valid di bawah." },

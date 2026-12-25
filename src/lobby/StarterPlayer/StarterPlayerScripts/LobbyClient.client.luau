@@ -559,7 +559,7 @@ queueRemote.OnClientEvent:Connect(function(payload)
 		if payload.Launching then
 			roomTitle.Text = string.format("%s • DEPARTING...", title)
 		elseif currentKind == "Solo" then
-			roomTitle.Text = string.format("SOLO CHALLENGE • DEPARTING IN %ds", cd)
+			roomTitle.Text = string.format("SAIL SOLO • DEPARTING IN %ds", cd)
 		elseif isLocked then
 			roomTitle.Text = string.format("%s • 🔒 %s (%d/%d)", title, Localization.T("LOBBY_LOCKED"), count, currentMaxPlayers)
 		elseif cd > 0 then

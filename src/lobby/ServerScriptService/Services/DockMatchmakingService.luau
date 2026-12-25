@@ -20,6 +20,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local ServerShared = ServerScriptService:WaitForChild("SharedServices")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DataStoreProfileService = require(ServerShared:WaitForChild("DataStoreProfileService"))
+local LobbyFishingService = require(script.Parent:WaitForChild("LobbyFishingService"))
 local OnboardingFunnel = require(ServerShared:WaitForChild("OnboardingFunnel"))
 local PlaceConfig = require(Shared:WaitForChild("PlaceConfig"))
 
@@ -277,6 +278,7 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	if #playersList == 0 then return end
 	local rosterIds = {}
 	for _, p in ipairs(playersList) do
+		LobbyFishingService.ForceCancel(p)
 		table.insert(rosterIds, p.UserId)
 		logEvent(p, "VS09_TeleportInitiated")
 		if _queueRemote then
@@ -417,6 +419,7 @@ local function enterBerth(player: Player, berth: BerthState)
 	end
 
 	removePlayerFromBerth(player, false)
+	LobbyFishingService.ForceCancel(player)
 	_playerBerth[player] = berth
 	table.insert(berth.Players, player)
 	berth.LockedIdleSec = 0
@@ -443,6 +446,7 @@ end
 
 local function startSoloChallenge(player: Player)
 	removePlayerFromBerth(player, false)
+	LobbyFishingService.ForceCancel(player)
 	local soloRoom: BerthState = {
 		Id = "Solo",
 		DisplayIndex = 0,

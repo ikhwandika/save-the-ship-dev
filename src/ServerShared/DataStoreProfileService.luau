@@ -754,6 +754,48 @@ function DataStoreProfileService.BankSectorAndAward(player: Player, roundTxId: s
 	end)
 end
 
+function DataStoreProfileService.AddLobbyFish(player: Player, rawFish: CaughtFishRecord): (boolean, string?, boolean?)
+	local uid = player.UserId
+	if _released[uid] then
+		return false, "TELEPORTING", false
+	end
+	return withWriteLock(uid, function()
+		return false, "WRITE_LOCK_TIMEOUT", false
+	end, function()
+		if _released[uid] then
+			return false, "TELEPORTING", false
+		end
+		local prof = DataStoreProfileService.GetProfile(player)
+		local cap = if player:GetAttribute("GP_VIPCaptain") == true then MAX_FISH_VIP else MAX_FISH_STANDARD
+		if #prof.FishInventory >= cap then
+			return false, "STORAGE_FULL", false
+		end
+		local rec = cloneFishRecord(rawFish)
+		if not rec then
+			return false, "INVALID_FISH", false
+		end
+		table.insert(prof.FishInventory, rec)
+		prof.Stats.TotalFishCaught += 1
+		local isNew = prof.FishBestiary[rec.SpeciesId] == nil
+		local entry = prof.FishBestiary[rec.SpeciesId]
+		if not entry then
+			prof.FishBestiary[rec.SpeciesId] = {
+				CaughtCount = 1,
+				BestWeightKg = rec.WeightKg,
+				FirstCaughtAt = os.time(),
+			}
+		else
+			entry.CaughtCount += 1
+			if rec.WeightKg > entry.BestWeightKg then
+				entry.BestWeightKg = rec.WeightKg
+			end
+		end
+		_dirty[uid] = true
+		syncAttributes(player, prof)
+		return true, nil, isNew
+	end)
+end
+
 function DataStoreProfileService.HasProcessedReceipt(player: Player, receiptId: string): boolean
 	local prof = DataStoreProfileService.GetProfile(player)
 	for _, existing in ipairs(prof.ProcessedReceipts) do

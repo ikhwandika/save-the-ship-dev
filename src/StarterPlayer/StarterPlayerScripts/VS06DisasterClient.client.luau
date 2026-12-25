@@ -910,6 +910,7 @@ alertRemote.OnClientEvent:Connect(function(payload)
 				if not (tpl and tpl:IsA("BillboardGui")) then return false end
 				local cloned = tpl:Clone()
 				cloned.Name = "VS06_KrakenHeadHP"
+				cloned.Enabled = true
 				cloned.Parent = krakenAdornee
 				bb = cloned
 			end

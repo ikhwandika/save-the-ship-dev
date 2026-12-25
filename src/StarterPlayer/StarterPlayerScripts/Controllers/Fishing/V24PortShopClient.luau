@@ -11,6 +11,7 @@ function Controller.Start()
 	end
 	_started = true
 
+	local GuiService = game:GetService("GuiService")
 	local Players = game:GetService("Players")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local UserInputService = game:GetService("UserInputService")
@@ -28,7 +29,6 @@ function Controller.Start()
 	local localPlayer = Players.LocalPlayer
 	local playerGui = localPlayer:WaitForChild("PlayerGui")
 	local remotes = ReplicatedStorage:WaitForChild("Remotes")
-	local econFunc = remotes:WaitForChild("STS_PortEconomyAction", 15) :: RemoteFunction?
 	local profSyncRemote = remotes:WaitForChild("STS_ProfileFishingSync", 15) :: RemoteEvent?
 
 	local portHudInst = playerGui:WaitForChild("STS_PortHUD", 15)
@@ -177,13 +177,17 @@ function Controller.Start()
 	local sailBtn = portBar:WaitForChild("Btn_SailDeeper") :: TextButton
 	local cashBtn = portBar:WaitForChild("Btn_CashOut") :: TextButton
 
+	local _decisionInFlight = false
 	sailBtn.Activated:Connect(function()
-		if not pitstopFunc then return end
+		if not pitstopFunc or _decisionInFlight then return end
+		_decisionInFlight = true
 		Sfx.play("ui_click", nil, 0.08)
 		local ok, res = pcall(function()
 			return pitstopFunc:InvokeServer("ChooseDecision", "SAIL_DEEPER")
 		end)
+		_decisionInFlight = false
 		if ok and type(res) == "table" and res.Ok then
+			_overflowUnlockToken += 1
 			_portStatusLocked = true
 			pbStatus.TextColor3 = UITheme.Colors.GlossGreen
 			pbStatus.Text = Localization.T("PORT_CHECKPOINT_READY")
@@ -213,12 +217,15 @@ function Controller.Start()
 	end)
 
 	cashBtn.Activated:Connect(function()
-		if not pitstopFunc then return end
+		if not pitstopFunc or _decisionInFlight then return end
+		_decisionInFlight = true
 		Sfx.play("ui_click", nil, 0.08)
 		local ok, res = pcall(function()
 			return pitstopFunc:InvokeServer("ChooseDecision", "CASH_OUT")
 		end)
+		_decisionInFlight = false
 		if ok and type(res) == "table" and res.Ok then
+			_overflowUnlockToken += 1
 			_portStatusLocked = true
 			pbStatus.TextColor3 = UITheme.Colors.GoldTrim
 			pbStatus.Text = Localization.T("PORT_CASHING_OUT")
@@ -245,10 +252,12 @@ function Controller.Start()
 	end
 
 	local function openUpgrades()
+		if not UIManager.NotifyModalOpened("RunUpgradesModal") then
+			return
+		end
 		BagUI.closeAll()
 		refreshUpgrades()
 		upgradesModal.Visible = true
-		UIManager.NotifyModalOpened("RunUpgradesModal")
 		UIManager.FocusModal(_firstUpgradeBtn or upgCloseBtn)
 	end
 
@@ -275,7 +284,9 @@ function Controller.Start()
 					sailBtn.Text = string.format("SAIL DEEPER (S%d)", sec + 1)
 				end
 				portBar.Visible = true
-				UIManager.FocusModal(if canDeep then sailBtn else cashBtn)
+				if not UIManager.IsAnyModalOpen() then
+					UIManager.FocusModal(if canDeep then sailBtn else cashBtn)
+				end
 			elseif payload.Action == "PortTimer" then
 				local secLeft = tonumber(payload.SecondsLeft) or 0
 				if not _portStatusLocked then
@@ -283,20 +294,28 @@ function Controller.Start()
 					pbStatus.Text = Localization.T("PORT_CHECKPOINT_TIMER", secLeft)
 				end
 			elseif payload.Action == "CashOutConfirmed" then
+				_overflowUnlockToken += 1
 				_portStatusLocked = true
 				pbStatus.TextColor3 = UITheme.Colors.GlossGreen
 				pbStatus.Text = Localization.T("PORT_CASHOUT_CONFIRMED")
+			elseif payload.Action == "CashOutFailed" then
+				_overflowUnlockToken += 1
+				_portStatusLocked = false
+				pbStatus.TextColor3 = UITheme.Colors.GlossRed
+				pbStatus.Text = "CASH-OUT FAILED — PLEASE RETRY!"
 			end
 		end)
 	end
 
 	Workspace:GetAttributeChangedSignal("VS08_VoyagePhase"):Connect(function()
 		if Workspace:GetAttribute("VS08_VoyagePhase") ~= "PORT_PITSTOP" then
+			_overflowUnlockToken += 1
 			_portStatusLocked = false
+			local hadFocus = upgradesModal.Visible or (GuiService.SelectedObject ~= nil and GuiService.SelectedObject:IsDescendantOf(portBar))
 			portBar.Visible = false
 			if upgradesModal.Visible then
 				closeUpgradesModal()
-			else
+			elseif hadFocus then
 				UIManager.ClearModalFocus()
 			end
 			BagUI.closeAll()
@@ -319,11 +338,10 @@ function Controller.Start()
 		end)
 	end
 
-	UserInputService.InputBegan:Connect(function(input: InputObject)
-		if input.KeyCode == Enum.KeyCode.Escape then
+	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+		if not processed and input.KeyCode == Enum.KeyCode.Escape then
 			if upgradesModal.Visible then
-				upgradesModal.Visible = false
-				UIManager.NotifyModalClosed("RunUpgradesModal")
+				closeUpgradesModal()
 			end
 		end
 	end)

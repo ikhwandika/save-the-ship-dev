@@ -360,6 +360,9 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				task.wait(0.05)
 			end
 		end
+		if not tool.Parent or rods[tool] then
+			return
+		end
 
 		local function collectRigParts()
 			local tipFound = handle:FindFirstChild("TipRing", true)
@@ -734,6 +737,12 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				end
 				return
 			end
+			if castBtnInput ~= nil then
+				if r.tool:GetAttribute("Phase") == "Reel" then
+					r.press()
+				end
+				return
+			end
 			finger = touch
 			fingerFrom = Vector2.new(p.X, p.Y)
 			r.press()
@@ -869,7 +878,10 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 					end
 				end
 			elseif action == "SecretAnnounce" then
-				local msg = string.format("%s caught a SECRET %s (%g kg)!", tostring(payload.PlayerName or "Someone"), tostring(payload.SpeciesName or "Fish"), tonumber(payload.WeightKg) or 0)
+				local function esc(s: string): string
+					return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+				end
+				local msg = string.format("%s caught a SECRET %s (%g kg)!", esc(tostring(payload.PlayerName or "Someone")), esc(tostring(payload.SpeciesName or "Fish")), tonumber(payload.WeightKg) or 0)
 				pcall(function()
 					local channels = TextChatService:FindFirstChild("TextChannels")
 					local ch = if channels then channels:FindFirstChild("RBXGeneral") else nil
@@ -1246,7 +1258,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				end
 			end
 
-			local bobTarget: Vector3? = if pos and phase ~= "Idle" then pos else nil
+			local bobTarget: Vector3? = if pos then pos else nil
 			local b = r.bob
 			local tie: Vector3? = nil
 			local turn = 1
@@ -1357,6 +1369,12 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 					return
 				end
 				local r = inHand()
+				if charging or finger ~= nil then
+					if r and r.tool:GetAttribute("Phase") == "Reel" then
+						r.press()
+					end
+					return
+				end
 				if r then
 					pressedDown = true
 					castBtnInput = input

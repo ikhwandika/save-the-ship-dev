@@ -24,6 +24,7 @@ function Controller.Start()
 	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local ClientState = require(Core:WaitForChild("ClientState"))
 	local Net = require(Core:WaitForChild("Net"))
+	local UIManager = require(UI:WaitForChild("UIManager"))
 	local UITheme = require(UI:WaitForChild("UITheme"))
 
 	local BagUI = require(FishingShared:WaitForChild("BagUI"))
@@ -100,7 +101,7 @@ function Controller.Start()
 		end,
 		OnRenderFrame = function(myRod: any?, isCharging: boolean)
 			if mobileCastBtn then
-				local showMobile = Device.now() == "Touch" and myRod ~= nil and localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
+				local showMobile = Device.now() == "Touch" and myRod ~= nil and localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod" and not UIManager.IsAnyModalOpen()
 				mobileCastBtn.Visible = showMobile
 				if showMobile and mobileCastLbl then
 					mobileCastLbl.Text = if myRod.phase == "Reel" then "TAP!" elseif isCharging then "RELEASE" else "CAST"
@@ -224,6 +225,35 @@ function Controller.Start()
 			return
 		end
 		if tostring(localPlayer:GetAttribute("VS05_RepairLoop") or "") ~= "" then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.DPadLeft then
+			if not UIManager.IsAnyModalOpen()
+				and UserInputService:GetFocusedTextBox() == nil
+				and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true
+				and localPlayer:GetAttribute("VS07_InLifeboat") ~= true
+				and localPlayer:GetAttribute("VS07_CutsceneActive") ~= true then
+				BagUI.openBag()
+			end
+			return
+		elseif input.KeyCode == Enum.KeyCode.DPadRight then
+			if not UIManager.IsAnyModalOpen()
+				and UserInputService:GetFocusedTextBox() == nil
+				and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true
+				and localPlayer:GetAttribute("VS07_InLifeboat") ~= true
+				and localPlayer:GetAttribute("VS07_CutsceneActive") ~= true then
+				local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
+				slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
+			end
+			return
+		elseif input.KeyCode == Enum.KeyCode.DPadUp and localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish" then
+			if not UIManager.IsAnyModalOpen()
+				and UserInputService:GetFocusedTextBox() == nil
+				and localPlayer:GetAttribute("VS02_IsHelmsman") ~= true
+				and localPlayer:GetAttribute("VS07_InLifeboat") ~= true
+				and localPlayer:GetAttribute("VS07_CutsceneActive") ~= true then
+				actionRemote:FireServer("StoreFish")
+			end
 			return
 		end
 		if localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish" then

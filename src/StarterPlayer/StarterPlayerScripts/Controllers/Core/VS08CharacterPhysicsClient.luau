@@ -116,9 +116,10 @@ function Controller.Start()
 		cachedRootJoint = nil
 		slopeRayParams.FilterDescendantsInstances = { char }
 		local hum = char:WaitForChild("Humanoid", 5) :: Humanoid?
-		if not hum then return end
+		if not hum or localPlayer.Character ~= char then return end
 		boundHum = hum
 		local hrpInst = char:WaitForChild("HumanoidRootPart", 5)
+		if localPlayer.Character ~= char then return end
 		boundHrp = if hrpInst and hrpInst:IsA("BasePart") then hrpInst else nil
 		stateConn = hum.StateChanged:Connect(function(_old, newState)
 			if newState == Enum.HumanoidStateType.Landed then

@@ -184,9 +184,12 @@ local function chat(who: Player, info: any)
 	local channels = TextChatService:FindFirstChild("TextChannels")
 	local general = channels and channels:FindFirstChild("RBXGeneral")
 	if general and general:IsA("TextChannel") then
+		local function esc(s: string): string
+			return (s:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+		end
 		local hex = Catalog.color(info.Rarity):ToHex()
 		general:DisplaySystemMessage(string.format('%s caught %s <font color="#%s">%s %s</font> (%.2f kg), 1 in %d!',
-			who.DisplayName, article(info.Rarity), hex, info.Rarity, info.Name, info.Weight, info.Odds))
+			esc(who.DisplayName), article(info.Rarity), hex, esc(tostring(info.Rarity)), esc(tostring(info.Name)), info.Weight, info.Odds))
 	end
 end
 

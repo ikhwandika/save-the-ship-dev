@@ -802,16 +802,18 @@ function Controller.Start()
 
 	local function spawnForkedLightning(pos: Vector3, localPos: Vector3?)
 		-- Multi-segment jagged 3D lightning bolt + 3 side forks + sky flash + scorch mark!
+		local root = if localPos then getVesselRoot() else nil
+		local strikePos = if root and localPos then root.CFrame:PointToWorldSpace(localPos) else pos
 		local segments = 9
-		local topPos = pos + Vector3.new(math.random(-14, 14), 115, math.random(-14, 14))
+		local topPos = strikePos + Vector3.new(math.random(-14, 14), 115, math.random(-14, 14))
 		local pts: { Vector3 } = { topPos }
 		for i = 1, segments - 1 do
 			local t = i / segments
-			local base = topPos:Lerp(pos, t)
+			local base = topPos:Lerp(strikePos, t)
 			local jitter = (1 - t) * 7.5
 			table.insert(pts, base + Vector3.new(math.random(-100, 100) / 100 * jitter, 0, math.random(-100, 100) / 100 * jitter))
 		end
-		table.insert(pts, pos)
+		table.insert(pts, strikePos)
 
 		local parts: { BasePart } = {}
 		local function makeSeg(a: Vector3, b: Vector3, thickness: number)
@@ -863,7 +865,6 @@ function Controller.Start()
 		end)
 
 		-- Charred scorch mark + crackling sparks on wooden deck
-		local root = if localPos then getVesselRoot() else nil
 		local scorch = Instance.new("Part")
 		scorch.Name = "VS06_LightningScorch"
 		scorch.Shape = Enum.PartType.Cylinder
@@ -968,6 +969,7 @@ function Controller.Start()
 	-- 5. REMOTE EVENT HANDLER
 	-- =====================================================================
 	local inkFadeToken = 0
+	local bossStateToken = 0
 	alertRemote.OnClientEvent:Connect(function(payload)
 		if type(payload) ~= "table" then return end
 		local act = payload.Action
@@ -976,6 +978,8 @@ function Controller.Start()
 			setWeatherMode(tostring(payload.Mode or "Clear"))
 
 		elseif act == "BossState" then
+			bossStateToken += 1
+			local bTok = bossStateToken
 			bossFrame.Visible = false -- Moved to diegetic BillboardGui directly above Kraken's head!
 			local function updateKrakenHeadHP()
 				local monFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
@@ -1050,7 +1054,8 @@ function Controller.Start()
 			if not updateKrakenHeadHP() and payload.Active == true then
 				for attempt = 1, 3 do
 					task.delay(0.35 * attempt, function()
-						if not updateKrakenHeadHP() then return end
+						if bossStateToken ~= bTok or payload.Active ~= true then return end
+						updateKrakenHeadHP()
 					end)
 				end
 			end
@@ -1092,11 +1097,20 @@ function Controller.Start()
 			soundOrigin.Name = "VS06_KrakenSlamAudio"
 			soundOrigin.Size = Vector3.one
 			soundOrigin.Transparency = 1
-			soundOrigin.Anchored = true
 			soundOrigin.CanCollide = false
 			soundOrigin.CanTouch = false
 			soundOrigin.CanQuery = false
 			soundOrigin.CFrame = impact
+			if root and typeof(payload.LocalPos) == "Vector3" then
+				soundOrigin.Anchored = false
+				soundOrigin.Massless = true
+				local wAudio = Instance.new("WeldConstraint")
+				wAudio.Part0 = root
+				wAudio.Part1 = soundOrigin
+				wAudio.Parent = soundOrigin
+			else
+				soundOrigin.Anchored = true
+			end
 			soundOrigin.Parent = Workspace
 			local slamSound = Sfx.play("kraken_slam", soundOrigin, 0.08)
 			if slamSound then
@@ -1386,6 +1400,9 @@ function Controller.Start()
 		applyUnifiedAtmosphere(0.5)
 	end
 	localPlayer:GetAttributeChangedSignal("VS08_LowSettings"):Connect(applyLowSettingsParticleCap)
+	if localPlayer:GetAttribute("VS08_LowSettings") == true then
+		applyLowSettingsParticleCap()
+	end
 
 	RunService.RenderStepped:Connect(function()
 		local now = os.clock()

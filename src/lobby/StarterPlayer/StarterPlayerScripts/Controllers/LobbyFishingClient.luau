@@ -163,7 +163,9 @@ function Controller.Start()
 		OverWater = overPondWater,
 		FindAimWaterPos = findPondAimWaterPos,
 		CanAcceptInput = function(): boolean
-			return true
+			return localPlayer:GetAttribute("STS_InBerth") ~= true
+				and localPlayer:GetAttribute("STS_Launching") ~= true
+				and not UIManager.IsAnyModalOpen()
 		end,
 		OnRenderFrame = function(myRod: any?, isCharging: boolean)
 			simpanBtn.Visible = holdingMyFish

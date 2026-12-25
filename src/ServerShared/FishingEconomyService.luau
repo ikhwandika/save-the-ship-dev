@@ -102,7 +102,7 @@ local function isNearEconomyStation(player: Player, isRodShop: boolean): boolean
 		if foundAny then
 			return false
 		end
-		return true
+		return false
 	end
 
 	local gameplay = Workspace:FindFirstChild("Gameplay")
@@ -135,8 +135,10 @@ local function isNearEconomyStation(player: Player, isRodShop: boolean): boolean
 		if foundAny then
 			return false
 		end
+		local dockPos = getAnchorPos(portDock)
+		return dockPos ~= nil and (hrp.Position - dockPos).Magnitude <= STATION_MAX_DIST * 1.5
 	end
-	return true
+	return false
 end
 
 function FishingEconomyService.BindEconomyRemote(_remotesFolder: Folder?, opts: EconomyOpts): RemoteFunction
@@ -156,6 +158,9 @@ function FishingEconomyService.BindEconomyRemote(_remotesFolder: Folder?, opts: 
 		end
 		if DataStoreProfileService.IsSessionReleased(player) then
 			return { Ok = false, Reason = "SESSION_RELEASED" }
+		end
+		if player:GetAttribute("STS_CashOutPending") == true then
+			return { Ok = false, Reason = "CASH_OUT_PENDING" }
 		end
 
 		local now = os.clock()

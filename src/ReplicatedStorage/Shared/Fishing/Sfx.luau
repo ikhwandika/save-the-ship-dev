@@ -160,7 +160,7 @@ function Sfx.play(name: string, at: Vector3?, gain: number?)
 	if range then
 		speed = _rng:NextNumber(range[1], range[2])
 		if math.abs(speed - bank.speed) < APART then
-			speed = if speed + APART * 2 <= range[2] then speed + APART * 2 else speed - APART * 2
+			speed = math.clamp(if speed + APART * 2 <= range[2] then speed + APART * 2 else speed - APART * 2, range[1], range[2])
 		end
 		bank.speed = speed
 	end

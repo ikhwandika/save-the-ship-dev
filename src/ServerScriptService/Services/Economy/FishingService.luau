@@ -102,6 +102,12 @@ local function isPlayerBusyOrBlocked(player: Player): boolean
 	if Workspace:GetAttribute("VS07_PONRActive") == true then
 		return true
 	end
+	if Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+		return true
+	end
+	if player:GetAttribute("STS_CashOutPending") == true then
+		return true
+	end
 	return false
 end
 

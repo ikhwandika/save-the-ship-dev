@@ -303,6 +303,11 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 	_elecSparks = nil
 	_elecStrobeLight = nil
 	_elecSign = nil
+	_boilerVentPrompt = nil
+	_engineHumSound = nil
+	_engineSputterSound = nil
+	_engineExplodeSound = nil
+	_elecBuzzSound = nil
 
 	local colliders = vessel:FindFirstChild("Colliders")
 	if not colliders then

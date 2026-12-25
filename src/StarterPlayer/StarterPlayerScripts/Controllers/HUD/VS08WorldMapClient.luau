@@ -317,9 +317,12 @@ function Controller.Start()
 			else
 				fitWholeRoute()
 			end
+			if not UIManager.NotifyModalOpened("WorldMap") then
+				isOpen = false
+				return
+			end
 			dimBackdrop.Visible = true
 			modalRoot.Visible = true
-			UIManager.NotifyModalOpened("WorldMap")
 			Sfx.play("ui_click", nil, 0.06)
 			if GuiService.ReducedMotionEnabled then
 				modalScale.Scale = 1
@@ -330,7 +333,9 @@ function Controller.Start()
 			if CameraInputController.IsGamepadInput() then
 				task.spawn(function()
 					RunService.PreRender:Wait()
-					if isOpen then GuiService.SelectedObject = closeBtn end
+					if isOpen and CameraInputController.IsGamepadInput() then
+						UIManager.FocusModal(closeBtn)
+					end
 				end)
 			end
 		else

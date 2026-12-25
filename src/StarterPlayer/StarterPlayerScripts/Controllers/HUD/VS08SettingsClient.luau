@@ -200,9 +200,11 @@ function Controller.Start()
 
 	local function setOpen(open: boolean)
 		if open then
+			if not UIManager.NotifyModalOpened("Settings") then
+				return
+			end
 			dimBackdrop.Visible = true
 			modal.Visible = true
-			UIManager.NotifyModalOpened("Settings")
 			if GuiService.ReducedMotionEnabled then
 				modalScale.Scale = 1.0
 			else
@@ -265,6 +267,7 @@ function Controller.Start()
 		end
 	end)
 
+	Localization.OnChanged(applySettings)
 	applySettings()
 
 end

@@ -190,7 +190,7 @@ function WeaponCombatService.Init(_remotesFolder: Folder?)
 		st.Ammo -= 1
 		player:SetAttribute("VS06_Ammo", st.Ammo)
 
-		local origin = hrp.Position + Vector3.new(0, 1.4, 0) + hrp.CFrame.LookVector * 1.5
+		local origin = hrp.Position + Vector3.new(0, 1.4, 0)
 		local rawDir = aimPos - origin
 		local aimUnit = if rawDir.Magnitude > 0.1 then rawDir.Unit else hrp.CFrame.LookVector
 		local maxRange = def.RangeStuds

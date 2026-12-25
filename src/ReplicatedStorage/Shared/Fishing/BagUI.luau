@@ -74,9 +74,24 @@ local search = ""
 local _started = false
 local _catchSeq = 0
 local _econBusy = false
+local _syncBusy = false
 
 local function safeInvoke(action: string, arg1: any): any
-	if not _econFunc or _econBusy then
+	if not _econFunc then
+		return nil
+	end
+	if action == "SyncProfile" then
+		if _syncBusy then
+			return nil
+		end
+		_syncBusy = true
+		local ok, res = pcall(function()
+			return (_econFunc :: RemoteFunction):InvokeServer(action, arg1)
+		end)
+		_syncBusy = false
+		return if ok then res else nil
+	end
+	if _econBusy then
 		return nil
 	end
 	_econBusy = true
@@ -284,6 +299,9 @@ local function show(name: string): GuiObject?
 	if not w then
 		return nil
 	end
+	if not UIManager.NotifyModalOpened("FishingKit") then
+		return nil
+	end
 	local bar = window("Talk")
 	if bar and bar.Visible then
 		Motion.talk(bar, false)
@@ -293,7 +311,6 @@ local function show(name: string): GuiObject?
 	end
 	openWin = w
 	Motion.open(w, dim())
-	UIManager.NotifyModalOpened("FishingKit")
 	return w
 end
 
@@ -871,10 +888,12 @@ local function talk(on: boolean, picked: number?)
 		return
 	end
 	if on then
+		if not UIManager.NotifyModalOpened("FishingKit") then
+			return
+		end
 		closeInternal(true)
 		gain(bar)
 		Motion.talk(bar, true)
-		UIManager.NotifyModalOpened("FishingKit")
 		focus(find(bar, "Answer1"))
 	elseif bar.Visible then
 		Motion.talk(bar, false, picked)
@@ -897,8 +916,12 @@ local function answer(n: number)
 				local res = safeInvoke("SellAllFish")
 				if type(res) == "table" and res.Ok then
 					BagUI.sold(tonumber(res.SoldCount) or 0, tonumber(res.CoinsEarned) or 0)
+				else
+					BagUI.note(if type(res) == "table" and res.Reason == "TOO_FAR" then "Far" else "Empty")
 				end
 			end)
+		else
+			BagUI.note("Far")
 		end
 	elseif n == 2 then
 		BagUI.openBag()
@@ -984,7 +1007,7 @@ function BagUI.sold(_count: number, coins: number)
 end
 
 function BagUI.showCatch(fishData: { SpeciesId: string?, DisplayName: string?, Rarity: string?, WeightKg: number?, ValueCoins: number?, IsGiant: boolean?, IsNew: boolean? })
-	if not set.CatchCard then
+	if not set.CatchCard or UIManager.IsAnyModalOpen() then
 		return
 	end
 	local cFrame = window("Catch")

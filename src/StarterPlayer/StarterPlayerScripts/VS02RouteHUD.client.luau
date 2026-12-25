@@ -184,7 +184,7 @@ end)
 
 localPlayer:GetAttributeChangedSignal("VS05_ActiveTool"):Connect(renderShipStatus)
 Localization.OnChanged(function()
-	refreshStormTimer()
+	refreshStormStatus()
 	renderShipStatus()
 end)
 

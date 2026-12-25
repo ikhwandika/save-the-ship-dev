@@ -45,6 +45,9 @@ function FishLook.make(idOrName: string, color: Color3?, weight: number, assets:
 		local targetLen = lengthOverride or FishLook.length(weight, idOrName)
 		m:ScaleTo(m:GetScale() * targetLen / MODEL_LENGTH)
 		local root = m.PrimaryPart :: BasePart
+		if root:GetAttribute("Swim") == nil and root:FindFirstChild("S1", true) then
+			root:SetAttribute("Swim", if f and (f :: any).Swim then (f :: any).Swim else "body")
+		end
 		for _, p in ipairs(m:GetDescendants()) do
 			if p:IsA("BasePart") and p ~= root then
 				fix(root, p)

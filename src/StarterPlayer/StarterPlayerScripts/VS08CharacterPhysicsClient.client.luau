@@ -23,6 +23,7 @@ local currentWater = 0
 local cachedRootJoint: Motor6D? = nil
 local cachedShipRoot: BasePart? = nil
 local currentLeanRad = 0
+local shouldApplyLean = false
 local lastSprintVisualState = ""
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -233,6 +234,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- 2. Dynamic Sea-Legs Balance Lean (strictly Motor6D.Transform using cachedRootJoint; gated off when Slot == "Rod")
 	local isRodSlot = localPlayer:GetAttribute("VS06_ActiveSlot") == "Rod"
+	shouldApplyLean = false
 	if shipRoot and not isHelm and not isBoat and not isRag and not isRepair and not isRodSlot then
 		local rightY = shipRoot.CFrame.RightVector.Y
 		local rollDeg = math.deg(math.asin(math.clamp(rightY, -1, 1)))
@@ -240,9 +242,19 @@ RunService.RenderStepped:Connect(function(dt: number)
 		if rootJoint and rootJoint.Parent then
 			local targetLean = math.rad(math.clamp(-rollDeg * 0.35, -8, 8))
 			currentLeanRad += (targetLean - currentLeanRad) * math.min(1, dt * 7)
-			pcall(function()
-				rootJoint.Transform = rootJoint.Transform * CFrame.Angles(0, 0, currentLeanRad)
-			end)
+			shouldApplyLean = true
 		end
+	end
+end)
+
+RunService.PreSimulation:Connect(function()
+	if not shouldApplyLean then
+		return
+	end
+	local rootJoint = cachedRootJoint
+	if rootJoint and rootJoint.Parent then
+		pcall(function()
+			rootJoint.Transform = rootJoint.Transform * CFrame.Angles(0, 0, currentLeanRad)
+		end)
 	end
 end)

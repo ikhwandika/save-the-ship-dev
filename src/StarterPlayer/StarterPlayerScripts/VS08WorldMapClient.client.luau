@@ -501,7 +501,7 @@ RunService.RenderStepped:Connect(function()
 			shipPin.Position = UDim2.fromScale(sx, sy)
 			local fwd = root.CFrame.LookVector
 			local deg = math.deg(math.atan2(fwd.X, -fwd.Z))
-			shipArrow.Rotation = deg
+			shipPin.Rotation = deg
 		end
 	else
 		shipPin.Visible = false

@@ -57,12 +57,11 @@ function PlainIdle.step(tool: Tool, char: Model)
 	if not (hum and animator and root and root:IsA("BasePart")) then
 		return
 	end
-	local v = root.AssemblyLinearVelocity
 	local state = hum:GetState()
 	local grounded = state == Enum.HumanoidStateType.Running
 		or state == Enum.HumanoidStateType.RunningNoPhysics
 		or state == Enum.HumanoidStateType.Landed
-	local still = grounded and Vector3.new(v.X, 0, v.Z).Magnitude < STILL and hum.MoveDirection.Magnitude < 0.05
+	local still = grounded and hum.MoveDirection.Magnitude < 0.05
 	if not still then
 		wake(st)
 		return

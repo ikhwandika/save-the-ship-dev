@@ -8,8 +8,13 @@ local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
+
+pcall(function()
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+end)
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local FishingShared = Shared:WaitForChild("Fishing")
@@ -260,7 +265,7 @@ local function findAimWaterPos(): Vector3?
 	params.FilterDescendantsInstances = pondParts
 
 	local cam = Workspace.CurrentCamera
-	if cam and not UserInputService.TouchEnabled then
+	if cam and Device.now() ~= "Touch" then
 		local mouseLoc = UserInputService:GetMouseLocation()
 		local unit = cam:ViewportPointToRay(mouseLoc.X, mouseLoc.Y)
 		local hit = Workspace:Raycast(unit.Origin, unit.Direction * 120, params)
@@ -561,7 +566,7 @@ local function onPhase(r: Rod, phase: string)
 end
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if processed or UserInputService.TouchEnabled then return end
+	if processed or Device.now() == "Touch" then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		local r = inHand()
 		if r and not pressedDown then
@@ -610,9 +615,9 @@ if fxRemote then
 				if rod and rod.reelAt then
 					from, dry = rod.reelAt, rod.reelDry
 				end
-				if rod then
+				if rod and Hooked.giant(rod.hook) then
 					Hooked.caught(rod.hook, function()
-						local at, _, _, isDry = CatchShow.play(a, fishInfo, if FishingConfig.Catch.Heave then from else nil, dry and FishingConfig.Catch.Heave)
+						local at = CatchShow.play(a, fishInfo, if FishingConfig.Catch.Heave then from else nil, dry and FishingConfig.Catch.Heave)
 						if a == localPlayer then
 							FishingSfx.play(FishingConfig.GetCatchSfxSlot(rarity))
 							BagUI.showCatch(fishInfo)
@@ -628,12 +633,32 @@ if fxRemote then
 							end
 						end
 					end)
-				else
-					CatchShow.play(a, fishInfo, if FishingConfig.Catch.Heave then from else nil, dry and FishingConfig.Catch.Heave)
-					if a == localPlayer then
-						FishingSfx.play(FishingConfig.GetCatchSfxSlot(rarity))
-						BagUI.showCatch(fishInfo)
+					return
+				end
+
+				local air, heft = CatchShow.play(a, fishInfo, if FishingConfig.Catch.Heave then from else nil, dry and FishingConfig.Catch.Heave)
+				if a == localPlayer then
+					FishingSfx.play(FishingConfig.GetCatchSfxSlot(rarity))
+					BagUI.showCatch(fishInfo)
+				end
+				if rod then
+					if FishingConfig.Catch.Heave then
+						RodPose.heave(rod.pose, air, heft)
 					end
+					RodFlex.kick(rod.flex, Vector3.new(0, -14 * heft, 0))
+					Line.pluck(rod.line, 0.9)
+					if a == localPlayer then
+						CastCamera.pulse("Heave")
+					end
+					task.delay(air, function()
+						if rods[rod.tool] == rod then
+							RodPose.jolt(rod.pose, heft)
+							RodFlex.kick(rod.flex, Vector3.new(0, 5 * heft, 0))
+							if a == localPlayer then
+								CastCamera.pulse("Catch")
+							end
+						end
+					end)
 				end
 			end
 		elseif action == "Full" and payload.Player == localPlayer then
@@ -729,8 +754,14 @@ local function drawUI(r: Rod?, dt: number)
 	if ui then
 		local prompt = ui:FindFirstChild("Prompt") :: TextLabel?
 		if prompt then
-			prompt.Visible = r ~= nil and phase == "Idle" and not Hooked.showing(r.hook)
+			prompt.Visible = r ~= nil and phase == "Idle" and not Hooked.showing(r.hook) and not UIManager.IsAnyModalOpen()
 			prompt.Text = if dev == "Touch" then "Hold CAST" elseif dev == "Pad" then "Hold R2 To Cast" else "Hold Click To Cast"
+		end
+		for _, hideName in ipairs({ "Shake", "Reel", "Tap" }) do
+			local g = ui:FindFirstChild(hideName)
+			if g and g:IsA("GuiObject") then
+				g.Visible = false
+			end
 		end
 	end
 end
@@ -897,6 +928,8 @@ RunService.RenderStepped:Connect(function(dt: number)
 			end
 		elseif Hooked.showing(h) then
 			Hooked.step(h, nil, land.Y, outDir, Vector3.zero, 0, 1, false, dt, nil)
+		else
+			h.tried = false
 		end
 
 		local bobTarget: Vector3? = nil
@@ -953,12 +986,28 @@ RunService.RenderStepped:Connect(function(dt: number)
 				pull = pull,
 			}, dt)
 		end
+
+		if r.spool then
+			if phase == "Reel" then
+				local prog = (tool:GetAttribute("Progress") :: number?) or 0
+				if prog > r.lastProg then
+					r.spinVel = math.min(r.spinVel + (prog - r.lastProg) * 260, 26)
+				end
+				r.lastProg = prog
+			end
+			r.spinVel *= math.exp(-3.5 * dt)
+			r.spin = (r.spin + r.spinVel * dt) % (math.pi * 2)
+			r.spool.Transform = CFrame.Angles(r.spin, 0, 0)
+			if r.crank then
+				r.crank.Transform = r.spool.Transform
+			end
+		end
 	end
 
 	drawUI(myRod, dt)
 
 	rodBtn.BackgroundColor3 = if myRod then Color3.fromRGB(38, 168, 118) else Color3.fromRGB(28, 86, 128)
-	if UserInputService.TouchEnabled and myRod and not UIManager.IsAnyModalOpen() then
+	if Device.now() == "Touch" and myRod and not UIManager.IsAnyModalOpen() then
 		castBtn.Visible = true
 		castBtn.Text = if myRod.phase == "Reel" then "TAP!" else "CAST"
 	else
@@ -972,6 +1021,15 @@ RunService.RenderStepped:Connect(function(dt: number)
 			local pitch, yaw, roll = entry.handle.CFrame:ToEulerAnglesYXZ()
 			FishBody.swim(entry.rig, dt, clock * 4.2, 0.35, true)
 			FishBody.pose(entry.rig, dt, yaw, pitch, roll)
+		end
+	end
+end)
+
+RunService.PreSimulation:Connect(function()
+	for tool, r in pairs(rods) do
+		local tChar = tool.Parent
+		if tChar and tChar:IsA("Model") and tChar:FindFirstChildOfClass("Humanoid") then
+			RodPose.lean(r.pose, tChar)
 		end
 	end
 end)

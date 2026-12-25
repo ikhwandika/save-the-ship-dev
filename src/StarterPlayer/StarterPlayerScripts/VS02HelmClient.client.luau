@@ -789,9 +789,6 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- 3. Animate 3D Blender BridgeShipWheel & EngineTelegraph at 60 Hz for ALL players!
 	local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
-	if holding then
-		applyDynamicHelmPose(localPlayer.Character, smoothSteer)
-	end
 	local props = vessel and vessel:FindFirstChild("VS08_BridgeProps")
 	if props then
 		local srvThr = tonumber(workspace:GetAttribute("VS08_ThrottleFrac")) or 0.75
@@ -1223,4 +1220,11 @@ RunService:BindToRenderStep("VS08_HelmCamera", Enum.RenderPriority.Camera.Value 
 	local baseCF = CFrame.lookAt(worldPos, worldLook)
 	cam.CFrame = baseCF * CFrame.Angles(0, peekYaw, 0) * CFrame.Angles(peekPitch, 0, 0)
 	CameraFOVController.SetLayer("Helm", 30, targetFov)
+end)
+
+RunService.PreSimulation:Connect(function()
+	if isHelmsman() then
+		local smoothSteer = tonumber(workspace:GetAttribute("VS08_SmoothSteer")) or 0
+		applyDynamicHelmPose(localPlayer.Character, smoothSteer)
+	end
 end)

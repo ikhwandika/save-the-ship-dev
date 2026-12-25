@@ -864,7 +864,7 @@ function FishingService.SpawnHotspotsForVoyage(sectorNumber: number?)
 			{ Id = "Zone_1_CoastalReef", Name = "COASTAL REEF (+25% LUCK)", X = -48, Z = -1500, Radius = 55, LuckMult = 1.25, Lane = "SAFE", Color = Color3.fromRGB(95, 245, 195) },
 			{ Id = "Zone_2A_SafeCove", Name = "SAFE COVE (+35% LUCK)", X = 125, Z = -3400, Radius = 55, LuckMult = 1.35, Lane = "SAFE", Color = Color3.fromRGB(110, 255, 175) },
 			{ Id = "Zone_2B_AbyssalFork", Name = "ABYSSAL FORK (+75% LUCK)", X = -96, Z = -3400, Radius = 55, LuckMult = 1.75, Lane = "RISKY", Color = Color3.fromRGB(0, 235, 255) },
-			{ Id = "Zone_3_StormAbyss", Name = "STORM ABYSS (+100% LUCK)", X = -100, Z = -5400, Radius = 55, LuckMult = 2.00, Lane = "RISKY", Color = Color3.fromRGB(190, 110, 255) },
+			{ Id = "Zone_3_StormAbyss", Name = "STORM ABYSS (+100% LUCK)", X = -25, Z = -5280, Radius = 55, LuckMult = 2.00, Lane = "RISKY", Color = Color3.fromRGB(190, 110, 255) },
 		}
 	end
 
@@ -1147,9 +1147,6 @@ function FishingService.Init(remotesFolder: Folder)
 						st.EquippedTool:SetAttribute("BiteRarity", nil)
 					end
 					local added = addToVoyageBag(player, st, record)
-					if active.InHotspot and _zoneTensionCb then
-						_zoneTensionCb(4.0)
-					end
 					if _fxRemote then
 						_fxRemote:FireAllClients({
 							Action = "Caught",
@@ -1231,7 +1228,7 @@ function FishingService.Init(remotesFolder: Folder)
 					FishingService.ForceCancel(player)
 					continue
 				end
-				active.Progress -= FishingConfig.Tap.Drain * active.FishSpeed * dt
+				active.Progress -= FishingConfig.Tap.Drain * FishingConfig.GetFury(active.FishRarity) * dt
 				local order = FishCatalog.RarityOrder[active.FishRarity :: any] or 1
 				if order <= 2 then
 					active.Progress = math.max(active.Progress, 0.05)

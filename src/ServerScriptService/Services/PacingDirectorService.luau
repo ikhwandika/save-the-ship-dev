@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 
 local CrisisSystemsService = require(script.Parent:WaitForChild("CrisisSystemsService"))
@@ -193,8 +194,6 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	_roundElapsed += dt
-
 	-- Announce rolled Voyage Forecast cleanly 2.5s into the voyage
 	if not _forecastAnnounced and _roundElapsed >= 2.5 then
 		_forecastAnnounced = true
@@ -211,10 +210,18 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	local activeThreats = countActiveThreats(floodState, crisisState)
 	local mercyPaused = floodState.WaterLevel >= _preset.MercyWaterThreshold
 
-	-- S1 Escalating Storm (no hard 10:00 auto-lose timer; ship only sinks naturally at 100% flood)
+	-- Blueprint D1 Solo Anchor Safe-State (0.35x storm/crisis progression while solo & anchored)
+	local soloAnchorRate = if pCount <= 1 and Workspace:GetAttribute("VS08_AnchorDropped") == true then 0.35 else 1.0
 	local sec = tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1
-	local squallTime = if sec >= 2 then 110.0 else 150.0
-	local abyssalTime = if sec >= 2 then 240.0 else 330.0
+	local sectorDef = SectorConfig.Get(sec)
+	local sectorScale = sectorDef.DifficultyScale or 1.0
+	local stormMult = sectorDef.StormTimeMult or 1.0
+
+	_roundElapsed += dt * soloAnchorRate
+
+	-- S1 Escalating Storm (no hard 10:00 auto-lose timer; ship only sinks naturally at 100% flood)
+	local squallTime = 150.0 * stormMult
+	local abyssalTime = 330.0 * stormMult
 	if _stormStage < 2 and (progressPct >= 30 or _roundElapsed >= squallTime) then
 		_stormStage = 2
 		Workspace:SetAttribute("STS_StormStage", 2)
@@ -223,7 +230,6 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		fireBanner("Lightning", "SQUALL RISING! +25% FISHING LUCK — WATCH THE HULL!", 4.5)
 	elseif _stormStage < 3 and (progressPct >= 68 or _roundElapsed >= abyssalTime) then
 		_stormStage = 3
-		_abyssalPulseTimer = 0.0
 		Workspace:SetAttribute("STS_StormStage", 3)
 		Workspace:SetAttribute("STS_StormName", "ABYSSAL_STORM")
 		Workspace:SetAttribute("VS08_SuperstormWarnStage", 2)
@@ -246,28 +252,13 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		_breathingLeft = math.max(0, _breathingLeft - dt)
 	end
 
-	if _stormStage >= 3 then
-		_abyssalPulseTimer += dt
-		if _abyssalPulseTimer >= 24.0 then
-			_abyssalPulseTimer = 0.0
-			if not mercyPaused and _breathingLeft <= 0 and activeThreats < maxThreats and not DisasterEventService.IsAnyDisasterActive() then
-				local canWave = (not krakenActive) or _preset.AllowWaveDuringKraken
-				if canWave and math.random() < 0.55 then
-					DisasterEventService.TriggerRogueWave(_preset)
-				elseif not krakenActive then
-					DisasterEventService.TriggerLightningSquall()
-				end
-			end
-		end
-	end
-
-	-- Track technical crisis activity for Hybrid Wear-and-Tear Failsafe (slower in Calm Seas)
+	-- Track technical crisis activity for Hybrid Wear-and-Tear Failsafe (slower in Calm Seas, scaled by sector & solo anchor)
 	local calmMult = if _stormStage == 1 then 0.60 elseif _stormStage == 2 then 1.0 else 1.20
 	local techNow = countTechCrises(floodState, crisisState)
 	if techNow > _prevTechCount then
 		_sinceLastTechCrisis = 0.0
 	elseif progressPct >= 14 then
-		_sinceLastTechCrisis += dt * calmMult
+		_sinceLastTechCrisis += dt * calmMult * sectorScale * soloAnchorRate
 	end
 	_prevTechCount = techNow
 
@@ -275,8 +266,8 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	-- ACT 1 (DEPARTURE BAY: 0-17%) — Early Action Beat at 13% so crew gets engaged within ~40s (no 90s dead air!)
-	if progressPct >= 13 and not _onboardingDone and activeThreats < maxThreats and not majorActive then
+	-- ACT 1 (DEPARTURE BAY: 0-24%) — Shifted to 24% so crew can reach Fishing Zone 1 (~22%) before first crisis
+	if progressPct >= 24 and not _onboardingDone and activeThreats < maxThreats and not majorActive then
 		_onboardingDone = true
 		if _forecast == "CRAB MIGRATION" then
 			MonsterEventService.SpawnCrabs(_preset)
@@ -286,8 +277,8 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 		return
 	end
 
-	-- ACT 2 (SHIPWRECK STRAIT: 17-42%) — 1st Major Chaos Beat (shifted 24% -> 19% for 15s Pre-Fork breather)
-	if progressPct >= 19 and not _act2ChaosDone and activeThreats < maxThreats and not krakenActive then
+	-- ACT 2 (SHIPWRECK STRAIT: 24-42%) — 1st Major Chaos Beat (shifted 19% -> 30% for cleaner pacing)
+	if progressPct >= 30 and not _act2ChaosDone and activeThreats < maxThreats and not krakenActive then
 		_act2ChaosDone = true
 		local crabChance = if _forecast == "CRAB MIGRATION" then 0.85 elseif _forecast == "SQUALL WATCH" then 0.25 else 0.55
 		if math.random() < crabChance then
@@ -342,7 +333,7 @@ function PacingDirectorService.Step(dt: number, progressPct: number, arrived: bo
 	-- Dynamic Recurring Encounter Scheduler (eliminates dead air between acts while respecting MaxThreats & Forecast!)
 	if progressPct >= 20 and not majorActive and activeThreats < maxThreats then
 		local stageSpeed = if _stormStage == 1 then 0.65 elseif _stormStage == 2 then 1.0 else 1.25
-		_nextDynamicEventIn -= dt * stageSpeed
+		_nextDynamicEventIn -= dt * stageSpeed * sectorScale * soloAnchorRate
 		if _nextDynamicEventIn <= 0 then
 			local mult = DifficultyConfig.GetCrisisIntervalMult(_preset, pCount)
 			local baseCd = if progressPct >= 79 then 18.0 elseif progressPct >= 42 then 27.0 else 34.0

@@ -320,7 +320,7 @@ local function buildLobbyFishRecord(fish: FishCatalog.FishDef, rodMaxWeightKg: n
 	local mutDef = if mutationId then FishCatalog.Mutations[mutationId] else nil
 	local mult = if mutDef then _rng:NextNumber(mutDef.WeightMultRange[1], mutDef.WeightMultRange[2]) else 1.0
 	local weightKg = math.floor(baseWeight * mult * 100 + 0.5) / 100
-	local valueCoins = math.max(5, FishCatalog.ComputeValue(fish, weightKg, mutationId, 1.0))
+	local valueCoins = math.max(5, FishCatalog.ComputeValue(fish, weightKg, mutationId, 0.6))
 
 	return {
 		Uid = HttpService:GenerateGUID(false),
@@ -413,7 +413,7 @@ local function handleCast(player: Player, power: any, landWorld: any)
 	local landT = math.clamp(if disc > 0 then (castVel.Y + math.sqrt(disc)) / g else 0.45, 0.25, 1.4)
 	local waitMin = FishingConfig.Bite.WaitMin * (1 - rodDef.LureSpeed)
 	local waitMax = FishingConfig.Bite.WaitMax * (1 - rodDef.LureSpeed)
-	local biteWait = _rng:NextNumber(math.max(0.8, waitMin * 0.75), math.max(1.5, waitMax * 0.7))
+	local biteWait = _rng:NextNumber(math.max(1.8, waitMin * 1.25), math.max(3.2, waitMax * 1.25))
 
 	st.Active = {
 		SessionToken = myToken,

@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DifficultyConfig = require(Shared:WaitForChild("DifficultyConfig"))
 local FeatureFlags = require(Shared:WaitForChild("FeatureFlags"))
+local SectorConfig = require(Shared:WaitForChild("SectorConfig"))
 local ShipConfig = require(Shared:WaitForChild("ShipConfig"))
 local SoundBank = require(Shared:WaitForChild("SoundBank"))
 local MiniGameService = require(script.Parent:WaitForChild("MiniGameService"))
@@ -412,21 +413,6 @@ function HullFloodingService.AttachVessel(vessel: Model)
 	updatePumpVisuals()
 end
 
-function HullFloodingService.PrepareNextSector()
-	_pumpTimeLeft = 0
-	_pumpBlocked = false
-	_pumpBlockReason = ""
-	table.clear(_lastSlipAt)
-	for _, entry in ipairs(_breaches) do
-		setBreachVisual(entry, false)
-	end
-	Workspace:SetAttribute("VS03_ActiveBreachCount", 0)
-	Workspace:SetAttribute("VS03_PumpBlocked", false)
-	Workspace:SetAttribute("VS03_PumpBlockReason", "")
-	updateWaterVisual()
-	updatePumpVisuals()
-end
-
 function HullFloodingService.Reset()
 	_waterLevel = 0
 	_lastVisualWaterLevel = -1
@@ -505,6 +491,9 @@ function HullFloodingService.Step(dt: number, hullRoot: BasePart?, onSlip: (Play
 	if activeBreaches > 0 then
 		local preset = DifficultyConfig.GetActivePreset()
 		local inflowMult = DifficultyConfig.GetFloodInflowMult(preset, getActiveCrewCount())
+		local sec = tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1
+		local secMult = math.min(1.4, SectorConfig.Get(sec).DifficultyScale or 1.0)
+		inflowMult *= secMult
 		if Workspace:GetAttribute("STS_RunUpgrade_ReinforcedHull") == true then
 			inflowMult *= 0.75
 		end

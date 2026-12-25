@@ -483,7 +483,9 @@ function PortPitstopService.Init(remotesFolder: Folder)
 			if upg.Id == "ReinforcedHull" and Workspace:GetAttribute("STS_RunUpgrade_ReinforcedHull") == true then
 				return { Ok = false, Reason = "ALREADY_ACTIVE" }
 			end
-			local ok, newCoins = DataStoreProfileService.SpendCoins(player, upg.Cost)
+			local sec = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
+			local scaledCost = upg.Cost * sec
+			local ok, newCoins = DataStoreProfileService.SpendCoins(player, scaledCost)
 			if not ok then
 				return { Ok = false, Reason = "INSUFFICIENT_COINS", NewCoins = newCoins }
 			end

@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BagUI = require(Shared:WaitForChild("Fishing"):WaitForChild("BagUI"))
+local Localization = require(Shared:WaitForChild("Localization"))
 local Sfx = require(Shared:WaitForChild("Sfx"))
 local UIManager = require(Shared:WaitForChild("UIManager"))
 local UITheme = require(Shared:WaitForChild("UITheme"))
@@ -62,9 +63,11 @@ local function refreshUpgrades()
 			ch:Destroy()
 		end
 	end
-	upgSub.Text = string.format("Your Coins: %d • Active until Cash Out / Sink", _coins)
+	local sec = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
+	upgSub.Text = string.format("Your Coins: %d • Sector %d • Active until Cash Out / Sink", _coins, sec)
 	for idx, u in ipairs(UPGRADE_DEFS) do
 		local active = u.Attr ~= "" and Workspace:GetAttribute(u.Attr) == true
+		local cost = u.Cost * sec
 		local row = upgRowTemplate:Clone()
 		row.Name = "UpgradeRow_" .. u.Id
 		row.LayoutOrder = idx
@@ -83,8 +86,8 @@ local function refreshUpgrades()
 			btn.Text = "ACTIVE"
 			btn.BackgroundColor3 = UITheme.Colors.GlossGreenBot
 			btn.AutoButtonColor = false
-		elseif _coins >= u.Cost then
-			btn.Text = string.format("BUY %dc", u.Cost)
+		elseif _coins >= cost then
+			btn.Text = string.format("BUY %dc", cost)
 			btn.BackgroundColor3 = UITheme.Colors.GlossGreen
 			btn.MouseButton1Click:Connect(function()
 				if not pitstopFunc then return end
@@ -100,7 +103,7 @@ local function refreshUpgrades()
 				end
 			end)
 		else
-			btn.Text = string.format("%d c", u.Cost)
+			btn.Text = string.format("%d c", cost)
 			btn.BackgroundColor3 = Color3.fromRGB(74, 80, 94)
 			btn.TextColor3 = Color3.fromRGB(165, 172, 186)
 			btn.AutoButtonColor = false
@@ -123,7 +126,7 @@ sailBtn.MouseButton1Click:Connect(function()
 	end)
 	if ok and type(res) == "table" and res.Ok then
 		pbStatus.TextColor3 = UITheme.Colors.GlossGreen
-		pbStatus.Text = "READY TO SAIL DEEPER!"
+		pbStatus.Text = Localization.T("PORT_CHECKPOINT_READY")
 	elseif ok and type(res) == "table" and res.Reason == "OVERFLOW_SELL_FIRST" then
 		pbStatus.TextColor3 = UITheme.Colors.GlossRed
 		pbStatus.Text = "STORAGE FULL! SELL FISH AT MERCHANT FIRST!"
@@ -193,9 +196,9 @@ if pitstopEvent then
 			portBar.Visible = true
 		elseif payload.Action == "PortTimer" then
 			local secLeft = tonumber(payload.SecondsLeft) or 0
-			if not string.find(pbStatus.Text, "READY", 1, true) and not string.find(pbStatus.Text, "STORAGE FULL", 1, true) and not string.find(pbStatus.Text, "CASHING", 1, true) then
+			if not string.find(pbStatus.Text, "READY", 1, true) and not string.find(pbStatus.Text, "SIAP", 1, true) and not string.find(pbStatus.Text, "STORAGE FULL", 1, true) and not string.find(pbStatus.Text, "CASHING", 1, true) then
 				pbStatus.TextColor3 = UITheme.Colors.GoldTrim
-				pbStatus.Text = string.format("PORT PITSTOP — %ds (AFK = CASH OUT)", secLeft)
+				pbStatus.Text = Localization.T("PORT_CHECKPOINT_TIMER", secLeft)
 			end
 		elseif payload.Action == "CashOutConfirmed" then
 			pbStatus.TextColor3 = UITheme.Colors.GlossGreen

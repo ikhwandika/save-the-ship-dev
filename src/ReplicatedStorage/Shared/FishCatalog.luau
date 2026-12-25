@@ -1,5 +1,5 @@
 --!strict
--- FishCatalog (V2.1 + Owner Override D2): 25 VantaFishing starter species with 100% original Vanta Weight & Length
+-- FishCatalog (V2.1 + Owner Override D2): 26 VantaFishing species with 100% original Vanta Weight & Length
 -- (0.2 - 90,000 kg), normalized V2.1 BaseValue sell curve, Swim/Monster metadata, and Giant 2x-5x non-snap trophy rules.
 
 export type FishRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic" | "Secret"
@@ -97,12 +97,12 @@ FishCatalog.Species = {
 	{
 		Id = "Mackerel", DisplayName = "Mackerel", ModelName = "Mackerel", Rarity = "Common", Chance = 10,
 		WeightMinKg = 0.6, WeightMaxKg = 2.2, BaseValue = 31, Speed = 0.9, Length = 2.0, Back = 0.29,
-		Swim = "fish", Color = Color3.fromRGB(70, 150, 180), ActPools = { 1, 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
+		Swim = "fish", Color = Color3.fromRGB(70, 150, 180), ActPools = { 1, 2, 3, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
 		Id = "Carp", DisplayName = "Carp", ModelName = "Carp", Rarity = "Common", Chance = 9,
 		WeightMinKg = 1.5, WeightMaxKg = 6.0, BaseValue = 35, Speed = 0.9, Length = 2.4, Back = 0.30,
-		Swim = "fish", Color = Color3.fromRGB(166, 150, 96), ActPools = { 1, 2 }, MinSector = 1, GiantTrophyNonSnap = true,
+		Swim = "fish", Color = Color3.fromRGB(166, 150, 96), ActPools = { 1, 2, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 
 	-- Uncommon (45 - 85 Coins)
@@ -114,22 +114,22 @@ FishCatalog.Species = {
 	{
 		Id = "Bass", DisplayName = "Bass", ModelName = "Bass", Rarity = "Uncommon", Chance = 6.5,
 		WeightMinKg = 1.2, WeightMaxKg = 4.5, BaseValue = 54, Speed = 1.0, Length = 2.4, Back = 0.26,
-		Swim = "fish", Color = Color3.fromRGB(96, 140, 86), ActPools = { 1, 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
+		Swim = "fish", Color = Color3.fromRGB(96, 140, 86), ActPools = { 1, 2, 3, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
 		Id = "Trout", DisplayName = "Trout", ModelName = "Trout", Rarity = "Uncommon", Chance = 6,
 		WeightMinKg = 1.0, WeightMaxKg = 4.5, BaseValue = 62, Speed = 1.0, Length = 2.3, Back = 0.33,
-		Swim = "fish", Color = Color3.fromRGB(240, 140, 160), ActPools = { 1, 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
+		Swim = "fish", Color = Color3.fromRGB(240, 140, 160), ActPools = { 1, 2, 3, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
 		Id = "Pufferfish", DisplayName = "Pufferfish", ModelName = "Pufferfish", Rarity = "Uncommon", Chance = 5,
 		WeightMinKg = 0.8, WeightMaxKg = 3.0, BaseValue = 72, Speed = 1.05, Length = 1.7, Back = 0.19,
-		Swim = "puff", Color = Color3.fromRGB(236, 220, 150), ActPools = { 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
+		Swim = "puff", Color = Color3.fromRGB(236, 220, 150), ActPools = { 2, 3, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 	{
 		Id = "Catfish", DisplayName = "Catfish", ModelName = "Catfish", Rarity = "Uncommon", Chance = 4.5,
 		WeightMinKg = 3.0, WeightMaxKg = 12.0, BaseValue = 85, Speed = 0.95, Length = 3.0, Back = 0.29,
-		Swim = "fish", Color = Color3.fromRGB(120, 100, 76), ActPools = { 2, 3 }, MinSector = 1, GiantTrophyNonSnap = true,
+		Swim = "fish", Color = Color3.fromRGB(120, 100, 76), ActPools = { 2, 3, 4 }, MinSector = 1, GiantTrophyNonSnap = true,
 	},
 
 	-- Rare (120 - 200 Coins)
@@ -267,7 +267,7 @@ end
 
 function FishCatalog.ComputeValue(fish: FishDef, weightKg: number, mutationId: string?, sectorCoinMult: number?): number
 	local span = math.max(0.01, fish.WeightMaxKg - fish.WeightMinKg)
-	local weightFactor = math.clamp(0.75 + 0.50 * ((weightKg - fish.WeightMinKg) / span), 0.65, 2.2)
+	local weightFactor = math.clamp(0.75 + 0.50 * ((weightKg - fish.WeightMinKg) / span), 0.65, 3.5)
 	local mut = if type(mutationId) == "string" then FishCatalog.Mutations[mutationId] else nil
 	local mutMult = if mut then mut.ValueMult else 1.0
 	local secMult = if type(sectorCoinMult) == "number" and sectorCoinMult > 0 then sectorCoinMult else 1.0

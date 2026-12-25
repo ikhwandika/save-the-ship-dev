@@ -11,7 +11,11 @@ import os
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
+
+
+def rot180_z(v: Vector) -> Vector:
+    return Vector((-v.x, -v.y, v.z))
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 TEX_DIR = os.path.join(SCRIPT_DIR, "textures")
@@ -265,6 +269,7 @@ def qa_check_mesh(obj, expected_bones: int, arm_obj):
     tris = len(bm.calc_loop_triangles())
     bm.free()
 
+    group_counts = {b.name: 0 for b in arm_obj.data.bones}
     zero_weights = 0
     over4_weights = 0
     for v in mesh.vertices:
@@ -272,14 +277,20 @@ def qa_check_mesh(obj, expected_bones: int, arm_obj):
             zero_weights += 1
         elif len(v.groups) > 4:
             over4_weights += 1
+        for g in v.groups:
+            gname = obj.vertex_groups[g.group].name
+            if gname in group_counts:
+                group_counts[gname] += 1
 
+    empty_bones = [bn for bn, cnt in group_counts.items() if cnt == 0]
     dims = obj.dimensions
     bones = len(arm_obj.data.bones)
-    print(f"[QA] {obj.name}: tris={tris}, non_manifold={non_manifold}, zero_w={zero_weights}, over4_w={over4_weights}, bones={bones}/{expected_bones}, dims=({dims.x:.3f}, {dims.y:.3f}, {dims.z:.3f})")
+    print(f"[QA] {obj.name}: tris={tris}, non_manifold={non_manifold}, zero_w={zero_weights}, over4_w={over4_weights}, bones={bones}/{expected_bones}, empty_bones={empty_bones}, dims=({dims.x:.3f}, {dims.y:.3f}, {dims.z:.3f})")
     assert non_manifold == 0, f"{obj.name} has {non_manifold} non-manifold edges!"
     assert zero_weights == 0, f"{obj.name} has {zero_weights} unweighted vertices!"
     assert over4_weights == 0, f"{obj.name} has {over4_weights} vertices with >4 bone weights!"
     assert bones == expected_bones, f"{obj.name} bone count mismatch: {bones} != {expected_bones}"
+    assert len(empty_bones) == 0, f"{obj.name} has bones with 0 weighted vertices: {empty_bones}"
 
 
 def export_glb(arm_obj, mesh_obj, filepath: str):
@@ -295,7 +306,7 @@ def export_glb(arm_obj, mesh_obj, filepath: str):
         export_apply=False,
         export_skins=True,
         export_all_influences=False,
-        export_def_bones=True,
+        export_def_bones=False,
     )
     sz = os.path.getsize(filepath)
     print(f"[EXPORT] {filepath} ({sz} bytes)")
@@ -454,6 +465,7 @@ def build_driftwood_rod():
         # Brass outer ring + dark inner ceramic ring
         add_torus(bm, ring_pt, Vector((0, 1, 0)), ring_r, 0.011, maj_segs=14, min_segs=6, uv_layer=uv_layer, uv_box=(0.05, 0.45, 0.55, 0.95))
 
+    bmesh.ops.rotate(bm, cent=Vector((0, 0, 0)), matrix=Matrix.Rotation(math.pi, 3, "Z"), verts=bm.verts)
     mesh = bpy.data.meshes.new("Rod")
     bm.to_mesh(mesh)
     bm.free()
@@ -462,7 +474,7 @@ def build_driftwood_rod():
     bpy.context.collection.objects.link(rod_obj)
     rod_obj.data.materials.append(mat)
 
-    # Exact 31-bone VantaRod Armature
+    # Exact 31-bone VantaRod Armature (rotated 180° around Z so Roblox import matches VantaRod)
     arm_data = bpy.data.armatures.new("DriftwoodRod_Armature")
     arm_obj = bpy.data.objects.new("DriftwoodRod", arm_data)
     bpy.context.collection.objects.link(arm_obj)
@@ -470,9 +482,10 @@ def build_driftwood_rod():
     bpy.ops.object.mode_set(mode="EDIT")
 
     def add_bone(name, pos, parent_bone=None):
+        p = rot180_z(pos)
         eb = arm_data.edit_bones.new(name)
-        eb.head = pos
-        eb.tail = pos + Vector((0.0, 0.10, 0.0))
+        eb.head = p
+        eb.tail = p + Vector((0.0, 0.0, 0.10))
         eb.roll = 0.0
         eb.use_deform = True
         if parent_bone is not None:
@@ -492,6 +505,14 @@ def build_driftwood_rod():
         b_blanks.append(b)
         parent_b = b
 
+    guide_heads = {
+        "Guide1": rot180_z(blank_positions[4] + Vector((0, 0, -0.370))),
+        "Guide2": rot180_z(blank_positions[7] + Vector((0, 0.250, -0.310))),
+        "Guide3": rot180_z(blank_positions[11] + Vector((0, 0, -0.251))),
+        "Guide4": rot180_z(blank_positions[14] + Vector((0, 0, -0.215))),
+        "Guide5": rot180_z(blank_positions[17] + Vector((0, 0, -0.184))),
+        "TipRing": rot180_z(blank_positions[19] + Vector((0, 0.173, -0.111))),
+    }
     add_bone("Guide1", blank_positions[4] + Vector((0, 0, -0.370)), b_blanks[4])
     add_bone("Guide2", blank_positions[7] + Vector((0, 0.250, -0.310)), b_blanks[7])
     add_bone("Guide3", blank_positions[11] + Vector((0, 0, -0.251)), b_blanks[11])
@@ -505,20 +526,46 @@ def build_driftwood_rod():
     mod = rod_obj.modifiers.new("Armature", "ARMATURE")
     mod.object = arm_obj
 
+    rot_blanks = [rot180_z(bp) for bp in blank_positions]
     bone_names = [b.name for b in arm_data.bones]
     vgroups = {bn: rod_obj.vertex_groups.new(name=bn) for bn in bone_names}
+    guide_counts = {gn: 0 for gn in guide_heads}
+
     for v in mesh.vertices:
         co = v.co
-        if co.y < 0.28:
+        if co.y > -0.28:
             if co.z < -0.24:
-                vgroups["Crank" if co.x < -0.12 else "Spool"].add([v.index], 1.0, "REPLACE")
-            elif co.y < -0.25:
+                vgroups["Crank" if co.x > 0.12 else "Spool"].add([v.index], 1.0, "REPLACE")
+            elif co.y > 0.25:
                 vgroups["Grip"].add([v.index], 1.0, "REPLACE")
             else:
                 vgroups["Handle"].add([v.index], 1.0, "REPLACE")
         else:
-            best_i = min(range(len(blank_positions)), key=lambda i: abs(blank_positions[i].y - co.y))
-            vgroups[f"Blank{best_i+1}"].add([v.index], 1.0, "REPLACE")
+            best_g, best_gd = None, 1e9
+            for gn, gh in guide_heads.items():
+                gd = (co - gh).length
+                if gd < best_gd:
+                    best_g, best_gd = gn, gd
+            if best_g is not None and best_gd < 0.14:
+                vgroups[best_g].add([v.index], 1.0, "REPLACE")
+                guide_counts[best_g] += 1
+            else:
+                best_i = min(range(len(rot_blanks)), key=lambda i: abs(rot_blanks[i].y - co.y))
+                vgroups[f"Blank{best_i+1}"].add([v.index], 1.0, "REPLACE")
+
+    # Guarantee every guide/tipring and LineOut bone has >= 4 weighted vertices so glTF keeps all 31 joints
+    for gn, gh in guide_heads.items():
+        if guide_counts[gn] == 0:
+            nearest = sorted(mesh.vertices, key=lambda v: (v.co - gh).length)[:4]
+            for v in nearest:
+                vgroups[gn].add([v.index], 1.0, "REPLACE")
+
+    lineout_pos = rot180_z(Vector((0, 0.070, -0.230)))
+    nearest_lo = sorted(mesh.vertices, key=lambda v: (v.co - lineout_pos).length)[:4]
+    for v in nearest_lo:
+        for g in list(v.groups):
+            vgroups[rod_obj.vertex_groups[g.group].name].add([v.index], 0.75, "REPLACE")
+        vgroups["LineOut"].add([v.index], 0.25, "REPLACE")
 
     qa_check_mesh(rod_obj, 31, arm_obj)
     export_glb(arm_obj, rod_obj, os.path.join(EXPORT_DIR, "DriftwoodRod.glb"))
@@ -708,6 +755,7 @@ def build_lantern_snapper():
         for su_y, su_x in [(0.36, 0.215), (0.18, 0.220), (0.00, 0.200), (-0.18, 0.165), (-0.34, 0.125)]:
             add_uv_sphere(bm, Vector((side * su_x, su_y, 0.01)), Vector((0.018, 0.026, 0.026)), 8, 6, uv_layer, (0.25, 0.925))
 
+    bmesh.ops.rotate(bm, cent=Vector((0, 0, 0)), matrix=Matrix.Rotation(math.pi, 3, "Z"), verts=bm.verts)
     mesh = bpy.data.meshes.new("Body")
     bm.to_mesh(mesh)
     bm.free()
@@ -716,7 +764,7 @@ def build_lantern_snapper():
     bpy.context.collection.objects.link(body_obj)
     body_obj.data.materials.append(mat)
 
-    # Exact 7-bone Bass Spine Armature
+    # Exact 7-bone Bass Spine Armature (rotated 180° around Z so Roblox import matches Bass)
     arm_data = bpy.data.armatures.new("LanternSnapper_Armature")
     arm_obj = bpy.data.objects.new("LanternSnapper", arm_data)
     bpy.context.collection.objects.link(arm_obj)
@@ -724,19 +772,19 @@ def build_lantern_snapper():
     bpy.ops.object.mode_set(mode="EDIT")
 
     spine_defs = [
-        ("Root", Vector((0, 0.72, 0))),
-        ("S1", Vector((0, 0.44, 0))),
-        ("S2", Vector((0, 0.18, 0))),
-        ("S3", Vector((0, -0.08, 0))),
-        ("S4", Vector((0, -0.34, 0))),
-        ("S5", Vector((0, -0.60, 0))),
-        ("S6", Vector((0, -0.86, 0))),
+        ("Root", rot180_z(Vector((0, 0.72, 0)))),
+        ("S1", rot180_z(Vector((0, 0.44, 0)))),
+        ("S2", rot180_z(Vector((0, 0.18, 0)))),
+        ("S3", rot180_z(Vector((0, -0.08, 0)))),
+        ("S4", rot180_z(Vector((0, -0.34, 0)))),
+        ("S5", rot180_z(Vector((0, -0.60, 0)))),
+        ("S6", rot180_z(Vector((0, -0.86, 0)))),
     ]
     parent_b = None
     for bname, bpos in spine_defs:
         eb = arm_data.edit_bones.new(bname)
         eb.head = bpos
-        eb.tail = bpos + Vector((0.0, 0.10, 0.0))
+        eb.tail = bpos + Vector((0.0, 0.0, 0.10))
         eb.roll = 0.0
         eb.use_deform = True
         if parent_b is not None:
@@ -811,14 +859,14 @@ if __name__ == "__main__":
     build_lantern_snapper()
     render_closeup(
         os.path.join(EXPORT_DIR, "DriftwoodRod.glb"),
-        Vector((3.6, -1.8, 1.6)),
-        Vector((0.0, 2.2, -0.1)),
+        Vector((-3.6, 1.8, 1.6)),
+        Vector((0.0, -2.2, -0.1)),
         os.path.join(QA_DIR, "pilot_driftwood_rod_qa.png"),
     )
     render_closeup(
         os.path.join(EXPORT_DIR, "LanternSnapper.glb"),
-        Vector((2.1, -1.0, 0.5)),
-        Vector((0.0, 0.05, 0.0)),
+        Vector((-2.1, 1.0, 0.5)),
+        Vector((0.0, -0.05, 0.0)),
         os.path.join(QA_DIR, "pilot_lantern_snapper_qa.png"),
     )
     print("[SUCCESS] V2.5 Pilot v2 complete.")

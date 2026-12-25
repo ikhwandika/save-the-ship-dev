@@ -257,6 +257,13 @@ function Controller.Start()
 			return
 		end
 		if localPlayer:GetAttribute("VS06_ActiveSlot") == "Fish" then
+			if UIManager.IsAnyModalOpen()
+				or UserInputService:GetFocusedTextBox() ~= nil
+				or localPlayer:GetAttribute("VS02_IsHelmsman") == true
+				or localPlayer:GetAttribute("VS07_InLifeboat") == true
+				or localPlayer:GetAttribute("VS07_CutsceneActive") == true then
+				return
+			end
 			if input.KeyCode == Enum.KeyCode.One then
 				slotRemote:FireServer("Tool")
 				return
@@ -272,6 +279,13 @@ function Controller.Start()
 			end
 		end
 		if input.KeyCode == Enum.KeyCode.Three then
+			if UIManager.IsAnyModalOpen()
+				or UserInputService:GetFocusedTextBox() ~= nil
+				or localPlayer:GetAttribute("VS02_IsHelmsman") == true
+				or localPlayer:GetAttribute("VS07_InLifeboat") == true
+				or localPlayer:GetAttribute("VS07_CutsceneActive") == true then
+				return
+			end
 			local cur = localPlayer:GetAttribute("VS06_ActiveSlot")
 			slotRemote:FireServer(if cur == "Rod" then "Tool" else "Rod")
 		end

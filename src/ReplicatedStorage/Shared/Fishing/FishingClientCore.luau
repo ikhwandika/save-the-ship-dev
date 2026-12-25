@@ -360,7 +360,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				task.wait(0.05)
 			end
 		end
-		if not tool.Parent or rods[tool] then
+		if not (tool.Parent and tool.Parent:IsA("Model")) or rods[tool] then
 			return
 		end
 
@@ -1385,7 +1385,7 @@ function FishingClientCore.Start(profile: ClientProfile): CoreHandle
 				if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
 					return
 				end
-				if castBtnInput ~= nil and input ~= castBtnInput then
+				if castBtnInput == nil or input ~= castBtnInput then
 					return
 				end
 				if pressedDown or charging then

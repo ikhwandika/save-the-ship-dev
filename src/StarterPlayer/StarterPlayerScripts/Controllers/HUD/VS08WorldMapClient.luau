@@ -485,6 +485,39 @@ function Controller.Start()
 		return not (part and part.Transparency >= 0.9)
 	end
 
+	local cachedRouteRoundId: any = nil
+	local cachedRouteSide: boolean? = nil
+	local cachedRoutePts: { { X: number, Z: number } } = {}
+	local cachedAltPts: { { X: number, Z: number } } = {}
+
+	local function ensureRouteCache(shipX: number)
+		local roundId = Workspace:GetAttribute("VS01_RoundId")
+		local side = (shipX >= 0)
+		if cachedRouteRoundId == roundId and cachedRouteSide == side and #cachedRoutePts > 0 then
+			return
+		end
+		cachedRouteRoundId = roundId
+		cachedRouteSide = side
+		table.clear(cachedRoutePts)
+		table.clear(cachedAltPts)
+		local steps = 44
+		local stepZ = RouteCourse.RouteLength / steps
+		local sampleBiasX = if side then 120 else -120
+		for i = 0, steps do
+			local sampleZ = -i * stepZ
+			local cX = RouteCourse.GetBounds(sampleZ, sampleBiasX)
+			table.insert(cachedRoutePts, { X = cX, Z = sampleZ })
+		end
+		local altBiasX = if side then -120 else 120
+		for i = 1, 12 do
+			local sampleZ = RouteCourse.Zones.ForkBuoyStartZ - (i - 1) * 140
+			if RouteCourse.IsInFork(sampleZ) then
+				local altX = RouteCourse.GetBounds(sampleZ, altBiasX)
+				table.insert(cachedAltPts, { X = altX, Z = sampleZ })
+			end
+		end
+	end
+
 	RunService.RenderStepped:Connect(function()
 		if not isOpen then return end
 		local sz = mapFrame.AbsoluteSize
@@ -538,16 +571,13 @@ function Controller.Start()
 			end
 		end
 
-		-- Route centerline + Fork split
+		-- Route centerline + Fork split (cached per round & side)
 		local rIdx = 0
-		local steps = 44
-		local stepZ = RouteCourse.RouteLength / steps
 		local shipX = if root then root.Position.X else 0
-		for i = 0, steps do
+		ensureRouteCache(shipX)
+		for _, pt in ipairs(cachedRoutePts) do
 			if rIdx >= #routeDots then break end
-			local sampleZ = -i * stepZ
-			local cX = RouteCourse.GetBounds(sampleZ, shipX)
-			local ux, uy, vis = toScreen(cX, sampleZ)
+			local ux, uy, vis = toScreen(pt.X, pt.Z)
 			if vis then
 				rIdx += 1
 				local d = routeDots[rIdx]
@@ -557,21 +587,16 @@ function Controller.Start()
 				d.Visible = true
 			end
 		end
-		local altBiasX = if shipX >= 0 then -120 else 120
-		for i = 1, 12 do
+		for _, pt in ipairs(cachedAltPts) do
 			if rIdx >= #routeDots then break end
-			local sampleZ = RouteCourse.Zones.ForkBuoyStartZ - (i - 1) * 140
-			if RouteCourse.IsInFork(sampleZ) then
-				local altX = RouteCourse.GetBounds(sampleZ, altBiasX)
-				local ux, uy, vis = toScreen(altX, sampleZ)
-				if vis then
-					rIdx += 1
-					local d = routeDots[rIdx]
-					d.BackgroundColor3 = UITheme.Layout.Minimap.AltForkDotColor
-					d.Size = UDim2.fromOffset(5, 5)
-					d.Position = UDim2.fromScale(ux, uy)
-					d.Visible = true
-				end
+			local ux, uy, vis = toScreen(pt.X, pt.Z)
+			if vis then
+				rIdx += 1
+				local d = routeDots[rIdx]
+				d.BackgroundColor3 = UITheme.Layout.Minimap.AltForkDotColor
+				d.Size = UDim2.fromOffset(5, 5)
+				d.Position = UDim2.fromScale(ux, uy)
+				d.Visible = true
 			end
 		end
 		for i = rIdx + 1, #routeDots do

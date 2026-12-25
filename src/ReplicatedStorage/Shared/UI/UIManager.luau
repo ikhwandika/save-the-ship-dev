@@ -16,6 +16,7 @@ local _modals: { [string]: () -> () } = {}
 local _modalAllowButtonB: { [string]: boolean } = {}
 local _modalAllowPreempt: { [string]: boolean } = {}
 local _activeModal: string? = nil
+local _lastButtonBModalCloseAt = 0
 local _boundCamera = false
 
 local function computeScale(): number
@@ -135,6 +136,10 @@ function UIManager.IsAnyModalOpen(): boolean
 	return _activeModal ~= nil
 end
 
+function UIManager.WasModalClosedThisFrame(): boolean
+	return (os.clock() - _lastButtonBModalCloseAt) < 0.08
+end
+
 function UIManager.FocusModal(firstSelectable: GuiObject?)
 	if not RunService:IsClient() then
 		return
@@ -176,6 +181,7 @@ if RunService:IsClient() then
 			return
 		end
 		local closeFn = _modals[activeId]
+		_lastButtonBModalCloseAt = os.clock()
 		_activeModal = nil
 		if closeFn then
 			closeFn()

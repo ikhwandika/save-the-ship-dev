@@ -552,6 +552,12 @@ function Controller.Start()
 		end
 	end
 
+	CameraInputController.OnInputModeChanged:Connect(function()
+		if screenGui.Enabled and activeKind == "Pump" then
+			setJumpLocked(true)
+		end
+	end)
+
 	local function setRepairCameraFocus(active: boolean)
 		if localPlayer:GetAttribute("VS07_CutsceneActive") == true or localPlayer:GetAttribute("VS02_IsHelmsman") == true then
 			CameraInputController.ClearFOVLayer("MiniGame")
@@ -618,11 +624,15 @@ function Controller.Start()
 		local weaponZone = toolHud:FindFirstChild("WeaponActionZone")
 		if active then
 			if mobileToolBtn and mobileToolBtn:IsA("GuiObject") then
-				savedToolBtnVis = mobileToolBtn.Visible
+				if savedToolBtnVis == nil then
+					savedToolBtnVis = mobileToolBtn.Visible
+				end
 				mobileToolBtn.Visible = false
 			end
 			if weaponZone and weaponZone:IsA("GuiObject") then
-				savedWeaponZoneVis = weaponZone.Visible
+				if savedWeaponZoneVis == nil then
+					savedWeaponZoneVis = weaponZone.Visible
+				end
 				weaponZone.Visible = false
 			end
 		else

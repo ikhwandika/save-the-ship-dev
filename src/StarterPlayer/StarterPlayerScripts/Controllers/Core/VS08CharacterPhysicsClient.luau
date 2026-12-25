@@ -248,12 +248,9 @@ function Controller.Start()
 				CharacterStateController.SetLayer("Sprint", CharacterStateController.Priority.Sprint, {
 					WalkSpeed = 21.0,
 				})
-			else
-				CharacterStateController.ClearLayer("Sprint")
-			end
-			if wantSprint then
 				CameraInputController.SetFOVLayer("Sprint", 10, 74)
 			else
+				CharacterStateController.ClearLayer("Sprint")
 				CameraInputController.ClearFOVLayer("Sprint")
 			end
 		else

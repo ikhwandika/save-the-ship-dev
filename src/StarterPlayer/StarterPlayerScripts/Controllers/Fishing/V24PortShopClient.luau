@@ -19,6 +19,7 @@ function Controller.Start()
 
 	local Shared = ReplicatedStorage:WaitForChild("Shared")
 	local Core = Shared:WaitForChild("Core")
+	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local StateSchema = require(Core:WaitForChild("StateSchema"))
 	local BagUI = require(Shared:WaitForChild("Fishing"):WaitForChild("BagUI"))
 	local Localization = require(Shared:WaitForChild("UI"):WaitForChild("Localization"))
@@ -106,6 +107,7 @@ function Controller.Start()
 			end
 		end
 		local sec = math.max(1, math.floor(tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1))
+		local finalSector = (sec >= 3)
 		upgSub.Text = string.format("Your Coins: %d • Sector %d • Active until Cash Out / Sink", _coins, sec)
 		for idx, u in ipairs(UPGRADE_DEFS) do
 			local active = u.Attr ~= "" and Workspace:GetAttribute(u.Attr) == true
@@ -124,7 +126,7 @@ function Controller.Start()
 			desc.Text = u.Desc
 
 			local btn = row:WaitForChild("BuyBtn") :: TextButton
-			if not _firstUpgradeBtn then
+			if not _firstUpgradeBtn and not finalSector then
 				_firstUpgradeBtn = btn
 			end
 			if active then
@@ -134,6 +136,13 @@ function Controller.Start()
 				btn.Activated:Connect(function()
 					showFeedback(upgFeedback, Localization.T("PORT_UPG_ALREADY_OWNED"), false)
 				end)
+			elseif finalSector then
+				btn.Text = "FINAL SECTOR"
+				btn.BackgroundColor3 = Color3.fromRGB(74, 80, 94)
+				btn.TextColor3 = Color3.fromRGB(165, 172, 186)
+				btn.AutoButtonColor = false
+				btn.Active = false
+				btn.Interactable = false
 			else
 				local canAfford = _coins >= cost
 				if canAfford then
@@ -166,6 +175,12 @@ function Controller.Start()
 						showFeedback(upgFeedback, resolvePurchaseErrorText(res, math.max(1, cost - _coins)), false)
 					end
 				end)
+			end
+		end
+		if upgradesModal.Visible and CameraInputController.IsGamepadInput() then
+			local sel = GuiService.SelectedObject
+			if sel == nil or not sel:IsDescendantOf(upgradesModal) then
+				UIManager.FocusModal(_firstUpgradeBtn or upgCloseBtn)
 			end
 		end
 	end
@@ -209,6 +224,17 @@ function Controller.Start()
 			pbStatus.TextColor3 = UITheme.Colors.GoldTrim
 			pbStatus.Text = Localization.T("PORT_BANKING_WAIT")
 			task.delay(2.0, function()
+				if _overflowUnlockToken == tok and Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+					_portStatusLocked = false
+				end
+			end)
+		elseif ok and type(res) == "table" and res.Reason == "BANK_FAILED_RETRY" then
+			_overflowUnlockToken += 1
+			local tok = _overflowUnlockToken
+			_portStatusLocked = true
+			pbStatus.TextColor3 = UITheme.Colors.GlossRed
+			pbStatus.Text = "BANKING FAILED — PLEASE RETRY!"
+			task.delay(2.5, function()
 				if _overflowUnlockToken == tok and Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
 					_portStatusLocked = false
 				end
@@ -271,10 +297,13 @@ function Controller.Start()
 			elseif payload.Action == "OpenUpgrades" then
 				openUpgrades()
 			elseif payload.Action == "PortOpened" or payload.Action == "OpenDecision" then
-				_portStatusLocked = false
+				if payload.Action == "PortOpened" then
+					_portStatusLocked = false
+				end
 				local sec = tonumber(payload.Sector) or 1
 				local canDeep = (sec < 3) and (payload.CanSailDeeper ~= false)
 				sailBtn.Visible = canDeep
+				cashBtn.Visible = true
 				if not canDeep then
 					cashBtn.Size = UDim2.new(1, -20, 0, 34)
 					cashBtn.Position = UDim2.fromOffset(10, 30)
@@ -300,9 +329,27 @@ function Controller.Start()
 				pbStatus.Text = Localization.T("PORT_CASHOUT_CONFIRMED")
 			elseif payload.Action == "CashOutFailed" then
 				_overflowUnlockToken += 1
+				local tok = _overflowUnlockToken
 				_portStatusLocked = false
 				pbStatus.TextColor3 = UITheme.Colors.GlossRed
-				pbStatus.Text = "CASH-OUT FAILED — PLEASE RETRY!"
+				pbStatus.Text = "CASH-OUT FAILED — RETURNED TO DECK!"
+				sailBtn.Visible = false
+				cashBtn.Visible = false
+				portBar.Visible = true
+				task.delay(3.5, function()
+					if _overflowUnlockToken ~= tok then
+						return
+					end
+					local sec = tonumber(Workspace:GetAttribute("STS_CurrentSector")) or 1
+					if Workspace:GetAttribute("VS08_VoyagePhase") == "PORT_PITSTOP" then
+						sailBtn.Visible = (sec < 3)
+						cashBtn.Visible = true
+					else
+						portBar.Visible = false
+						sailBtn.Visible = true
+						cashBtn.Visible = true
+					end
+				end)
 			end
 		end)
 	end

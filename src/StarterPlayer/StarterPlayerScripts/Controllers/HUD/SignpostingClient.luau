@@ -942,8 +942,9 @@ function Controller.Start()
 		local suppressBillboards = (bbCfg.HideInHelm and isHelmsman) or (bbCfg.HideInMiniGame and inMiniGame)
 
 		-- === PERSISTENT TECHNICAL OBJECT HIGHLIGHTS (ALWAYS ON WHILE PROBLEM ACTIVE) ===
-		-- 1) Active Hull Breaches
+		-- 1) Active Hull Breaches (billboards/prompts here; highlights applied after Engine/Elec/Pump so Touch cap favors critical stations)
 		local activeBreaches: { BasePart } = {}
+		local activeBreachFlags: { [string]: BasePart } = {}
 		for _, entry in ipairs(cachedBreaches) do
 			local pr = entry.Prompt
 			local isBreachActive = pr ~= nil and pr.Enabled
@@ -952,13 +953,11 @@ function Controller.Start()
 			end
 			if isBreachActive then
 				table.insert(activeBreaches, entry.Part)
+				activeBreachFlags[entry.Key] = entry.Part
 				setPromptTextCached(pr, if myTool == "Hammer" then "Patch Breach" else "Need Hammer (Tool Rack)")
 				if entry.Label and hrp and not suppressBillboards then
 					entry.Label.Text = Localization.T("BB_LEAK", (entry.Part.Position - myPos).Magnitude)
 				end
-				setTechnicalHighlight(entry.Key, entry.Part, Colors.Breach, pulseAlpha)
-			else
-				setTechnicalHighlight(entry.Key, nil, nil, nil)
 			end
 		end
 
@@ -1016,10 +1015,25 @@ function Controller.Start()
 
 		local activeCrabsAttr = tonumber(Workspace:GetAttribute("VS06_ActiveCrabs")) or 0
 		local powerCutByCrab = Workspace:GetAttribute("VS04_PowerCutByCrab") == true
+		local crabNearElec = false
+		if cachedElecPart and activeCrabsAttr > 0 then
+			local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+			if mFolder then
+				for _, child in ipairs(mFolder:GetChildren()) do
+					if child:IsA("Model") and string.find(child.Name, "Crab", 1, true) then
+						local rp = child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart")
+						if rp and (rp.Position - cachedElecPart.Position).Magnitude <= 20 then
+							crabNearElec = true
+							break
+						end
+					end
+				end
+			end
+		end
 
 		-- 4) Electrical Panel Highlight
 		if cachedElecPart then
-			local elecPromptTxt = if activeCrabsAttr > 0
+			local elecPromptTxt = if crabNearElec
 				then "Kill Crabs First!"
 				elseif myTool == "Wrench" then "Restore Power"
 				else "Need Wrench (Tool Rack)"
@@ -1072,6 +1086,16 @@ function Controller.Start()
 			end
 		end
 
+		-- 5b) Hull Breach Highlights (after Fire/Engine/Electrical/Pump so Touch highlight cap favors critical stations)
+		for _, entry in ipairs(cachedBreaches) do
+			local bp = activeBreachFlags[entry.Key]
+			if bp then
+				setTechnicalHighlight(entry.Key, bp, Colors.Breach, pulseAlpha)
+			else
+				setTechnicalHighlight(entry.Key, nil, nil, nil)
+			end
+		end
+
 		-- === PRIORITY WAYFINDING & OBJECTIVE RESOLUTION ===
 		local monsterModel, monsterPart, hasCrabs, hasKraken = findActiveMonsters(myPos)
 
@@ -1109,12 +1133,12 @@ function Controller.Start()
 				priorityColor = Colors.Helm
 				forceBeam = not isHelmsman
 				objText = if isHelmsman then Localization.T("OBJ_PUSH_THROTTLE") else Localization.T("OBJ_BOARD_BRIDGE")
-			elseif hasCrabs and monsterPart and (powerCutByCrab or pwrBad or activeCrabsAttr > 0) then
+			elseif hasCrabs and monsterPart and (powerCutByCrab or (pwrBad and crabNearElec)) then
 				priorityTarget = monsterPart
 				priorityAdornee = monsterModel
 				priorityColor = Colors.Monster
 				forceBeam = not isHelmsman
-				objText = if powerCutByCrab or pwrBad then Localization.T("OBJ_CRABS_PWR") else Localization.T("OBJ_CRABS")
+				objText = if powerCutByCrab or (pwrBad and crabNearElec) then Localization.T("OBJ_CRABS_PWR") else Localization.T("OBJ_CRABS")
 			elseif fires > 0 then
 				priorityTarget = findNearestPart(activeFires, myPos)
 				priorityIsTechnical = true

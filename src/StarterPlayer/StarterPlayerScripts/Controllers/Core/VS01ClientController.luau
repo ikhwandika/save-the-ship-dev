@@ -196,14 +196,21 @@ function Controller.Start()
 			hrp.AssemblyAngularVelocity = Vector3.new(9.5 * dir, 4.5 * dir, -9.5 * dir)
 		else
 			lastShipCF = nil
-			local _, yaw, _ = hrp.CFrame:ToEulerAnglesYXZ()
-			hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 1.0, 0)) * CFrame.Angles(0, yaw, 0)
-			hrp.AssemblyAngularVelocity = Vector3.zero
-			ragdollRecoverUntil = os.clock() + 0.35
-			humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
-			humanoid.AutoRotate = true
-			humanoid.PlatformStand = false
-			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+			if localPlayer:GetAttribute("VS07_InLifeboat") == true then
+				ragdollRecoverUntil = os.clock() + 0.35
+				humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+				humanoid.AutoRotate = true
+				humanoid.PlatformStand = false
+			else
+				local _, yaw, _ = hrp.CFrame:ToEulerAnglesYXZ()
+				hrp.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 1.0, 0)) * CFrame.Angles(0, yaw, 0)
+				hrp.AssemblyAngularVelocity = Vector3.zero
+				ragdollRecoverUntil = os.clock() + 0.35
+				humanoid:SetStateEnabled(Enum.HumanoidStateType.GettingUp, true)
+				humanoid.AutoRotate = true
+				humanoid.PlatformStand = false
+				humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+			end
 		end
 	end)
 

@@ -114,7 +114,13 @@ function Controller.Start()
 	local waveDuration = 4.5
 	local waveSide = 1
 	local waveModel: Model? = nil
+	local krakenSlamBraceUntil = 0
+	local activeSlamRings: { BasePart } = {}
 	local isBracing = false
+
+	local function isBraceActive(): boolean
+		return waveActive or os.clock() < krakenSlamBraceUntil
+	end
 	local sirenSound: Sound? = nil
 	local shakeEndAt = 0
 	local shakeAmp = 0
@@ -615,7 +621,7 @@ function Controller.Start()
 			})
 			braceAnimTween = tw
 			tw.Completed:Connect(function()
-				if waveActive and not isBracing then
+				if isBraceActive() and not isBracing then
 					startBracePulse()
 				end
 			end)
@@ -666,7 +672,7 @@ function Controller.Start()
 			end
 		else
 			if braceTrack and braceTrack.IsPlaying then braceTrack:Stop(0.12) end
-			if waveActive then
+			if isBraceActive() then
 				startBracePulse()
 			end
 		end
@@ -704,7 +710,7 @@ function Controller.Start()
 	end)
 
 	braceBtn.MouseButton1Down:Connect(function()
-		if waveActive then setBracing(true) end
+		if isBraceActive() then setBracing(true) end
 	end)
 	braceBtn.MouseButton1Up:Connect(function() setBracing(false) end)
 	braceBtn.MouseLeave:Connect(function()
@@ -717,7 +723,7 @@ function Controller.Start()
 		if processed or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() then
 			return
 		end
-		if waveActive and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonY or input.KeyCode == Enum.KeyCode.DPadDown) then
+		if isBraceActive() and (input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonY or input.KeyCode == Enum.KeyCode.DPadDown) then
 			setBracing(true)
 		end
 	end)
@@ -735,7 +741,20 @@ function Controller.Start()
 		return if vessel and vessel:IsA("Model") then vessel.PrimaryPart else nil
 	end
 
-	local function spawnTelegraphRing(pos: Vector3, radius: number, color: Color3, duration: number, localPos: Vector3?)
+	local function findKrakenModel(): Model?
+		local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
+		if not mFolder then
+			return nil
+		end
+		for _, c in ipairs(mFolder:GetChildren()) do
+			if c:IsA("Model") and string.find(c.Name, "Kraken", 1, true) then
+				return c
+			end
+		end
+		return nil
+	end
+
+	local function spawnTelegraphRing(pos: Vector3, radius: number, color: Color3, duration: number, localPos: Vector3?): (BasePart, BasePart)
 		local root = if localPos then getVesselRoot() else nil
 		local outer = Instance.new("Part")
 		outer.Name = "VS06_TelegraphRing"
@@ -798,6 +817,7 @@ function Controller.Start()
 			if outer.Parent then outer:Destroy() end
 			if inner.Parent then inner:Destroy() end
 		end)
+		return outer, inner
 	end
 
 	local function spawnForkedLightning(pos: Vector3, localPos: Vector3?)
@@ -1064,8 +1084,7 @@ function Controller.Start()
 			local kind = tostring(payload.Kind or "")
 			local dur = tonumber(payload.Duration) or 3.2
 			if kind == "Kraken" then
-				local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
-				local kHead = mFolder and mFolder:FindFirstChildWhichIsA("Model")
+				local kHead = findKrakenModel()
 				local kPart = if kHead then (kHead.PrimaryPart or kHead:FindFirstChildWhichIsA("BasePart")) else nil
 				Sfx.play("kraken_roar", kPart, 0.06)
 				triggerShake(0.6, 0.9)
@@ -1078,12 +1097,29 @@ function Controller.Start()
 			end
 
 		elseif act == "KrakenSlamTelegraph" and typeof(payload.Pos) == "Vector3" then
-			local mFolder = Workspace:FindFirstChild("VS06_ActiveMonsters")
-			local kHead = mFolder and mFolder:FindFirstChildWhichIsA("Model")
+			local kHead = findKrakenModel()
 			local kPart = if kHead then (kHead.PrimaryPart or kHead:FindFirstChildWhichIsA("BasePart")) else nil
 			Sfx.play("kraken_roar", kPart, 0.08)
 			local lp = if typeof(payload.LocalPos) == "Vector3" then payload.LocalPos else nil
-			spawnTelegraphRing(payload.Pos, tonumber(payload.Radius) or 15, Color3.fromRGB(235, 36, 36), tonumber(payload.Duration) or 2.2, lp)
+			local dur = tonumber(payload.Duration) or 2.2
+			local outer, inner = spawnTelegraphRing(payload.Pos, tonumber(payload.Radius) or 15, Color3.fromRGB(235, 36, 36), dur, lp)
+			table.insert(activeSlamRings, outer)
+			table.insert(activeSlamRings, inner)
+			krakenSlamBraceUntil = math.max(krakenSlamBraceUntil, os.clock() + dur + 0.35)
+			showBraceButton()
+
+		elseif act == "KrakenSlamCancel" then
+			for _, part in ipairs(activeSlamRings) do
+				if part.Parent then
+					part:Destroy()
+				end
+			end
+			table.clear(activeSlamRings)
+			krakenSlamBraceUntil = 0
+			if not waveActive then
+				hideBraceButton(true)
+				setBracing(false)
+			end
 
 		elseif act == "KrakenSlamImpact" and typeof(payload.Pos) == "Vector3" then
 			local root = getVesselRoot()
@@ -1159,7 +1195,11 @@ function Controller.Start()
 			if root then
 				local vp = Instance.new("Part")
 				vp.Size = Vector3.new(4, 2, 4); vp.CFrame = root.CFrame * CFrame.new(0, 32, 4)
-				vp.Anchored = true; vp.CanCollide = false; vp.CanQuery = false; vp.Transparency = 1
+				vp.Anchored = false; vp.Massless = true; vp.CanCollide = false; vp.CanTouch = false; vp.CanQuery = false; vp.Transparency = 1
+				local wVent = Instance.new("WeldConstraint")
+				wVent.Part0 = root
+				wVent.Part1 = vp
+				wVent.Parent = vp
 				vp.Parent = Workspace
 				Sfx.play("boiler_steam_vent", vp, 0.08)
 				local pe = Instance.new("ParticleEmitter")
@@ -1458,6 +1498,11 @@ function Controller.Start()
 					sirenSound = nil
 				end
 			end
+		elseif krakenSlamBraceUntil > 0 and now >= krakenSlamBraceUntil then
+			krakenSlamBraceUntil = 0
+			table.clear(activeSlamRings)
+			hideBraceButton(false)
+			setBracing(false)
 		end
 
 		-- Animate Stylized Cartoon Ocean & Interior Ship Flood Water scrolling wave/foam textures!
@@ -1640,6 +1685,13 @@ function Controller.Start()
 	end)
 
 	Workspace:GetAttributeChangedSignal("VS01_RoundId"):Connect(function()
+		for _, part in ipairs(activeSlamRings) do
+			if part.Parent then
+				part:Destroy()
+			end
+		end
+		table.clear(activeSlamRings)
+		krakenSlamBraceUntil = 0
 		if waveActive then
 			waveActive = false
 			hideBraceButton(true)

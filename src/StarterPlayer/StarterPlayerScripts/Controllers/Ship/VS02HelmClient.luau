@@ -273,13 +273,22 @@ function Controller.Start()
 		return Localization.T("HELM_CAM_BRIDGE")
 	end
 
+	local camViewIdx = 1
+	local camViewMode: CamViewMode = CAM_ORDER[camViewIdx]
+
+	local function updateViewButtonLabel()
+		local lbl = viewBtn:FindFirstChild("Label", true)
+		if lbl and lbl:IsA("TextLabel") then
+			lbl.Text = getCamLabel(camViewMode)
+		end
+	end
+
 	local function refreshHelmStaticLabels()
 		local hornLbl = hornBtn:FindFirstChild("Label", true)
 		if hornLbl and hornLbl:IsA("TextLabel") then hornLbl.Text = Localization.T("HELM_HORN") end
 		local exitLbl = exitBtn:FindFirstChild("Label", true)
 		if exitLbl and exitLbl:IsA("TextLabel") then exitLbl.Text = Localization.T("HELM_ANCHOR") end
-		local viewLbl = viewBtn:FindFirstChild("Label", true)
-		if viewLbl and viewLbl:IsA("TextLabel") then viewLbl.Text = getCamLabel(CAM_ORDER[1]) end
+		updateViewButtonLabel()
 		local wheelHint = steerDeck:FindFirstChild("HintLabel", true)
 		if wheelHint and wheelHint:IsA("TextLabel") then wheelHint.Text = Localization.T("HELM_HINT_WHEEL") end
 		local telHint = telFace:FindFirstChild("HintLabel", true)
@@ -301,8 +310,6 @@ function Controller.Start()
 	refreshHelmStaticLabels()
 	Localization.OnChanged(refreshHelmStaticLabels)
 
-	local camViewIdx = 1
-	local camViewMode: CamViewMode = CAM_ORDER[camViewIdx]
 	local wasHelmsman = false
 	local curLocalPos = Vector3.new(0, 62, 40)
 	local curLocalLook = Vector3.new(0, 14, -95)
@@ -488,13 +495,6 @@ function Controller.Start()
 		end
 	end
 
-	local function updateViewButtonLabel()
-		local lbl = viewBtn:FindFirstChild("Label", true)
-		if lbl and lbl:IsA("TextLabel") then
-			lbl.Text = getCamLabel(camViewMode)
-		end
-	end
-
 	local function cycleCamView()
 		camViewIdx = (camViewIdx % #CAM_ORDER) + 1
 		camViewMode = CAM_ORDER[camViewIdx]
@@ -586,14 +586,14 @@ function Controller.Start()
 			ContextActionService:BindActionAtPriority(
 				"VS02_HelmKeys",
 				function(_name: string, state: Enum.UserInputState, input: InputObject)
-					if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() then
+					if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() or UIManager.WasModalClosedThisFrame() then
 						return Enum.ContextActionResult.Pass
 					end
 					if input.KeyCode == Enum.KeyCode.ButtonR2 then
-						gamepadThrottleUp = (state == Enum.UserInputState.Begin or state == Enum.UserInputState.Change)
+						gamepadThrottleUp = (state == Enum.UserInputState.Begin) or (state == Enum.UserInputState.Change and input.Position.Z > 0.15)
 						return Enum.ContextActionResult.Sink
 					elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
-						gamepadThrottleDown = (state == Enum.UserInputState.Begin or state == Enum.UserInputState.Change)
+						gamepadThrottleDown = (state == Enum.UserInputState.Begin) or (state == Enum.UserInputState.Change and input.Position.Z > 0.15)
 						return Enum.ContextActionResult.Sink
 					end
 					if state == Enum.UserInputState.Begin then
@@ -627,7 +627,7 @@ function Controller.Start()
 
 	-- Free-Look Peek + Keyboard/Gamepad Fallback Controls (RMB/Touch peek + [F]/[X]/[C]/[H] + Gamepad)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() then return end
+		if not isHelmsman() or UserInputService:GetFocusedTextBox() ~= nil or UIManager.IsAnyModalOpen() or UIManager.WasModalClosedThisFrame() then return end
 		if not processed then
 			if input.KeyCode == Enum.KeyCode.ButtonR2 then
 				gamepadThrottleUp = true
@@ -647,11 +647,13 @@ function Controller.Start()
 			end
 		end
 		if processed and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch) then return end
-		if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not draggingSlider and not draggingWheel) then
+		if input.UserInputType == Enum.UserInputType.MouseButton2 then
 			peeking = true
-			if input.UserInputType == Enum.UserInputType.Touch then
-				peekTouchInput = input
-			end
+			lastPeekPos = Vector2.new(input.Position.X, input.Position.Y)
+			lastPeekAt = os.clock()
+		elseif input.UserInputType == Enum.UserInputType.Touch and not draggingSlider and not draggingWheel and not peeking then
+			peeking = true
+			peekTouchInput = input
 			lastPeekPos = Vector2.new(input.Position.X, input.Position.Y)
 			lastPeekAt = os.clock()
 		end
@@ -662,7 +664,8 @@ function Controller.Start()
 			gamepadSteer = if math.abs(input.Position.X) >= 0.15 then math.clamp(input.Position.X, -1, 1) else 0
 			return
 		end
-		if not peeking or draggingSlider then return end
+		if not peeking or draggingSlider or draggingWheel then return end
+		if input.UserInputType == Enum.UserInputType.Touch and input ~= peekTouchInput then return end
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local pos = Vector2.new(input.Position.X, input.Position.Y)
 			if lastPeekPos then
@@ -803,18 +806,6 @@ function Controller.Start()
 			end
 			if cachedObjPill and holding then
 				cachedObjPill.Visible = false
-			end
-			if not cachedHelmPrompt or cachedHelmPrompt.Parent == nil then
-				local cols = if vessel then vessel:FindFirstChild("Colliders") else nil
-				local helmCol = if cols then cols:FindFirstChild("Col_HelmConsole") else nil
-				local hp = if helmCol then helmCol:FindFirstChild("HelmPrompt") else nil
-				cachedHelmPrompt = if hp and hp:IsA("ProximityPrompt")
-					then hp
-					elseif helmCol then helmCol:FindFirstChildOfClass("ProximityPrompt")
-					else nil
-			end
-			if cachedHelmPrompt then
-				cachedHelmPrompt.Enabled = not holding
 			end
 		end
 

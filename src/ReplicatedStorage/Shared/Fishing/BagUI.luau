@@ -916,8 +916,10 @@ local function answer(n: number)
 				local res = safeInvoke("SellAllFish")
 				if type(res) == "table" and res.Ok then
 					BagUI.sold(tonumber(res.SoldCount) or 0, tonumber(res.CoinsEarned) or 0)
-				else
-					BagUI.note(if type(res) == "table" and res.Reason == "TOO_FAR" then "Far" else "Empty")
+				elseif type(res) == "table" and res.Reason == "TOO_FAR" then
+					BagUI.note("Far")
+				elseif type(res) == "table" and res.Reason == "EMPTY" then
+					BagUI.note("Empty")
 				end
 			end)
 		else

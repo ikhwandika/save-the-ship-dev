@@ -11,6 +11,7 @@ local ServerShared = game:GetService("ServerScriptService"):WaitForChild("Shared
 local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local Net = require(Shared:WaitForChild("Core"):WaitForChild("Net"))
 local VoyageStateMachine = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("VoyageStateMachine"))
+local RoundAwardTracker = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("RoundAwardTracker"))
 local DifficultyConfig = require(Shared:WaitForChild("Config"):WaitForChild("DifficultyConfig"))
 local FeatureFlags = require(Shared:WaitForChild("Config"):WaitForChild("FeatureFlags"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
@@ -275,6 +276,7 @@ function CrisisSystemsService.Init(_remotesFolder: Folder?)
 				best.BurnAge = 0
 				best.SignLabel.Text = "! FIRE"
 				best.Steam:Emit(38)
+				RoundAwardTracker.RecordRepair(player)
 				MiniGameService.ClearStation("Fire_" .. best.Key)
 				syncVisuals()
 			else
@@ -446,7 +448,7 @@ function CrisisSystemsService.AttachVessel(vessel: Model)
 				local rem = ReplicatedStorage:FindFirstChild("Remotes")
 				local mgRem = rem and rem:FindFirstChild("VS05_MiniGameState")
 				if mgRem and mgRem:IsA("RemoteEvent") then
-					mgRem:FireClient(player, { Action = "NeedTool", RequiredTool = "Flintlock (Clear Crab at Panel!)" })
+					mgRem:FireClient(player, { Action = "NeedTool", RequiredTool = "Flintlock_Crab" })
 				end
 				return
 			end

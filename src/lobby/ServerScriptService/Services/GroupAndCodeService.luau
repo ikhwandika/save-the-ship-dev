@@ -86,7 +86,7 @@ function GroupAndCodeService.Init(_remotesFolder: Folder?)
 		if not charLen or charLen > 32 then return end
 
 		if now < (_codeBackoffUntil[player] or 0) then
-			re:FireClient(player, { Action = "Result", Ok = false, MessageKey = "LOBBY_CODE_INVALID", Message = "Too many attempts. Please wait a moment." })
+			re:FireClient(player, { Action = "Result", Ok = false, MessageKey = "LOBBY_CODE_WAIT", Message = "Too many attempts. Please wait a moment." })
 			return
 		end
 

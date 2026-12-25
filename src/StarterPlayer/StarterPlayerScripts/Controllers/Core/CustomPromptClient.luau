@@ -23,6 +23,7 @@ function Controller.Start()
 	local Core = Shared:WaitForChild("Core")
 	local CameraInputController = require(Core:WaitForChild("CameraInputController"))
 	local Localization = require(Shared:WaitForChild("UI"):WaitForChild("Localization"))
+	local UIManager = require(Shared:WaitForChild("UI"):WaitForChild("UIManager"))
 	local UITheme = require(Shared:WaitForChild("UI"):WaitForChild("UITheme"))
 
 	local localPlayer = Players.LocalPlayer
@@ -181,13 +182,19 @@ function Controller.Start()
 		end
 	end)
 
-	-- Hide all prompts immediately while inside a mini-game!
+	-- Hide all prompts immediately while inside a mini-game (never blindly re-enable during cutscene/helm/modal)
 	localPlayer:GetAttributeChangedSignal("VS05_RepairLoop"):Connect(function()
 		local active = isInMiniGame()
-		ProximityPromptService.Enabled = not active
 		if active then
+			ProximityPromptService.Enabled = false
 			for pr in pairs(activePrompts) do
 				removePromptUI(pr)
+			end
+		else
+			local inCutscene = workspace:GetAttribute("VS07_CutsceneActive") == true
+			local isHelm = localPlayer:GetAttribute("VS02_IsHelmsman") == true
+			if not inCutscene and not isHelm and not UIManager.IsAnyModalOpen() then
+				ProximityPromptService.Enabled = true
 			end
 		end
 	end)

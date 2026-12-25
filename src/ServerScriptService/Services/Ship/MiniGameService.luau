@@ -53,6 +53,13 @@ local function missingRequiredTool(player: Player, kind: StationKind): string?
 	return nil
 end
 
+local function clearPlayerStation(player: Player)
+	_playerStation[player] = nil
+	if player.Parent then
+		player:SetAttribute("VS05_RepairLoop", "")
+	end
+end
+
 local function isPlayerValidForStation(player: Player, station: StationEntry): boolean
 	local char = player.Character
 	local hum = if char then char:FindFirstChildOfClass("Humanoid") else nil
@@ -72,7 +79,7 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 
 	stepRemote.OnServerEvent:Connect(function(player: Player, action: unknown, quality: unknown)
 		if isSafeHarborOrDocked() then
-			_playerStation[player] = nil
+			clearPlayerStation(player)
 			sendState(player, { Action = "Close" })
 			return
 		end
@@ -81,7 +88,7 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 			return
 		end
 		if action == "Cancel" then
-			_playerStation[player] = nil
+			clearPlayerStation(player)
 			sendState(player, { Action = "Close" })
 			return
 		end
@@ -91,7 +98,7 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 
 		local station = _stations[sid]
 		if not station or not isPlayerValidForStation(player, station) then
-			_playerStation[player] = nil
+			clearPlayerStation(player)
 			sendState(player, { Action = "Close" })
 			return
 		end
@@ -105,7 +112,7 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 
 		local missing = missingRequiredTool(player, station.Kind)
 		if missing then
-			_playerStation[player] = nil
+			clearPlayerStation(player)
 			sendState(player, { Action = "NeedTool", RequiredTool = missing })
 			return
 		end
@@ -123,7 +130,7 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 				else MiniGameConfig.MissPenalty.Normal
 			station.Progress = math.max(0, station.Progress - penalty)
 			if isStunClose then
-				_playerStation[player] = nil
+				clearPlayerStation(player)
 				sendState(player, {
 					Action = "Close",
 					Reason = "Stun",
@@ -201,7 +208,7 @@ function MiniGameService.Init(_remotesFolder: Folder?)
 			station.Progress = 0
 			for p, activeSid in pairs(_playerStation) do
 				if activeSid == sid then
-					_playerStation[p] = nil
+					clearPlayerStation(p)
 					RoundAwardTracker.RecordRepair(p)
 					sendState(p, { Action = "Complete", StationId = sid })
 				end
@@ -255,6 +262,7 @@ function MiniGameService.OpenForPlayer(player: Player, stationId: string)
 	end
 	FishingService.ForceCancel(player)
 	_playerStation[player] = stationId
+	player:SetAttribute("VS05_RepairLoop", station.Kind)
 	_sessionOpenedAt[player] = os.clock()
 	_sessionContributed[player] = 0
 	sendState(player, {
@@ -273,7 +281,7 @@ function MiniGameService.ClearStation(stationId: string)
 	end
 	for p, sid in pairs(_playerStation) do
 		if sid == stationId then
-			_playerStation[p] = nil
+			clearPlayerStation(p)
 			sendState(p, { Action = "Close" })
 		end
 	end
@@ -284,6 +292,9 @@ function MiniGameService.Reset()
 		st.Progress = 0
 	end
 	for p in pairs(_playerStation) do
+		if p.Parent then
+			p:SetAttribute("VS05_RepairLoop", "")
+		end
 		sendState(p, { Action = "Close" })
 	end
 	table.clear(_playerStation)

@@ -277,7 +277,7 @@ local function removePlayerFromBerth(player: Player, stepOut: boolean?)
 		if berth.Captain == player then
 			berth.Captain = berth.Players[1]
 		end
-		if #berth.Players < 2 then
+		if #berth.Players < 2 or (berth.Locked and #berth.Players < berth.MaxPlayers) then
 			berth.CountdownLeft = 0
 		end
 	end

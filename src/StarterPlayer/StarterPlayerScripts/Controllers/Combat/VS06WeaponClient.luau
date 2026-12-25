@@ -294,6 +294,25 @@ function Controller.Start()
 		if named and named:IsA("BasePart") then
 			return named
 		end
+		local proxies = m:FindFirstChild("HitboxProxies")
+		if proxies then
+			local cam = Workspace.CurrentCamera
+			local camPos = if cam then cam.CFrame.Position else Vector3.zero
+			local bestProxy: BasePart? = nil
+			local bestDist = math.huge
+			for _, ch in ipairs(proxies:GetChildren()) do
+				if ch:IsA("BasePart") then
+					local d = (ch.Position - camPos).Magnitude
+					if d < bestDist then
+						bestDist = d
+						bestProxy = ch
+					end
+				end
+			end
+			if bestProxy then
+				return bestProxy
+			end
+		end
 		if m:IsA("Model") and m.PrimaryPart then
 			return m.PrimaryPart
 		end

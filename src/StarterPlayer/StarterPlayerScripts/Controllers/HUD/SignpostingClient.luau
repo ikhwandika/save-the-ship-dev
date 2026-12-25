@@ -222,8 +222,31 @@ function Controller.Start()
 		return proxy
 	end
 
+	local function ensureWaypointPin(bp: BasePart, a1: Attachment)
+		if bp:FindFirstChild("VS08_WaypointPin") then
+			return
+		end
+		local worldTpl = cachedWorldTemplates or playerGui:FindFirstChild("STS_WorldTemplates")
+		local wpTpl = if worldTpl then worldTpl:FindFirstChild("WaypointBillboard") else nil
+		if wpTpl and wpTpl:IsA("BillboardGui") then
+			local wpGui = wpTpl:Clone()
+			wpGui.Name = "VS08_WaypointPin"
+			wpGui.Adornee = a1
+			wpGui.Enabled = false
+			local wpPill = wpGui:FindFirstChild("Pill")
+			local wLbl = if wpPill then wpPill:FindFirstChild("Label") :: TextLabel? else nil
+			if wLbl then
+				wLbl.Text = Localization.T("BB_HELM")
+			end
+			wpGui.Parent = bp
+		end
+	end
+
 	local function ensureBeam(): (Beam, Attachment, Attachment)
 		if beamObj and beamObj.Parent and att0 and att0.Parent and att1 and att1.Parent then
+			if beamPart then
+				ensureWaypointPin(beamPart, att1)
+			end
 			return beamObj, att0, att1
 		end
 		local bp = Instance.new("Part")
@@ -267,20 +290,7 @@ function Controller.Start()
 		beamObj = b
 
 		-- Sleek Frameless World Waypoint Label (cloned from StarterGui.STS_WorldTemplates)
-		local worldTpl = cachedWorldTemplates or playerGui:FindFirstChild("STS_WorldTemplates")
-		local wpTpl = if worldTpl then worldTpl:FindFirstChild("WaypointBillboard") else nil
-		if wpTpl and wpTpl:IsA("BillboardGui") then
-			local wpGui = wpTpl:Clone()
-			wpGui.Name = "VS08_WaypointPin"
-			wpGui.Adornee = a1
-			wpGui.Enabled = false
-			local wpPill = wpGui:FindFirstChild("Pill")
-			local wLbl = if wpPill then wpPill:FindFirstChild("Label") :: TextLabel? else nil
-			if wLbl then
-				wLbl.Text = Localization.T("BB_HELM")
-			end
-			wpGui.Parent = bp
-		end
+		ensureWaypointPin(bp, a1)
 
 		return b, a0, a1
 	end
@@ -1193,8 +1203,16 @@ function Controller.Start()
 			end
 		end
 
-		-- Tool Rack billboard cue
+		-- Tool Rack billboard cue (disable stale billboards on non-nearest racks)
 		local nearestRack = findNearestPart(cachedRacks, myPos)
+		for _, rack in ipairs(cachedRacks) do
+			if rack ~= nearestRack then
+				local oldSign = rack:FindFirstChild("VS08_RackSign")
+				if oldSign and oldSign:IsA("BillboardGui") and oldSign.Enabled then
+					oldSign.Enabled = false
+				end
+			end
+		end
 		if nearestRack then
 			rackSign = ensureTagBillboard(nearestRack, "VS08_RackSign", Colors.ToolRack, 6.2)
 			local rs = rackSign
@@ -1292,6 +1310,8 @@ function Controller.Start()
 						end
 					end
 				end
+			elseif cachedWpGui and cachedWpGui.Enabled then
+				cachedWpGui.Enabled = false
 			end
 		elseif beamPart then
 			local wpGui = beamPart:FindFirstChild("VS08_WaypointPin")

@@ -475,7 +475,7 @@ local function footer()
 	if selling then
 		fill(w, "Header.Count", #_storageFish, _storageCap)
 	else
-		label(w, "Header.Count", string.format("%d / âˆž", #_voyageFish))
+		label(w, "Header.Count", string.format("%d / ∞", #_voyageFish))
 	end
 	visible(foot, "Note", not selling)
 	visible(foot, "NoteSell", selling)

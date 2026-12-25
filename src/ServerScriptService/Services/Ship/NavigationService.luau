@@ -20,6 +20,7 @@ local PlayerLifecycle = require(ServerShared:WaitForChild("PlayerLifecycle"))
 local RouteCourse = require(Shared:WaitForChild("Config"):WaitForChild("RouteCourse"))
 local ShipConfig = require(Shared:WaitForChild("Config"):WaitForChild("ShipConfig"))
 local VoyageStateMachine = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("VoyageStateMachine"))
+local RoundAwardTracker = require(script.Parent.Parent:WaitForChild("Core"):WaitForChild("RoundAwardTracker"))
 local CrisisSystemsService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("CrisisSystemsService"))
 local HullFloodingService = require(script.Parent.Parent:WaitForChild("Ship"):WaitForChild("HullFloodingService"))
 local FishingService = require(script.Parent.Parent:WaitForChild("Economy"):WaitForChild("FishingService"))
@@ -675,6 +676,9 @@ function NavigationService.DetonateSeaMine(mineId: string, shotByPlayer: boolean
 end
 
 function NavigationService.Step(dt: number, waterLevel: number?, engineFactor: number?): NavState
+	if _helmsman and _helmsman.Parent == Players and not _docked and not _arrived then
+		RoundAwardTracker.RecordHelmTime(_helmsman, dt)
+	end
 	if RunService:IsStudio() then
 		local devPos = Workspace:GetAttribute("VS02_DevShipPos")
 		if typeof(devPos) == "Vector3" then

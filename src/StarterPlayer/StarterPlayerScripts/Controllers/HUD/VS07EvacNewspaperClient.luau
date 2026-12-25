@@ -142,6 +142,8 @@ function Controller.Start()
 		if sirenSound then pcall(function() sirenSound:Stop(); sirenSound:Destroy() end); sirenSound = nil end
 	end
 
+	local invalidatePonrCacheFn: (() -> ())? = nil
+
 	local function clearSinkingVFX()
 		local vessel = Workspace:FindFirstChild("SaveTheShip_Vessel")
 		if vessel then
@@ -165,6 +167,9 @@ function Controller.Start()
 			end
 			local smk = vessel:FindFirstChild("VS07_SinkSmoke")
 			if smk then smk:Destroy() end
+		end
+		if invalidatePonrCacheFn then
+			invalidatePonrCacheFn()
 		end
 	end
 
@@ -490,6 +495,7 @@ function Controller.Start()
 		local act = payload.Action
 		if act == "Reset" then
 			ponrActive = false; inLifeboat = false; shoutBtn.Visible = false; backdrop.Visible = false
+			if lobbyBtn then lobbyBtn.Active = true end
 			UIManager.NotifyModalClosed("Newspaper")
 			UIManager.ClearModalFocus()
 			if not UIManager.IsAnyModalOpen() then ProximityPromptService.Enabled = true end
@@ -566,6 +572,7 @@ function Controller.Start()
 			vesselCacheConn = nil
 		end
 	end
+	invalidatePonrCacheFn = invalidatePonrCache
 
 	local function refreshPonrCache(vessel: Model)
 		if cachedVessel == vessel and vessel.Parent ~= nil and (#cachedEmergLights > 0 or #cachedChevrons > 0 or cachedSinkSmoke ~= nil) then
@@ -645,7 +652,7 @@ function Controller.Start()
 		-- 3. Shot-List Cutscene Director (Evaluated purely from t = elapsed!)
 		if cam and camMode ~= "None" and root then
 			local t = now - camStartAt
-			if skipBtn and camMode ~= "PONRIntro" and t >= 2.0 and not backdrop.Visible then
+			if skipBtn and camMode ~= "PONRIntro" and t >= 2.0 and not backdrop.Visible and #Players:GetPlayers() <= 1 then
 				skipBtn.Visible = true
 			end
 

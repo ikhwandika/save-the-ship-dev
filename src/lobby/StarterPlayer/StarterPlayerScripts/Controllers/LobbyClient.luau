@@ -172,10 +172,8 @@ function Controller.Start()
 		end
 	end
 
-	UIManager.RegisterModal("CodeModal", function() codeModal.Visible = false end)
-	UIManager.RegisterModal("CrewInviteModal", function() invModal.Visible = false end)
-	UIManager.RegisterModal("RolesModal", function() rolesModal.Visible = false end)
-	UIManager.RegisterModal("SoloConfirmModal", function() soloModal.Visible = false end)
+	local _roomPanelWanted = false
+	local _inviteToastWanted = false
 
 	local function syncLobbyFishingHudVisibility()
 		local fishHud = playerGui:FindFirstChild("STS_LobbyFishingHUD")
@@ -187,10 +185,6 @@ function Controller.Start()
 	UIManager.OnModalStateChanged(function()
 		syncLobbyFishingHudVisibility()
 	end)
-	UIManager.RegisterModal("MiniShopModal", function() shopModal.Visible = false end)
-
-	local _roomPanelWanted = false
-	local _inviteToastWanted = false
 
 	local function findPrimarySelectable(frame: Frame): GuiObject?
 		local closeBtn = frame:FindFirstChild("Btn_Close", true)
@@ -225,7 +219,14 @@ function Controller.Start()
 			roomPanel.Visible = _roomPanelWanted
 			invToast.Visible = _inviteToastWanted
 		end
+		syncLobbyFishingHudVisibility()
 	end
+
+	UIManager.RegisterModal("CodeModal", function() closeModal("CodeModal", codeModal) end)
+	UIManager.RegisterModal("CrewInviteModal", function() closeModal("CrewInviteModal", invModal) end)
+	UIManager.RegisterModal("RolesModal", function() closeModal("RolesModal", rolesModal) end)
+	UIManager.RegisterModal("SoloConfirmModal", function() closeModal("SoloConfirmModal", soloModal) end)
+	UIManager.RegisterModal("MiniShopModal", function() closeModal("MiniShopModal", shopModal) end)
 
 	local function showToast(msg: string, duration: number?)
 		UIButtonFX.ShowToast(statusText, msg, nil, duration, statusToast)

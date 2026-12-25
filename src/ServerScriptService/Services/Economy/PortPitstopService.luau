@@ -252,11 +252,11 @@ local function executeCashOut(player: Player)
 		VoyageStateMachine.SetCashOutPending(player, false)
 		return
 	end
-	MatchSessionService.ClearPlayerSession(player)
 	if _eventRemote then
 		_eventRemote:FireClient(player, { Action = "CashOutConfirmed" })
 	end
 	if RunService:IsStudio() then
+		MatchSessionService.ClearPlayerSession(player)
 		print(string.format("[PortPitstopService] Studio Cash-Out confirmed for %s (session released, skipping TeleportAsync to %d).", player.Name, PlaceConfig.LobbyPlaceId))
 		return
 	end
@@ -274,7 +274,9 @@ local function executeCashOut(player: Player)
 			task.wait(1.0 * attempt)
 		end
 	end
-	if not tpOk and player.Parent then
+	if tpOk then
+		MatchSessionService.ClearPlayerSession(player)
+	elseif player.Parent then
 		_cashOutInFlight[player] = nil
 		DataStoreProfileService.ReacquireSession(player)
 		player:SetAttribute("STS_CashOutPending", false)
@@ -417,12 +419,20 @@ function PortPitstopService.IsCashOutInFlight(player: Player): boolean
 	return _cashOutInFlight[player] == true
 end
 
+function PortPitstopService.IsBankingInFlight(player: Player): boolean
+	return _bankingInFlight[player] == true
+end
+
 function PortPitstopService.Init(_remotesFolder: Folder?)
 	if _eventRemote then
 		return
 	end
 	_eventRemote = Net.GetEvent(Net.Events.STS_PortPitstopEvent)
 	_actionFunc = Net.GetFunction(Net.Functions.STS_PortPitstopAction)
+	MatchSessionService.AddBankingCheckCallback(PortPitstopService.IsBankingInFlight)
+	TeleportService.TeleportInitFailed:Connect(function(player: Player)
+		_cashOutInFlight[player] = nil
+	end)
 
 	local rateMap: { [Player]: number } = {}
 	(_actionFunc :: RemoteFunction).OnServerInvoke = function(player: Player, action: any, arg1: any)

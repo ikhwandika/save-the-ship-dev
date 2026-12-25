@@ -642,7 +642,12 @@ function DataStoreProfileService.ReleaseSession(player: Player): boolean
 end
 
 function DataStoreProfileService.SyncFishingProfile(player: Player)
-	local prof = DataStoreProfileService.GetProfile(player)
+	local uid = player.UserId
+	local prof = _profiles[uid]
+	if not prof or not _loadSucceeded[uid] then
+		return
+	end
+	player:SetAttribute("STS_FishCap", DataStoreProfileService.GetFishInventoryCap(player))
 	sendPrivateFishingSync(player, prof)
 end
 

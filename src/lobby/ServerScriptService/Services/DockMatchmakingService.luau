@@ -101,9 +101,34 @@ end
 
 local _friendCache: { [string]: boolean } = {}
 local _friendPending: { [string]: boolean } = {}
+local _enteringBerth: { [Player]: boolean } = {}
 
 local function friendKey(uidA: number, uidB: number): string
 	return if uidA < uidB then (uidA .. ":" .. uidB) else (uidB .. ":" .. uidA)
+end
+
+local function clearPendingInvitesForBerth(berthId: string)
+	for targetUid, bId in pairs(_pendingInvites) do
+		if bId == berthId then
+			_pendingInvites[targetUid] = nil
+		end
+	end
+end
+
+local function purgeFriendCacheForUser(userId: number)
+	local uidStr = tostring(userId)
+	local prefix = uidStr .. ":"
+	local suffix = ":" .. uidStr
+	for k in pairs(_friendCache) do
+		if string.sub(k, 1, #prefix) == prefix or string.sub(k, -#suffix) == suffix then
+			_friendCache[k] = nil
+		end
+	end
+	for k in pairs(_friendPending) do
+		if string.sub(k, 1, #prefix) == prefix or string.sub(k, -#suffix) == suffix then
+			_friendPending[k] = nil
+		end
+	end
 end
 
 local function warmFriendCache(cap: Player, other: Player)
@@ -116,12 +141,32 @@ local function warmFriendCache(cap: Player, other: Player)
 		local ok, isFriend = pcall(function()
 			return cap:IsFriendsWithAsync(other.UserId)
 		end)
-		_friendCache[k] = (ok and isFriend == true)
+		if cap.Parent and other.Parent then
+			_friendCache[k] = (ok and isFriend == true)
+		end
 		_friendPending[k] = nil
 	end)
 end
 
-local function isFriendOrInvited(berth: BerthState, player: Player): boolean
+-- Non-blocking check for 2 Hz loop / pushRoomState. Warms cache asynchronously on miss.
+local function isFriendOrInvitedCached(berth: BerthState, player: Player): boolean
+	if berth.InvitedUserIds[player.UserId] then
+		return true
+	end
+	local cap = berth.Captain
+	if not cap or cap == player then
+		return true
+	end
+	local k = friendKey(cap.UserId, player.UserId)
+	if _friendCache[k] ~= nil then
+		return _friendCache[k]
+	end
+	warmFriendCache(cap, player)
+	return false
+end
+
+-- Async check ONLY for spawned/event handlers (enterBerth, ToggleLock).
+local function isFriendOrInvitedAsync(berth: BerthState, player: Player): boolean
 	if berth.InvitedUserIds[player.UserId] then
 		return true
 	end
@@ -145,6 +190,9 @@ local function isFriendOrInvited(berth: BerthState, player: Player): boolean
 end
 
 local function isPlayerLaunching(player: Player): boolean
+	if player:GetAttribute("STS_Launching") == true then
+		return true
+	end
 	local b = _playerBerth[player]
 	if b and b.Launching then
 		return true
@@ -157,7 +205,19 @@ local function canLockBerth(berth: BerthState): boolean
 		return true
 	end
 	for _, p in ipairs(berth.Players) do
-		if p ~= berth.Captain and not isFriendOrInvited(berth, p) then
+		if p ~= berth.Captain and not isFriendOrInvitedCached(berth, p) then
+			return false
+		end
+	end
+	return true
+end
+
+local function canLockBerthAsync(berth: BerthState): boolean
+	if #berth.Players <= 1 then
+		return true
+	end
+	for _, p in ipairs(berth.Players) do
+		if p ~= berth.Captain and not isFriendOrInvitedAsync(berth, p) then
 			return false
 		end
 	end
@@ -273,9 +333,11 @@ local function removePlayerFromBerth(player: Player, stepOut: boolean?)
 		berth.Locked = false
 		berth.LockedIdleSec = 0
 		table.clear(berth.InvitedUserIds)
+		clearPendingInvitesForBerth(berth.Id)
 	else
 		if berth.Captain == player then
 			berth.Captain = berth.Players[1]
+			clearPendingInvitesForBerth(berth.Id)
 		end
 		if #berth.Players < 2 or (berth.Locked and #berth.Players < berth.MaxPlayers) then
 			berth.CountdownLeft = 0
@@ -287,26 +349,30 @@ end
 local function launchCrew(playersList: { Player }, difficulty: string, label: string)
 	if #playersList == 0 then return end
 	local rosterIds = {}
+	local activePlayers: { Player } = {}
 	for _, p in ipairs(playersList) do
-		p:SetAttribute("STS_Launching", true)
-		LobbyFishingService.ForceCancel(p)
-		table.insert(rosterIds, p.UserId)
-		logEvent(p, "VS09_TeleportInitiated")
-		if _queueRemote then
-			_queueRemote:FireClient(p, {
-				Action = "TeleportStatus",
-				Message = "RESERVING SHIP SERVER...",
-			})
+		if p.Parent then
+			p:SetAttribute("STS_Launching", true)
+			LobbyFishingService.ForceCancel(p)
+			logEvent(p, "VS09_TeleportInitiated")
+			if _queueRemote then
+				_queueRemote:FireClient(p, {
+					Action = "TeleportStatus",
+					Message = "RESERVING SHIP SERVER...",
+				})
+			end
+			table.insert(activePlayers, p)
 		end
 	end
+	if #activePlayers == 0 then return end
 
 	local matchId = HttpService:GenerateGUID(false)
-	local captainId = playersList[1].UserId
+	local captainId = activePlayers[1].UserId
 
 	if RunService:IsStudio() then
 		warn(string.format("[VS-10B] Studio Bypass: %s Depart launching %d player(s) -> GameplayPlaceId=%d Difficulty=%s MatchId=%s",
-			label, #playersList, PlaceConfig.GameplayPlaceId, difficulty, matchId))
-		for _, p in ipairs(playersList) do
+			label, #activePlayers, PlaceConfig.GameplayPlaceId, difficulty, matchId))
+		for _, p in ipairs(activePlayers) do
 			p:SetAttribute("STS_Launching", nil)
 			p:SetAttribute("STS_InBerth", nil)
 			if _queueRemote then
@@ -319,57 +385,6 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 		end
 		return
 	end
-
-	local reservedId = HttpService:GenerateGUID(false)
-
-	local activePlayers: { Player } = {}
-	for _, p in ipairs(playersList) do
-		if p.Parent then
-			table.insert(activePlayers, p)
-		end
-	end
-	if #activePlayers == 0 then return end
-
-	local matchMap = getMatchMap()
-	if matchMap then
-		local setOk = false
-		local setErr: any = nil
-		for attempt = 1, 2 do
-			local ok, err = pcall(function()
-				matchMap:SetAsync(matchId, {
-					ReservedServerId = reservedId,
-					RosterUserIds = rosterIds,
-					LeaderUserId = captainId,
-					Difficulty = difficulty,
-					CreatedAt = os.time(),
-				}, PlaceConfig.MatchTTLSeconds)
-			end)
-			if ok then
-				setOk = true
-				break
-			end
-			setErr = err
-			if attempt < 2 then
-				task.wait(0.4)
-			end
-		end
-		if not setOk then
-			warn(string.format("[VS-10B] Aborting launchCrew: matchMap:SetAsync failed for %s: %s", matchId, tostring(setErr)))
-			for _, p in ipairs(activePlayers) do
-				_leaveGraceUntil[p] = 0
-				p:SetAttribute("STS_Launching", nil)
-				if _queueRemote then
-					_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "MATCH SERVICE BUSY — PLEASE RETRY!", Done = true })
-				end
-				removePlayerFromBerth(p, false)
-			end
-			return
-		end
-	end
-
-	local tpOptions = Instance.new("TeleportOptions")
-	;(tpOptions :: any).ReservedServerId = reservedId
-	tpOptions:SetTeleportData({ MatchId = matchId })
 
 	-- CRITICAL: Release DataStore session locks BEFORE TeleportAsync to avoid contention!
 	local releasedPlayers: { Player } = {}
@@ -396,6 +411,56 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 	if #releasedPlayers == 0 then
 		return
 	end
+
+	-- Build roster strictly from releasedPlayers who will actually teleport
+	for _, rp in ipairs(releasedPlayers) do
+		table.insert(rosterIds, rp.UserId)
+	end
+
+	local reservedId = HttpService:GenerateGUID(false)
+	local matchMap = getMatchMap()
+	local setOk = false
+	local setErr: any = if matchMap then nil else "MemoryStore unavailable"
+	if matchMap then
+		for attempt = 1, 2 do
+			local ok, err = pcall(function()
+				matchMap:SetAsync(matchId, {
+					ReservedServerId = reservedId,
+					RosterUserIds = rosterIds,
+					LeaderUserId = captainId,
+					Difficulty = difficulty,
+					CreatedAt = os.time(),
+				}, PlaceConfig.MatchTTLSeconds)
+			end)
+			if ok then
+				setOk = true
+				break
+			end
+			setErr = err
+			if attempt < 2 then
+				task.wait(0.4)
+			end
+		end
+	end
+	if not setOk then
+		warn(string.format("[VS-10B] Aborting launchCrew: matchMap:SetAsync failed for %s: %s", matchId, tostring(setErr)))
+		for _, p in ipairs(releasedPlayers) do
+			_leaveGraceUntil[p] = 0
+			p:SetAttribute("STS_Launching", nil)
+			if p.Parent then
+				DataStoreProfileService.ReacquireSession(p)
+			end
+			if _queueRemote then
+				_queueRemote:FireClient(p, { Action = "TeleportStatus", Message = "MATCH SERVICE BUSY — PLEASE RETRY!", Done = true })
+			end
+			removePlayerFromBerth(p, false)
+		end
+		return
+	end
+
+	local tpOptions = Instance.new("TeleportOptions")
+	;(tpOptions :: any).ReservedServerId = reservedId
+	tpOptions:SetTeleportData({ MatchId = matchId })
 
 	local success = false
 	for attempt = 1, PlaceConfig.TeleportMaxRetries do
@@ -436,19 +501,32 @@ local function launchCrew(playersList: { Player }, difficulty: string, label: st
 end
 
 local function enterBerth(player: Player, berth: BerthState)
+	if _enteringBerth[player] or isPlayerLaunching(player) then return end
 	local current = _playerBerth[player]
 	if current == berth then return end
 	if berth.Launching or #berth.Players >= berth.MaxPlayers then return end
 
-	if berth.Locked and not isFriendOrInvited(berth, player) then
-		if _queueRemote then
-			_queueRemote:FireClient(player, {
-				Action = "TeleportStatus",
-				Message = "BERTH LOCKED — INVITE ONLY!",
-				Done = true,
-			})
+	if berth.Locked then
+		_enteringBerth[player] = true
+		local allowed = isFriendOrInvitedAsync(berth, player)
+		_enteringBerth[player] = nil
+		if not allowed then
+			if player.Parent and _queueRemote then
+				_queueRemote:FireClient(player, {
+					Action = "TeleportStatus",
+					Message = "BERTH LOCKED — INVITE ONLY!",
+					Done = true,
+				})
+			end
+			return
 		end
-		return
+		-- Re-verify after async IsFriendsWithAsync yield
+		if not player.Parent or berth.Launching or #berth.Players >= berth.MaxPlayers or _playerBerth[player] == berth or isPlayerLaunching(player) then
+			return
+		end
+		if berth.Locked and not isFriendOrInvitedCached(berth, player) then
+			return
+		end
 	end
 
 	removePlayerFromBerth(player, false)
@@ -620,6 +698,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 			if berth.Id == "Solo" or berth.Launching or berth.Captain ~= player then return end
 			if berth.Locked then
 				berth.Locked = false
+				berth.MaxPlayers = PlaceConfig.MaxPartySize
 				berth.LockedIdleSec = 0
 				if #berth.Players >= 2 then
 					berth.CountdownLeft = PlaceConfig.QuickJoinCountdownSec
@@ -628,7 +707,11 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 				end
 				pushRoomState(berth)
 			else
-				if not canLockBerth(berth) then
+				local canLock = canLockBerthAsync(berth)
+				if not player.Parent or berth.Id == "Solo" or berth.Launching or berth.Captain ~= player or _playerBerth[player] ~= berth or berth.Locked then
+					return
+				end
+				if not canLock then
 					_queueRemote:FireClient(player, {
 						Action = "TeleportStatus",
 						Message = "LOCK ONLY AT 1/6 OR WITH FRIENDS!",
@@ -685,7 +768,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 			local bId = _pendingInvites[player.UserId]
 			_pendingInvites[player.UserId] = nil
 			local berth = if bId then _berthById[bId] else nil
-			if berth and not berth.Launching and #berth.Players < berth.MaxPlayers and (not berth.Locked or berth.InvitedUserIds[player.UserId] == true) then
+			if berth and berth.Captain ~= nil and not berth.Launching and #berth.Players < berth.MaxPlayers and berth.InvitedUserIds[player.UserId] == true then
 				local char = player.Character
 				local hrp = if char then char:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 				if hrp and berth.ZoneBox then
@@ -759,10 +842,12 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 	PlayerLifecycle.OnPlayerRemoving(function(p: Player)
 		_activeSessions[p.UserId] = nil
 		_pendingInvites[p.UserId] = nil
+		_enteringBerth[p] = nil
 		_lastInviteAt[p] = nil
 		_lastRejoinAt[p] = nil
 		_queueCooldown[p] = nil
 		_leaveGraceUntil[p] = nil
+		purgeFriendCacheForUser(p.UserId)
 		removePlayerFromBerth(p, false)
 	end)
 
@@ -795,8 +880,8 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 					end
 
 					if insideBerth then
-						if current ~= insideBerth then
-							enterBerth(player, insideBerth)
+						if current ~= insideBerth and not _enteringBerth[player] then
+							task.spawn(enterBerth, player, insideBerth)
 						end
 					elseif current and not current.Launching then
 						removePlayerFromBerth(player, false)
@@ -813,7 +898,10 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 						pushRoomState(sRoom)
 						local diff = sRoom.Difficulty
 						task.spawn(function()
-							launchCrew({ player }, diff, "SOLO CHALLENGE")
+							local okL, errL = pcall(launchCrew, { player }, diff, "SOLO CHALLENGE")
+							if not okL then
+								warn("[VS-10B] Solo launchCrew error: " .. tostring(errL))
+							end
 							task.wait(1.0)
 							if _soloRooms[player] == sRoom then
 								removePlayerFromBerth(player, false)
@@ -832,6 +920,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 						berth.LockedIdleSec += dt
 						if berth.LockedIdleSec >= IDLE_AUTO_UNLOCK_SEC then
 							berth.Locked = false
+							berth.MaxPlayers = PlaceConfig.MaxPartySize
 							berth.LockedIdleSec = 0
 							if berth.Captain and _queueRemote then
 								_queueRemote:FireClient(berth.Captain, {
@@ -855,7 +944,10 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 							local diff = berth.Difficulty
 							local lbl = string.format("BERTH %d", berth.DisplayIndex)
 							task.spawn(function()
-								launchCrew(crew, diff, lbl)
+								local okL, errL = pcall(launchCrew, crew, diff, lbl)
+								if not okL then
+									warn("[VS-10B] Berth launchCrew error: " .. tostring(errL))
+								end
 								task.wait(1.0)
 								berth.Launching = false
 								for _, p in ipairs(crew) do
@@ -867,6 +959,7 @@ function DockMatchmakingService.Init(_remotesFolder: Folder?, _partyService: any
 								end
 								table.clear(berth.Players)
 								table.clear(berth.InvitedUserIds)
+								clearPendingInvitesForBerth(berth.Id)
 								berth.Captain = nil
 								berth.CountdownLeft = 0
 								berth.MaxPlayers = PlaceConfig.MaxPartySize

@@ -1,7 +1,7 @@
 # ADR-003 — Lean Domain Architecture & Unified UI/UX System (`AR-1` – `AR-8`)
 
 **Project:** SAVE THE SHIP!  
-**Status:** `ACCEPTED — COMPLETE (AR-1..AR-9 & PS-1..PS-3.1 DONE)`  
+**Status:** `ACCEPTED — COMPLETE (AR-1..AR-9 & PS-1..PS-3.2 DONE)`  
 **Date:** 2026-12-26  
 **Baseline Commit:** `b19356b` (`origin/main`, Wave 1–3B 100% PASS)  
 **Scope:** Cross-Place Architecture & UI/UX Refactor (Lobby Place `138030655940625` + Gameplay Place `86179772544852`)
@@ -109,6 +109,7 @@ To keep Rojo sync clean and avoid premature file churn during AR-1..AR-5, physic
 | **PS-2A** | Parallel Audit CRITICAL + HIGH Fixes | Fixed `Line.step`/`Hooked.step` sea cast crash & advect, `VS05ToolActionClient` `playerGui` crash, `SignpostingClient` nil-guards, `FishingClientCore` `Unequipped`/mobile touch, `LobbyFishingService` rod cancel, `BagUI.closeAll()`/`TOO_FAR` notice, `MiniGameService` budget, `AssetRegistry` TTL cache, `VS06_ActiveMonsters`, `CashOutPending`, `InLifeboat`, Newspaper `ButtonB`, `STS_FishCount` sync, `WeaponCombatService` race, and Brace cooldown sync | `DONE` |
 | **PS-2B** | Parallel Audit MEDIUM Fixes (14 items) | Wired `IronHelmsman` & direct extinguish awards, velocity-based wet-floor slip, server-side `VS05_RepairLoop`, `CustomPromptClient` cutscene/helm/modal guard, Tier 2–4 weapon & crab localization keys, Round 2+ PONR smoke/lobbyBtn reset, Kraken `HitboxProxies` aim-assist, `SignpostingClient` rack/pin hygiene, Co-op Skip hide, Lobby `ButtonB` modal restore, Locked party countdown cancel, `LOBBY_CODE_WAIT` backoff key, and `BagUI` `∞` fix | `DONE` |
 | **PS-3.1** | Critical Soft-Locks & Core Regressions | Flattened Lifeboat launch `awayDir` to XZ, `MiniGameService` single-authority `StunClose`/ragdoll/death cleanup + client stun `Cancel`, `CustomPromptClient` `localPlayer` cutscene attr & modal-close prompt restore, `UIManager` non-preemptable `"Newspaper"` + pre-switch `_activeModal` ordering, `showSpinningNewspaper` `stopCutscene()`, Lobby `openModal`/`RoomState` guards, `FishingClientCore` per-touch `castBtnInput` tracking, and `VS06_Bracing` rejection event sync | `DONE` |
+| **PS-3.2** | Persistence, Robux/VIP & Lobby Matchmaking | `MatchSessionService` `validateJoiner` coalescing/memoization, multi-service banking wait & post-teleport session clear, `PortPitstopService.IsBankingInFlight` + `TeleportInitFailed` cleanup, `MonetizationService` `ShipWide2xBoost` Lobby/duplicate safety & VIP 600-fish cap sync, `DockMatchmakingService` non-blocking friend checks, `_friendCache` purge, yield re-entrancy guards, unlock `MaxPlayers` reset, stale `_pendingInvites` cleanup, fail-closed `matchMap` & `pcall(launchCrew)` | `DONE` |
 
 ---
 

@@ -72,10 +72,29 @@ local function teleportWithRetry(placeId: number, players: { Player }, options: 
 	return false
 end
 
-local _bankingCheckCb: ((Player) -> boolean)? = nil
+local _bankingCheckCbs: { (Player) -> boolean } = {}
+
+function MatchSessionService.AddBankingCheckCallback(cb: (Player) -> boolean)
+	if not table.find(_bankingCheckCbs, cb) then
+		table.insert(_bankingCheckCbs, cb)
+	end
+end
 
 function MatchSessionService.SetBankingCheckCallback(cb: ((Player) -> boolean)?)
-	_bankingCheckCb = cb
+	if cb then
+		MatchSessionService.AddBankingCheckCallback(cb)
+	else
+		table.clear(_bankingCheckCbs)
+	end
+end
+
+local function isAnyBankingInFlight(player: Player): boolean
+	for _, cb in ipairs(_bankingCheckCbs) do
+		if cb(player) then
+			return true
+		end
+	end
+	return false
 end
 
 function MatchSessionService.TeleportToLobby(player: Player): boolean
@@ -86,13 +105,12 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 		end
 		return true
 	end
-	if _bankingCheckCb then
+	if #_bankingCheckCbs > 0 then
 		local waitStart = os.clock()
-		while _bankingCheckCb(player) and (os.clock() - waitStart) < 8.0 do
+		while isAnyBankingInFlight(player) and (os.clock() - waitStart) < 8.0 do
 			task.wait(0.05)
 		end
 	end
-	MatchSessionService.ClearPlayerSession(player)
 	if _returnRemote then
 		_returnRemote:FireClient(player, { Status = "Teleporting", Message = "Returning to Social Dock Lobby..." })
 	end
@@ -105,7 +123,9 @@ function MatchSessionService.TeleportToLobby(player: Player): boolean
 		return false
 	end
 	local okTp = teleportWithRetry(PlaceConfig.LobbyPlaceId, { player }, nil)
-	if not okTp and player.Parent then
+	if okTp then
+		MatchSessionService.ClearPlayerSession(player)
+	elseif player.Parent then
 		DataStoreProfileService.ReacquireSession(player)
 	end
 	return okTp
@@ -131,6 +151,8 @@ local function registerActiveSession(userId: number, matchId: string, accessCode
 end
 
 local _returnInFlight: { [Player]: boolean } = {}
+local _validatedJoiners: { [number]: boolean } = {}
+local _validatingJoiners: { [number]: boolean } = {}
 
 local function bounceUnauthorizedJoiner(player: Player)
 	task.delay(0.5, function()
@@ -142,12 +164,7 @@ local function bounceUnauthorizedJoiner(player: Player)
 	end)
 end
 
-local function validateJoiner(player: Player): boolean
-	-- Studio Dev Start bypass: allow Play Solo / Local Server testing with zero TeleportData
-	if RunService:IsStudio() then
-		return true
-	end
-
+local function validateJoinerInner(player: Player): boolean
 	local joinData = player:GetJoinData()
 	local tpData = joinData and joinData.TeleportData
 	local incomingMatchId = if type(tpData) == "table" and type(tpData.MatchId) == "string" then tpData.MatchId else nil
@@ -187,7 +204,7 @@ local function validateJoiner(player: Player): boolean
 	end
 	-- If another player is currently resolving the match, wait briefly before checking _rosterLocked
 	local waitStart = os.clock()
-	while _resolvingMatch and (os.clock() - waitStart) < 5.0 do
+	while _resolvingMatch and (os.clock() - waitStart) < 10.0 do
 		task.wait(0.1)
 	end
 
@@ -228,6 +245,33 @@ local function validateJoiner(player: Player): boolean
 		end
 	end
 	return true
+end
+
+local function validateJoiner(player: Player): boolean
+	-- Studio Dev Start bypass: allow Play Solo / Local Server testing with zero TeleportData
+	if RunService:IsStudio() then
+		return true
+	end
+	local uid = player.UserId
+	if _validatedJoiners[uid] ~= nil then
+		return _validatedJoiners[uid]
+	end
+	if _validatingJoiners[uid] then
+		local waitStart = os.clock()
+		while _validatingJoiners[uid] and (os.clock() - waitStart) < 12.0 do
+			task.wait(0.05)
+		end
+		return _validatedJoiners[uid] == true
+	end
+	_validatingJoiners[uid] = true
+	local ok, res = pcall(validateJoinerInner, player)
+	_validatingJoiners[uid] = nil
+	if not ok then
+		warn(string.format("[VS-09] validateJoiner error for %s (%d): %s", player.Name, uid, tostring(res)))
+	end
+	local allowed = ok and res == true
+	_validatedJoiners[uid] = allowed
+	return allowed
 end
 
 function MatchSessionService.ValidateJoiner(player: Player): boolean
@@ -309,6 +353,8 @@ function MatchSessionService.Init(remotesFolder: Folder)
 	PlayerLifecycle.OnPlayerRemoving(function(p: Player)
 		_returnCooldown[p] = nil
 		_returnInFlight[p] = nil
+		_validatedJoiners[p.UserId] = nil
+		_validatingJoiners[p.UserId] = nil
 	end)
 
 	TeleportService.TeleportInitFailed:Connect(function(player: Player, _tpResult, errMsg)
@@ -318,6 +364,9 @@ function MatchSessionService.Init(remotesFolder: Folder)
 		if player.Parent then
 			DataStoreProfileService.ReacquireSession(player)
 			player:SetAttribute("STS_CashOutPending", false)
+			if _matchId and _cachedReservedServerId then
+				task.spawn(registerActiveSession, player.UserId, _matchId, _cachedReservedServerId)
+			end
 		end
 	end)
 

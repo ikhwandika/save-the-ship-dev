@@ -102,7 +102,14 @@ local function syncGamepassesAndGroup(player: Player)
 		end
 	end
 	player:SetAttribute("STS_GroupMember", inGroup)
+	if not player.Parent then
+		return
+	end
 	applyPlayerPerks(player)
+	if player:GetAttribute("GP_VIPCaptain") == true then
+		player:SetAttribute("STS_FishCap", DataStoreProfileService.GetFishInventoryCap(player))
+		DataStoreProfileService.SyncFishingProfile(player)
+	end
 end
 
 function MonetizationService.GetPlayerCoinMultiplier(player: Player): number
@@ -145,6 +152,14 @@ function MonetizationService.ProcessReceiptInternal(receiptInfo: { PlayerId: num
 	if not prod then
 		warn(string.format("[MonetizationService] Unknown ProductId=%s", tostring(receiptInfo.ProductId)))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
+	end
+
+	if prod.Key == "ShipWide2xBoost" then
+		local phase = workspace:GetAttribute("VS08_VoyagePhase")
+		if phase ~= "DOCKED" or workspace:GetAttribute("STS_ShipWide2xBoost") == true then
+			warn(string.format("[MonetizationService] Deferring ShipWide2xBoost receipt for %s (phase=%s, active=%s)", player.Name, tostring(phase), tostring(workspace:GetAttribute("STS_ShipWide2xBoost"))))
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
 	end
 
 	local coinGrant = prod.CoinGrant or 0
@@ -193,7 +208,11 @@ function MonetizationService.Init(remotesFolder: Folder)
 			if payload.ProductKey == "ShipWide2xBoost" then
 				local phase = tostring(workspace:GetAttribute("VS08_VoyagePhase") or "")
 				if phase ~= "DOCKED" then
-					re:FireClient(player, { Action = "Notice", Message = "Ship-Wide Boost is only available while DOCKED." })
+					re:FireClient(player, { Action = "Notice", Message = "Ship-Wide Boost is only available while DOCKED in Gameplay." })
+					return
+				end
+				if workspace:GetAttribute("STS_ShipWide2xBoost") == true then
+					re:FireClient(player, { Action = "Notice", Message = "Ship-Wide Boost is already active for this voyage!" })
 					return
 				end
 			end
@@ -218,6 +237,10 @@ function MonetizationService.Init(remotesFolder: Folder)
 			end
 			player:SetAttribute(gp.AttributeName, true)
 			applyPlayerPerks(player)
+			if gp.Key == "VIPCaptain" then
+				player:SetAttribute("STS_FishCap", DataStoreProfileService.GetFishInventoryCap(player))
+				DataStoreProfileService.SyncFishingProfile(player)
+			end
 			if _monetRemote then
 				_monetRemote:FireClient(player, { Action = "PassActivated", PassKey = gp.Key, DisplayName = gp.DisplayName })
 			end

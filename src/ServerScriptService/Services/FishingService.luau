@@ -355,7 +355,8 @@ end
 
 local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLuck: number, hotspotLuck: number): FishCatalog.FishDef
 	local progressPct = tonumber(Workspace:GetAttribute("VS02_ProgressPct")) or 0
-	local actIdx = getActFromProgress(progressPct)
+	local stormStage = tonumber(Workspace:GetAttribute("STS_StormStage")) or 1
+	local actIdx = if stormStage >= 3 then 4 else getActFromProgress(progressPct)
 	local pool = FishCatalog.GetByPool(actIdx, _currentSector)
 	if #pool == 0 then
 		pool = FishCatalog.GetAll()
@@ -363,7 +364,6 @@ local function rollFishSpecies(player: Player, rodDef: RodCatalog.RodDef, castLu
 
 	local mods = LiveOpsConfig.GetActiveModifiers()
 	local totalLuck = rodDef.LuckMult * castLuck * hotspotLuck * mods.LuckMult
-	local stormStage = tonumber(Workspace:GetAttribute("STS_StormStage")) or 1
 	if stormStage == 2 then
 		totalLuck *= 1.25
 	elseif stormStage >= 3 then

@@ -14,7 +14,6 @@ local STRINGS: { [string]: { en: string, id: string } } = {
 	-- HUD / Voyage
 	DOCKED_READY = { en = "DOCKED • READY TO CAST OFF", id = "DI DERMAGA • SIAP BERLAYAR" },
 	ANCHOR_DROPPED = { en = "ANCHOR DROPPED", id = "JANGKAR TURUN" },
-	STORM_TIMER = { en = "STORM %02d:%02d", id = "BADAI %02d:%02d" },
 	HARBOR_REACHED = { en = "HARBOR REACHED!", id = "SAMPAI PELABUHAN!" },
 	SMOOTH_BERTH = { en = "SMOOTH BERTH! (+200)", id = "SANDAR RAPI! (+200)" },
 	CRASH_DOCKED = { en = "CRASH DOCKED! (+50)", id = "NABRAK DERMAGA! (+50)" },

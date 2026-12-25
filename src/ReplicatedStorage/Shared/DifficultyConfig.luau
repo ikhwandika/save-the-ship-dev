@@ -33,7 +33,6 @@ export type DifficultyPreset = {
 	CrisisIntervalCoopMult: number,
 	RogueWaveTelegraphSec: number,
 	AllowWaveDuringKraken: boolean,
-	SuperstormDurationSec: number,
 	ShallowCascadeWarningSec: number,
 }
 
@@ -80,7 +79,6 @@ DifficultyConfig.Presets = {
 		CrisisIntervalCoopMult = 0.85,
 		RogueWaveTelegraphSec = 4.5,
 		AllowWaveDuringKraken = false,
-		SuperstormDurationSec = 600,
 		ShallowCascadeWarningSec = 10.0,
 	},
 	Hard = {
@@ -112,7 +110,6 @@ DifficultyConfig.Presets = {
 		CrisisIntervalCoopMult = 0.78,
 		RogueWaveTelegraphSec = 3.8,
 		AllowWaveDuringKraken = false,
-		SuperstormDurationSec = 540,
 		ShallowCascadeWarningSec = 9.0,
 	},
 	["Sailor's Nightmare"] = {
@@ -144,7 +141,6 @@ DifficultyConfig.Presets = {
 		CrisisIntervalCoopMult = 0.65,
 		RogueWaveTelegraphSec = 3.5,
 		AllowWaveDuringKraken = true,
-		SuperstormDurationSec = 510,
 		ShallowCascadeWarningSec = 6.0,
 	},
 } :: { [string]: DifficultyPreset }

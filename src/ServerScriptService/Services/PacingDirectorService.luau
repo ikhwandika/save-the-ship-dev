@@ -48,7 +48,6 @@ local _prevTechCount = 0
 local _nextDynamicEventIn = 34.0
 local _stormStage = 1
 local _abyssalPulseTimer = 0.0
-local _onSuperstormExpired: (() -> ())? = nil
 local _activeCrewCountProvider: (() -> number)? = nil
 
 local function getActiveCrewCount(): number
@@ -77,8 +76,7 @@ local function fireBanner(kind: string, text: string, duration: number)
 	end
 end
 
-function PacingDirectorService.Init(remotesFolder: Folder, onSuperstormExpired: (() -> ())?)
-	_onSuperstormExpired = onSuperstormExpired
+function PacingDirectorService.Init(remotesFolder: Folder, _: (() -> ())?)
 	Workspace:SetAttribute("VS06_Difficulty", _preset.Name)
 
 	local existing = remotesFolder:FindFirstChild("VS06_RequestTestEvent")
